@@ -50,4 +50,15 @@ public class FeatureTests
 
         Assert.Equal(0, Convert.ToInt32(color.GetField("Red", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue()));
     }
+
+    // `none` has no value type, so an untyped variable cannot be inferred from it.
+    [Fact]
+    public void UntypedVariable_FromNone_IsCompilerError()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "none-literal.scs");
+
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+
+        Assert.Contains("Cannot infer the type of variable from none", ex.Message);
+    }
 }

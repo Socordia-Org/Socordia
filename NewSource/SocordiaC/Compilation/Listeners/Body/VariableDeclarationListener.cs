@@ -31,9 +31,11 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
         {
             type = value.ResultType;
 
-            if (value is LocalSlot s)
+            // `none` has no value type, so an untyped variable cannot be inferred from it.
+            if (value is ConstNull || type.Kind == PrimType.Void.Kind)
             {
-                //   type = s.Type;
+                node.AddError("Cannot infer the type of variable from none; add an explicit type");
+                return;
             }
         }
 
