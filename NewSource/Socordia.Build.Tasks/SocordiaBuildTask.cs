@@ -34,23 +34,28 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
         }
         catch (Exception ex)
         {
-            Log.LogError($"Compilation failed: {ex.Message}");
+            // The compiler does not say which declaration failed, so the error is attributed to the
+            // source file when there is exactly one, and to the project otherwise.
+            var sources = SourceFiles?.Select(s => s.ItemSpec).ToArray() ?? [];
+            var file = sources.Length == 1 ? sources[0] : string.Empty;
+            Log.LogError(null, null, null, file, 0, 0, 0, 0, $"Compilation failed: {ex.Message}");
             return false;
         }
 
         foreach (var message in driver.Messages)
         {
+            // Messages without a position (for example Message.Error(string)) have no document, so log them without a location.
+            var file = message.Document?.Name;
+            var line = message.Document is null ? 0 : message.Range.StartLineNumber;
+            var column = message.Document is null ? 0 : message.Range.StartColumnNumber;
+
             switch (message.Severity)
             {
                 case MessageSeverity.Error:
-                    Log.LogError(null, null, null,
-                        message.Document.Name, message.Range.StartLineNumber, message.Range.StartColumnNumber,
-                        message.Range.StartLineNumber, message.Range.StartColumnNumber, message.Text);
+                    Log.LogError(null, null, null, file, line, column, line, column, message.Text);
                     break;
                 case MessageSeverity.Warning:
-                    Log.LogWarning(null, null, null,
-                        message.Document.Name, message.Range.StartLineNumber, message.Range.StartColumnNumber,
-                        message.Range.StartLineNumber, message.Range.StartColumnNumber, message.Text);
+                    Log.LogWarning(null, null, null, file, line, column, line, column, message.Text);
                     break;
             }
         }
