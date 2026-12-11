@@ -31,8 +31,8 @@ public class FeatureTests
         Assert.Equal(2, pick.Invoke(null, null));
     }
 
-    // Known bug (see docs/ROADMAP.md): global initializers are not applied yet.
-    [Fact(Skip = "Known bug: global initializer not applied (docs/ROADMAP.md)")]
+    // Regression: initialized globals get their value from the type initializer.
+    [Fact]
     public void GlobalVariable_AppliesInitializer()
     {
         var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "globals.scs")));
