@@ -9,7 +9,7 @@
     <Import Project="$(DesignTimeLanguageTargets)" Condition="'$(DesignTimeLanguageTargets)' != '' AND Exists('$(DesignTimeLanguageTargets)')"/>
 
     <ItemGroup>
-        <PropertyPageSchema Include="$(MSBuildThisFileDirectory)Rules\Backlang.ProjectItemsSchema.xaml"/>
+        <PropertyPageSchema Include="$(MSBuildThisFileDirectory)Rules\Socordia.ProjectItemsSchema.xaml"/>
         <!-- TODO: Remove CSharp when Backlang support is added in VS -->
         <ProjectCapability Include="CSharp"/>
         <ProjectCapability Include="Socordia;Managed;ClassDesigner"/>
