@@ -144,6 +144,30 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [x] Jede Kompilation erhält einen eigenen Root-Namespace, damit mehrere Assemblies in einem Prozess laden.
 - [ ] Regressionstests für out-Parameter, globale Variablen, Klassen und SdkSample/program.scs (offen, siehe Priorität 1).
 
+## Phase 6 – Unit-of-Measure-Konvertierungsregeln (geplant)
+
+Bezug: Issues #197 (unit of measure types are implemented) und #218 (working unit of measure types).
+
+Ziel: Der Nutzer definiert Regeln, wie eine Unit in eine andere umgerechnet wird. Gibt es für einen Wechsel keine Regel, ist das ein echter Typfehler. Es gibt keine stille Umwandlung.
+
+Heute: Eine Unit ist ein `Measure`-Typ um einen Zahlenwert (`CollectUnitsListener`). Konvertierungen gibt es nicht.
+
+Schritte:
+1. Syntax für Konvertierungsregeln entwerfen. Prüfen, ob `rules for` (`RulesForDeclarationParser`) wiederverwendbar ist.
+2. Modell: Konvertierungen als gerichteter Graph zwischen Units, mit Faktor oder Funktion. Die Auflösung (direkt, rückwärts, transitiv) festlegen.
+3. Typprüfung: Eine Operation oder Zuweisung zwischen verschiedenen Units ohne passende Regel erzeugt einen Fehler mit Position.
+4. Codegen: Bei gefundener Regel wird die Umrechnung eingefügt. Der Faktor wird als Konstante emittiert.
+5. Fixtures (Pflicht laut Feature-Fixtures-Skill) mit einem Positivfall und einem Negativfall „fehlende Regel“.
+6. Voraussetzung: der bekannte Fehler `unit cm` (NullReferenceException) muss zuerst behoben sein.
+
+Offene Fragen vor der Umsetzung:
+- Sind Regeln transitiv (cm → m → km)?
+- Sind Regeln automatisch umkehrbar, oder braucht es beide Richtungen?
+- Genauigkeit: `float`/`double` oder `decimal` (#220)?
+- Dürfen Regeln beliebige Funktionen sein oder nur lineare Faktoren?
+
+Eine ADR (0003) sollte vor der Umsetzung die Entscheidungen zu Transitivität und Genauigkeit festhalten.
+
 ## Bekannte Fehler (Compiler)
 
 - [ ] **Klassen erzeugen keine Ausgabe:** `class Point { x: i32; y: i32; }` führt zu keiner DLL (Exit 0, aber keine Datei). Bereits auf `e045dbb1` vorhanden, also nicht durch die Cilica-Umstellung verursacht.
