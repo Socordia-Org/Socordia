@@ -1,0 +1,93 @@
+using Cilica.AsmIO;
+using Cilica.CodeGen.Cil;
+using Cilica.IR;
+using Cilica.IR.Utils;
+using Flo;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using SocordiaC.Compilation;
+using SocordiaC.Compilation.Listeners.Body;
+using SocordiaC.Compilation.Scoping;
+using SocordiaC.Compilation.Scoping.Items;
+using System.Reflection;
+
+namespace SocordiaC.Stages;
+
+public class CompileFunctionsStage : IHandler<Driver, Driver>
+{
+    public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
+    {
+        foreach (var (node, def) in Mappings.Functions)
+        {
+            var scope = ((Scope)node.Root.Tag!).CreateChildScope();
+            for (var i = 0; i < def.Body!.Args.Length; i++)
+            {
+                var arg = def.Body!.Args[i];
+                var param = def.Params[i];
+
+                scope.Add(new ParameterScopeItem { Name = arg.Name, Arg = arg, Parameter = param });
+            }
+
+            var builder = new IRBuilder(def.Body!.CreateBlock());
+            EmitParameterNullChecks(builder, node, context);
+            
+            var bodyCompilation = new BodyCompilation(context, def, builder, scope);
+
+            if (!node.Children[1].HasChildren)
+            {
+                // A body-less function must still return a value matching its signature.
+                builder.Emit(def.ReturnType == PrimType.Void
+                    ? new ReturnInst()
+                    : new ReturnInst(builder.CreateDefaultOf(def.ReturnType)));
+            }
+            else
+            {
+                BodyCompilation.Listener.Listen(bodyCompilation, node);
+
+                if (node.IsExpressionBody && def.ReturnType == PrimType.Void)
+                {
+                    var ret = (ReturnInst)bodyCompilation.Method.Body!.EntryBlock.First;
+                    ret.ReplaceWith(ret.Value!);
+                }
+
+                // Only close the block if the body did not already end it (for example with a throw or return).
+                if (def.ReturnType == PrimType.Void && !IsTerminated(builder.Block))
+                {
+                    builder.Emit(new ReturnInst());
+                }
+            }
+
+            def.ILBody = ILGenerator.GenerateCode(def.Body);
+        }
+
+        return await next.Invoke(context);
+    }
+
+    private static bool IsTerminated(BasicBlock block)
+    {
+        var last = block.Last;
+        return last is ReturnInst or ThrowInst or BranchInst;
+    }
+
+    private void EmitParameterNullChecks(IRBuilder builder, FunctionDefinition node, Driver driver)
+    {
+        for (var i = 0; i < node.Signature.Parameters.Count(); i++)
+        {
+            var parameter = node.Signature.Parameters.Skip(i).First();
+
+            if (!parameter.AssertNotNull)
+            {
+                continue;
+            }
+
+            var cmp = builder.CreateNe(builder.Method.Args[i], ConstNull.Create());
+            var ctor = driver.KnownTypes.ArgumentNullExceptionType!.FindMethod(".ctor",
+                new MethodSig(PrimType.Void, [new TypeSig(PrimType.String)]));
+
+            builder.ForkIf(cmp, (irBuilder, _) => {
+                var exception = irBuilder.CreateNewObj(ctor, ConstString.Create($"{parameter.Name} cannot be null"));
+                irBuilder.Emit(new ThrowInst(exception));
+            });
+        }
+    }
+}

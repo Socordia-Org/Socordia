@@ -1,0 +1,2 @@
+﻿let myFlag: bool = true;
+func main() { }

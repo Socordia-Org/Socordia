@@ -1,0 +1,2 @@
+﻿delegate Handler(x: i32): none;
+func main() { }

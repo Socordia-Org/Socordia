@@ -1,0 +1,27 @@
+
+public enum Color {
+    Red,
+    Green,
+    Blue
+}
+
+using C as Color;
+
+let defaultColor: C;
+let myFlag: bool = true;
+
+func main()
+{
+     let mut x = 12;
+     let mut y = 4;
+
+     x <-> y;
+
+     println(x);
+     println(y);
+}
+
+func outTest(out k: i32) 
+{
+    k = 5;
+}

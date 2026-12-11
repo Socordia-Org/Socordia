@@ -1,0 +1,86 @@
+using Cilica.AsmIO;
+using Cilica.CodeGen.Cil;
+using Cilica.IR;
+using Cilica.IR.Utils;
+using Flo;
+using MrKWatkins.Ast.Listening;
+using Socordia.CodeAnalysis.AST;
+using SocordiaC.Compilation;
+using SocordiaC.Compilation.Listeners;
+
+namespace SocordiaC.Stages;
+
+public class CollectTypesStage : IHandler<Driver, Driver>
+{
+    public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
+    {
+        var prePhase = CompositeListener<Driver, AstNode>.Build()
+            .With(new TypeAliasListener())
+            .ToListener();
+
+        var firstPhasePipeline = CompositeListener<Driver, AstNode>.Build()
+            .With(new CollectClassesListener())
+            .With(new CollectStructsListener())
+            .With(new CollectEnumListener())
+            .With(new CollectUnitsListener())
+            .With(new CollectUnionsListener())
+            .With(new CollectInterfacesListener())
+            .With(new CollectDUsListener())
+            .ToListener();
+
+        foreach (var tree in context.Trees)
+        {
+            foreach (var decl in tree.Declarations.Children)
+            {
+                prePhase.Listen(context, decl);
+            }
+        }
+
+        foreach (var tree in context.Trees)
+        {
+            foreach (var decl in tree.Declarations.Children)
+            {
+                firstPhasePipeline.Listen(context, decl);
+            }
+        }
+
+        var secondPhasePipeline = CompositeListener<Driver, AstNode>.Build()
+            .With(new CollectFunctionsListener())
+            .With(new CollectGlobalVariablesListener())
+            .ToListener();
+
+        foreach (var tree in context.Trees)
+        {
+            foreach (var decl in tree.Declarations.Children)
+            {
+                secondPhasePipeline.Listen(context, decl);
+            }
+        }
+
+        EmitGlobalInitializers(context);
+
+        return await next.Invoke(context);
+    }
+
+    // Stores each literal global's value in a static constructor of its owning Globals type.
+    private static void EmitGlobalInitializers(Driver context)
+    {
+        foreach (var group in context.GlobalInitializers.GroupBy(i => i.Field.DeclaringType))
+        {
+            var cctor = group.Key.CreateMethod(".cctor", new TypeSig(PrimType.Void), [],
+                System.Reflection.MethodAttributes.Static | System.Reflection.MethodAttributes.SpecialName
+                | System.Reflection.MethodAttributes.RTSpecialName);
+            cctor.Body = new MethodBody(cctor);
+
+            var builder = new IRBuilder(cctor.Body.CreateBlock());
+            foreach (var (field, value) in group)
+            {
+                // Static fields take no instance operand.
+                builder.CreateFieldStore(field, null!, value);
+            }
+
+            builder.Emit(new ReturnInst());
+            cctor.ILBody = ILGenerator.GenerateCode(cctor.Body);
+        }
+    }
+}

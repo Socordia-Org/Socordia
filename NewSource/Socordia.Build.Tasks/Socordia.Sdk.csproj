@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <IsTool>true</IsTool>
+        <AssemblyName>Socordia.Build.Tasks</AssemblyName>
+        <RootNamespace>Socordia.Build.Tasks</RootNamespace>
+        <EnableDefaultBuildItems>true</EnableDefaultBuildItems>
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    </PropertyGroup>
+
+    <PropertyGroup Label="BuildInfo">
+        <IsPublishable>false</IsPublishable>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <BuildOutputTargetFolder>Tasks</BuildOutputTargetFolder>
+        <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    </PropertyGroup>
+
+    <PropertyGroup Label="PackageInfo">
+        <PackageId>Socordia.Sdk</PackageId>
+        <Version>0.1.5</Version>
+        <PackageType>MSBuildSdk</PackageType>
+        <PackageTags>msbuild sdk Backlang</PackageTags>
+        <Description>MSBuild SDK for Backlang</Description>
+        <DevelopmentDependency>true</DevelopmentDependency>
+        <RepositoryUrl>https://github.com/furesoft/compiler-test</RepositoryUrl>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Project Rule Definitions -->
+        <Content Include="**\*.xaml" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"/>
+        <None Include=".\core\**" Pack="true" PackagePath="core\"/>
+        <None Include=".\Tasks\**" Pack="true" PackagePath="Tasks\"/>
+        <None Include=".\Sdk\**" Pack="true" PackagePath="Sdk\"/>
+        <None Include="bin\$(Configuration)\*.dll" Pack="true" PackagePath="Tasks\bin\"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Cilica.Core" Version="0.20.8-preview"/>
+        <PackageReference Include="Microsoft.Build.Framework" Version="17.12.6"/>
+        <PackageReference Include="Microsoft.Build.Tasks.Core" Version="17.12.6"/>
+        <PackageReference Include="Microsoft.Build.Utilities.Core" Version="17.12.6"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\SocordiaC\SocordiaC.csproj"/>
+        <ProjectReference Include="..\LanguageSdk.Templates.Core\LanguageSdk.Templates.Core.csproj"/>
+    </ItemGroup>
+
+</Project>

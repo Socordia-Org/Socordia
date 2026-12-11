@@ -1,0 +1,9 @@
+<Project>
+
+    <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.scsproj'">
+        <LanguageTargets>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..\Core\Socordia.Core.targets'))</LanguageTargets>
+    </PropertyGroup>
+
+    <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets"/>
+
+</Project>

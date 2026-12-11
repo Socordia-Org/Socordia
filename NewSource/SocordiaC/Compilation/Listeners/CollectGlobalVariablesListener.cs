@@ -1,0 +1,32 @@
+using Cilica.AsmIO;
+using Cilica.IR;
+using MrKWatkins.Ast.Listening;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.TypeNames;
+using System.Reflection;
+
+namespace SocordiaC.Compilation.Listeners;
+
+public class CollectGlobalVariablesListener : Listener<Driver, AstNode, VariableStatement>
+{
+    protected override void ListenToNode(Driver context, VariableStatement node)
+    {
+        var type = context.GetGlobalsType(context.GetNamespaceOf(node));
+        var varType = Utils.GetTypeFromNode(node.Type, type);
+        var field = type.CreateField(node.Name, varType, FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.InitOnly | FieldAttributes.HasDefault);
+
+        // Initialized static readonly fields only get their value from the type initializer (.cctor),
+        // so the value is recorded here and stored there once all globals are known.
+        if (node.Initializer is LiteralNode literal)
+        {
+            context.GlobalInitializers.Add((field, Utils.CreateLiteral(literal.Value)));
+        }
+    }
+
+    protected override bool ShouldListenToChildren(Driver context, VariableStatement node)
+    {
+        return false;
+    }
+}

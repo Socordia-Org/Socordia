@@ -1,0 +1,53 @@
+using System.Reflection;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+public class FeatureTests
+{
+    private static Type FindType(Assembly asm, string name) =>
+        asm.GetTypes().Single(t => t.FullName!.EndsWith("." + name) || t.FullName == name);
+
+    // out parameters must write the caller's variable.
+    [Fact]
+    public void OutParameter_WritesCallerVariable()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "out_param.scs")));
+        var setFive = FindType(asm, "Globals").GetMethod("setFive")!;
+
+        var args = new object?[] { 0 };
+        setFive.Invoke(null, args);
+
+        Assert.Equal(5, args[0]);
+    }
+
+    // A non-void function must return the value its body produces.
+    [Fact]
+    public void Function_ReturnsBodyValue()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "enum_value.scs")));
+        var pick = FindType(asm, "Globals").GetMethod("pick")!;
+
+        Assert.Equal(2, pick.Invoke(null, null));
+    }
+
+    // Regression: initialized globals get their value from the type initializer.
+    [Fact]
+    public void GlobalVariable_AppliesInitializer()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "globals.scs")));
+        var flag = FindType(asm, "Globals").GetField("myFlag", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        Assert.Equal(true, flag.GetValue(null));
+    }
+
+    // Regression: unspecified enum values are numbered from 0.
+    [Fact]
+    public void Enum_MembersStartAtZero()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "enum_value.scs")));
+        var color = FindType(asm, "Color");
+
+        Assert.Equal(0, Convert.ToInt32(color.GetField("Red", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue()));
+    }
+}

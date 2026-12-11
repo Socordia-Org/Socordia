@@ -1,0 +1,2 @@
+﻿interface IShape { }
+func main() { }
