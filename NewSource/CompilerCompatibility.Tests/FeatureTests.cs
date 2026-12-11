@@ -95,4 +95,16 @@ public class FeatureTests
         var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
         Assert.Contains("without a conversion rule", ex.Message);
     }
+
+    // Every parameter of a function reaches its body, in order.
+    [Fact]
+    public void TwoParameters_BothReachBody()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "two-params.scs")));
+        var add = FindType(asm, "Globals").GetMethod("add")!;
+
+        Assert.Equal(2, add.GetParameters().Length);
+        Assert.Equal(5, add.Invoke(null, [2, 3]));
+    }
+
 }

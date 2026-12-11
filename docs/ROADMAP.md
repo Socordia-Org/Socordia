@@ -164,7 +164,7 @@ Stand: `+` und `-` zwischen gleichen Units arbeiten auf dem Rohwert (`value__`) 
 Offen für die Konvertierung über Regeln (Befunde):
 - Regeln erzeugen heute keine Methoden. `CollectTypesStage` sammelt nur Funktionssignaturen, Regelkörper werden nie kompiliert.
 - Der Regelkörper braucht Skalar-Multiplikation auf Units (`x * 100`), die noch nicht existiert.
-- `Signature` fügt die Parameterliste als einen einzigen Kindknoten hinzu (`Children.Add(parameters)`). `Parameters` filtert aber per `OfType`. Ob das für Regeln trägt, ist ungeprüft.
+- Parameter: Die Parameterliste kommt über Signature korrekt im Funktionskörper an (Test TwoParameters_BothReachBody).
 - Benötigt: Graph aus den Regeln, Pfadsuche (kürzester Pfad, Fehler bei Mehrdeutigkeit), Aufruf der Regelfunktion im Ausdruck.
 6. Voraussetzung: der bekannte Fehler `unit cm` (NullReferenceException) muss zuerst behoben sein.
 
