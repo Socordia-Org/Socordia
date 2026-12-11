@@ -169,7 +169,7 @@ Offen für die Konvertierung über Regeln (Befunde):
 - Erledigt: Transitivität. Fehlt eine direkte Regel, sucht der Compiler den kürzesten Pfad über Zwischen-Units (Breitensuche über die `ConvertTo`-Methoden) und ruft die Regeln nacheinander auf. `1 cm + 1 km` ergibt 100 001 cm (Test `TransitiveConversion_ChainsRulesThroughMiddleUnit`).
 - Offen: Mehrdeutige Pfade als Fehler. Heute wird bei gleich langen Pfaden der erste gewählt, was ADR 0003 (Folge 6) widerspricht.
 - Erledigt: Typ-Cast `<ausdruck> as unit <einheit>` (Test `CastExpression_ConvertsToNamedUnit`). `as` bleibt ein Schlüsselwort: direkt nach `using` ist es ein Alias, in Ausdrücken ein Cast. Der Cast nutzt die Regeln wie die Umrechnung.
-- Offen: Multiplikation zweier verschiedener Units (`m * dm`) hat kein definiertes Ergebnis. Der Beispielausdruck `(1 m * 1 dm) as unit cm` braucht diese Entscheidung.
+- Entschieden: Multiplikation zweier Units ist ein Compilerfehler (Test `MultiplyingTwoUnits_IsCompilerError`), weil das Ergebnis (z. B. eine Fläche aus `m * dm`) keine Unit ist. Der Ergebnistyp wird explizit über `as` angegeben, sobald eine Regel dafür existiert. Der Beispielausdruck `(1 m * 1 dm) as unit cm` bleibt damit ungültig, bis Flächen-Einheiten definiert sind.
 - Offen: Casts zwischen Units und Nicht-Units (nur Units sind heute unterstützt).
 - Der Regelkörper braucht Skalar-Multiplikation auf Units (`x * 100`), die noch nicht existiert.
 - Parameter: Die Parameterliste kommt über Signature korrekt im Funktionskörper an (Test TwoParameters_BothReachBody).

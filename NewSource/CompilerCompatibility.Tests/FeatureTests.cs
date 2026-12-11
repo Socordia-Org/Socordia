@@ -214,4 +214,13 @@ public class FeatureTests
         var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
         Assert.Equal(100.0, raw);
     }
+
+    // Two units have no defined product unit, so multiplying them is a compiler error.
+    [Fact]
+    public void MultiplyingTwoUnits_IsCompilerError()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unit-multiply-units.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("Cannot multiply two units", ex.Message);
+    }
 }

@@ -129,6 +129,15 @@ public partial class Utils
         var left = CreateValue(binary.Left, compilation);
         var right = CreateValue(binary.Right, compilation);
 
+        // Multiplying two units has no defined result unit (m * dm is an area, not m or dm). Reject it instead
+        // of guessing; the result type can be named with `as` once a rule exists.
+        if (binary.Operator == "*" && left.ResultType is TypeDef productLeft && productLeft.IsUnitType()
+            && right.ResultType is TypeDef productRight && productRight.IsUnitType())
+        {
+            binary.AddError($"Cannot multiply two units ('{productLeft.Name}' and '{productRight.Name}'); the result unit is not defined");
+            return left;
+        }
+
         // Different units combine only through a conversion rule from the right unit to the left one.
         if (left.ResultType is TypeDef leftUnit && right.ResultType is TypeDef rightUnit
             && leftUnit.IsUnitType() && rightUnit.IsUnitType() && leftUnit != rightUnit)
