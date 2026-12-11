@@ -196,10 +196,12 @@ Ziel: Compile-Time-Prüfungen an Typen binden, z. B. `NonZero i32` oder `Positiv
 
 Standardmäßig sollen in der Basisbibliothek mehrere Tags verfügbar sein (z. B. `NonZero`, `Positive`, `NonNegative`).
 
+Entschieden:
+- Syntax: Tag als Präfix vor dem Typ (`NonZero i32`).
+- Prüfung nur bei Compile-Zeit-Werten. Laufzeitwerte werden nicht geprüft und bekommen keinen Prüfpunkt. Ein Compile-Zeit-Wert, der die Bedingung verletzt, ist ein Compilerfehler.
+
 Offen:
-- Syntax: Tag als Präfix vor dem Typ (`NonZero i32`) oder als Typparameter.
-- Wie Tags geprüft werden: nur bei Konstanten zur Compile-Zeit, oder auch bei Laufzeitwerten mit einem Prüfpunkt.
-- Ob ein Tag-Typ einem Basistyp zuweisbar ist (`NonZero i32` → `i32`) und umgekehrt.
+- Ob ein Tag-Typ dem Basistyp zuweisbar ist (`NonZero i32` → `i32`) und umgekehrt.
 
 Abhängigkeit: Phase 7 (Standardbibliothek), da die Tags dort ausgeliefert werden.
 
