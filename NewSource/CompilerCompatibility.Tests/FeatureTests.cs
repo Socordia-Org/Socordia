@@ -197,4 +197,21 @@ public class FeatureTests
         var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
         Assert.Equal(100001.0, raw);
     }
+
+    // `as` converts a unit to the named target unit through its rule, so 1 m as cm is 100 cm.
+    [Fact]
+    public void CastExpression_ConvertsToNamedUnit()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "cast-unit.scs")));
+        var cm = FindType(asm, "Cm");
+        var m = FindType(asm, "M");
+        var toCm = FindType(asm, "Globals").GetMethod("toCm")!;
+
+        var input = Activator.CreateInstance(m, [1.0])!;
+        var result = toCm.Invoke(null, [input])!;
+
+        Assert.IsType(cm, result);
+        var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(100.0, raw);
+    }
 }

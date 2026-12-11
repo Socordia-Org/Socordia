@@ -74,6 +74,7 @@ public partial class Utils
             Identifier id => ConvertIdentifier(id, compilation, shouldLoad),
             // `none` has no value; only a none-returning function may return it.
             NoneLiteral => new Undef(PrimType.Void),
+            CastExpression cast => CreateCast(cast, compilation),
             _ => throw new NotImplementedException()
         };
     }
@@ -143,6 +144,37 @@ public partial class Utils
         }
 
         return CreateBinaryValues(binary, left, right, compilation);
+    }
+
+    // `value as <type>`: converts a unit value to the target unit through its rules. Other casts are not supported yet.
+    private static Value CreateCast(CastExpression cast, BodyCompilation compilation)
+    {
+        var value = CreateValue(cast.Value, compilation);
+
+        // Units are found in the namespace of the cast, the same way parameter types are.
+        var globals = compilation.Driver.GetGlobalsType(compilation.Driver.GetNamespaceOf(cast));
+        var target = GetTypeFromNode(cast.Type, globals);
+
+        if (value.ResultType is TypeDef source && source.IsUnitType() && target is TypeDef targetUnit
+            && targetUnit.IsUnitType() && source != targetUnit)
+        {
+            var converted = TryConvertUnit(source, targetUnit, value, compilation);
+            if (converted is not null)
+            {
+                return converted;
+            }
+
+            cast.AddError($"Cannot convert '{source.Name}' to '{targetUnit.Name}' without a conversion rule");
+            return value;
+        }
+
+        if (value.ResultType == target)
+        {
+            return value;
+        }
+
+        cast.AddError($"Cannot cast '{value.ResultType.Name}' to '{target.Name}'");
+        return value;
     }
 
     // Converts a unit value to another unit by calling the conversion rule ConvertTo<target>, if one exists.
