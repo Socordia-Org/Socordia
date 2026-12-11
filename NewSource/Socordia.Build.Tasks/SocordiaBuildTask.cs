@@ -26,7 +26,17 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
             driver.Compilation.Module.CreateEmbeddedResource(name, File.ReadAllBytes(er.ItemSpec));
         }
 
-        driver.Compile();
+        // Compile is async. Block here so the task reports only after the output is written.
+        // A compiler crash on invalid input is reported as a build error, not an unhandled exception.
+        try
+        {
+            driver.Compile().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            Log.LogError($"Compilation failed: {ex.Message}");
+            return false;
+        }
 
         foreach (var message in driver.Messages)
         {
@@ -45,6 +55,7 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
             }
         }
 
-        return true;
+        // MSBuild treats a task that returns true as success, so report failure when errors were logged.
+        return !Log.HasLoggedErrors;
     }
 }
