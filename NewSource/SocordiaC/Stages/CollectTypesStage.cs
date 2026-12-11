@@ -48,6 +48,7 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         var secondPhasePipeline = CompositeListener<Driver, AstNode>.Build()
             .With(new CollectFunctionsListener())
             .With(new CollectGlobalVariablesListener())
+            .With(new CollectConversionMethodsListener())
             .ToListener();
 
         foreach (var tree in context.Trees)

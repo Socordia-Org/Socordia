@@ -162,7 +162,9 @@ Schritte:
 Stand: `+` und `-` zwischen gleichen Units arbeiten auf dem Rohwert (`value__`) und liefern wieder die Unit (Test `SameUnitAddition_AddsRawValues`). Mismatch-Prüfung: Ein Operator zwischen verschiedenen Units ohne Regel ist ein Compilerfehler (Test `MixedUnitAddition_WithoutRule_IsCompilerError`).
 
 Offen für die Konvertierung über Regeln (Befunde):
-- Regeln erzeugen heute keine Methoden. `CollectTypesStage` sammelt nur Funktionssignaturen, Regelkörper werden nie kompiliert.
+- Erledigt: Jede Regel erzeugt eine `CompilerGenerated`-Methode `ConvertTo<Einheit>`. Ihr Körper wird direkt aus der Regel kompiliert, ohne AST-Kopie (Test `ConversionRule_CreatesGeneratedConvertMethod`).
+- Offen: `x * 100` (Skalar-Multiplikation auf Units) fehlt; `rules-for` steht deshalb als bekannte Lücke.
+- Offen: Konvertierung im Ausdruck. Die Methode existiert, aber ein Mismatch-Operator ruft sie noch nicht auf.
 - Der Regelkörper braucht Skalar-Multiplikation auf Units (`x * 100`), die noch nicht existiert.
 - Parameter: Die Parameterliste kommt über Signature korrekt im Funktionskörper an (Test TwoParameters_BothReachBody).
 - Benötigt: Graph aus den Regeln, Pfadsuche (kürzester Pfad, Fehler bei Mehrdeutigkeit), Aufruf der Regelfunktion im Ausdruck.

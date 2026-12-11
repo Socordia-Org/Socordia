@@ -118,4 +118,16 @@ public class FeatureTests
         Assert.NotNull(cctor);
         Assert.Contains(cctor!.GetCustomAttributesData(), a => a.AttributeType.Name == "CompilerGeneratedAttribute");
     }
+
+    // Each conversion rule becomes a CompilerGenerated method named after the unit it produces.
+    [Fact]
+    public void ConversionRule_CreatesGeneratedConvertMethod()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "rule-method.scs")));
+        var method = FindType(asm, "Globals").GetMethod("ConvertToCm");
+
+        Assert.NotNull(method);
+        Assert.Single(method!.GetParameters());
+        Assert.Contains(method.GetCustomAttributesData(), a => a.AttributeType.Name == "CompilerGeneratedAttribute");
+    }
 }
