@@ -190,6 +190,19 @@ Schritte:
 
 Entschieden: Jede Pixel-Umrechnung verlangt die dpi explizit. Es gibt keinen Standardwert (z. B. 96 dpi).
 
+## Phase 8 – Type Tags (geplant, später)
+
+Ziel: Compile-Time-Prüfungen an Typen binden, z. B. `NonZero i32` oder `Positive f32`. Ein Wert, der die Bedingung verletzt, ist ein Typfehler.
+
+Standardmäßig sollen in der Basisbibliothek mehrere Tags verfügbar sein (z. B. `NonZero`, `Positive`, `NonNegative`).
+
+Offen:
+- Syntax: Tag als Präfix vor dem Typ (`NonZero i32`) oder als Typparameter.
+- Wie Tags geprüft werden: nur bei Konstanten zur Compile-Zeit, oder auch bei Laufzeitwerten mit einem Prüfpunkt.
+- Ob ein Tag-Typ einem Basistyp zuweisbar ist (`NonZero i32` → `i32`) und umgekehrt.
+
+Abhängigkeit: Phase 7 (Standardbibliothek), da die Tags dort ausgeliefert werden.
+
 ## Bekannte Fehler (Compiler)
 
 - [ ] **Klassen erzeugen keine Ausgabe:** `class Point { x: i32; y: i32; }` führt zu keiner DLL (Exit 0, aber keine Datei). Bereits auf `e045dbb1` vorhanden, also nicht durch die Cilica-Umstellung verursacht.
