@@ -1,0 +1,6 @@
+﻿enum Color { Red, Green, Blue }
+func pick(): i32
+{
+    return 2;
+}
+func main() { }
