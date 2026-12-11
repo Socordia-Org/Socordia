@@ -75,15 +75,24 @@ public sealed class TokenIterator
             return NextToken();
         }
 
-        var pos = _document.CreatePosition(Current.Start, Current.Text.Length, Current.Line, Current.Column);
-
         Messages.Add(
             Message.Error($"Expected '{GetTokenRepresentation(kind)}' but got '{GetTokenRepresentation(Current.Type)}'",
-                pos));
+                ErrorPosition()));
 
         NextToken();
 
         return Token.Invalid;
+    }
+
+    // Positions past the end of the document (typically at EOF) would throw, so clamp them to the document.
+    private TextFilePosition ErrorPosition()
+    {
+        var lines = _document.Lines;
+        var line = Math.Clamp(Current.Line, 0, Math.Max(0, lines.Count - 1));
+        var column = Math.Clamp(Current.Column, 0, Math.Max(0, lines[line].Length));
+        var start = Math.Clamp(Current.Start, 0, _document.Length);
+
+        return _document.CreatePosition(start, Math.Min(Current.Text.Length, _document.Length - start), line, column);
     }
 
     public Token NextToken()
