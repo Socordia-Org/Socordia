@@ -200,8 +200,9 @@ Entschieden:
 - Syntax: Tag als Präfix vor dem Typ (`NonZero i32`).
 - Prüfung nur bei Compile-Zeit-Werten. Laufzeitwerte werden nicht geprüft und bekommen keinen Prüfpunkt. Ein Compile-Zeit-Wert, der die Bedingung verletzt, ist ein Compilerfehler.
 
-Offen:
-- Ob ein Tag-Typ dem Basistyp zuweisbar ist (`NonZero i32` → `i32`) und umgekehrt.
+- Zuweisbarkeit: Ein Tag-Typ ist dem Basistyp zuweisbar (`NonZero i32` → `i32`, eine sichere Verengung). Die Gegenrichtung (`i32` → `NonZero i32`) gilt nur für Compile-Zeit-Werte, die geprüft werden (`let x: NonZero i32 = 5;`). Ein Laufzeitwert ist ein Compilerfehler.
+
+Offen: keine.
 
 Abhängigkeit: Phase 7 (Standardbibliothek), da die Tags dort ausgeliefert werden.
 
