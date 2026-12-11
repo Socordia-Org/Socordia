@@ -31,19 +31,21 @@ public class CollectEnumListener : Listener<Driver, AstNode, EnumDeclaration>
         }
 
         // .field public static literal valuetype Color R = int32(0)
-        for (var memberIndex = 0; memberIndex < node.Children.Count; memberIndex++)
+        // Unspecified values count members from 0. Node indices would include non-member children.
+        var memberOrdinal = 0;
+        foreach (var child in node.Children)
         {
-            if (node.Children[memberIndex] is not EnumMemberDeclaration)
+            if (child is not EnumMemberDeclaration member)
             {
                 continue;
             }
 
-            var member = (EnumMemberDeclaration)node.Children[memberIndex];
-
             if (member.Value is EmptyNode)
             {
-                member.Value.ReplaceWith(new LiteralNode(memberIndex));
+                member.Value.ReplaceWith(new LiteralNode(memberOrdinal));
             }
+
+            memberOrdinal++;
 
             type.CreateField(member.Name.Name, new TypeSig(type),
                 FieldAttributes.Public | FieldAttributes.Literal | FieldAttributes.Static | FieldAttributes.HasDefault,
