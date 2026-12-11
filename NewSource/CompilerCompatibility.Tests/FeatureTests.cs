@@ -145,4 +145,21 @@ public class FeatureTests
         var raw = unit.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
         Assert.Equal(250.0, raw);
     }
+
+    // A conversion rule returns its target unit, so converting 2 m gives 200 cm.
+    [Fact]
+    public void ConversionRule_ConvertsToTargetUnit()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "rules-for.scs")));
+        var cm = FindType(asm, "Cm");
+        var m = FindType(asm, "M");
+        var toCm = FindType(asm, "Globals").GetMethod("ConvertToCm")!;
+
+        var input = Activator.CreateInstance(m, [2.0])!;
+        var result = toCm.Invoke(null, [input])!;
+
+        Assert.IsType(cm, result);
+        var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(200.0, raw);
+    }
 }

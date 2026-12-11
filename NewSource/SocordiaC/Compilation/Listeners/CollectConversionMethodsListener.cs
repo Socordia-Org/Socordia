@@ -29,9 +29,9 @@ public class CollectConversionMethodsListener : Listener<Driver, AstNode, RulesD
             var source = Utils.GetTypeFromNode(rule.Signature.Parameters.First().Type, type);
             var result = Utils.GetTypeFromNode(rule.Signature.ReturnType!, type);
 
-            // The method is named after the unit it produces.
-            var produced = rule.IsTo ? result : source;
-            var name = "ConvertTo" + ParsingUtils.ToPascalCase(ProducedName(rule, produced));
+            // Every rule converts its parameter unit into its return unit, so the method is named after the
+            // return unit. A to rule and a from rule then never produce the same name.
+            var name = "ConvertTo" + ParsingUtils.ToPascalCase(ReturnName(rule, result));
 
             // The parameter keeps the name the rule gives it, so the body can refer to it.
             var paramName = rule.Signature.Parameters.First().Name;
@@ -67,10 +67,10 @@ public class CollectConversionMethodsListener : Listener<Driver, AstNode, RulesD
         return block.Last is ReturnInst or ThrowInst or BranchInst;
     }
 
-    private static string ProducedName(ConversionRule rule, TypeDesc produced)
+    private static string ReturnName(ConversionRule rule, TypeDesc result)
     {
-        var typeName = rule.IsTo ? rule.Signature.ReturnType : rule.Signature.Parameters.First().Type;
-        return typeName is SimpleTypeName simple ? simple.Name : typeName is UnitTypeName unit ? unit.Unit.Name : produced.Name;
+        var typeName = rule.Signature.ReturnType;
+        return typeName is SimpleTypeName simple ? simple.Name : typeName is UnitTypeName unit ? unit.Unit.Name : result.Name;
     }
 
     protected override bool ShouldListenToChildren(Driver context, RulesDeclaration node)

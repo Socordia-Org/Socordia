@@ -29,7 +29,24 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
             return;
         }
 
+        // A conversion rule may return the raw number of its source unit; wrap it in the target unit.
+        if (context.Method.ReturnType is TypeDef target && target.IsUnitType() && value.ResultType is TypeDef source
+            && source != target && source.IsUnitType())
+        {
+            value = WrapRaw(context, value, target);
+        }
+
         context.Builder.Emit(new ReturnInst(value));
+    }
+
+    // Takes the raw value__ of a unit value and builds the target unit from it.
+    private static Value WrapRaw(BodyCompilation context, Value unitValue, TypeDef target)
+    {
+        var source = (TypeDef)unitValue.ResultType;
+        var sourceField = source.Fields.Single(f => f.Name == "value__");
+        var raw = context.Builder.CreateFieldLoad(sourceField, unitValue);
+
+        return context.Builder.CreateNewObj(target.FindMethod(".ctor"), raw);
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, ReturnStatement node)

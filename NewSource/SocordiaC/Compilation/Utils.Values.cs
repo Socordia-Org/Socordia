@@ -95,14 +95,16 @@ public partial class Utils
         return new Undef(PrimType.Void);
     }
 
-    // Multiplies a unit by a plain number: the number is converted to the raw type, the unit keeps its type.
-    private static Value CreateUnitScalarMultiply(TypeDef unit, Value unitValue, Value scalar, BodyCompilation compilation)
+    // Multiplies or divides a unit by a plain number: the number is converted to the raw type, the unit keeps its type.
+    private static Value CreateUnitScalar(string op, TypeDef unit, Value unitValue, Value scalar, BodyCompilation compilation)
     {
         var valueField = unit.Fields.Single(f => f.Name == "value__");
         var rawUnit = compilation.Builder.CreateFieldLoad(valueField, unitValue);
         var rawScalar = compilation.Builder.Emit(new ConvertInst(scalar, valueField.Type));
 
-        var raw = compilation.Builder.CreateMul(rawUnit, rawScalar);
+        var raw = op == "*"
+            ? compilation.Builder.CreateMul(rawUnit, rawScalar)
+            : compilation.Builder.CreateFDiv(rawUnit, rawScalar);
         return compilation.Builder.CreateNewObj(unit.FindMethod(".ctor"), raw);
     }
 
@@ -140,16 +142,16 @@ public partial class Utils
             return CreateUnitArithmetic(binary.Operator, unit, left, right, compilation);
         }
 
-        // unit * number and number * unit scale the unit and keep its type.
-        if (binary.Operator == "*" && left.ResultType is TypeDef scaledUnit && scaledUnit.IsUnitType()
-            && right.ResultType is PrimType)
+        // unit * number, number * unit and unit / number scale the unit and keep its type.
+        if (left.ResultType is TypeDef scaledUnit && scaledUnit.IsUnitType() && right.ResultType is PrimType
+            && (binary.Operator == "*" || binary.Operator == "/"))
         {
-            return CreateUnitScalarMultiply(scaledUnit, left, right, compilation);
+            return CreateUnitScalar(binary.Operator, scaledUnit, left, right, compilation);
         }
         if (binary.Operator == "*" && right.ResultType is TypeDef scaledRight && scaledRight.IsUnitType()
             && left.ResultType is PrimType)
         {
-            return CreateUnitScalarMultiply(scaledRight, right, left, compilation);
+            return CreateUnitScalar("*", scaledRight, right, left, compilation);
         }
 
         if (left.ResultType.TryGetOperator(binary.Operator, out var method, left.ResultType, right.ResultType))

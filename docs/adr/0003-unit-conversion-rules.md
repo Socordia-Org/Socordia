@@ -27,15 +27,16 @@ unit cm
 unit m
 
 rules for m {
-    // cm -> m: Hinrichtung
-    to cm(x: m): cm { return x * 100; }
-    // m -> cm: Rückrichtung (optional)
-    from cm(x: cm): m { return x / 100; }
+    // m -> cm: Hinrichtung. Die Parameter- und Rückgabetypen sind Units und brauchen `unit`.
+    to cm(x: unit m): unit cm { return x * 100; }
+    // cm -> m: Rückrichtung (optional)
+    from cm(x: unit cm): unit m { return x / 100; }
 }
 ```
 
-- `to <Quelle>(x: <Ziel>): <Quelle>` ist die Regel, die eine Quell-Unit in das Ziel umrechnet. Der Name nach `to` ist die Quell-Unit. Der Rückgabetyp ist die Ziel-Unit.
-- `from <Quelle>(x: <Quelle>): <Ziel>` ist die optionale Umkehrung.
+- Der Parameter ist die Quell-Unit, der Rückgabetyp die Ziel-Unit. Der Name nach `to` oder `from` beschreibt nur die Richtung.
+- Der Compiler erzeugt für jede Regel eine Methode `ConvertTo<Ziel>`, benannt nach der Rückgabe-Unit. Eine `to`- und eine `from`-Regel kollidieren dadurch nicht.
+- Das Ergebnis einer Regel wird in die Ziel-Unit umverpackt. Der Regelkörper darf also den Rohwert der Quell-Unit skalieren; der Compiler macht daraus die Ziel-Unit.
 - Transitivität braucht keine eigene Angabe: Der Compiler setzt Regeln über Pfade zusammen.
 - `to` und `from` sind neue Schlüsselwörter. Die Syntax ist ein Entwurf und wird vor der Umsetzung noch geprüft.
 6. **Mehrdeutige Pfade sind ein Fehler.** Gibt es zwischen zwei Units mehrere Wege, die verschiedene Ergebnisse liefern, meldet der Compiler einen Fehler. Eine stille Wahl des „ersten“ Pfades wäre ein versteckter Fehler. Zyklen werden beim Zusammensetzen erkannt und ebenfalls als Fehler gemeldet.

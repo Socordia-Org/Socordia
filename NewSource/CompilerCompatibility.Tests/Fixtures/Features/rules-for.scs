@@ -2,8 +2,8 @@ unit cm of f64;
 unit m of f64;
 
 rules for m {
-    to cm(x: m): cm { return x * 100; }
-    from cm(x: cm): m { return x / 100; }
+    to cm(x: unit m): unit cm { return x * 100; }
+    from cm(x: unit cm): unit m { return x / 100; }
 }
 
 func main() { }
