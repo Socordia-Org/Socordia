@@ -1,6 +1,6 @@
 # ADR 0002: Eigener Macroprocessor statt Loyc/LeMP
 
-- **Status:** Vorgeschlagen (Entwurf, noch nicht umgesetzt)
+- **Status:** Vorgeschlagen (Punkte 1 bis 3 entschieden, Umsetzung offen)
 - **Datum:** 2026-12-11
 
 ## Kontext
@@ -35,7 +35,9 @@ func main() {
 
 - **Positiv:** Keine Abhängigkeit von Loyc/LeMP mehr. Die Makros arbeiten auf derselben AST wie der Rest des Compilers.
 - **Negativ:** Die bestehenden LeMP-Makros (`todo`, `deconstruct`, `tryDeconstruct`, `QuoteMacro`) müssen neu geschrieben werden.
-- **Offen:** Hygiene (Namenskonflikte zwischen Makro- und Nutzercode), Rekursion und die Reihenfolge der Expansion sind nicht entschieden.
+- **Hygiene:** Variablen, die ein Makro einführt, erhalten pro Expansion einen eindeutigen Namen. Nutzercode sieht diese Namen nicht.
+- **Rekursion:** Erlaubt, mit fester Tiefengrenze 64. Überschreitet eine Expansion die Grenze, ist das ein Compilerfehler.
+- **Expansionsreihenfolge:** Von innen nach außen. Argumente werden vor dem Makro expandiert.
 
 ## Verworfene Alternativen
 
