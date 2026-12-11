@@ -160,13 +160,15 @@ Schritte:
 5. Fixtures (Pflicht laut Feature-Fixtures-Skill) mit einem Positivfall und einem Negativfall „fehlende Regel“.
 6. Voraussetzung: der bekannte Fehler `unit cm` (NullReferenceException) muss zuerst behoben sein.
 
-Offene Fragen vor der Umsetzung:
-- Sind Regeln transitiv (cm → m → km)?
-- Sind Regeln automatisch umkehrbar, oder braucht es beide Richtungen?
-- Genauigkeit: `float`/`double` oder `decimal` (#220)?
-- Dürfen Regeln beliebige Funktionen sein oder nur lineare Faktoren?
+Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)):
+- Regeln sind transitiv (cm → m → km gilt automatisch).
+- Regeln sind umkehrbar; jede Regel liefert beide Richtungen.
+- Regeln sind beliebige Funktionen, keine reinen Faktoren.
+- Fehlende Regel ist ein Typfehler; mehrdeutige Pfade sind ebenfalls ein Fehler.
 
-Eine ADR (0003) sollte vor der Umsetzung die Entscheidungen zu Transitivität und Genauigkeit festhalten.
+Noch offen:
+- Genaue Regelsyntax (Hin- und Rückfunktion).
+- Genauigkeit: `double` oder `decimal` (#220).
 
 ## Bekannte Fehler (Compiler)
 
