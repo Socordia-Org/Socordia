@@ -106,6 +106,7 @@ public class Driver
         {
             await pipeline.Invoke(this);
         }
+        // A parse error must stop the build; the stages after parsing assume a valid tree.
         catch (Exception ex)
         {
             Messages.Add(Message.Error($"Compilation failed: {ex.Message}"));

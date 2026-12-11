@@ -11,6 +11,12 @@ public sealed class ParsingStage : IHandler<Driver, Driver>
     {
         ParseSourceFiles(context);
 
+        // The stages after parsing assume a valid tree, so a parse error ends the pipeline here.
+        if (context.HasErrors)
+        {
+            return context;
+        }
+
         return await next.Invoke(context);
     }
 
