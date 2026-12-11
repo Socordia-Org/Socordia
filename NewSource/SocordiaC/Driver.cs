@@ -1,5 +1,5 @@
-﻿using DistIL;
-using DistIL.AsmIO;
+using Cilica;
+using Cilica.AsmIO;
 using Flo;
 using LanguageSdk.Templates.Core;
 using Socordia.CodeAnalysis.AST;
@@ -15,7 +15,7 @@ namespace SocordiaC;
 public class Driver
 {
     public DriverSettings Settings { get; private init; } = new();
-    public required DistIL.Compilation Compilation { get; set; }
+    public required Cilica.Compilation Compilation { get; set; }
 
     public required KnownAttributes KnownAttributes { get; set; }
     public required KnownTypes KnownTypes { get; set; }
@@ -32,11 +32,18 @@ public class Driver
         moduleResolver.AddTrustedSearchPaths();
 
         var module = moduleResolver.Create(settings.RootNamespace, Version.Parse(settings.Version));
+        // The emitted assembly otherwise has an empty name and placeholder version, which the runtime rejects.
+        module.AsmName = new System.Reflection.AssemblyName(
+            string.IsNullOrWhiteSpace(settings.RootNamespace) ? "Socordia.Output" : settings.RootNamespace)
+        {
+            Version = Version.Parse(settings.Version)
+        };
         SetAttributes(module, moduleResolver, settings);
 
-        var compilation = new DistIL.Compilation(module, new ConsoleLogger(), new CompilationSettings());
+        var compilation = new Cilica.Compilation(module, new ConsoleLogger(), new CompilationSettings());
         var optimizer = new Optimizer();
-        optimizer.CreatePassManager(compilation);
+        optimizer.DefineDefaults();
+        optimizer.CreatePassManager(compilation, settings);
 
         return new Driver
         {
