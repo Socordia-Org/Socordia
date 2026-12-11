@@ -1,4 +1,4 @@
-﻿using MrKWatkins.Ast.Position;
+using MrKWatkins.Ast.Position;
 using Socordia.CodeAnalysis.Core.Attributes;
 using System.Reflection;
 
@@ -85,15 +85,8 @@ public sealed class TokenIterator
     }
 
     // Positions past the end of the document (typically at EOF) would throw, so clamp them to the document.
-    private TextFilePosition ErrorPosition()
-    {
-        var lines = _document.Lines;
-        var line = Math.Clamp(Current.Line, 0, Math.Max(0, lines.Count - 1));
-        var column = Math.Clamp(Current.Column, 0, Math.Max(0, lines[line].Length));
-        var start = Math.Clamp(Current.Start, 0, _document.Length);
-
-        return _document.CreatePosition(start, Math.Min(Current.Text.Length, _document.Length - start), line, column);
-    }
+    private TextFilePosition ErrorPosition() =>
+        _document.SafePosition(Current.Start, Current.Text.Length, Current.Line, Current.Column);
 
     public Token NextToken()
     {

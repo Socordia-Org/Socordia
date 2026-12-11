@@ -206,7 +206,7 @@ public sealed class Lexer : BaseLexer
 
         if (Current() == '\n' || Current() == '\r')
         {
-            var range = _document.CreatePosition(_position, 1, _line, _column);
+            var range = _document.SafePosition(_position, 1, _line, _column);
             Messages.Add(Message.Error("Unterminated Char-Literal", range));
 
             return Token.Invalid;
@@ -260,7 +260,7 @@ public sealed class Lexer : BaseLexer
         {
             if (Current() == '\n' || Current() == '\r')
             {
-                var range = _document.CreatePosition(_position, 1, _line, _column);
+                var range = _document.SafePosition(_position, 1, _line, _column);
                 Messages.Add(Message.Error("Unterminated String-Literal", range));
 
                 return new Token(TokenType.StringLiteral,
@@ -382,7 +382,7 @@ public sealed class Lexer : BaseLexer
                 }
                 else
                 {
-                    var pos = _document.CreatePosition(oldpos, _position, oldLine, oldColumn);
+                    var pos = _document.SafePosition(oldpos, _position, oldLine, oldColumn);
                     Messages.Add(Message.Error("Multiline comment is not closed", pos));
 
                     return;
