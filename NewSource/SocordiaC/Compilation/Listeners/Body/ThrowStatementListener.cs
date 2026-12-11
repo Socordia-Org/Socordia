@@ -26,6 +26,15 @@ public class ThrowStatementListener : Listener<BodyCompilation, AstNode, ThrowSt
         }
 
         context.Builder.Emit(new ThrowInst(value));
+
+        // A throw terminates its block. Following code gets its own block, which must end with a
+        // return matching the method signature, since Cilica has no unreachable terminator.
+        var next = context.Builder.Method.CreateBlock();
+        context.Builder.SetPosition(next);
+        var returnType = context.Method.ReturnType;
+        context.Builder.Emit(returnType == PrimType.Void
+            ? new ReturnInst()
+            : new ReturnInst(context.Builder.CreateDefaultOf(returnType)));
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, ThrowStatement node)

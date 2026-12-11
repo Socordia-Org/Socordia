@@ -50,7 +50,8 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                     ret.ReplaceWith(ret.Value!);
                 }
 
-                if (def.ReturnType == PrimType.Void)
+                // Only close the block if the body did not already end it (for example with a throw or return).
+                if (def.ReturnType == PrimType.Void && !IsTerminated(builder.Block))
                 {
                     builder.Emit(new ReturnInst());
                 }
@@ -60,6 +61,12 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
         }
 
         return await next.Invoke(context);
+    }
+
+    private static bool IsTerminated(BasicBlock block)
+    {
+        var last = block.Last;
+        return last is ReturnInst or ThrowInst or BranchInst;
     }
 
     private void EmitParameterNullChecks(IRBuilder builder, FunctionDefinition node, Driver driver)
