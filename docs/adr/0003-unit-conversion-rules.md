@@ -47,6 +47,10 @@ rules for m {
 - Die Dokumentation (Sprachreferenz, Fixtures) muss Regeln, Umkehrung und die Fehlerfälle beschreiben.
 - Die Fixture-Pflicht gilt: je ein Positivfall, ein Fall mit fehlender Regel, ein Fall mit fehlender Umkehrung und ein mehrdeutiger Pfad.
 
+## Vordefinierte Einheiten
+
+Die Standardbibliothek (Roadmap Phase 7) liefert Einheiten und ihre Umrechnungen fertig aus. Sie nutzt dasselbe Regelmodell wie Nutzercode, also `rules for`-Blöcke mit `to` und `from`. Es gibt keine Sonderregeln für die Standardbibliothek.
+
 ## Offene Punkte
 
 - Genaue Syntax der Regeln (Funktionsform und Paarung von Hin- und Rückrichtung).

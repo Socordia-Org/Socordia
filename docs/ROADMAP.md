@@ -170,6 +170,19 @@ Noch offen:
 - Regelsyntax: Entwurf mit `to`/`from` steht in ADR 0003, Implementierung und Prüfung der Schlüsselwörter offen.
 - Genauigkeit: `double` oder `decimal` (#220).
 
+## Phase 7 – Vordefinierte Einheiten in der Standardbibliothek (geplant)
+
+Ziel: Eine Standardbibliothek mit vordefinierten Einheiten, die ohne eigene Deklaration nutzbar sind.
+
+Heute gibt es keine Standardbibliothek. `Socordia.Runtime` enthält nur das `UnitAttribute`.
+
+Schritte:
+1. Standardbibliothek als eigenen Namespace (`std`) anlegen und mit dem Compiler ausliefern.
+2. Basis-Units deklarieren: `unit <name> of f64;` (Syntax siehe ADR 0003).
+3. Konvertierungsregeln für Länge (mm, cm, m, km), Masse (g, kg) und Zeit (s, min, h) als `rules for`-Blöcke mit `to`/`from` schreiben.
+4. Fixture pro Einheitenfamilie und ein Test, dass eine fehlende Regel einen Typfehler erzeugt.
+5. Abhängigkeit: Phase 6 (Typprüfung und Codegen für Regeln) muss zuerst stehen.
+
 ## Bekannte Fehler (Compiler)
 
 - [ ] **Klassen erzeugen keine Ausgabe:** `class Point { x: i32; y: i32; }` führt zu keiner DLL (Exit 0, aber keine Datei). Bereits auf `e045dbb1` vorhanden, also nicht durch die Cilica-Umstellung verursacht.
