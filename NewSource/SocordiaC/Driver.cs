@@ -31,12 +31,13 @@ public class Driver
         var moduleResolver = new ModuleResolver();
         moduleResolver.AddTrustedSearchPaths();
 
-        var module = moduleResolver.Create(settings.RootNamespace, Version.Parse(settings.Version));
-        // The emitted assembly otherwise has an empty name and placeholder version, which the runtime rejects.
+        var version = ToFullVersion(settings.Version);
+        var module = moduleResolver.Create(settings.RootNamespace, version);
+        // The emitted assembly otherwise has an empty name, which the runtime rejects.
         module.AsmName = new System.Reflection.AssemblyName(
             string.IsNullOrWhiteSpace(settings.RootNamespace) ? "Socordia.Output" : settings.RootNamespace)
         {
-            Version = Version.Parse(settings.Version)
+            Version = version
         };
         SetAttributes(module, moduleResolver, settings);
 
@@ -61,6 +62,13 @@ public class Driver
             .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [".NETCoreApp,Version=v9.0"]);
 
         module.GetCustomAttribs(true).Add(targetFramework);
+    }
+
+    // Version.Parse("1.0") leaves Build and Revision at -1, which is written as 65535.
+    private static Version ToFullVersion(string version)
+    {
+        var parsed = Version.Parse(version);
+        return new Version(parsed.Major, parsed.Minor, Math.Max(parsed.Build, 0), Math.Max(parsed.Revision, 0));
     }
 
     public string GetNamespaceOf(AstNode node)
