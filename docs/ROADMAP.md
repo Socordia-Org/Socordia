@@ -158,6 +158,8 @@ Schritte:
 3. Typprüfung: Eine Operation oder Zuweisung zwischen verschiedenen Units ohne passende Regel erzeugt einen Fehler mit Position.
 4. Codegen: Bei gefundener Regel wird die Umrechnung eingefügt. Der Faktor wird als Konstante emittiert.
 5. Fixtures (Pflicht laut Feature-Fixtures-Skill) mit einem Positivfall und einem Negativfall „fehlende Regel“.
+
+Stand (Blocker für Schritt 3): Units haben keine Operatoren. Eine Addition `cm + cm` scheitert schon im Codegen mit „Invalid operand types in BinaryInst“, weil `CreateBinary` den Struct-Wrapper statt des Rohwerts (`value__`) verwendet. Erst Arithmetik auf Units (Operatoren über `value__`) ist nötig, bevor eine Mismatch-Prüfung sinnvoll getestet werden kann.
 6. Voraussetzung: der bekannte Fehler `unit cm` (NullReferenceException) muss zuerst behoben sein.
 
 Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)):
