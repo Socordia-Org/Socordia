@@ -159,7 +159,13 @@ Schritte:
 4. Codegen: Bei gefundener Regel wird die Umrechnung eingefügt. Der Faktor wird als Konstante emittiert.
 5. Fixtures (Pflicht laut Feature-Fixtures-Skill) mit einem Positivfall und einem Negativfall „fehlende Regel“.
 
-Stand: `+` und `-` zwischen gleichen Units arbeiten auf dem Rohwert (`value__`) und liefern wieder die Unit (Test `SameUnitAddition_AddsRawValues`). Mismatch-Prüfung: Ein Operator zwischen verschiedenen Units ohne Regel ist ein Compilerfehler (Test `MixedUnitAddition_WithoutRule_IsCompilerError`). Offen: Konvertierung über Regeln, damit `cm + m` mit einer Regel gültig wird.
+Stand: `+` und `-` zwischen gleichen Units arbeiten auf dem Rohwert (`value__`) und liefern wieder die Unit (Test `SameUnitAddition_AddsRawValues`). Mismatch-Prüfung: Ein Operator zwischen verschiedenen Units ohne Regel ist ein Compilerfehler (Test `MixedUnitAddition_WithoutRule_IsCompilerError`).
+
+Offen für die Konvertierung über Regeln (Befunde):
+- Regeln erzeugen heute keine Methoden. `CollectTypesStage` sammelt nur Funktionssignaturen, Regelkörper werden nie kompiliert.
+- Der Regelkörper braucht Skalar-Multiplikation auf Units (`x * 100`), die noch nicht existiert.
+- `Signature` fügt die Parameterliste als einen einzigen Kindknoten hinzu (`Children.Add(parameters)`). `Parameters` filtert aber per `OfType`. Ob das für Regeln trägt, ist ungeprüft.
+- Benötigt: Graph aus den Regeln, Pfadsuche (kürzester Pfad, Fehler bei Mehrdeutigkeit), Aufruf der Regelfunktion im Ausdruck.
 6. Voraussetzung: der bekannte Fehler `unit cm` (NullReferenceException) muss zuerst behoben sein.
 
 Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)):
