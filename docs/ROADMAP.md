@@ -162,12 +162,12 @@ Schritte:
 
 Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)):
 - Regeln sind transitiv (cm → m → km gilt automatisch).
-- Regeln sind umkehrbar; jede Regel liefert beide Richtungen.
+- Regeln sind umkehrbar, sofern eine Umkehrung angegeben ist (`from`). Ohne `from` gilt die Regel nur einseitig.
 - Regeln sind beliebige Funktionen, keine reinen Faktoren.
 - Fehlende Regel ist ein Typfehler; mehrdeutige Pfade sind ebenfalls ein Fehler.
 
 Noch offen:
-- Genaue Regelsyntax (Hin- und Rückfunktion).
+- Regelsyntax: Entwurf mit `to`/`from` steht in ADR 0003, Implementierung und Prüfung der Schlüsselwörter offen.
 - Genauigkeit: `double` oder `decimal` (#220).
 
 ## Bekannte Fehler (Compiler)

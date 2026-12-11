@@ -1,6 +1,6 @@
 # ADR 0003: Konvertierungsregeln für Unit-of-Measure-Typen
 
-- **Status:** Angenommen (Entscheidungen 1 bis 4 vom Nutzer bestätigt; Folgen 5 bis 6 abgeleitet, zur Bestätigung)
+- **Status:** Angenommen (Entscheidungen 1, 2 und 4 vom Nutzer bestätigt; Entscheidung 3 und Folge 5 vom Nutzer gelockert, siehe unten; Folge 6 abgeleitet, zur Bestätigung)
 - **Datum:** 2026-12-11
 
 ## Kontext
@@ -11,12 +11,33 @@ Units sind heute `Measure`-Typen um einen Zahlenwert (`CollectUnitsListener`). E
 
 1. **Fehlende Regel ist ein Typfehler.** Wechselt ein Ausdruck oder eine Zuweisung die Unit und gibt es keine Regel, meldet der Compiler einen Fehler mit Position. Es gibt keine stille Umwandlung.
 2. **Regeln sind transitiv.** Gibt es `cm → m` und `m → km`, dann gilt auch `cm → km`. Der Compiler setzt Regeln entlang eines Pfades zusammen.
-3. **Regeln sind umkehrbar.** Eine Regel `a → b` ist immer zusammen mit ihrer Umkehrung `b → a` gültig. Die Umkehrung wird nicht geraten, sondern gilt als Teil der Regel.
+3. **Regeln sind umkehrbar, sofern eine Umkehrung angegeben ist.** Eine Regel `a → b` kann zusammen mit ihrer Umkehrung `b → a` angegeben werden. Die Umkehrung wird nicht geraten. Ohne Umkehrung ist die Regel nur einseitig gültig (Nutzerentscheidung: `one_way` statt Fehler).
 4. **Beliebige Funktionen.** Eine Regel ist keine Konstante, sondern eine Funktion von Wert zu Wert. Lineare Faktoren sind nur ein Spezialfall.
 
 ## Folgen (abgeleitet, zur Bestätigung)
 
-5. **Umkehrung wird explizit angegeben.** Eine beliebige Funktion lässt sich nicht automatisch umkehren. Deshalb muss jede Regel beide Richtungen liefern, zum Beispiel als Paar aus Hin- und Rückfunktion. Eine Regel ohne Umkehrung ist ein Fehler. Das ist die Konsequenz aus Entscheidung 3 und 4.
+5. **Umkehrung wird explizit angegeben.** Eine beliebige Funktion lässt sich nicht automatisch umkehren. Die Umkehrung ist deshalb ein eigenes Element der Regel. Fehlt sie, ist die Regel einseitig und die Gegenrichtung nicht verfügbar. Diese Folge wurde durch die Entscheidung `one_way` gelockert.
+
+### Regelsyntax (Entwurf)
+
+Die Richtung wird über zwei neue Schlüsselwörter `to` und `from` angegeben. Der Block steht unter `rules for <Ziel-Unit>`, der Stil folgt `func`:
+
+```
+unit cm
+unit m
+
+rules for m {
+    // cm -> m: Hinrichtung
+    to cm(x: m): cm { return x * 100; }
+    // m -> cm: Rückrichtung (optional)
+    from cm(x: cm): m { return x / 100; }
+}
+```
+
+- `to <Quelle>(x: <Ziel>): <Quelle>` ist die Regel, die eine Quell-Unit in das Ziel umrechnet. Der Name nach `to` ist die Quell-Unit. Der Rückgabetyp ist die Ziel-Unit.
+- `from <Quelle>(x: <Quelle>): <Ziel>` ist die optionale Umkehrung.
+- Transitivität braucht keine eigene Angabe: Der Compiler setzt Regeln über Pfade zusammen.
+- `to` und `from` sind neue Schlüsselwörter. Die Syntax ist ein Entwurf und wird vor der Umsetzung noch geprüft.
 6. **Mehrdeutige Pfade sind ein Fehler.** Gibt es zwischen zwei Units mehrere Wege, die verschiedene Ergebnisse liefern, meldet der Compiler einen Fehler. Eine stille Wahl des „ersten“ Pfades wäre ein versteckter Fehler. Zyklen werden beim Zusammensetzen erkannt und ebenfalls als Fehler gemeldet.
 
 ## Konsequenzen
