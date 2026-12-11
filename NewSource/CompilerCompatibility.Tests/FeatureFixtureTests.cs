@@ -15,7 +15,6 @@ public class FeatureFixtureTests
         ["union"] = "union declaration fails in the parser (column index error)",
         ["for"] = "for loop fails in the parser (line index error)",
         ["try-throw"] = "try/catch fails in the parser (line index error)",
-        ["while"] = "while loop fails with an invalid operation during parsing",
         ["delegate"] = "delegate declaration is not implemented",
         ["initializer-list"] = "initializer list is not implemented",
         ["sizeof"] = "sizeof is not implemented",
