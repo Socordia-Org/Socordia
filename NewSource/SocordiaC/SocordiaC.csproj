@@ -15,7 +15,7 @@
         <PackageReference Include="Flo" Version="0.3.0"/>
         <PackageReference Include="LeMP" Version="30.1.3"/>
         <PackageReference Include="Loyc.Syntax" Version="30.1.3"/>
-        <ProjectReference Include="..\..\..\LanguageSdk.Templates\LanguageSdk.Templates.Core\LanguageSdk.Templates.Core.csproj"/>
+        <ProjectReference Include="..\LanguageSdk.Templates.Core\LanguageSdk.Templates.Core.csproj"/>
     </ItemGroup>
 
     <ItemGroup>
