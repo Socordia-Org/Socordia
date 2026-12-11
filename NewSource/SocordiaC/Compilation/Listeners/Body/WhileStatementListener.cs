@@ -26,6 +26,8 @@ public class WhileStatementListener : Listener<BodyCompilation, AstNode, WhileSt
         o2.SetBranch(condBlk);
         body.SetBranch(condBlk);
 
+        // The condition must be evaluated inside the cond block, so the branch uses a value that block dominates.
+        context.Builder.SetPosition(condBlk);
         var cond = Utils.CreateValue(node.Condition, context);
         cond.EnsureType<bool>(node.Condition);
         condBlk.SetBranch(new BranchInst(cond, body, after));
