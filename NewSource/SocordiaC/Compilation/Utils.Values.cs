@@ -111,7 +111,11 @@ public partial class Utils
             "/" => compilation.Builder.CreateFDiv(left, right),
             "==" => compilation.Builder.CreateEq(left, right),
             "!=" => compilation.Builder.CreateNe(left, right),
-            _ => throw new InvalidOperationException()
+            "<" => compilation.Builder.CreateCmp(CompareOp.Slt, left, right),
+            ">" => compilation.Builder.CreateCmp(CompareOp.Sgt, left, right),
+            "<=" => compilation.Builder.CreateCmp(CompareOp.Sle, left, right),
+            ">=" => compilation.Builder.CreateCmp(CompareOp.Sge, left, right),
+            _ => throw new InvalidOperationException($"Unsupported binary operator '{binary.Operator}'")
         };
     }
 
