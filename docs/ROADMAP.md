@@ -143,3 +143,10 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [x] Testgruppe DU-Form: Struct, UnionAttribute, Feld pro Fall (DiscriminatedUnionTests).
 - [x] Jede Kompilation erhält einen eigenen Root-Namespace, damit mehrere Assemblies in einem Prozess laden.
 - [ ] Regressionstests für out-Parameter, globale Variablen, Klassen und SdkSample/program.scs (offen, siehe Priorität 1).
+
+## Bekannte Fehler (Compiler)
+
+- [ ] **Klassen erzeugen keine Ausgabe:** `class Point { x: i32; y: i32; }` führt zu keiner DLL (Exit 0, aber keine Datei). Bereits auf `e045dbb1` vorhanden, also nicht durch die Cilica-Umstellung verursacht.
+- [ ] **`unit cm`-Parameter schlägt fehl:** `func unit(x: unit cm): none` führt zu `NullReferenceException`. Bereits auf `e045dbb1` vorhanden.
+- [ ] **Globale Variable wird nicht initialisiert:** `let myFlag: bool = true;` ergibt zur Laufzeit `False`. Die Metadaten sind identisch zu `e045dbb1` (nicht durch die Umstellung verursacht). Der Initialisierer wird nicht in den Typ-Initialisierer (`.cctor`) geschrieben.
+- [ ] **Enum-Werte beginnen bei 1:** `enum Color { Red, Green, Blue }` ergibt `Red=1, Green=2, Blue=3`. C# beginnt bei 0. Vor der Korrektur mit dem Original abgleichen.
