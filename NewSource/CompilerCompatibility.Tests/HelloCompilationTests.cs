@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -23,7 +23,7 @@ public class HelloCompilationTests
         var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "hello.scs"));
         var asm = Assembly.LoadFrom(dll);
 
-        var main = asm.GetType("Globals")!.GetMethod("main", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+        var main = asm.GetTypes().Single(t => t.FullName!.EndsWith(".Globals") || t.FullName == "Globals").GetMethod("main", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
         main.Invoke(null, null);
     }
 }

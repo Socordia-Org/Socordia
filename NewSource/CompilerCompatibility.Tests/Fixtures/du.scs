@@ -1,0 +1,5 @@
+﻿type Shape = | Circle(radius: i32) | Square(side: i32);
+
+func main()
+{
+}

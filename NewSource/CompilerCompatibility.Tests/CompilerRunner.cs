@@ -5,7 +5,7 @@ namespace CompilerCompatibility.Tests;
 public static class CompilerRunner
 {
     public static string CompilerDll { get; } = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "SocordiaC", "bin", "Debug", "net10.0", "SocordiaC.dll"));
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "SocordiaC", "bin", "Debug", "net11.0", "SocordiaC.dll"));
 
     public static string Compile(string sourceFile)
     {
@@ -18,6 +18,9 @@ public static class CompilerRunner
         };
         psi.ArgumentList.Add(CompilerDll);
         psi.ArgumentList.Add(sourceFile);
+        // Each compilation gets a unique assembly identity, so several outputs can be loaded in one test process.
+        psi.ArgumentList.Add("--root-namespace");
+        psi.ArgumentList.Add($"Out{Guid.NewGuid():N}");
         psi.ArgumentList.Add("--output-path");
         psi.ArgumentList.Add(output);
 
