@@ -148,5 +148,5 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 - [ ] **Klassen erzeugen keine Ausgabe:** `class Point { x: i32; y: i32; }` führt zu keiner DLL (Exit 0, aber keine Datei). Bereits auf `e045dbb1` vorhanden, also nicht durch die Cilica-Umstellung verursacht.
 - [ ] **`unit cm`-Parameter schlägt fehl:** `func unit(x: unit cm): none` führt zu `NullReferenceException`. Bereits auf `e045dbb1` vorhanden.
-- [ ] **Globale Variable wird nicht initialisiert:** `let myFlag: bool = true;` ergibt zur Laufzeit `False`. Die Metadaten sind identisch zu `e045dbb1` (nicht durch die Umstellung verursacht). Der Initialisierer wird nicht in den Typ-Initialisierer (`.cctor`) geschrieben.
+- [x] **Globale Variable wird nicht initialisiert (behoben):** Initialisierte Felder bekommen ihren Wert jetzt über einen statischen Konstruktor (`.cctor`) pro `Globals`-Typ. Vorher wurde nur ein Metadaten-Standardwert gesetzt.
 - [x] **Enum-Werte beginnen bei 1 (behoben):** Nicht angegebene Werte werden ab 0 vergeben. Ursache: der Index zählte alle Kinder des Enums, nicht nur die Member.
