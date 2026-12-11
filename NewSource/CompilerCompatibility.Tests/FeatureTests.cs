@@ -55,10 +55,19 @@ public class FeatureTests
     [Fact]
     public void UntypedVariable_FromNone_IsCompilerError()
     {
-        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "none-literal.scs");
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "untyped-none-let.scs");
 
         var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
 
         Assert.Contains("Cannot infer the type of variable from none", ex.Message);
+    }
+
+    // A none value cannot be returned from a function that returns a value.
+    [Fact]
+    public void Return_None_FromValueFunction_IsCompilerError()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "return-none-value.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("Cannot return none from a function that returns a value", ex.Message);
     }
 }

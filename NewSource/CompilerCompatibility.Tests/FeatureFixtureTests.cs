@@ -15,7 +15,6 @@ public class FeatureFixtureTests
         ["union"] = "union declaration fails in the parser (column index error)",
         ["delegate"] = "delegate declaration is not implemented",
         ["initializer-list"] = "initializer list is not implemented",
-        ["none-literal"] = "none has no value type; a fixture for the none-typed return is still missing",
         ["sizeof"] = "sizeof is not implemented",
         ["tuple"] = "tuple expression is not implemented",
     };

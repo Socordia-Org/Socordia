@@ -72,6 +72,8 @@ public partial class Utils
             UnaryOperatorExpression unary => CreateUnary(unary, compilation),
             BinaryOperatorExpression binary => CreateBinary(binary, compilation),
             Identifier id => ConvertIdentifier(id, compilation, shouldLoad),
+            // `none` has no value; only a none-returning function may return it.
+            NoneLiteral => new Undef(PrimType.Void),
             _ => throw new NotImplementedException()
         };
     }
