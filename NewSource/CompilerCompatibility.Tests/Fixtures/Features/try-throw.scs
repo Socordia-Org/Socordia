@@ -1,0 +1,1 @@
+﻿func main() { try { throw "x"; } catch (e) { } }

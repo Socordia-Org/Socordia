@@ -1,0 +1,2 @@
+﻿func setFive(out k: i32) { k = 5; }
+func main() { }

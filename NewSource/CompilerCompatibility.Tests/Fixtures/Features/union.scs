@@ -1,0 +1,2 @@
+﻿union Content(string, object);
+func main() { }
