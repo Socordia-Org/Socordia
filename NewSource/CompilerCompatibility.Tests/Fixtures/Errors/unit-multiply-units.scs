@@ -1,0 +1,4 @@
+unit m of f64;
+unit dm of f64;
+func f(a: unit m, b: unit dm): unit m { return a * b; }
+func main() { }

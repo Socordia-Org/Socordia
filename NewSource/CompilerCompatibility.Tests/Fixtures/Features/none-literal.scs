@@ -1,1 +1,2 @@
-﻿func main() { let n = none; }
+func nothing(): none { return none; }
+func main() { nothing(); }

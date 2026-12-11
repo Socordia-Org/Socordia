@@ -100,8 +100,20 @@ public class Driver
             }
         );
 
-        await pipeline.Invoke(this);
+        // Exceptions from the stages are recorded as errors, so the caller reports a build failure
+        // instead of crashing. Output is only written when no errors were recorded.
+        try
+        {
+            await pipeline.Invoke(this);
+        }
+        // A parse error must stop the build; the stages after parsing assume a valid tree.
+        catch (Exception ex)
+        {
+            Messages.Add(Message.Error($"Compilation failed: {ex.Message}"));
+        }
     }
+
+    public bool HasErrors => Messages.Any(m => m.Severity == MessageSeverity.Error);
 
     public TypeDef GetGlobalsType(string ns)
     {

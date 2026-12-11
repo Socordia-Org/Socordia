@@ -1,22 +1,37 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
+// rules for <unit> { to <src>(x: <dst>): <src> { ... }  from <src>(x: <src>): <dst> { ... } }
 public sealed class RulesForDeclarationParser : IParsePoint
 {
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
-        var keywordToken = iterator.Prev;
-
         iterator.Match(TokenType.For);
         var target = TypeNameParser.Parse(parser);
 
         iterator.Match(TokenType.OpenCurly);
 
-        List<AstNode> rules = [];
+        var rules = new List<ConversionRule>();
+        while (!iterator.IsMatch(TokenType.CloseCurly))
+        {
+            if (!iterator.IsMatch(TokenType.To) && !iterator.IsMatch(TokenType.From))
+            {
+                iterator.Match(TokenType.To);
+                break;
+            }
 
-        iterator.Match(TokenType.CloseCurly); //remove if children parsing works
+            var isTo = iterator.IsMatch(TokenType.To);
+            iterator.NextToken();
+
+            var signature = SignatureParser.Parse(parser);
+            var body = Statement.ParseBlock(parser);
+            rules.Add(new ConversionRule(isTo, signature, body));
+        }
+
+        iterator.Match(TokenType.CloseCurly);
 
         return new RulesDeclaration(target, rules);
     }

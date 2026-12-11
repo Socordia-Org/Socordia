@@ -72,6 +72,9 @@ public partial class Utils
             UnaryOperatorExpression unary => CreateUnary(unary, compilation),
             BinaryOperatorExpression binary => CreateBinary(binary, compilation),
             Identifier id => ConvertIdentifier(id, compilation, shouldLoad),
+            // `none` has no value; only a none-returning function may return it.
+            NoneLiteral => new Undef(PrimType.Void),
+            CastExpression cast => CreateCast(cast, compilation),
             _ => throw new NotImplementedException()
         };
     }
@@ -93,10 +96,187 @@ public partial class Utils
         return new Undef(PrimType.Void);
     }
 
+    // Multiplies or divides a unit by a plain number: the number is converted to the raw type, the unit keeps its type.
+    private static Value CreateUnitScalar(string op, TypeDef unit, Value unitValue, Value scalar, BodyCompilation compilation)
+    {
+        var valueField = unit.Fields.Single(f => f.Name == "value__");
+        var rawUnit = compilation.Builder.CreateFieldLoad(valueField, unitValue);
+        var rawScalar = compilation.Builder.Emit(new ConvertInst(scalar, valueField.Type));
+
+        var raw = op == "*"
+            ? compilation.Builder.CreateMul(rawUnit, rawScalar)
+            : compilation.Builder.CreateFDiv(rawUnit, rawScalar);
+        return compilation.Builder.CreateNewObj(unit.FindMethod(".ctor"), raw);
+    }
+
+    // Adds or subtracts two values of the same unit on their raw value__ fields and wraps the result again.
+    private static Value CreateUnitArithmetic(string op, TypeDef unit, Value left, Value right, BodyCompilation compilation)
+    {
+        var valueField = unit.Fields.Single(f => f.Name == "value__");
+        var rawLeft = compilation.Builder.CreateFieldLoad(valueField, left);
+        var rawRight = compilation.Builder.CreateFieldLoad(valueField, right);
+
+        var raw = op == "+"
+            ? compilation.Builder.CreateAdd(rawLeft, rawRight)
+            : compilation.Builder.CreateSub(rawLeft, rawRight);
+
+        var ctor = unit.FindMethod(".ctor");
+        return compilation.Builder.CreateNewObj(ctor, raw);
+    }
+
     private static Value CreateBinary(BinaryOperatorExpression binary, BodyCompilation compilation)
     {
         var left = CreateValue(binary.Left, compilation);
         var right = CreateValue(binary.Right, compilation);
+
+        // Multiplying two units has no defined result unit (m * dm is an area, not m or dm). Reject it instead
+        // of guessing; the result type can be named with `as` once a rule exists.
+        if (binary.Operator == "*" && left.ResultType is TypeDef productLeft && productLeft.IsUnitType()
+            && right.ResultType is TypeDef productRight && productRight.IsUnitType())
+        {
+            binary.AddError($"Cannot multiply two units ('{productLeft.Name}' and '{productRight.Name}'); the result unit is not defined");
+            return left;
+        }
+
+        // Different units combine only through a conversion rule from the right unit to the left one.
+        if (left.ResultType is TypeDef leftUnit && right.ResultType is TypeDef rightUnit
+            && leftUnit.IsUnitType() && rightUnit.IsUnitType() && leftUnit != rightUnit)
+        {
+            var converted = TryConvertUnit(rightUnit, leftUnit, right, compilation);
+            if (converted is null)
+            {
+                binary.AddError($"Cannot apply '{binary.Operator}' to units '{leftUnit.Name}' and '{rightUnit.Name}' without a conversion rule");
+                return left;
+            }
+
+            return CreateBinaryValues(binary, left, converted, compilation);
+        }
+
+        return CreateBinaryValues(binary, left, right, compilation);
+    }
+
+    // `value as <type>`: converts a unit value to the target unit through its rules. Other casts are not supported yet.
+    private static Value CreateCast(CastExpression cast, BodyCompilation compilation)
+    {
+        var value = CreateValue(cast.Value, compilation);
+
+        // Units are found in the namespace of the cast, the same way parameter types are.
+        var globals = compilation.Driver.GetGlobalsType(compilation.Driver.GetNamespaceOf(cast));
+        var target = GetTypeFromNode(cast.Type, globals);
+
+        if (value.ResultType is TypeDef source && source.IsUnitType() && target is TypeDef targetUnit
+            && targetUnit.IsUnitType() && source != targetUnit)
+        {
+            var converted = TryConvertUnit(source, targetUnit, value, compilation);
+            if (converted is not null)
+            {
+                return converted;
+            }
+
+            cast.AddError($"Cannot convert '{source.Name}' to '{targetUnit.Name}' without a conversion rule");
+            return value;
+        }
+
+        if (value.ResultType == target)
+        {
+            return value;
+        }
+
+        cast.AddError($"Cannot cast '{value.ResultType.Name}' to '{target.Name}'");
+        return value;
+    }
+
+    // Converts a unit value to another unit by calling the conversion rule ConvertTo<target>, if one exists.
+    private static Value? TryConvertUnit(TypeDef from, TypeDef to, Value value, BodyCompilation compilation)
+    {
+        var globals = compilation.Driver.Compilation.Module.FindType(to.Namespace, "Globals");
+        if (globals is null)
+        {
+            return null;
+        }
+
+        // Every ConvertTo<unit> method is one edge from its parameter unit to its return unit. A missing
+        // path yields null instead of an exception.
+        var path = FindConversionPath(globals, from.Name, to.Name);
+        if (path is null)
+        {
+            return null;
+        }
+
+        var current = value;
+        foreach (var convert in path)
+        {
+            current = compilation.Builder.CreateCall(convert, current);
+        }
+
+        return current;
+    }
+
+    // Breadth-first search over the rule edges. Returns the rule methods to call in order, or null when
+    // the target is unreachable. Shortest path first, so the chain is the shortest one.
+    private static List<MethodDef>? FindConversionPath(TypeDef globals, string from, string to)
+    {
+        var edges = globals.Methods
+            .Where(m => m.Name.ToString().StartsWith("ConvertTo") && m.Params.Count() == 1)
+            .ToList();
+
+        var previous = new Dictionary<string, (string Unit, MethodDef Rule)>();
+        var queue = new Queue<string>();
+        queue.Enqueue(from);
+        var visited = new HashSet<string> { from };
+
+        while (queue.Count > 0)
+        {
+            var unit = queue.Dequeue();
+            if (unit == to)
+            {
+                break;
+            }
+
+            foreach (var rule in edges.Where(m => m.Params.First().Type.ToString() == unit))
+            {
+                var next = rule.ReturnType.ToString();
+                if (visited.Add(next))
+                {
+                    previous[next] = (unit, rule);
+                    queue.Enqueue(next);
+                }
+            }
+        }
+
+        if (!previous.ContainsKey(to))
+        {
+            return null;
+        }
+
+        var path = new List<MethodDef>();
+        for (var unit = to; unit != from; unit = previous[unit].Unit)
+        {
+            path.Insert(0, previous[unit].Rule);
+        }
+
+        return path;
+    }
+
+    private static Value CreateBinaryValues(BinaryOperatorExpression binary, Value left, Value right, BodyCompilation compilation)
+    {
+        if (left.ResultType is TypeDef unit && unit.IsUnitType() && left.ResultType == right.ResultType
+            && (binary.Operator == "+" || binary.Operator == "-"))
+        {
+            return CreateUnitArithmetic(binary.Operator, unit, left, right, compilation);
+        }
+
+        // unit * number, number * unit and unit / number scale the unit and keep its type.
+        if (left.ResultType is TypeDef scaledUnit && scaledUnit.IsUnitType() && right.ResultType is PrimType
+            && (binary.Operator == "*" || binary.Operator == "/"))
+        {
+            return CreateUnitScalar(binary.Operator, scaledUnit, left, right, compilation);
+        }
+        if (binary.Operator == "*" && right.ResultType is TypeDef scaledRight && scaledRight.IsUnitType()
+            && left.ResultType is PrimType)
+        {
+            return CreateUnitScalar("*", scaledRight, right, left, compilation);
+        }
 
         if (left.ResultType.TryGetOperator(binary.Operator, out var method, left.ResultType, right.ResultType))
         {

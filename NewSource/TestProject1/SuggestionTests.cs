@@ -1,4 +1,4 @@
-﻿using Backlang.Codeanalysis.Core;
+using Socordia.CodeAnalysis.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace TestProject1;

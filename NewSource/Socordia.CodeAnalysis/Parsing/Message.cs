@@ -1,4 +1,4 @@
-﻿using MrKWatkins.Ast.Position;
+using MrKWatkins.Ast.Position;
 
 namespace Socordia.CodeAnalysis.Parsing;
 
@@ -7,11 +7,12 @@ public enum MessageSeverity
     Error, Warning, Info, Hint
 }
 
-public sealed class Message(MessageSeverity severity, string text, TextFilePosition range)
+public sealed class Message(MessageSeverity severity, string text, TextFilePosition? range)
 {
-    public TextFilePosition Range { get; set; } = range;
+    public TextFilePosition? Range { get; set; } = range;
 
-    public TextFile Document { get; } = range.File;
+    // Null for messages without a source position (such as an empty source file).
+    public TextFile? Document { get; } = range?.File;
 
     public MessageSeverity Severity { get; set; } = severity;
     public string Text { get; set; } = text;
@@ -23,7 +24,7 @@ public sealed class Message(MessageSeverity severity, string text, TextFilePosit
 
     public static Message Error(string message)
     {
-        return new Message(MessageSeverity.Error, message, (TextFilePosition)TextFilePosition.None);
+        return new Message(MessageSeverity.Error, message, null);
     }
 
     public static Message Info(string message, TextFilePosition range)

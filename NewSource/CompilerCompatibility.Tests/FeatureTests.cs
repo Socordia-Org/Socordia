@@ -50,4 +50,177 @@ public class FeatureTests
 
         Assert.Equal(0, Convert.ToInt32(color.GetField("Red", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue()));
     }
+
+    // `none` has no value type, so an untyped variable cannot be inferred from it.
+    [Fact]
+    public void UntypedVariable_FromNone_IsCompilerError()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "untyped-none-let.scs");
+
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+
+        Assert.Contains("Cannot infer the type of variable from none", ex.Message);
+    }
+
+    // A none value cannot be returned from a function that returns a value.
+    [Fact]
+    public void Return_None_FromValueFunction_IsCompilerError()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "return-none-value.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("Cannot return none from a function that returns a value", ex.Message);
+    }
+
+    // Adding two values of the same unit adds their raw values and keeps the unit.
+    [Fact]
+    public void SameUnitAddition_AddsRawValues()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-add-same.scs")));
+        var unit = FindType(asm, "Cm");
+        var add = FindType(asm, "Globals").GetMethod("add")!;
+
+        var a = Activator.CreateInstance(unit, [2.0])!;
+        var b = Activator.CreateInstance(unit, [3.5])!;
+        var result = add.Invoke(null, [a, b])!;
+
+        var raw = unit.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(5.5, raw);
+    }
+
+    // Units without a conversion rule between them cannot be combined.
+    [Fact]
+    public void MixedUnitAddition_WithoutRule_IsCompilerError()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unit-mismatch-add.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("without a conversion rule", ex.Message);
+    }
+
+    // Every parameter of a function reaches its body, in order.
+    [Fact]
+    public void TwoParameters_BothReachBody()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "two-params.scs")));
+        var add = FindType(asm, "Globals").GetMethod("add")!;
+
+        Assert.Equal(2, add.GetParameters().Length);
+        Assert.Equal(5, add.Invoke(null, [2, 3]));
+    }
+
+
+    // Methods the compiler generates itself carry CompilerGenerated, so tools can tell them from user code.
+    [Fact]
+    public void GeneratedStaticConstructor_IsCompilerGenerated()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "global-let.scs")));
+        var cctor = FindType(asm, "Globals").TypeInitializer;
+
+        Assert.NotNull(cctor);
+        Assert.Contains(cctor!.GetCustomAttributesData(), a => a.AttributeType.Name == "CompilerGeneratedAttribute");
+    }
+
+    // Each conversion rule becomes a CompilerGenerated method named after the unit it produces.
+    [Fact]
+    public void ConversionRule_CreatesGeneratedConvertMethod()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "rule-method.scs")));
+        var method = FindType(asm, "Globals").GetMethod("ConvertToCm");
+
+        Assert.NotNull(method);
+        Assert.Single(method!.GetParameters());
+        Assert.Contains(method.GetCustomAttributesData(), a => a.AttributeType.Name == "CompilerGeneratedAttribute");
+    }
+
+    // Multiplying a unit by a number scales its raw value and keeps the unit.
+    [Fact]
+    public void UnitScalarMultiplication_ScalesRawValue()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-scale.scs")));
+        var unit = FindType(asm, "Cm");
+        var scale = FindType(asm, "Globals").GetMethod("scale")!;
+
+        var input = Activator.CreateInstance(unit, [2.5])!;
+        var result = scale.Invoke(null, [input])!;
+
+        var raw = unit.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(250.0, raw);
+    }
+
+    // A conversion rule returns its target unit, so converting 2 m gives 200 cm.
+    [Fact]
+    public void ConversionRule_ConvertsToTargetUnit()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "rules-for.scs")));
+        var cm = FindType(asm, "Cm");
+        var m = FindType(asm, "M");
+        var toCm = FindType(asm, "Globals").GetMethod("ConvertToCm")!;
+
+        var input = Activator.CreateInstance(m, [2.0])!;
+        var result = toCm.Invoke(null, [input])!;
+
+        Assert.IsType(cm, result);
+        var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(200.0, raw);
+    }
+
+    // Adding different units converts the right operand with its rule, so 1 cm + 2 m is 201 cm.
+    [Fact]
+    public void MixedUnitAddition_ConvertsWithRule()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "mixed-unit-add.scs")));
+        var cm = FindType(asm, "Cm");
+        var m = FindType(asm, "M");
+        var add = FindType(asm, "Globals").GetMethod("add")!;
+
+        var a = Activator.CreateInstance(cm, [1.0])!;
+        var b = Activator.CreateInstance(m, [2.0])!;
+        var result = add.Invoke(null, [a, b])!;
+
+        Assert.IsType(cm, result);
+        var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(201.0, raw);
+    }
+
+    // Units connected only through a middle unit convert along the chain: 1 km is 100000 cm.
+    [Fact]
+    public void TransitiveConversion_ChainsRulesThroughMiddleUnit()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "transitive-units.scs")));
+        var cm = FindType(asm, "Cm");
+        var km = FindType(asm, "Km");
+        var add = FindType(asm, "Globals").GetMethod("add")!;
+
+        var a = Activator.CreateInstance(cm, [1.0])!;
+        var b = Activator.CreateInstance(km, [1.0])!;
+        var result = add.Invoke(null, [a, b])!;
+
+        var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(100001.0, raw);
+    }
+
+    // `as` converts a unit to the named target unit through its rule, so 1 m as cm is 100 cm.
+    [Fact]
+    public void CastExpression_ConvertsToNamedUnit()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "cast-unit.scs")));
+        var cm = FindType(asm, "Cm");
+        var m = FindType(asm, "M");
+        var toCm = FindType(asm, "Globals").GetMethod("toCm")!;
+
+        var input = Activator.CreateInstance(m, [1.0])!;
+        var result = toCm.Invoke(null, [input])!;
+
+        Assert.IsType(cm, result);
+        var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(100.0, raw);
+    }
+
+    // Two units have no defined product unit, so multiplying them is a compiler error.
+    [Fact]
+    public void MultiplyingTwoUnits_IsCompilerError()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unit-multiply-units.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("Cannot multiply two units", ex.Message);
+    }
 }

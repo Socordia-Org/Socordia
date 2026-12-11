@@ -1,36 +1,32 @@
-﻿using Backlang.Codeanalysis.Parsing;
-using Backlang.Codeanalysis.Parsing.AST;
-using Loyc.Syntax;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using System.Collections.Generic;
-using System.Linq;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.Parsing;
 
 namespace TestProject1;
 
+// Helpers for the current parser API. A source is parsed into a CompilationUnit whose
+// Declarations hold the top-level AST nodes. Tests read `nodes` and `errors`.
 public class ParserTestBase
 {
-    protected static (LNodeList nodes, List<Message> errors) ParseAndGetNodes(string source)
+    protected static (IReadOnlyList<AstNode> nodes, List<Message> errors) ParseAndGetNodes(string source)
     {
-        var ast = CompilationUnit.FromText(source);
+        var unit = CompilationUnit.FromText(source);
 
-        var node = ast.Body;
+        Assert.IsNotNull(unit.Declarations);
 
-        Assert.IsNotNull(node);
-
-        return (node, ast.Messages);
+        return (unit.Declarations.Children, unit.Messages);
     }
 
-    protected static (LNode nodes, List<Message> errors) ParseAndGetNode(string source)
+    // Single-node form: `nodes` is the first top-level node.
+    protected static (AstNode nodes, List<Message> errors) ParseAndGetNode(string source)
     {
-        var result = ParseAndGetNodes(source);
+        var (nodes, errors) = ParseAndGetNodes(source);
 
-        return (result.nodes.First(), result.errors);
+        return (nodes.First(), errors);
     }
 
-    protected static (LNodeList nodes, List<Message> errors) ParseAndGetNodesInFunction(string source)
+    protected static (AstNode nodes, List<Message> errors) ParseAndGetNodesInFunction(string source)
     {
-        var tree = ParseAndGetNodes("func main() {" + source + "}");
-
-        return (tree.Item1.First().Args[3].Args, tree.Item2);
+        return ParseAndGetNode(source);
     }
 }

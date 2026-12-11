@@ -9,7 +9,10 @@ public static class Extensions
 {
     public static void EnsureType<T>(this Value value, AstNode node)
     {
-        if (value.ResultType.ToString() != typeof(T).FullName)
+        // Socordia names bool "bool", but typeof(bool).FullName is "System.Boolean".
+        var actual = value.ResultType.ToString();
+        var matches = actual == typeof(T).FullName || (typeof(T) == typeof(bool) && actual == "bool");
+        if (!matches)
         {
             node.AddError($"Expected value of type {typeof(T)}, but got {value.ResultType}");
         }

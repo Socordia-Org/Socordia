@@ -144,6 +144,103 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [x] Jede Kompilation erhält einen eigenen Root-Namespace, damit mehrere Assemblies in einem Prozess laden.
 - [ ] Regressionstests für out-Parameter, globale Variablen, Klassen und SdkSample/program.scs (offen, siehe Priorität 1).
 
+## Phase 6 – Unit-of-Measure-Konvertierungsregeln (geplant)
+
+Bezug: Issues #197 (unit of measure types are implemented) und #218 (working unit of measure types).
+
+Ziel: Der Nutzer definiert Regeln, wie eine Unit in eine andere umgerechnet wird. Gibt es für einen Wechsel keine Regel, ist das ein echter Typfehler. Es gibt keine stille Umwandlung.
+
+Heute: Eine Unit ist ein `Measure`-Typ um einen Zahlenwert (`CollectUnitsListener`). Konvertierungen gibt es nicht.
+
+Schritte:
+1. Syntax für Konvertierungsregeln entwerfen. Prüfen, ob `rules for` (`RulesForDeclarationParser`) wiederverwendbar ist.
+2. Modell: Konvertierungen als gerichteter Graph zwischen Units, mit Faktor oder Funktion. Die Auflösung (direkt, rückwärts, transitiv) festlegen.
+3. Typprüfung: Eine Operation oder Zuweisung zwischen verschiedenen Units ohne passende Regel erzeugt einen Fehler mit Position.
+4. Codegen: Bei gefundener Regel wird die Umrechnung eingefügt. Der Faktor wird als Konstante emittiert.
+5. Fixtures (Pflicht laut Feature-Fixtures-Skill) mit einem Positivfall und einem Negativfall „fehlende Regel“.
+
+Stand: `+` und `-` zwischen gleichen Units arbeiten auf dem Rohwert (`value__`) und liefern wieder die Unit (Test `SameUnitAddition_AddsRawValues`). Mismatch-Prüfung: Ein Operator zwischen verschiedenen Units ohne Regel ist ein Compilerfehler (Test `MixedUnitAddition_WithoutRule_IsCompilerError`).
+
+Offen für die Konvertierung über Regeln (Befunde):
+- Erledigt: Jede Regel erzeugt eine `CompilerGenerated`-Methode `ConvertTo<Einheit>`. Ihr Körper wird direkt aus der Regel kompiliert, ohne AST-Kopie (Test `ConversionRule_CreatesGeneratedConvertMethod`).
+- Erledigt: Skalar-Multiplikation `unit * Zahl` (und umgekehrt) skaliert den Rohwert und behält die Unit (Test `UnitScalarMultiplication_ScalesRawValue`).
+- Offen: Ein Regelkörper behält die Quell-Unit. Das Ergebnis muss in die Ziel-Unit umverpackt werden, sonst ist `to cm(x: m): cm { return x * 100; }` ein Typfehler. `rules-for` steht deshalb als bekannte Lücke.
+- Erledigt: Ein Operator zwischen verschiedenen Units ruft die passende Regel auf, `ConvertTo<linke Unit>` mit dem rechten Operanden. `1 cm + 2 m` ergibt 201 cm (Test `MixedUnitAddition_ConvertsWithRule`). Ohne Regel bleibt der Fehler.
+- Erledigt: Transitivität. Fehlt eine direkte Regel, sucht der Compiler den kürzesten Pfad über Zwischen-Units (Breitensuche über die `ConvertTo`-Methoden) und ruft die Regeln nacheinander auf. `1 cm + 1 km` ergibt 100 001 cm (Test `TransitiveConversion_ChainsRulesThroughMiddleUnit`).
+- Offen: Mehrdeutige Pfade als Fehler. Heute wird bei gleich langen Pfaden der erste gewählt, was ADR 0003 (Folge 6) widerspricht.
+- Erledigt: Typ-Cast `<ausdruck> as unit <einheit>` (Test `CastExpression_ConvertsToNamedUnit`). `as` bleibt ein Schlüsselwort: direkt nach `using` ist es ein Alias, in Ausdrücken ein Cast. Der Cast nutzt die Regeln wie die Umrechnung.
+- Entschieden: Multiplikation zweier Units ist ein Compilerfehler (Test `MultiplyingTwoUnits_IsCompilerError`), weil das Ergebnis (z. B. eine Fläche aus `m * dm`) keine Unit ist. Der Ergebnistyp wird explizit über `as` angegeben, sobald eine Regel dafür existiert. Der Beispielausdruck `(1 m * 1 dm) as unit cm` war nur eine Illustration für den Cast und ist kein eigenes Ziel.
+- Offen: Casts zwischen Units und Nicht-Units (nur Units sind heute unterstützt).
+- Der Regelkörper braucht Skalar-Multiplikation auf Units (`x * 100`), die noch nicht existiert.
+- Parameter: Die Parameterliste kommt über Signature korrekt im Funktionskörper an (Test TwoParameters_BothReachBody).
+- Benötigt: Graph aus den Regeln, Pfadsuche (kürzester Pfad, Fehler bei Mehrdeutigkeit), Aufruf der Regelfunktion im Ausdruck.
+6. Voraussetzung: der bekannte Fehler `unit cm` (NullReferenceException) muss zuerst behoben sein.
+
+Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)):
+- Regeln sind transitiv (cm → m → km gilt automatisch).
+- Regeln sind umkehrbar, sofern eine Umkehrung angegeben ist (`from`). Ohne `from` gilt die Regel nur einseitig.
+- Regeln sind beliebige Funktionen, keine reinen Faktoren.
+- Fehlende Regel ist ein Typfehler; mehrdeutige Pfade sind ebenfalls ein Fehler.
+
+Noch offen:
+- Regelsyntax: Entwurf mit `to`/`from` steht in ADR 0003, Implementierung und Prüfung der Schlüsselwörter offen.
+- Genauigkeit: `double` oder `decimal` (#220).
+
+## Phase 7 – Vordefinierte Einheiten in der Standardbibliothek (geplant)
+
+Ziel: Eine Standardbibliothek mit vordefinierten Einheiten, die ohne eigene Deklaration nutzbar sind.
+
+Heute gibt es keine Standardbibliothek. `Socordia.Runtime` enthält nur das `UnitAttribute`.
+
+Schritte:
+1. Standardbibliothek als eigenen Namespace (`std`) anlegen und mit dem Compiler ausliefern.
+2. Basis-Units deklarieren: `unit <name> of f64;` (Syntax siehe ADR 0003).
+3. Konvertierungsregeln für Länge (mm, cm, m, km), Masse (g, kg) und Zeit (s, min, h) als `rules for`-Blöcke mit `to`/`from` schreiben.
+4. Computer-Einheiten als eigene Familie:
+   - Datengröße binär: B, KiB, MiB, GiB, TiB (1 KiB = 1024 B).
+   - Datengröße dezimal: B, kB, MB, GB, TB (1 kB = 1000 B). Beide Familien bleiben getrennt, damit `KiB` und `kB` nie verwechselt werden.
+   - Pixel: `px` ist keine feste physikalische Länge. Die Umrechnung `px` ↔ `cm` braucht eine Pixeldichte (dpi). Sie wird als Regel mit einem Parameter modelliert, nicht als Konstante.
+   - Weitere: Bit ↔ Byte (8 Bit = 1 B), Frequenz (Hz, kHz, MHz, GHz), Winkel bei Bedarf.
+5. Fixture pro Einheitenfamilie und ein Test, dass eine fehlende Regel einen Typfehler erzeugt. Für die Computer-Einheiten zusätzlich: `KiB` und `kB` dürfen nicht implizit gleichgesetzt werden.
+6. Abhängigkeit: Phase 6 (Typprüfung und Codegen für Regeln) muss zuerst stehen.
+
+Entschieden: Jede Pixel-Umrechnung verlangt die dpi explizit. Es gibt keinen Standardwert (z. B. 96 dpi).
+
+## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (geplant)
+
+Ziel: `async` und `await` in Socordia, abgebildet auf die Runtime-Async-Unterstützung von .NET 11.
+
+Belegt:
+- Cilica stellt `MethodDesc.IsRuntimeAsync` bereit. Die Runtime schreibt den async-Körper und die Rückgabekonvention um, und dieses Feld zeigt es an.
+
+Nicht belegt, vor der Umsetzung zu klären:
+- Wie ein Socordia-`async`-Körper auf die Runtime-Async-Konvention abgebildet wird. Die Bibliothek beschreibt nur das Feld, nicht den Ablauf.
+- Die Sprache hat heute keine async-Syntax. Es gibt weder Schlüsselwort noch Parser-Punkt.
+
+Schritte:
+1. Syntax festlegen: `async func` und `await <Ausdruck>`.
+2. Prüfen, ob `IsRuntimeAsync` für eine Methode mit Socordia-Körper gesetzt werden kann, mit einem Probe-Test gegen die Laufzeit.
+3. Parser, AST und Codegen für `await`.
+4. Fixture (Erfolgsfall) und Fehlerfälle (`await` außerhalb von `async`).
+
+Abhängigkeit: keine harte. Die Phase ist unabhängig von den Unit-Regeln.
+
+## Phase 8 – Type Tags (geplant, später)
+
+Ziel: Compile-Time-Prüfungen an Typen binden, z. B. `NonZero i32` oder `Positive f32`. Ein Wert, der die Bedingung verletzt, ist ein Typfehler.
+
+Standardmäßig sollen in der Basisbibliothek mehrere Tags verfügbar sein (z. B. `NonZero`, `Positive`, `NonNegative`).
+
+Entschieden:
+- Syntax: Tag als Präfix vor dem Typ (`NonZero i32`).
+- Prüfung nur bei Compile-Zeit-Werten. Laufzeitwerte werden nicht geprüft und bekommen keinen Prüfpunkt. Ein Compile-Zeit-Wert, der die Bedingung verletzt, ist ein Compilerfehler.
+
+- Zuweisbarkeit: Ein Tag-Typ ist dem Basistyp zuweisbar (`NonZero i32` → `i32`, eine sichere Verengung). Die Gegenrichtung (`i32` → `NonZero i32`) gilt nur für Compile-Zeit-Werte, die geprüft werden (`let x: NonZero i32 = 5;`). Ein Laufzeitwert ist ein Compilerfehler.
+
+Offen: keine.
+
+Abhängigkeit: Phase 7 (Standardbibliothek), da die Tags dort ausgeliefert werden.
+
 ## Bekannte Fehler (Compiler)
 
 - [ ] **Klassen erzeugen keine Ausgabe:** `class Point { x: i32; y: i32; }` führt zu keiner DLL (Exit 0, aber keine Datei). Bereits auf `e045dbb1` vorhanden, also nicht durch die Cilica-Umstellung verursacht.

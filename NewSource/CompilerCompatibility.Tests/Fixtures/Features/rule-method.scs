@@ -1,0 +1,5 @@
+unit cm of f64;
+rules for cm {
+    to cm(x: unit cm): unit cm { return x; }
+}
+func main() { }

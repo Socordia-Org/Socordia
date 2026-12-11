@@ -1,7 +1,8 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.Core;
 using Socordia.CodeAnalysis.Core.Attributes;
+using Socordia.CodeAnalysis.Parsing.ParsePoints;
 using System.Reflection;
 
 namespace Socordia.CodeAnalysis.Parsing;
@@ -89,6 +90,14 @@ public static class Expression
             }
 
             var operatorToken = parser.Iterator.NextToken();
+
+            // The right side of `as` is a type, not an expression.
+            if (operatorToken.Type == TokenType.As)
+            {
+                left = new CastExpression(left, TypeNameParser.Parse(parser));
+                continue;
+            }
+
             var right = Parse(parser, parsePoints, precedence);
 
             left = new BinaryOperatorExpression(operatorToken.Text, left, right);

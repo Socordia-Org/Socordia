@@ -46,7 +46,8 @@
         />
 
         <ItemGroup>
-            <OutputFiles Include="$(OutputPath)\**\*.dll"/>
+            <!-- Only the assembly this compilation produced, not every DLL in the output folder. -->
+            <OutputFiles Include="@(IntermediateAssembly)"/>
         </ItemGroup>
 
         <Copy SourceFiles="@(OutputFiles)" DestinationFolder="$(IntermediateOutputPath)\refint\%(RecursiveDir)" OverwriteReadOnlyFiles="true"/>

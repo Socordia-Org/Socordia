@@ -1,0 +1,4 @@
+unit cm of f64;
+unit m of f64;
+func add(a: unit cm, b: unit m): unit cm { return a + b; }
+func main() { }

@@ -32,7 +32,7 @@ public sealed partial class Parser
     public void AddError(string message)
     {
         Messages.Add(Message.Error(message,
-            Document.CreatePosition(Iterator.Position, Iterator.Current.Text.Length,
+            Document.SafePosition(Iterator.Position, Iterator.Current.Text.Length,
                 Iterator.Current.Line, Iterator.Current.Column)));
     }
 

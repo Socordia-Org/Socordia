@@ -6,7 +6,11 @@ public sealed class SaveModuleStage : IHandler<Driver, Driver>
 {
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
     {
-        context.Compilation.Module.Save(context.Settings.OutputPath, context.Settings.DebugSymbols);
+        // Do not write an assembly when errors were recorded; it would be invalid or misleading.
+        if (!context.HasErrors)
+        {
+            context.Compilation.Module.Save(context.Settings.OutputPath, context.Settings.DebugSymbols);
+        }
 
         return await next.Invoke(context);
     }

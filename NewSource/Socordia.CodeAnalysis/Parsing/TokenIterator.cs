@@ -1,4 +1,4 @@
-﻿using MrKWatkins.Ast.Position;
+using MrKWatkins.Ast.Position;
 using Socordia.CodeAnalysis.Core.Attributes;
 using System.Reflection;
 
@@ -75,16 +75,18 @@ public sealed class TokenIterator
             return NextToken();
         }
 
-        var pos = _document.CreatePosition(Current.Start, Current.Text.Length, Current.Line, Current.Column);
-
         Messages.Add(
             Message.Error($"Expected '{GetTokenRepresentation(kind)}' but got '{GetTokenRepresentation(Current.Type)}'",
-                pos));
+                ErrorPosition()));
 
         NextToken();
 
         return Token.Invalid;
     }
+
+    // Positions past the end of the document (typically at EOF) would throw, so clamp them to the document.
+    private TextFilePosition ErrorPosition() =>
+        _document.SafePosition(Current.Start, Current.Text.Length, Current.Line, Current.Column);
 
     public Token NextToken()
     {
