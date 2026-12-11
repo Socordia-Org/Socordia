@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Socordia.Build.Tasks\Socordia.Sdk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="Fixtures\**\*.scs">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
