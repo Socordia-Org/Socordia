@@ -15,7 +15,7 @@ public class FeatureFixtureTests
         ["union"] = "union declaration fails in the parser (column index error)",
         ["delegate"] = "delegate declaration is not implemented",
         ["initializer-list"] = "initializer list is not implemented",
-        ["rules-for"] = "unit scalar multiplication (x * 100) is not implemented (docs/ROADMAP.md, Phase 6)",
+        ["rules-for"] = "a rule body keeps the source unit; its result must be rewrapped in the target unit (docs/ROADMAP.md, Phase 6)",
         ["sizeof"] = "sizeof is not implemented",
         ["tuple"] = "tuple expression is not implemented",
     };

@@ -1,0 +1,3 @@
+unit cm of f64;
+func scale(a: unit cm): unit cm { return a * 100; }
+func main() { }

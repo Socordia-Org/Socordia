@@ -130,4 +130,19 @@ public class FeatureTests
         Assert.Single(method!.GetParameters());
         Assert.Contains(method.GetCustomAttributesData(), a => a.AttributeType.Name == "CompilerGeneratedAttribute");
     }
+
+    // Multiplying a unit by a number scales its raw value and keeps the unit.
+    [Fact]
+    public void UnitScalarMultiplication_ScalesRawValue()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-scale.scs")));
+        var unit = FindType(asm, "Cm");
+        var scale = FindType(asm, "Globals").GetMethod("scale")!;
+
+        var input = Activator.CreateInstance(unit, [2.5])!;
+        var result = scale.Invoke(null, [input])!;
+
+        var raw = unit.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(250.0, raw);
+    }
 }

@@ -95,6 +95,17 @@ public partial class Utils
         return new Undef(PrimType.Void);
     }
 
+    // Multiplies a unit by a plain number: the number is converted to the raw type, the unit keeps its type.
+    private static Value CreateUnitScalarMultiply(TypeDef unit, Value unitValue, Value scalar, BodyCompilation compilation)
+    {
+        var valueField = unit.Fields.Single(f => f.Name == "value__");
+        var rawUnit = compilation.Builder.CreateFieldLoad(valueField, unitValue);
+        var rawScalar = compilation.Builder.Emit(new ConvertInst(scalar, valueField.Type));
+
+        var raw = compilation.Builder.CreateMul(rawUnit, rawScalar);
+        return compilation.Builder.CreateNewObj(unit.FindMethod(".ctor"), raw);
+    }
+
     // Adds or subtracts two values of the same unit on their raw value__ fields and wraps the result again.
     private static Value CreateUnitArithmetic(string op, TypeDef unit, Value left, Value right, BodyCompilation compilation)
     {
@@ -127,6 +138,18 @@ public partial class Utils
             && (binary.Operator == "+" || binary.Operator == "-"))
         {
             return CreateUnitArithmetic(binary.Operator, unit, left, right, compilation);
+        }
+
+        // unit * number and number * unit scale the unit and keep its type.
+        if (binary.Operator == "*" && left.ResultType is TypeDef scaledUnit && scaledUnit.IsUnitType()
+            && right.ResultType is PrimType)
+        {
+            return CreateUnitScalarMultiply(scaledUnit, left, right, compilation);
+        }
+        if (binary.Operator == "*" && right.ResultType is TypeDef scaledRight && scaledRight.IsUnitType()
+            && left.ResultType is PrimType)
+        {
+            return CreateUnitScalarMultiply(scaledRight, right, left, compilation);
         }
 
         if (left.ResultType.TryGetOperator(binary.Operator, out var method, left.ResultType, right.ResultType))

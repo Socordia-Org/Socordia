@@ -163,7 +163,8 @@ Stand: `+` und `-` zwischen gleichen Units arbeiten auf dem Rohwert (`value__`) 
 
 Offen für die Konvertierung über Regeln (Befunde):
 - Erledigt: Jede Regel erzeugt eine `CompilerGenerated`-Methode `ConvertTo<Einheit>`. Ihr Körper wird direkt aus der Regel kompiliert, ohne AST-Kopie (Test `ConversionRule_CreatesGeneratedConvertMethod`).
-- Offen: `x * 100` (Skalar-Multiplikation auf Units) fehlt; `rules-for` steht deshalb als bekannte Lücke.
+- Erledigt: Skalar-Multiplikation `unit * Zahl` (und umgekehrt) skaliert den Rohwert und behält die Unit (Test `UnitScalarMultiplication_ScalesRawValue`).
+- Offen: Ein Regelkörper behält die Quell-Unit. Das Ergebnis muss in die Ziel-Unit umverpackt werden, sonst ist `to cm(x: m): cm { return x * 100; }` ein Typfehler. `rules-for` steht deshalb als bekannte Lücke.
 - Offen: Konvertierung im Ausdruck. Die Methode existiert, aber ein Mismatch-Operator ruft sie noch nicht auf.
 - Der Regelkörper braucht Skalar-Multiplikation auf Units (`x * 100`), die noch nicht existiert.
 - Parameter: Die Parameterliste kommt über Signature korrekt im Funktionskörper an (Test TwoParameters_BothReachBody).
