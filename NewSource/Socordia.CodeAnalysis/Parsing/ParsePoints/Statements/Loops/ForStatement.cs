@@ -12,7 +12,7 @@ public sealed class ForStatement : IParsePoint
         var keywordToken = iterator.Prev;
         var varExpr = Expression.Parse(parser);
 
-        TypeName type = null;
+        AstNode type = new EmptyNode();
 
         if (iterator.Current.Type == TokenType.Colon)
         {
