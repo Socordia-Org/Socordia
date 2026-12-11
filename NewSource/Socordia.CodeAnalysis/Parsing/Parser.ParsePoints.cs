@@ -1,4 +1,4 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Parsing.ParsePoints;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Expressions;
@@ -35,7 +35,7 @@ public sealed partial class Parser
         /*  AddDeclarationParsePoint<ConstructorDeclarationParser>(TokenType.Constructor);
           AddDeclarationParsePoint<DestructorDeclaration>(TokenType.Destructor);
           AddDeclarationParsePoint<BitFieldDeclaration>(TokenType.Bitfield);
-          AddDeclarationParsePoint<MacroDeclaration>(TokenType.Macro);
+          AddDeclarationParsePoint<MacroDeclarationParser>(TokenType.Macro);
           AddDeclarationParsePoint<ImplementationDeclaration>(TokenType.Implement);*/
         // AddDeclarationParsePoint<MacroBlockDeclaration>(TokenType.Identifier);
 
@@ -122,7 +122,7 @@ public sealed partial class Parser
             return parsePoints[type](Iterator, this);
         }
 
-        var pos = Document.CreatePosition(oldPos,
+        var pos = Document.SafePosition(oldPos,
             Iterator.Current.Text.Length, Iterator.Current.Line, Iterator.Current.Column);
 
         AddError("Unexpected Expression " + Iterator.Current.Text, pos);
