@@ -1,0 +1,9 @@
+﻿func ptr(): i32*
+{
+
+}
+func prim(): i32
+{
+
+}
+func main() { }
