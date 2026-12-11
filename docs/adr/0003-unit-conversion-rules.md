@@ -54,7 +54,7 @@ Die Standardbibliothek (Roadmap Phase 7) liefert Einheiten und ihre Umrechnungen
 ### Computer-Einheiten
 
 - **Binär und dezimal sind getrennte Familien.** `KiB` (1024 B) und `kB` (1000 B) sind verschiedene Units. Es gibt keine implizite Umrechnung zwischen ihnen, außer über eine explizite Regel mit Faktor.
-- **Pixel braucht einen Kontext.** `px` ist keine feste Länge. Die Umrechnung zu physikalischen Längen ist eine Funktion mit Pixeldichte als Parameter. Kein stiller Standardwert (z. B. 96 dpi).
+- **Pixel braucht einen Kontext.** `px` ist keine feste Länge. Die Umrechnung zu physikalischen Längen ist eine Funktion mit Pixeldichte als Parameter. Kein stiller Standardwert (z. B. 96 dpi). Entschieden: Jede Pixel-Umrechnung verlangt die dpi explizit.
 
 ## Offene Punkte
 

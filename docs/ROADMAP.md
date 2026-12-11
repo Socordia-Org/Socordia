@@ -188,7 +188,7 @@ Schritte:
 5. Fixture pro Einheitenfamilie und ein Test, dass eine fehlende Regel einen Typfehler erzeugt. Für die Computer-Einheiten zusätzlich: `KiB` und `kB` dürfen nicht implizit gleichgesetzt werden.
 6. Abhängigkeit: Phase 6 (Typprüfung und Codegen für Regeln) muss zuerst stehen.
 
-Offen: Ob Pixel-Umrechnung eine Standard-dpi (96) annimmt oder jede Umrechnung explizit eine dpi verlangt. Vorschlag: explizit, damit kein stiller Standardwert wirkt.
+Entschieden: Jede Pixel-Umrechnung verlangt die dpi explizit. Es gibt keinen Standardwert (z. B. 96 dpi).
 
 ## Bekannte Fehler (Compiler)
 
