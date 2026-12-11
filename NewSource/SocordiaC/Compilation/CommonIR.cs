@@ -68,7 +68,9 @@ public class CommonIR
 
     public static MethodDef GenerateCtor(TypeDef type)
     {
-        var parameters = new List<ParamDef> { new(new TypeSig(type), "this") };
+        // Structs are initialized through a managed pointer to `this`, classes through the reference.
+        var thisType = type.IsValueType ? new TypeSig(type.CreateByref()) : new TypeSig(type);
+        var parameters = new List<ParamDef> { new(thisType, "this") };
 
         foreach (var field in type.Fields)
         {

@@ -12,29 +12,33 @@ public class CollectDUsListener : Listener<Driver, AstNode, DiscriminatedUnionDe
 {
     protected override void ListenToNode(Driver context, DiscriminatedUnionDeclaration node)
     {
+        // Emitted in the same shape as a .NET 11 union: a sealed struct marked with
+        // System.Runtime.CompilerServices.UnionAttribute, holding one value per case.
         var ns = context.GetNamespaceOf(node);
-        var baseType =
+        var unionType =
             context.Compilation.Module.CreateType(ns, node.Name,
-                Utils.GetTypeModifiers(node) | TypeAttributes.Abstract);
-        baseType.AddCompilerGeneratedAttribute(context.Compilation);
+                Utils.GetTypeModifiers(node) | TypeAttributes.Sealed | TypeAttributes.SequentialLayout);
+        unionType.SetBaseType(context.KnownTypes.ValueType);
+        unionType.AddCompilerGeneratedAttribute(context.Compilation);
+        unionType.AddUnionAttribute(context.Compilation);
 
         foreach (var child in node.Children.OfType<DiscriminatedType>())
         {
-            var childType = baseType.CreateNestedType(child.Name,
-                Utils.GetTypeModifiers(node), baseType: baseType);
-            childType.AddCompilerGeneratedAttribute(context.Compilation);
+            var caseType = unionType.CreateNestedType(child.Name,
+                Utils.GetTypeModifiers(node), baseType: context.KnownTypes.ValueType);
+            caseType.AddCompilerGeneratedAttribute(context.Compilation);
 
             foreach (var parameter in child.Children.OfType<ParameterDeclaration>())
             {
-                childType.CreateField(parameter.Name, new TypeSig(Utils.GetTypeFromNode(parameter.Type, baseType)),
+                caseType.CreateField(parameter.Name, new TypeSig(Utils.GetTypeFromNode(parameter.Type, unionType)),
                     Utils.GetFieldModifiers(parameter));
             }
 
-            var ctor = CommonIR.GenerateCtor(childType);
+            var ctor = CommonIR.GenerateCtor(caseType);
             ctor.AddCompilerGeneratedAttribute(context.Compilation);
         }
 
-        Utils.EmitAnnotations(node, baseType);
+        Utils.EmitAnnotations(node, unionType);
     }
 
     protected override bool ShouldListenToChildren(Driver context, DiscriminatedUnionDeclaration node)

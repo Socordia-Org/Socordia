@@ -15,6 +15,16 @@ public static class Extensions
         }
     }
 
+    public static void AddUnionAttribute(this ModuleEntity entity, Cilica.Compilation compilation)
+    {
+        entity.GetCustomAttribs(false)
+            .Add(new CustomAttrib(
+                    compilation.Resolver.Import(typeof(System.Runtime.CompilerServices.UnionAttribute))
+                        .FindMethod(".ctor")
+                )
+            );
+    }
+
     public static void AddCompilerGeneratedAttribute(this ModuleEntity entity, Cilica.Compilation compilation)
     {
         entity.GetCustomAttribs(false)
