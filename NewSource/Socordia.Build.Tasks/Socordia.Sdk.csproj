@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <IsTool>true</IsTool>
@@ -36,7 +36,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="DistIL.Core" Version="0.13.0-preview"/>
+        <PackageReference Include="Cilica.Core" Version="0.20.8-preview"/>
         <PackageReference Include="Microsoft.Build.Framework" Version="17.12.6"/>
         <PackageReference Include="Microsoft.Build.Tasks.Core" Version="17.12.6"/>
         <PackageReference Include="Microsoft.Build.Utilities.Core" Version="17.12.6"/>
@@ -44,7 +44,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\SocordiaC\SocordiaC.csproj"/>
-        <PackageReference Include="LanguageSdk.Templates.Core" Version="1.9.0"/>
+        <ProjectReference Include="..\..\..\LanguageSdk.Templates\LanguageSdk.Templates.Core\LanguageSdk.Templates.Core.csproj"/>
     </ItemGroup>
 
 </Project>
