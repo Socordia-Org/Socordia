@@ -115,6 +115,14 @@ public partial class Utils
         var left = CreateValue(binary.Left, compilation);
         var right = CreateValue(binary.Right, compilation);
 
+        // Different units never combine without a conversion rule. Keep the left value so typing continues.
+        if (left.ResultType is TypeDef leftUnit && right.ResultType is TypeDef rightUnit
+            && leftUnit.IsUnitType() && rightUnit.IsUnitType() && leftUnit != rightUnit)
+        {
+            binary.AddError($"Cannot apply '{binary.Operator}' to units '{leftUnit.Name}' and '{rightUnit.Name}' without a conversion rule");
+            return left;
+        }
+
         if (left.ResultType is TypeDef unit && unit.IsUnitType() && left.ResultType == right.ResultType
             && (binary.Operator == "+" || binary.Operator == "-"))
         {

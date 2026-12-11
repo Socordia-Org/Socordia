@@ -159,7 +159,7 @@ Schritte:
 4. Codegen: Bei gefundener Regel wird die Umrechnung eingefügt. Der Faktor wird als Konstante emittiert.
 5. Fixtures (Pflicht laut Feature-Fixtures-Skill) mit einem Positivfall und einem Negativfall „fehlende Regel“.
 
-Stand: `+` und `-` zwischen gleichen Units arbeiten auf dem Rohwert (`value__`) und liefern wieder die Unit (Test `SameUnitAddition_AddsRawValues`). Offen für Schritt 3: die Mismatch-Prüfung bei verschiedenen Units, die erst mit den Regeln sinnvoll ist.
+Stand: `+` und `-` zwischen gleichen Units arbeiten auf dem Rohwert (`value__`) und liefern wieder die Unit (Test `SameUnitAddition_AddsRawValues`). Mismatch-Prüfung: Ein Operator zwischen verschiedenen Units ohne Regel ist ein Compilerfehler (Test `MixedUnitAddition_WithoutRule_IsCompilerError`). Offen: Konvertierung über Regeln, damit `cm + m` mit einer Regel gültig wird.
 6. Voraussetzung: der bekannte Fehler `unit cm` (NullReferenceException) muss zuerst behoben sein.
 
 Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)):

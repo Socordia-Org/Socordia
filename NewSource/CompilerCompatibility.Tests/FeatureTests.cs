@@ -86,4 +86,13 @@ public class FeatureTests
         var raw = unit.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
         Assert.Equal(5.5, raw);
     }
+
+    // Units without a conversion rule between them cannot be combined.
+    [Fact]
+    public void MixedUnitAddition_WithoutRule_IsCompilerError()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unit-mismatch-add.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("without a conversion rule", ex.Message);
+    }
 }
