@@ -154,17 +154,67 @@ public partial class Utils
             return null;
         }
 
-        // Search by name and parameter type, the same way other lookups in the project do. A missing rule
-        // yields null instead of an exception.
-        var convertName = "ConvertTo" + to.Name;
-        var convert = globals.Methods.FirstOrDefault(m => m.Name.ToString() == convertName
-            && m.Params.Count() == 1 && m.Params.First().Type.ToString() == from.Name);
-        if (convert is null)
+        // Every ConvertTo<unit> method is one edge from its parameter unit to its return unit. A missing
+        // path yields null instead of an exception.
+        var path = FindConversionPath(globals, from.Name, to.Name);
+        if (path is null)
         {
             return null;
         }
 
-        return compilation.Builder.CreateCall(convert, value);
+        var current = value;
+        foreach (var convert in path)
+        {
+            current = compilation.Builder.CreateCall(convert, current);
+        }
+
+        return current;
+    }
+
+    // Breadth-first search over the rule edges. Returns the rule methods to call in order, or null when
+    // the target is unreachable. Shortest path first, so the chain is the shortest one.
+    private static List<MethodDef>? FindConversionPath(TypeDef globals, string from, string to)
+    {
+        var edges = globals.Methods
+            .Where(m => m.Name.ToString().StartsWith("ConvertTo") && m.Params.Count() == 1)
+            .ToList();
+
+        var previous = new Dictionary<string, (string Unit, MethodDef Rule)>();
+        var queue = new Queue<string>();
+        queue.Enqueue(from);
+        var visited = new HashSet<string> { from };
+
+        while (queue.Count > 0)
+        {
+            var unit = queue.Dequeue();
+            if (unit == to)
+            {
+                break;
+            }
+
+            foreach (var rule in edges.Where(m => m.Params.First().Type.ToString() == unit))
+            {
+                var next = rule.ReturnType.ToString();
+                if (visited.Add(next))
+                {
+                    previous[next] = (unit, rule);
+                    queue.Enqueue(next);
+                }
+            }
+        }
+
+        if (!previous.ContainsKey(to))
+        {
+            return null;
+        }
+
+        var path = new List<MethodDef>();
+        for (var unit = to; unit != from; unit = previous[unit].Unit)
+        {
+            path.Insert(0, previous[unit].Rule);
+        }
+
+        return path;
     }
 
     private static Value CreateBinaryValues(BinaryOperatorExpression binary, Value left, Value right, BodyCompilation compilation)

@@ -166,8 +166,8 @@ Offen für die Konvertierung über Regeln (Befunde):
 - Erledigt: Skalar-Multiplikation `unit * Zahl` (und umgekehrt) skaliert den Rohwert und behält die Unit (Test `UnitScalarMultiplication_ScalesRawValue`).
 - Offen: Ein Regelkörper behält die Quell-Unit. Das Ergebnis muss in die Ziel-Unit umverpackt werden, sonst ist `to cm(x: m): cm { return x * 100; }` ein Typfehler. `rules-for` steht deshalb als bekannte Lücke.
 - Erledigt: Ein Operator zwischen verschiedenen Units ruft die passende Regel auf, `ConvertTo<linke Unit>` mit dem rechten Operanden. `1 cm + 2 m` ergibt 201 cm (Test `MixedUnitAddition_ConvertsWithRule`). Ohne Regel bleibt der Fehler.
-- Offen: Umrechnung über mehrere Regeln hinweg (Graph, Transitivität). Heute gilt nur eine direkte Regel.
-- Offen: Mehrdeutige Pfade als Fehler, sobald es mehrere Pfade gibt.
+- Erledigt: Transitivität. Fehlt eine direkte Regel, sucht der Compiler den kürzesten Pfad über Zwischen-Units (Breitensuche über die `ConvertTo`-Methoden) und ruft die Regeln nacheinander auf. `1 cm + 1 km` ergibt 100 001 cm (Test `TransitiveConversion_ChainsRulesThroughMiddleUnit`).
+- Offen: Mehrdeutige Pfade als Fehler. Heute wird bei gleich langen Pfaden der erste gewählt, was ADR 0003 (Folge 6) widerspricht.
 - Der Regelkörper braucht Skalar-Multiplikation auf Units (`x * 100`), die noch nicht existiert.
 - Parameter: Die Parameterliste kommt über Signature korrekt im Funktionskörper an (Test TwoParameters_BothReachBody).
 - Benötigt: Graph aus den Regeln, Pfadsuche (kürzester Pfad, Fehler bei Mehrdeutigkeit), Aufruf der Regelfunktion im Ausdruck.

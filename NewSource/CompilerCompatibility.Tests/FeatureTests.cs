@@ -180,4 +180,21 @@ public class FeatureTests
         var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
         Assert.Equal(201.0, raw);
     }
+
+    // Units connected only through a middle unit convert along the chain: 1 km is 100000 cm.
+    [Fact]
+    public void TransitiveConversion_ChainsRulesThroughMiddleUnit()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "transitive-units.scs")));
+        var cm = FindType(asm, "Cm");
+        var km = FindType(asm, "Km");
+        var add = FindType(asm, "Globals").GetMethod("add")!;
+
+        var a = Activator.CreateInstance(cm, [1.0])!;
+        var b = Activator.CreateInstance(km, [1.0])!;
+        var result = add.Invoke(null, [a, b])!;
+
+        var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(100001.0, raw);
+    }
 }
