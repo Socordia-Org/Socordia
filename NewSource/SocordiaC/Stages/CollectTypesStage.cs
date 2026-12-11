@@ -1,3 +1,7 @@
+using Cilica.AsmIO;
+using Cilica.CodeGen.Cil;
+using Cilica.IR;
+using Cilica.IR.Utils;
 using Flo;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
@@ -53,6 +57,30 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             }
         }
 
+        EmitGlobalInitializers(context);
+
         return await next.Invoke(context);
+    }
+
+    // Stores each literal global's value in a static constructor of its owning Globals type.
+    private static void EmitGlobalInitializers(Driver context)
+    {
+        foreach (var group in context.GlobalInitializers.GroupBy(i => i.Field.DeclaringType))
+        {
+            var cctor = group.Key.CreateMethod(".cctor", new TypeSig(PrimType.Void), [],
+                System.Reflection.MethodAttributes.Static | System.Reflection.MethodAttributes.SpecialName
+                | System.Reflection.MethodAttributes.RTSpecialName);
+            cctor.Body = new MethodBody(cctor);
+
+            var builder = new IRBuilder(cctor.Body.CreateBlock());
+            foreach (var (field, value) in group)
+            {
+                // Static fields take no instance operand.
+                builder.CreateFieldStore(field, null!, value);
+            }
+
+            builder.Emit(new ReturnInst());
+            cctor.ILBody = ILGenerator.GenerateCode(cctor.Body);
+        }
     }
 }

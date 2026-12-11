@@ -17,28 +17,11 @@ public class CollectGlobalVariablesListener : Listener<Driver, AstNode, Variable
         var varType = Utils.GetTypeFromNode(node.Type, type);
         var field = type.CreateField(node.Name, varType, FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.InitOnly | FieldAttributes.HasDefault);
 
+        // Initialized static readonly fields only get their value from the type initializer (.cctor),
+        // so the value is recorded here and stored there once all globals are known.
         if (node.Initializer is LiteralNode literal)
         {
-            var valueConst = Utils.CreateLiteral(literal.Value);
-
-            SetValue(valueConst, field);
-        }
-        //Todo: add field value when its valetype then defaultvalue, otherwise use static ctor
-    }
-
-    private static void SetValue(Value valueConst, FieldDef field)
-    {
-        if (valueConst is ConstInt ci)
-        {
-            field.DefaultValue = ci.Value;
-        }
-        else if (valueConst is ConstFloat cf)
-        {
-            field.DefaultValue = cf.Value;
-        }
-        else if (valueConst is ConstString cs)
-        {
-            field.DefaultValue = cs.Value;
+            context.GlobalInitializers.Add((field, Utils.CreateLiteral(literal.Value)));
         }
     }
 

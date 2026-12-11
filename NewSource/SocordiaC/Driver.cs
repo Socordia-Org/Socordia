@@ -1,5 +1,6 @@
 using Cilica;
 using Cilica.AsmIO;
+using Cilica.IR;
 using Flo;
 using LanguageSdk.Templates.Core;
 using Socordia.CodeAnalysis.AST;
@@ -25,6 +26,7 @@ public class Driver
     public Optimizer Optimizer { get; set; }
     public List<Message> Messages { get; set; } = [];
     public List<CompilationUnit> Trees { get; set; } = [];
+    public List<(FieldDef Field, Value Value)> GlobalInitializers { get; } = [];
 
     public static Driver Create(DriverSettings settings)
     {
