@@ -35,7 +35,10 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
 
             if (!node.Children[1].HasChildren)
             {
-                builder.Emit(new ReturnInst());
+                // A body-less function must still return a value matching its signature.
+                builder.Emit(def.ReturnType == PrimType.Void
+                    ? new ReturnInst()
+                    : new ReturnInst(builder.CreateDefaultOf(def.ReturnType)));
             }
             else
             {
