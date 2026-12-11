@@ -95,10 +95,31 @@ public partial class Utils
         return new Undef(PrimType.Void);
     }
 
+    // Adds or subtracts two values of the same unit on their raw value__ fields and wraps the result again.
+    private static Value CreateUnitArithmetic(string op, TypeDef unit, Value left, Value right, BodyCompilation compilation)
+    {
+        var valueField = unit.Fields.Single(f => f.Name == "value__");
+        var rawLeft = compilation.Builder.CreateFieldLoad(valueField, left);
+        var rawRight = compilation.Builder.CreateFieldLoad(valueField, right);
+
+        var raw = op == "+"
+            ? compilation.Builder.CreateAdd(rawLeft, rawRight)
+            : compilation.Builder.CreateSub(rawLeft, rawRight);
+
+        var ctor = unit.FindMethod(".ctor");
+        return compilation.Builder.CreateNewObj(ctor, raw);
+    }
+
     private static Value CreateBinary(BinaryOperatorExpression binary, BodyCompilation compilation)
     {
         var left = CreateValue(binary.Left, compilation);
         var right = CreateValue(binary.Right, compilation);
+
+        if (left.ResultType is TypeDef unit && unit.IsUnitType() && left.ResultType == right.ResultType
+            && (binary.Operator == "+" || binary.Operator == "-"))
+        {
+            return CreateUnitArithmetic(binary.Operator, unit, left, right, compilation);
+        }
 
         if (left.ResultType.TryGetOperator(binary.Operator, out var method, left.ResultType, right.ResultType))
         {

@@ -70,4 +70,20 @@ public class FeatureTests
         var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
         Assert.Contains("Cannot return none from a function that returns a value", ex.Message);
     }
+
+    // Adding two values of the same unit adds their raw values and keeps the unit.
+    [Fact]
+    public void SameUnitAddition_AddsRawValues()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-add-same.scs")));
+        var unit = FindType(asm, "Cm");
+        var add = FindType(asm, "Globals").GetMethod("add")!;
+
+        var a = Activator.CreateInstance(unit, [2.0])!;
+        var b = Activator.CreateInstance(unit, [3.5])!;
+        var result = add.Invoke(null, [a, b])!;
+
+        var raw = unit.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(5.5, raw);
+    }
 }
