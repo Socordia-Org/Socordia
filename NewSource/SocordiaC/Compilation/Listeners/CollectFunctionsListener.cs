@@ -1,9 +1,9 @@
-using DistIL.AsmIO;
+using Cilica.AsmIO;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using System.Reflection;
-using MethodBody = DistIL.IR.MethodBody;
+using MethodBody = Cilica.IR.MethodBody;
 
 namespace SocordiaC.Compilation.Listeners;
 

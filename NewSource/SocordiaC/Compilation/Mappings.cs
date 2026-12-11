@@ -1,4 +1,4 @@
-using DistIL.AsmIO;
+using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST.Declarations;
 
 namespace SocordiaC.Compilation;

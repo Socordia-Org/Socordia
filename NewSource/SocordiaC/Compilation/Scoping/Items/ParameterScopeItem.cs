@@ -1,5 +1,5 @@
-﻿using DistIL.AsmIO;
-using DistIL.IR;
+using Cilica.AsmIO;
+using Cilica.IR;
 using System.Reflection;
 
 namespace SocordiaC.Compilation.Scoping.Items;

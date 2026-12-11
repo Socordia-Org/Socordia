@@ -1,4 +1,4 @@
-using DistIL.IR;
+using Cilica.IR;
 
 namespace SocordiaC.Compilation;
 

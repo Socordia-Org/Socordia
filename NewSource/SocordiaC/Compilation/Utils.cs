@@ -1,4 +1,4 @@
-using DistIL.AsmIO;
+using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Literals;

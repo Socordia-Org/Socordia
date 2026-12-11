@@ -1,5 +1,5 @@
-using DistIL.AsmIO;
-using DistIL.IR;
+using Cilica.AsmIO;
+using Cilica.IR;
 using Socordia.CodeAnalysis.AST;
 using System.Runtime.CompilerServices;
 
@@ -15,7 +15,7 @@ public static class Extensions
         }
     }
 
-    public static void AddCompilerGeneratedAttribute(this ModuleEntity entity, DistIL.Compilation compilation)
+    public static void AddCompilerGeneratedAttribute(this ModuleEntity entity, Cilica.Compilation compilation)
     {
         entity.GetCustomAttribs(false)
             .Add(new CustomAttrib(

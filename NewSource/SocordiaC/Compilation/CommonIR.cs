@@ -1,9 +1,9 @@
-using DistIL.AsmIO;
-using DistIL.CodeGen.Cil;
-using DistIL.IR;
-using DistIL.IR.Utils;
+using Cilica.AsmIO;
+using Cilica.CodeGen.Cil;
+using Cilica.IR;
+using Cilica.IR.Utils;
 using System.Reflection;
-using MethodBody = DistIL.IR.MethodBody;
+using MethodBody = Cilica.IR.MethodBody;
 
 namespace SocordiaC.Compilation;
 

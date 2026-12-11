@@ -1,5 +1,5 @@
-using DistIL.AsmIO;
-using DistIL.IR;
+using Cilica.AsmIO;
+using Cilica.IR;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;

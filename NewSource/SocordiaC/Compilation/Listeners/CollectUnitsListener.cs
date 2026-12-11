@@ -1,7 +1,7 @@
-using DistIL.AsmIO;
-using DistIL.CodeGen.Cil;
-using DistIL.IR;
-using DistIL.IR.Utils;
+using Cilica.AsmIO;
+using Cilica.CodeGen.Cil;
+using Cilica.IR;
+using Cilica.IR.Utils;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
@@ -9,7 +9,7 @@ using Socordia.CodeAnalysis.Parsing;
 using Socordia.Compilation;
 using Socordia.Core.CompilerService;
 using System.Reflection;
-using MethodBody = DistIL.IR.MethodBody;
+using MethodBody = Cilica.IR.MethodBody;
 
 namespace SocordiaC.Compilation.Listeners;
 

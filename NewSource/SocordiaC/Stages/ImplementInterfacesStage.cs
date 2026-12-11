@@ -1,4 +1,4 @@
-using DistIL.AsmIO;
+using Cilica.AsmIO;
 using Flo;
 using Socordia.CodeAnalysis.AST.Declarations;
 using SocordiaC.Compilation;
@@ -33,7 +33,7 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
         return await next.Invoke(context);
     }
 
-    private static TypeDesc GetBaseType(ClassDeclaration node, DistIL.Compilation compilation)
+    private static TypeDesc GetBaseType(ClassDeclaration node, Cilica.Compilation compilation)
     {
         if (node.BaseType == null)
         {

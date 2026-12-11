@@ -1,7 +1,7 @@
-using DistIL.AsmIO;
-using DistIL.CodeGen.Cil;
-using DistIL.IR;
-using DistIL.IR.Utils;
+using Cilica.AsmIO;
+using Cilica.CodeGen.Cil;
+using Cilica.IR;
+using Cilica.IR.Utils;
 using Flo;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
