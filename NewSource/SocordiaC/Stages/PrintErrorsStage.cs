@@ -11,9 +11,9 @@ public sealed class PrintErrorsStage : IHandler<Driver, Driver>
         var nodesWithError = context.Trees.SelectMany(_ => _.Declarations.ThisAndDescendentsWithErrors).ToArray();
         foreach (var node in nodesWithError)
         {
-            foreach (var text in MessageFormatter.FormatErrors(node))
+            foreach (var error in node.Errors)
             {
-                context.Messages.Add(Socordia.CodeAnalysis.Parsing.Message.Error(text));
+                context.Messages.Add(Socordia.CodeAnalysis.Parsing.Message.Error(error.Text));
             }
         }
 
