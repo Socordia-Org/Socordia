@@ -19,6 +19,7 @@ Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, so
   - `NewSource/Socordia.CodeAnalysis/Socordia.CodeAnalysis.csproj`
   - `NewSource/SocordiaC/SocordiaC.csproj`
 - [x] Im Code werden DistIL-Typen in der Compiler-Pipeline verwendet (u. a. `SocordiaC/Compilation/*`, `SocordiaC/Stages/*`, `SocordiaC/Driver.cs`). Der genaue Umfang muss beim Ersetzen per Build-Fehlerliste ermittelt werden.
+- [x] Zielframework auf **net11.0** umgestellt (Socordia und Templates-Fork).
 - [ ] Cilica ist laut README die Fortsetzung von DistIL. Vor der Umstellung prüfen, ob die API kompatibel ist. Die Umstellung ist vermutlich nicht nur ein Paketwechsel.
 - [x] Verifiziert (Branch `feature/new-backend-sdk` ausgecheckt, .NET-11-SDK vorhanden): `dotnet build NewSource/Socordia.sln` läuft erfolgreich durch (Exit 0, nur Warnungen).
 - [ ] **Bekannter Fehler:** `NewSource/TestProject1` kompiliert nicht. Die Projektreferenz `..\Backlang-Compiler\Backlang-Compiler.csproj` zeigt auf eine Datei, die im `NewSource`-Baum nicht existiert (nur unter `Source/`). Alle Tests sind dadurch blockiert. Die Referenz muss auf `Socordia.CodeAnalysis`/`SocordiaC` umgestellt werden.
@@ -110,7 +111,8 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [ ] #201 discriminated union is implemented
 - [ ] **Discriminated Unions mit C# kompatibel machen.** Stand: C# hat DUs noch **nicht ausgeliefert**. Die Spezifikation ist ein Vorschlag ([csharplang #10399](https://github.com/dotnet/csharplang/issues/10399), Design-Arbeit im LDM). Ausgeliefert ist nur das `union`-Feature (C# 15, Type-Unions). Das Ziel „vollständig kompatibel“ ist deshalb ein bewegliches Ziel.
   - Socordia-Umsetzung: `NewSource/Socordia.CodeAnalysis/AST/Declarations/Types/DU/`, `Parsing/ParsePoints/Declarations/Types/DiscriminatedUnionDeclarationParser.cs`, `SocordiaC/Compilation/Listeners/CollectDUsListener.cs`. Erzeugt eine abstrakte Basisklasse und pro Fall eine verschachtelte Klasse mit Feldern und Konstruktor.
-  - Abweichungen zum C#-Vorschlag (Stand: Proposal): Fälle sind bei C# verschachtelte Records mit `case`-Syntax, Socordia nutzt `| Name(...)`. Bei C# gibt es kontextuelle Konstruktion (`.Some(...)`) und Mustervergleich über `switch`, bei Socordia nicht geprüft. Gleichheit und Hashing sind bei C# vorgesehen, bei Socordia nicht implementiert.
+    - **Befund (.NET 11.0.100 SDK, geprüft):** Type-Unions (union Content(string, object)) kompilieren und laufen. Die Discriminated-Union-Syntax (case Some(...), .Some(...)) ist im SDK **noch nicht verfügbar**. Die DU-Kompatibilität bleibt deshalb offen, bis die Syntax ausgeliefert ist.
+- Abweichungen zum C#-Vorschlag (Stand: Proposal): Fälle sind bei C# verschachtelte Records mit `case`-Syntax, Socordia nutzt `| Name(...)`. Bei C# gibt es kontextuelle Konstruktion (`.Some(...)`) und Mustervergleich über `switch`, bei Socordia nicht geprüft. Gleichheit und Hashing sind bei C# vorgesehen, bei Socordia nicht implementiert.
   - Vorgehen: Zuerst den Vorschlag nach Ausgabe-Stabilisierung verfolgen. Danach Socordia-DUs gegen die dann gültige Spezifikation testen. Das Testprojekt ist dafür aktuell blockiert (siehe Punkt oben).
 - [ ] #203 Ranges are implemented
 - [ ] #204 member functions are implemented
