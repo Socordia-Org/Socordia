@@ -1,11 +1,11 @@
-﻿namespace CompilerCompatibility.Tests;
+namespace CompilerCompatibility.Tests;
 
 // Helpers that invoke the Socordia compiler (SocordiaC) as a process and
 // inspect the emitted assembly by loading it in an isolated context.
 public static class CompilerRunner
 {
     public static string CompilerDll { get; } = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "SocordiaC", "bin", "Debug", "net9.0", "SocordiaC.dll"));
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "SocordiaC", "bin", "Debug", "net10.0", "SocordiaC.dll"));
 
     public static string Compile(string sourceFile)
     {
