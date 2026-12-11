@@ -1,4 +1,4 @@
-﻿using Socordia.CodeAnalysis.Core.Attributes;
+using Socordia.CodeAnalysis.Core.Attributes;
 using Socordia.CodeAnalysis.Parsing.Precedences;
 
 namespace Socordia.CodeAnalysis.Parsing;
@@ -264,5 +264,7 @@ public enum TokenType
     [Keyword("throw")] Throw,
 
     [Keyword("unit")] Unit,
+    [Keyword("to")] To,
+    [Keyword("from")] From,
     DocComment
 }
