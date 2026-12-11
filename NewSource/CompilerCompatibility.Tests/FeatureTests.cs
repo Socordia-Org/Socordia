@@ -162,4 +162,22 @@ public class FeatureTests
         var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
         Assert.Equal(200.0, raw);
     }
+
+    // Adding different units converts the right operand with its rule, so 1 cm + 2 m is 201 cm.
+    [Fact]
+    public void MixedUnitAddition_ConvertsWithRule()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "mixed-unit-add.scs")));
+        var cm = FindType(asm, "Cm");
+        var m = FindType(asm, "M");
+        var add = FindType(asm, "Globals").GetMethod("add")!;
+
+        var a = Activator.CreateInstance(cm, [1.0])!;
+        var b = Activator.CreateInstance(m, [2.0])!;
+        var result = add.Invoke(null, [a, b])!;
+
+        Assert.IsType(cm, result);
+        var raw = cm.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result);
+        Assert.Equal(201.0, raw);
+    }
 }

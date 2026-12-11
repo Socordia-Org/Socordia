@@ -128,14 +128,47 @@ public partial class Utils
         var left = CreateValue(binary.Left, compilation);
         var right = CreateValue(binary.Right, compilation);
 
-        // Different units never combine without a conversion rule. Keep the left value so typing continues.
+        // Different units combine only through a conversion rule from the right unit to the left one.
         if (left.ResultType is TypeDef leftUnit && right.ResultType is TypeDef rightUnit
             && leftUnit.IsUnitType() && rightUnit.IsUnitType() && leftUnit != rightUnit)
         {
-            binary.AddError($"Cannot apply '{binary.Operator}' to units '{leftUnit.Name}' and '{rightUnit.Name}' without a conversion rule");
-            return left;
+            var converted = TryConvertUnit(rightUnit, leftUnit, right, compilation);
+            if (converted is null)
+            {
+                binary.AddError($"Cannot apply '{binary.Operator}' to units '{leftUnit.Name}' and '{rightUnit.Name}' without a conversion rule");
+                return left;
+            }
+
+            return CreateBinaryValues(binary, left, converted, compilation);
         }
 
+        return CreateBinaryValues(binary, left, right, compilation);
+    }
+
+    // Converts a unit value to another unit by calling the conversion rule ConvertTo<target>, if one exists.
+    private static Value? TryConvertUnit(TypeDef from, TypeDef to, Value value, BodyCompilation compilation)
+    {
+        var globals = compilation.Driver.Compilation.Module.FindType(to.Namespace, "Globals");
+        if (globals is null)
+        {
+            return null;
+        }
+
+        // Search by name and parameter type, the same way other lookups in the project do. A missing rule
+        // yields null instead of an exception.
+        var convertName = "ConvertTo" + to.Name;
+        var convert = globals.Methods.FirstOrDefault(m => m.Name.ToString() == convertName
+            && m.Params.Count() == 1 && m.Params.First().Type.ToString() == from.Name);
+        if (convert is null)
+        {
+            return null;
+        }
+
+        return compilation.Builder.CreateCall(convert, value);
+    }
+
+    private static Value CreateBinaryValues(BinaryOperatorExpression binary, Value left, Value right, BodyCompilation compilation)
+    {
         if (left.ResultType is TypeDef unit && unit.IsUnitType() && left.ResultType == right.ResultType
             && (binary.Operator == "+" || binary.Operator == "-"))
         {
