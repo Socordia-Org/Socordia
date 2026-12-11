@@ -1,6 +1,6 @@
 <Project>
 
-    <!-- This file lists all the tasks that ship with Backlang.Sdk -->
+    <!-- This file lists all the tasks that ship with Socordia.Sdk -->
 
     <!--
       NOTE: Listing a <UsingTask> tag in a *.tasks file like this one rather than in a project or targets file

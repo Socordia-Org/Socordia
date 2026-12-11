@@ -21,7 +21,7 @@
         <DefaultProjectTypeGuid>{13B669BE-BB05-4DDF-9536-439F39A36129}</DefaultProjectTypeGuid>
     </PropertyGroup>
 
-    <!-- TODO: Replace with Backlang ProjectSystem GUIDs when developed -->
+    <!-- TODO: Replace with Socordia ProjectSystem GUIDs when developed -->
     <PropertyGroup>
         <LanguageServiceId Condition="'$(LanguageServiceId)'==''">$(DefaultProjectTypeGuid)</LanguageServiceId>
         <AddItemTemplatesGuid Condition="'$(AddItemTemplatesGuid)' == ''">$(DefaultProjectTypeGuid)</AddItemTemplatesGuid>
@@ -29,7 +29,7 @@
         <CmdUIContextGuid Condition="'$(CmdUIContextGuid)' == ''">$(DefaultProjectTypeGuid)</CmdUIContextGuid>
     </PropertyGroup>
 
-    <!-- TODO: Remove CSharp when Backlang support is added in VS -->
+    <!-- TODO: Remove CSharp when Socordia support is added in VS -->
     <PropertyGroup Condition="'$(DisableCSharpProjectSystem)' != 'true'">
         <TemplateLanguage>CSharp</TemplateLanguage>
         <LanguageServiceName>C#</LanguageServiceName>

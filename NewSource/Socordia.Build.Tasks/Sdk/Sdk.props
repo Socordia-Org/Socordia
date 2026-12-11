@@ -1,8 +1,8 @@
 <Project>
 
-    <!-- Indicate whether `Backlang.Sdk` is being used. -->
+    <!-- Indicate whether `Socordia.Sdk` is being used. -->
     <PropertyGroup>
-        <UsingBacklangSdk>true</UsingBacklangSdk>
+        <UsingSocordiaSdk>true</UsingSocordiaSdk>
     </PropertyGroup>
 
     <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.props"/>

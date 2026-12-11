@@ -20,8 +20,8 @@
         <PackageId>Socordia.Sdk</PackageId>
         <Version>0.1.5</Version>
         <PackageType>MSBuildSdk</PackageType>
-        <PackageTags>msbuild sdk Backlang</PackageTags>
-        <Description>MSBuild SDK for Backlang</Description>
+        <PackageTags>msbuild sdk Socordia</PackageTags>
+        <Description>MSBuild SDK for Socordia</Description>
         <DevelopmentDependency>true</DevelopmentDependency>
         <RepositoryUrl>https://github.com/furesoft/compiler-test</RepositoryUrl>
     </PropertyGroup>

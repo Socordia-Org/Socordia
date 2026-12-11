@@ -10,7 +10,7 @@
 
     <ItemGroup>
         <PropertyPageSchema Include="$(MSBuildThisFileDirectory)Rules\Socordia.ProjectItemsSchema.xaml"/>
-        <!-- TODO: Remove CSharp when Backlang support is added in VS -->
+        <!-- TODO: Remove CSharp when Socordia support is added in VS -->
         <ProjectCapability Include="CSharp"/>
         <ProjectCapability Include="Socordia;Managed;ClassDesigner"/>
     </ItemGroup>
