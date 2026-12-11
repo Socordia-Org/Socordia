@@ -128,3 +128,10 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 - Die 19 geschlossenen Issues sind nicht aufgeführt. Die Liste oben enthält nur offene Punkte.
 - Die Issue-Zusammenfassung stammt von den Titeln. Die Beschreibungen wurden nicht einzeln gelesen.
+
+## Phase 5 – Compiler-Kompatibilitätstests (in Arbeit)
+
+- [x] Testprojekt NewSource/CompilerCompatibility.Tests angelegt. Es startet den Compiler (SocordiaC) als Prozess und prüft die erzeugte Assembly.
+- [ ] **Defekt (reproduziert):** Die Ausgabe von scc hello.scs ist keine ladbare Assembly. Die Runtime meldet „The given assembly name was invalid“, und nach einem Namensversuch „Bad IL format“. Die Ursache liegt im Metadaten-/IL-Output von DistIL, nicht im Namen allein. Ein gesetzter AsmName (ModuleDef.AsmName) allein reicht nicht und wurde wieder verworfen.
+- [ ] Vergleich der Metadaten mit einer C#-Referenz (Typen, Methoden, Signaturen) als zweite Testgruppe. Vorlage: System.Reflection.Metadata plus eine Referenz aus einem C#-Projekt.
+- [ ] Ausführung von main als Verhaltenstest, sobald die Ausgabe ladbar ist.
