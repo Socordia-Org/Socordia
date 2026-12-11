@@ -5,6 +5,7 @@ using Cilica.IR.Utils;
 using Flo;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
+using Socordia.Compilation;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Listeners;
 
@@ -70,6 +71,7 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             var cctor = group.Key.CreateMethod(".cctor", new TypeSig(PrimType.Void), [],
                 System.Reflection.MethodAttributes.Static | System.Reflection.MethodAttributes.SpecialName
                 | System.Reflection.MethodAttributes.RTSpecialName);
+            cctor.AddCompilerGeneratedAttribute(context.Compilation);
             cctor.Body = new MethodBody(cctor);
 
             var builder = new IRBuilder(cctor.Body.CreateBlock());

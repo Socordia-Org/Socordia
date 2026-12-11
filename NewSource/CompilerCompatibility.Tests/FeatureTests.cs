@@ -107,4 +107,15 @@ public class FeatureTests
         Assert.Equal(5, add.Invoke(null, [2, 3]));
     }
 
+
+    // Methods the compiler generates itself carry CompilerGenerated, so tools can tell them from user code.
+    [Fact]
+    public void GeneratedStaticConstructor_IsCompilerGenerated()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "global-let.scs")));
+        var cctor = FindType(asm, "Globals").TypeInitializer;
+
+        Assert.NotNull(cctor);
+        Assert.Contains(cctor!.GetCustomAttributesData(), a => a.AttributeType.Name == "CompilerGeneratedAttribute");
+    }
 }
