@@ -9,8 +9,8 @@ description: Upgrade Socordia .NET projects (NewSource and legacy Source) from n
 Alle Projekte auf `net11.0` bringen und der Build bleibt grün.
 
 ## Wo das Zielframework steht
-- `NewSource/Directory.Build.props` setzt `<TargetFramework>net9.0</TargetFramework>` zentral für alle Projekte im neuen Branch. Hier ändern, nicht in jedem Projekt.
-- `NewSource/TestProject1/TestProject1.csproj` setzt net9.0 zusätzlich.
+- `NewSource/Directory.Build.props` setzt `<TargetFramework>net11.0</TargetFramework>` zentral für alle Projekte im neuen Branch (bereits umgestellt). Hier ändern, nicht in jedem Projekt.
+- `NewSource/TestProject1/TestProject1.csproj` ist kaputt (Referenz auf `Backlang-Compiler`) und blockiert Tests.
 - Legacy (`main`): `Source/*/*.csproj`, `VSCode-Extension/LSP/LSP-Server.csproj`, `socordia-templates/socordia-templates.csproj`, `learn-solution/Solution/Solution.scsproj`.
 - Hartkodierte Stellen: `Source/Backlang.Driver/Compiling/Targets/Dotnet/DotNetAssembly.cs` (`SetTargetFramework("net7.0")`), `launch.json`, `launchSettings.json`, `runtimeconfig.json`, `VSCode-Extension/Source/client/src/assets.ts`.
 

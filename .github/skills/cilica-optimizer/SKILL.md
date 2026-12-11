@@ -1,30 +1,27 @@
 ---
 name: cilica-optimizer
-description: Replace DistIL.Core with Cilica in the Socordia compiler (NewSource). Use when asked to swap DistIL for Cilica, add Cilica.Core or Cilica.OptimizerTask, or migrate code that uses DistIL types.
+description: Work with the Cilica IL library in the Socordia compiler (NewSource). Use when adding or updating Cilica.Core, when code needs the Cilica namespaces, or when a DistIL reference reappears.
 ---
 
-# DistIL → Cilica (Socordia)
+# Cilica (Socordia)
 
-## Kontext
-Im Branch `feature/new-backend-sdk` ist `DistIL.Core 0.13.0-preview` eingebunden in:
-- `NewSource/Socordia.Build.Tasks/Socordia.Sdk.csproj`
-- `NewSource/Socordia.CodeAnalysis/Socordia.CodeAnalysis.csproj`
-- `NewSource/SocordiaC/SocordiaC.csproj`
+## Stand
+DistIL ist vollständig durch **Cilica.Core 0.20.8-preview** ersetzt (siehe [ADR 0001](../../../docs/adr/0001-replace-distil-with-cilica.md)). Die API entspricht DistIL bis auf den Namespace (`DistIL.*` → `Cilica.*`).
 
-Cilica ist laut README die Fortsetzung von DistIL. Cilica benötigt **.NET 10+** und ist derzeit experimentell (Prerelease). Siehe [ADR 0001](../../../docs/adr/0001-replace-distil-with-cilica.md).
-
-## Voraussetzung
-- Das Zielframework ist auf net10.0 oder höher. Erst die Skill `dotnet-net11-upgrade` ausführen.
-
-## Schritte
-1. Alle DistIL-Verwendungen erfassen: `grep -rn "DistIL" NewSource --include=*.cs --include=*.csproj`.
-2. Cilica-Paket hinzufügen. Für Analysen/API: `Cilica.Core`. Für Post-Build-Optimierung: `Cilica.OptimizerTask --prerelease`.
-3. DistIL-Referenzen aus den drei csproj-Dateien entfernen.
-4. Bauen und die Fehlerliste nach Typ und Namespace gruppieren. Typen und Methoden einzeln auf das Cilica-Äquivalent abbilden.
-5. Die Optimierung nur auf annotierte Methoden begrenzen (`[Cilica.Attributes.Optimize]`). `CilicaAllMethods` nicht setzen, solange der Nutzen nicht belegt ist.
-6. Tests laufen lassen: `dotnet test NewSource/TestProject1`. Laufzeitverhalten vor und nach der Umstellung vergleichen.
+- Paket fest gepinnt in `SocordiaC.csproj`, `Socordia.CodeAnalysis.csproj`, `Socordia.Sdk.csproj`.
+- `LanguageSdk.Templates.Core` liegt vendored unter `NewSource/LanguageSdk.Templates.Core` und nutzt bereits Cilica.
+- Zielframework: net11.0.
 
 ## Regeln
-- Auf einem eigenen Branch arbeiten, nicht direkt auf `feature/new-backend-sdk`.
-- Wenn Cilica eine Funktion nicht bietet, die DistIL liefert, das im PR dokumentieren und nicht stillschweigend weglassen.
-- Keine Versionen ohne Prüfung auf NuGet festlegen.
+- Keine `DistIL`-Verweise mehr im Code. Prüfen mit `git grep -n DistIL -- NewSource`.
+- Namespaces: `Cilica`, `Cilica.AsmIO`, `Cilica.IR`, `Cilica.Passes`.
+- Optimierungsstufen werden in `Optimizer.DefineDefaults()` definiert, bevor `CreatePassManager` aufgerufen wird. Sonst fehlt die Stufe (`KeyNotFoundException`).
+- Cilica ist experimentell: Version nur bewusst anheben und Kompatibilitätstests laufen lassen.
+
+## Prüfen
+1. `dotnet build NewSource/Socordia.sln`
+2. `dotnet test NewSource/CompilerCompatibility.Tests`
+
+## Offen
+- Optimierte Ausgabe gegen Laufzeitverhalten prüfen (Release-Build).
+- Optimierung auf annotierte Methoden begrenzen (derzeit gesamte Ausgabe).

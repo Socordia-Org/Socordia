@@ -20,7 +20,7 @@ Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, so
   - `NewSource/SocordiaC/SocordiaC.csproj`
 - [x] Im Code werden DistIL-Typen in der Compiler-Pipeline verwendet (u. a. `SocordiaC/Compilation/*`, `SocordiaC/Stages/*`, `SocordiaC/Driver.cs`). Der genaue Umfang muss beim Ersetzen per Build-Fehlerliste ermittelt werden.
 - [x] Zielframework auf **net11.0** umgestellt (Socordia und Templates-Fork).
-- [ ] Cilica ist laut README die Fortsetzung von DistIL. Vor der Umstellung prüfen, ob die API kompatibel ist. Die Umstellung ist vermutlich nicht nur ein Paketwechsel.
+- [x] Cilica ist API-kompatibel zu DistIL (nur Namespace-Umbenennung). Siehe ADR 0001.
 - [x] Verifiziert (Branch `feature/new-backend-sdk` ausgecheckt, .NET-11-SDK vorhanden): `dotnet build NewSource/Socordia.sln` läuft erfolgreich durch (Exit 0, nur Warnungen).
 - [ ] **Bekannter Fehler:** `NewSource/TestProject1` kompiliert nicht. Die Projektreferenz `..\Backlang-Compiler\Backlang-Compiler.csproj` zeigt auf eine Datei, die im `NewSource`-Baum nicht existiert (nur unter `Source/`). Alle Tests sind dadurch blockiert. Die Referenz muss auf `Socordia.CodeAnalysis`/`SocordiaC` umgestellt werden.
 - [ ] Sicherheitswarnungen NU1903 für `Microsoft.Build.Tasks.Core` und `Microsoft.Build.Utilities.Core` 17.12.6 (High). Upgrade auf neuere Version einplanen.
@@ -73,11 +73,11 @@ Tipp: die Skill `dotnet-net11-upgrade` und `dependency-update` beschreiben diese
 
 Entscheidung siehe [ADR 0001](adr/0001-replace-distil-with-cilica.md).
 
-- [ ] Abhängigkeit identifizieren (siehe Phase 1)
-- [ ] `Cilica.OptimizerTask` (Prerelease) bzw. `Cilica.Core` einbinden
-- [ ] Optimierung auf die betroffenen Methoden/Klassen mit `[Cilica.Attributes.Optimize]` beschränken
-- [ ] Build in Release-Modus prüfen und Laufzeitverhalten mit Tests validieren
-- [ ] Die Skill `cilica-optimizer` anwenden
+- [x] Abhängigkeit identifiziert (DistIL.Core, direkt und transitiv über LanguageSdk.Templates.Core)
+- [x] `Cilica.Core` 0.20.8-preview eingebunden (fest gepinnt). `Cilica.OptimizerTask` nicht genutzt.
+- [ ] Optimierung auf betroffene Methoden beschränken (offen: Optimierungsstufen werden derzeit für die gesamte Ausgabe angewendet)
+- [ ] Build in Release-Modus prüfen und Laufzeitverhalten der optimierten Ausgabe mit Tests validieren (offen)
+- [x] Skill `cilica-optimizer` angewendet
 
 ## Phase 4 – Offene Issues (Socordia-Org/Socordia)
 
@@ -109,11 +109,11 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [ ] #199 free functions are implemented
 - [ ] #200 global variables are implemented
 - [ ] #201 discriminated union is implemented
-- [ ] **Discriminated Unions mit C# kompatibel machen.** Stand: C# hat DUs noch **nicht ausgeliefert**. Die Spezifikation ist ein Vorschlag ([csharplang #10399](https://github.com/dotnet/csharplang/issues/10399), Design-Arbeit im LDM). Ausgeliefert ist nur das `union`-Feature (C# 15, Type-Unions). Das Ziel „vollständig kompatibel“ ist deshalb ein bewegliches Ziel.
-  - Socordia-Umsetzung: `NewSource/Socordia.CodeAnalysis/AST/Declarations/Types/DU/`, `Parsing/ParsePoints/Declarations/Types/DiscriminatedUnionDeclarationParser.cs`, `SocordiaC/Compilation/Listeners/CollectDUsListener.cs`. Erzeugt eine abstrakte Basisklasse und pro Fall eine verschachtelte Klasse mit Feldern und Konstruktor.
-    - **Befund (.NET 11.0.100 SDK, geprüft):** Type-Unions (union Content(string, object)) kompilieren und laufen. Die Discriminated-Union-Syntax (case Some(...), .Some(...)) ist im SDK **noch nicht verfügbar**. Die DU-Kompatibilität bleibt deshalb offen, bis die Syntax ausgeliefert ist.
-- Abweichungen zum C#-Vorschlag (Stand: Proposal): Fälle sind bei C# verschachtelte Records mit `case`-Syntax, Socordia nutzt `| Name(...)`. Bei C# gibt es kontextuelle Konstruktion (`.Some(...)`) und Mustervergleich über `switch`, bei Socordia nicht geprüft. Gleichheit und Hashing sind bei C# vorgesehen, bei Socordia nicht implementiert.
-  - Vorgehen: Zuerst den Vorschlag nach Ausgabe-Stabilisierung verfolgen. Danach Socordia-DUs gegen die dann gültige Spezifikation testen. Das Testprojekt ist dafür aktuell blockiert (siehe Punkt oben).
+- [x] **Socordia-DU in .NET-11-Union-Form ausgegeben** (`sealed` Struct mit `UnionAttribute`, ein verschachteltes Struct pro Fall mit Feldern). Geprüft durch `CompilerCompatibility.Tests`. Siehe ADR 0001.
+  - [ ] Gleichheit (`Equals`/`GetHashCode`) für Socordia-DUs implementieren
+  - [ ] Mustervergleich (`switch`) über Socordia-DUs
+  - [ ] Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe
+  - Hinweis: Die C#-`case`-Syntax ist im .NET-11-SDK noch nicht verfügbar. Socordia behält seine eigene Syntax (`type X = | Name(feld: typ)`).
 - [ ] #203 Ranges are implemented
 - [ ] #204 member functions are implemented
 - [ ] #205 interfaces are implemented
@@ -140,3 +140,6 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [ ] **Offen:** NewSource/SocordiaC und Socordia.Build.Tasks referenzieren LanguageSdk.Templates.Core über einen relativen Pfad außerhalb des Repos (..\..\..\LanguageSdk.Templates). Das ist nicht portabel. Der Fork muss als Paket veröffentlicht oder per Submodule eingebunden werden.
 - [ ] Metadaten-Vergleich mit einer C#-Referenz (Typen, Methoden, Signaturen) als zweite Testgruppe.
 - [ ] IL-Vergleich mit einem Disassembler (z. B. ICSharpCode.Decompiler) als dritte Testgruppe.
+- [x] Testgruppe DU-Form: Struct, UnionAttribute, Feld pro Fall (DiscriminatedUnionTests).
+- [x] Jede Kompilation erhält einen eigenen Root-Namespace, damit mehrere Assemblies in einem Prozess laden.
+- [ ] Regressionstests für out-Parameter, globale Variablen, Klassen und SdkSample/program.scs (offen, siehe Priorität 1).
