@@ -51,6 +51,11 @@ rules for m {
 
 Die Standardbibliothek (Roadmap Phase 7) liefert Einheiten und ihre Umrechnungen fertig aus. Sie nutzt dasselbe Regelmodell wie Nutzercode, also `rules for`-Blöcke mit `to` und `from`. Es gibt keine Sonderregeln für die Standardbibliothek.
 
+### Computer-Einheiten
+
+- **Binär und dezimal sind getrennte Familien.** `KiB` (1024 B) und `kB` (1000 B) sind verschiedene Units. Es gibt keine implizite Umrechnung zwischen ihnen, außer über eine explizite Regel mit Faktor.
+- **Pixel braucht einen Kontext.** `px` ist keine feste Länge. Die Umrechnung zu physikalischen Längen ist eine Funktion mit Pixeldichte als Parameter. Kein stiller Standardwert (z. B. 96 dpi).
+
 ## Offene Punkte
 
 - Genaue Syntax der Regeln (Funktionsform und Paarung von Hin- und Rückrichtung).

@@ -180,8 +180,15 @@ Schritte:
 1. Standardbibliothek als eigenen Namespace (`std`) anlegen und mit dem Compiler ausliefern.
 2. Basis-Units deklarieren: `unit <name> of f64;` (Syntax siehe ADR 0003).
 3. Konvertierungsregeln für Länge (mm, cm, m, km), Masse (g, kg) und Zeit (s, min, h) als `rules for`-Blöcke mit `to`/`from` schreiben.
-4. Fixture pro Einheitenfamilie und ein Test, dass eine fehlende Regel einen Typfehler erzeugt.
-5. Abhängigkeit: Phase 6 (Typprüfung und Codegen für Regeln) muss zuerst stehen.
+4. Computer-Einheiten als eigene Familie:
+   - Datengröße binär: B, KiB, MiB, GiB, TiB (1 KiB = 1024 B).
+   - Datengröße dezimal: B, kB, MB, GB, TB (1 kB = 1000 B). Beide Familien bleiben getrennt, damit `KiB` und `kB` nie verwechselt werden.
+   - Pixel: `px` ist keine feste physikalische Länge. Die Umrechnung `px` ↔ `cm` braucht eine Pixeldichte (dpi). Sie wird als Regel mit einem Parameter modelliert, nicht als Konstante.
+   - Weitere: Bit ↔ Byte (8 Bit = 1 B), Frequenz (Hz, kHz, MHz, GHz), Winkel bei Bedarf.
+5. Fixture pro Einheitenfamilie und ein Test, dass eine fehlende Regel einen Typfehler erzeugt. Für die Computer-Einheiten zusätzlich: `KiB` und `kB` dürfen nicht implizit gleichgesetzt werden.
+6. Abhängigkeit: Phase 6 (Typprüfung und Codegen für Regeln) muss zuerst stehen.
+
+Offen: Ob Pixel-Umrechnung eine Standard-dpi (96) annimmt oder jede Umrechnung explizit eine dpi verlangt. Vorschlag: explizit, damit kein stiller Standardwert wirkt.
 
 ## Bekannte Fehler (Compiler)
 
