@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -41,8 +41,8 @@ public class FeatureTests
         Assert.Equal(true, flag.GetValue(null));
     }
 
-    // Known bug (see docs/ROADMAP.md): enum members start at 1 instead of 0.
-    [Fact(Skip = "Known bug: enum values start at 1 (docs/ROADMAP.md)")]
+    // Regression: unspecified enum values are numbered from 0.
+    [Fact]
     public void Enum_MembersStartAtZero()
     {
         var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "enum_value.scs")));
