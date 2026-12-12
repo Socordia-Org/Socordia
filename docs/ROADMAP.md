@@ -13,21 +13,21 @@ Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, so
 
 ## Phase 1 – „Distil“ identifiziert (Basis für Phase 3)
 
-- [x] Der neueste Compiler liegt im Branch `feature/new-backend-sdk` (nicht `new-backend`) unter `NewSource/`. `main` ist veraltet.
+- [x] Der neueste Compiler liegt im Branch `feature/new-backend-sdk` (nicht `new-backend`) unter `src/`. `main` ist veraltet.
 - [x] „Distil“ ist **DistIL** (dubiousconst282/DistIL). Die Abhängigkeit `DistIL.Core 0.13.0-preview` ist direkt eingebunden in:
-  - `NewSource/Socordia.Build.Tasks/Socordia.Sdk.csproj`
-  - `NewSource/Socordia.CodeAnalysis/Socordia.CodeAnalysis.csproj`
-  - `NewSource/SocordiaC/SocordiaC.csproj`
+  - `src/Socordia.Build.Tasks/Socordia.Sdk.csproj`
+  - `src/Socordia.CodeAnalysis/Socordia.CodeAnalysis.csproj`
+  - `src/SocordiaC/SocordiaC.csproj`
 - [x] Im Code werden DistIL-Typen in der Compiler-Pipeline verwendet (u. a. `SocordiaC/Compilation/*`, `SocordiaC/Stages/*`, `SocordiaC/Driver.cs`). Der genaue Umfang muss beim Ersetzen per Build-Fehlerliste ermittelt werden.
 - [x] Zielframework auf **net11.0** umgestellt (Socordia und Templates-Fork).
 - [x] Cilica ist API-kompatibel zu DistIL (nur Namespace-Umbenennung). Siehe ADR 0001.
-- [x] Verifiziert (Branch `feature/new-backend-sdk` ausgecheckt, .NET-11-SDK vorhanden): `dotnet build NewSource/Socordia.sln` läuft erfolgreich durch (Exit 0, nur Warnungen).
-- [ ] **Bekannter Fehler:** `NewSource/TestProject1` kompiliert nicht. Die Projektreferenz `..\Backlang-Compiler\Backlang-Compiler.csproj` zeigt auf eine Datei, die im `NewSource`-Baum nicht existiert (nur unter `Source/`). Alle Tests sind dadurch blockiert. Die Referenz muss auf `Socordia.CodeAnalysis`/`SocordiaC` umgestellt werden.
+- [x] Verifiziert (Branch `feature/new-backend-sdk` ausgecheckt, .NET-11-SDK vorhanden): `dotnet build src/Socordia.sln` läuft erfolgreich durch (Exit 0, nur Warnungen).
+- [x] **Bekannter Fehler (behoben):** `src/TestProject1` referenziert jetzt `Socordia.CodeAnalysis` statt des Backlang-Stands in `Source/`. Das Projekt ist noch nicht in `Socordia.sln` eingebunden, die Tests sind daher noch nicht ausgeführt.
 - [ ] Sicherheitswarnungen NU1903 für `Microsoft.Build.Tasks.Core` und `Microsoft.Build.Utilities.Core` 17.12.6 (High). Upgrade auf neuere Version einplanen.
 
 **Hinweis zu `main`:** Die Phasen 2 und 4 unten beziehen sich auf den Stand von `main`. Auf `feature/new-backend-sdk` sind unter anderem Out-Parameter, Type-Aliase und globale Variablen bereits umgesetzt (Commits „Add out parameters“, „type aliases“, „global variables“). Einige offene Issues (#222, #200, #223) könnten dort erledigt sein und sollten gegen den neuen Branch geprüft werden.
 
-**Ziel-Frameworks im neuen Branch:** `NewSource/Directory.Build.props` setzt `net9.0` für alle Projekte. `TestProject1` setzt `net9.0` zusätzlich.
+**Ziel-Frameworks im neuen Branch:** `src/Directory.Build.props` setzt `net9.0` für alle Projekte. `TestProject1` setzt `net9.0` zusätzlich.
 
 ## Phase 2 – Dependency-Update und Upgrade auf .NET 11
 
@@ -37,14 +37,14 @@ Ziel: alle Projekte auf **net11.0** und alle NuGet-Pakete auf den aktuellen stab
 
 | Datei | Aktuell | Ziel |
 |---|---|---|
-| `Source/*/*.csproj` (13 Projekte) | net9.0 | net11.0 |
-| `Source/Backlang.NET.Sdk/Backlang.NET.Sdk.csproj` | net9.0 | net11.0 |
+| `src/*/*.csproj` (13 Projekte) | net9.0 | net11.0 |
+
 | `VSCode-Extension/LSP/LSP-Server.csproj` | net9.0 | net11.0 |
 | `socordia-templates/socordia-templates.csproj` | net9.0 | net11.0 |
 | `learn-solution/Solution/Solution.scsproj` | net9.0 | net11.0 |
-| `Source/Backlang.Driver/Compiling/Targets/Dotnet/DotNetAssembly.cs:48` | `SetTargetFramework("net7.0")` | Wert aus Optionen übernehmen (Kommentar „ToDo“ ist offen) |
+
 | `.vscode/launch.json`, `Backlang-Compiler/Properties/launchSettings.json` | Pfade/Args mit `net7.0` | net11.0 |
-| `Source/Backlang.Driver/compilation.runtimeconfig.json`, `VSCode-Extension/Source/bin/LSP-Server.runtimeconfig.json` | `tfm: net7.0` | net11.0 |
+
 | `VSCode-Extension/Source/client/src/assets.ts:115` | `"net7.0"` | net11.0 |
 
 ### 2.2 NuGet-Pakete
@@ -133,11 +133,11 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 ## Phase 5 – Compiler-Kompatibilitätstests (in Arbeit)
 
-- [x] Testprojekt NewSource/CompilerCompatibility.Tests (net10.0). Startet SocordiaC als Prozess und prüft die erzeugte Assembly.
+- [x] Testprojekt src/CompilerCompatibility.Tests (net10.0). Startet SocordiaC als Prozess und prüft die erzeugte Assembly.
 - [x] Defekt behoben: Die Ausgabe war nicht ladbar. Ursachen: (1) Main war sync void und kehrte vor dem Schreiben zurück, (2) die Assembly hatte einen leeren Namen, (3) DefineDefaults() fehlte, sodass die Optimierungsstufe O0 nicht existierte.
 - [x] hello.scs wird kompiliert, lädt und main läuft (beide Tests grün).
 - [x] Assembly-Version: Platzhalter 1.0.65535.65535 behoben. Ursache: Version.Parse setzt Build/Revision auf -1, beim Schreiben wird das zu 65535. Jetzt auf vier Komponenten normalisiert (1.0.0.0).
-- [ ] **Offen:** NewSource/SocordiaC und Socordia.Build.Tasks referenzieren LanguageSdk.Templates.Core über einen relativen Pfad außerhalb des Repos (..\..\..\LanguageSdk.Templates). Das ist nicht portabel. Der Fork muss als Paket veröffentlicht oder per Submodule eingebunden werden.
+- [ ] **Offen:** src/SocordiaC und Socordia.Build.Tasks referenzieren LanguageSdk.Templates.Core über einen relativen Pfad außerhalb des Repos (..\..\..\LanguageSdk.Templates). Das ist nicht portabel. Der Fork muss als Paket veröffentlicht oder per Submodule eingebunden werden.
 - [ ] Metadaten-Vergleich mit einer C#-Referenz (Typen, Methoden, Signaturen) als zweite Testgruppe.
 - [ ] IL-Vergleich mit einem Disassembler (z. B. ICSharpCode.Decompiler) als dritte Testgruppe.
 - [x] Testgruppe DU-Form: Struct, UnionAttribute, Feld pro Fall (DiscriminatedUnionTests).

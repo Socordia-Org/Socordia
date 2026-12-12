@@ -1,4 +1,4 @@
-name: Make Release from Tag
+﻿name: Make Release from Tag
 
 on:
   push:
@@ -44,7 +44,7 @@ jobs:
         release_name="Backc-$tag-${{ matrix.target }}"
 
         # Build everything
-        dotnet publish Source/Backlang-Compiler.sln --runtime "${{ matrix.target }}" -p:PublishSingleFile=true -c Release -o "$release_name"
+        dotnet publish src/SocordiaC/SocordiaC.csproj --runtime "${{ matrix.target }}" -p:PublishSingleFile=true -c Release -o "$release_name"
 
     - name: Upload Nuget Packages
       uses: actions/upload-artifact@v3

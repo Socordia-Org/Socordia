@@ -9,8 +9,8 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build",
-            "program": "${workspaceFolder}/Source/Backlang-Compiler/bin/Debug/net7.0/Backlang-Compiler.dll",
-            "args": ["-i", "${workspaceFolder}/Source/Backlang-Compiler/bin/Debug/net7.0/compilation.back", "-o", "compilation"],
+            "program": "${workspaceFolder}/src/SocordiaC/bin/Debug/net11.0/SocordiaC.dll",
+            "args": ["-i", "${workspaceFolder}/src/SocordiaC/bin/Debug/net11.0/compilation.scs", "-o", "compilation"],
             "cwd": "${workspaceFolder}",
             "stopAtEntry": false,
             "console": "internalConsole"

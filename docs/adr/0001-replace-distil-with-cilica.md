@@ -1,15 +1,15 @@
-# ADR 0001: DistIL durch Cilica ersetzen und auf .NET 11 umstellen
+﻿# ADR 0001: DistIL durch Cilica ersetzen und auf .NET 11 umstellen
 
 - **Status:** Angenommen (umgesetzt auf `feature/cilica-replace-distil`, nicht gepusht)
 - **Datum:** 2026-12-11
 
 ## Kontext
 
-Der neueste Compiler liegt im Branch `feature/new-backend-sdk` unter `NewSource/`. Dort ist [DistIL](https://github.com/dubiousconst282/DistIL) als NuGet-Paket `DistIL.Core 0.13.0-preview` eingebunden in:
+Der neueste Compiler liegt im Branch `feature/new-backend-sdk` unter `src/`. Dort ist [DistIL](https://github.com/dubiousconst282/DistIL) als NuGet-Paket `DistIL.Core 0.13.0-preview` eingebunden in:
 
-- `NewSource/Socordia.Build.Tasks/Socordia.Sdk.csproj`
-- `NewSource/Socordia.CodeAnalysis/Socordia.CodeAnalysis.csproj`
-- `NewSource/SocordiaC/SocordiaC.csproj`
+- `src/Socordia.Build.Tasks/Socordia.Sdk.csproj`
+- `src/Socordia.CodeAnalysis/Socordia.CodeAnalysis.csproj`
+- `src/SocordiaC/SocordiaC.csproj`
 
 Zusätzlich zieht `LanguageSdk.Templates.Core` (1.9.0 und 2.0.0) `DistIL.Core` transitiv ein. Dadurch lagen DistIL- und Cilica-Typen gleichzeitig im Projekt. Die Compiler-Pipeline nutzte DistIL-Typen in über 30 Dateien.
 
@@ -23,7 +23,7 @@ Zusätzlich zieht `LanguageSdk.Templates.Core` (1.9.0 und 2.0.0) `DistIL.Core` t
 
 1. **DistIL wird vollständig durch Cilica ersetzt.** Der Namespace wird umbenannt, die API bleibt unverändert. Eine Umbenennung genügt, ein Neuschreiben ist nicht nötig.
 2. **Zielframework ist `net11.0`.** Cilica braucht net10+, und die C#-Unions im .NET-11-SDK sind die Referenz für die DU-Form.
-3. **`LanguageSdk.Templates.Core` wird in den Repo vendored** (`NewSource/LanguageSdk.Templates.Core`). Im Fork wird `DistIL.Core` durch `Cilica.Core` ersetzt. Die Projektreferenz ist relativ, damit der Build auf jedem Rechner funktioniert.
+3. **`LanguageSdk.Templates.Core` wird in den Repo vendored** (`src/LanguageSdk.Templates.Core`). Im Fork wird `DistIL.Core` durch `Cilica.Core` ersetzt. Die Projektreferenz ist relativ, damit der Build auf jedem Rechner funktioniert.
 4. **Socordia-Unions werden in der .NET-11-Union-Form ausgegeben.** Die DU ist ein `sealed` Struct mit `System.Runtime.CompilerServices.UnionAttribute`. Jeder Fall ist ein verschachteltes Struct mit seinen Feldern und einem Konstruktor. Die Socordia-Syntax (`type X = | Name(feld: typ) | ...`) bleibt erhalten. Die C#-`case`-Syntax wird nicht übernommen.
 5. **Konstruktoren von Struct-Typen erhalten `this` als Byref.** Klassen behalten die Referenz.
 6. **Die Cilica-Pakete sind fest gepinnt** (`0.20.8-preview`), weil Cilica experimentell ist.
@@ -39,8 +39,8 @@ Zusätzlich zieht `LanguageSdk.Templates.Core` (1.9.0 und 2.0.0) `DistIL.Core` t
 
 ## Verifikation
 
-- `NewSource/Socordia.sln` baut ohne Fehler auf net11.0.
-- `NewSource/CompilerCompatibility.Tests`: 4 von 4 grün. Geprüft werden: `hello.scs` lädt und `main` läuft, sowie die DU-Form (Struct, `UnionAttribute`, Feld pro Fall).
+- `src/Socordia.sln` baut ohne Fehler auf net11.0.
+- `src/CompilerCompatibility.Tests`: 4 von 4 grün. Geprüft werden: `hello.scs` lädt und `main` läuft, sowie die DU-Form (Struct, `UnionAttribute`, Feld pro Fall).
 - Nicht geprüft: der übrige Compiler (`out`-Parameter, globale Variablen, Klassen) gegen Cilica.
 
 ## Verworfene Alternativen

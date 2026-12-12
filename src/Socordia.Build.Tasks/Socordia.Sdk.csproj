@@ -44,6 +44,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\SocordiaC\SocordiaC.csproj"/>
+        <PackageReference Include="LanguageSdk.Templates.Core" Version="3.0.0"/>
     </ItemGroup>
 
 </Project>
