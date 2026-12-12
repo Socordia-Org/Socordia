@@ -13,9 +13,9 @@ public sealed class TypeNameParser
 
         if (iterator.ConsumeIfMatch(TokenType.Unit))
         {
-            var unitName = iterator.Match(TokenType.Identifier).Text;
+            var (units, operators) = UnitExpressionParser.Parse(iterator);
 
-            return new UnitTypeName(new SimpleTypeName(ParsingUtils.ToPascalCase(unitName)));
+            return new UnitTypeName(new SimpleTypeName(ParsingUtils.CompositeUnitName(units, operators)));
         }
 
         if (iterator.IsMatch(TokenType.Identifier))

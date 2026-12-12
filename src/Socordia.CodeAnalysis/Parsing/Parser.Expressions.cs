@@ -4,6 +4,7 @@ using Loyc.Syntax;
 using MrKWatkins.Ast.Position;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.Parsing.ParsePoints;
 using LiteralNode = Socordia.CodeAnalysis.AST.Literals.LiteralNode;
 
 namespace Socordia.CodeAnalysis.Parsing;
@@ -176,9 +177,9 @@ public sealed partial class Parser
         {
             Iterator.NextToken();
 
-            var unit = Iterator.Match(TokenType.Identifier);
+            var (units, operators) = UnitExpressionParser.Parse(Iterator);
 
-            result = SyntaxTree.Unit(result, unit.Text);
+            result = SyntaxTree.Unit(result, ParsingUtils.CompositeUnitName(units, operators));
 
             Iterator.Match(TokenType.GreaterThan);
         }

@@ -11,4 +11,19 @@ public static class ParsingUtils
 
         return char.ToUpper(name[0]) + name[1..];
     }
+
+    // Builds the canonical name of a composite unit, e.g. km/h -> Km_Per_H and kg*m -> Kg_Times_M.
+    // Type declarations and unit literals both use this, so the rule lookup finds the same type.
+    public static string CompositeUnitName(IReadOnlyList<string> units, IReadOnlyList<string> operators)
+    {
+        var name = ToPascalCase(units[0]);
+
+        for (var i = 0; i < operators.Count; i++)
+        {
+            var word = operators[i] == "/" ? "_Per_" : "_Times_";
+            name += word + ToPascalCase(units[i + 1]);
+        }
+
+        return name;
+    }
 }
