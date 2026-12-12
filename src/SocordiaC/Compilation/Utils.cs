@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Parsing;
 using SocordiaC.Compilation.Scoping;
 using System.Reflection;
 using System.Text;
@@ -106,6 +107,30 @@ public static partial class Utils
         return null;
     }
 
+    // Set once by the driver. Units are created in this namespace, so declared unit names are looked up here.
+    public static string RootNamespace { get; set; } = string.Empty;
+
+    // Namespaces of referenced libraries. A unit from a library lives in its namespace, not the current one.
+    public static List<string> ReferenceNamespaces { get; } = [];
+
+    public static TypeDef? FindInReferencesPublic(ModuleDef module, string name) => FindInReferences(module, name);
+
+
+    private static TypeDef? FindInReferences(ModuleDef module, string name)
+    {
+        foreach (var ns in ReferenceNamespaces)
+        {
+            // FindType only searches the module being built; a referenced type is found through the resolver.
+            var type = module.Resolver.FindType($"{ns}.{name}");
+            if (type is TypeDef def)
+            {
+                return def;
+            }
+        }
+
+        return null;
+    }
+
     public static TypeDesc? GetTypeFromNode(TypeName node, ModuleDef module)
     {
         if (node is NoTypeName)
@@ -123,7 +148,10 @@ public static partial class Utils
 
         if (node is SimpleTypeName declared)
         {
-            var declaredType = module.FindType(string.Empty, declared.Name);
+            // Units are created with ToPascalCase, so look them up the same way.
+            var name = ParsingUtils.ToPascalCase(declared.Name);
+            var declaredType = module.FindType(RootNamespace, name)
+                ?? FindInReferences(module, name);
             if (declaredType != null)
             {
                 return declaredType;

@@ -9,15 +9,10 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
     {
         var driver = Driver.Create(settings);
 
+        // Referenced libraries must be loaded before compilation, so their units and types can be resolved.
         foreach (var reference in ReferencePaths)
         {
-            try
-            {
-                // Driver.moduleResolver.Load(reference.ItemSpec);
-            }
-            catch
-            {
-            }
+            driver.ModuleResolver.Load(reference.ItemSpec);
         }
 
         foreach (var er in EmbeddedResources)

@@ -33,7 +33,17 @@ public class Driver
         var moduleResolver = new ModuleResolver();
         moduleResolver.AddTrustedSearchPaths();
 
+        // Referenced libraries are loaded first, so their units and types resolve during compilation.
+        foreach (var reference in settings.References ?? [])
+        {
+            moduleResolver.Load(reference);
+        }
+
+        Utils.ReferenceNamespaces.Clear();
+        Utils.ReferenceNamespaces.AddRange(settings.ReferenceNamespaces ?? []);
+
         var version = ToFullVersion(settings.Version);
+        Utils.RootNamespace = settings.RootNamespace ?? string.Empty;
         var module = moduleResolver.Create(settings.RootNamespace, version);
         // The emitted assembly otherwise has an empty name, which the runtime rejects.
         module.AsmName = new System.Reflection.AssemblyName(
@@ -54,7 +64,8 @@ public class Driver
             Settings = settings,
             Optimizer = optimizer,
             KnownAttributes = new KnownAttributes(moduleResolver),
-            KnownTypes = new KnownTypes(moduleResolver)
+            KnownTypes = new KnownTypes(moduleResolver),
+            ModuleResolver = moduleResolver
         };
     }
 
@@ -114,6 +125,9 @@ public class Driver
     }
 
     public bool HasErrors => Messages.Any(m => m.Severity == MessageSeverity.Error);
+
+    // Shared with reference loading, so a referenced library can be loaded before compilation starts.
+    public ModuleResolver ModuleResolver { get; private set; } = null!;
 
     public TypeDef GetGlobalsType(string ns)
     {

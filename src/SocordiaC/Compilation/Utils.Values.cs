@@ -3,6 +3,7 @@ using Cilica.IR;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.Parsing;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
@@ -128,8 +129,11 @@ public partial class Utils
     // A literal such as 12<km/h>: the number becomes the raw value of the unit type named by the literal.
     private static Value CreateUnitLiteral(UnitLiteral literal, BodyCompilation compilation)
     {
-        var unit = compilation.Driver.Compilation.Module.FindType(
-            compilation.Driver.GetNamespaceOf(literal), literal.Unit);
+        var module = compilation.Driver.Compilation.Module;
+        // Units are created with ToPascalCase, so the literal's name is converted the same way.
+        var name = ParsingUtils.ToPascalCase(literal.Unit);
+        var unit = module.FindType(compilation.Driver.GetNamespaceOf(literal), name)
+            ?? FindInReferencesPublic(module, name);
         if (unit is null)
         {
             literal.AddError("Unit not found");

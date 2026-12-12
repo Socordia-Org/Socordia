@@ -24,7 +24,11 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
             type = Utils.GetTypeFromNode(node.Type, context.Driver.Compilation.Module)!;
             if (type != value.ResultType)
             {
-                node.Type.AddError("Type mismatch");
+                // Storing a mismatched value would fail IR verification and hide this error, so stop here.
+                var declared = node.Type is UnitTypeName unitName ? "unit " + unitName.Unit.Name : node.Type.ToString();
+                var actual = value.ResultType.Name;
+                node.Type.AddError($"Type mismatch: declared '{declared}' but value is '{actual}'");
+                return;
             }
         }
         else
