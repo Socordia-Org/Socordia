@@ -8,23 +8,8 @@ public sealed class MacroExpansionStage : IHandler<Driver, Driver>
 {
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
     {
-        var expander = new MacroExpander(context.Messages, context.Settings.IsDebug);
-
-        // Macro references are parsed only to register their macros. Their trees are never added to the output.
-        foreach (var reference in context.Settings.MacroReferences ?? [])
-        {
-            if (!File.Exists(reference))
-            {
-                context.Messages.Add(Socordia.CodeAnalysis.Parsing.Message.Error($"Macro reference '{reference}' does not exist."));
-                continue;
-            }
-
-            var referenced = Socordia.CodeAnalysis.AST.CompilationUnit.FromFile(reference);
-            context.Messages.AddRange(referenced.Messages);
-            expander.Collect(referenced.Declarations);
-        }
-
         // Macros are collected from all files first, so a call can use a macro defined in another file.
+        var expander = new MacroExpander(context.Messages, context.Settings.IsDebug);
         foreach (var tree in context.Trees)
         {
             expander.Collect(tree.Declarations);

@@ -2,8 +2,7 @@
 
 public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
 {
-    // Macro source files whose macros are available to every program, such as the base library's System.scs.
-    [CommandLine.Option("macro-reference", Separator = ';', HelpText = "Macro source file to load before the sources.")]
+    //[Option('m', Required = false)]
     public IEnumerable<string>? MacroReferences { get; set; } = new List<string>();
 
     // Compiled assemblies whose units and types the source may use.
