@@ -25,10 +25,15 @@ public static class CompilerRunner
         psi.ArgumentList.Add(output);
 
         using var proc = System.Diagnostics.Process.Start(psi)!;
+
+        // Read both streams before waiting, so a full pipe cannot block the process and cut the message short.
+        var stdout = proc.StandardOutput.ReadToEndAsync();
+        var stderr = proc.StandardError.ReadToEnd();
         proc.WaitForExit();
+
         if (proc.ExitCode != 0)
         {
-            throw new InvalidOperationException($"SocordiaC failed: {proc.StandardError.ReadToEnd()}");
+            throw new InvalidOperationException($"SocordiaC failed: {stderr}{stdout}");
         }
 
         return output;

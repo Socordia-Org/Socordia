@@ -30,11 +30,23 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             return;
         }
 
-        node.AddError($"Function {node.Callee} not found");
+        // Reported once, here. A name that exists but matches no overload is an argument mismatch; a name that
+        // does not exist at all is an unknown function.
+        var containing = context.Builder.Method.Definition.DeclaringType;
+        var exists = containing.Methods.Any(m => m.Name == node.Callee.Name);
+        node.AddError(exists
+            ? $"No matching overload of '{node.Callee}' for the given argument types"
+            : $"Function {node.Callee} not found");
     }
 
     protected override void AfterListenToNode(BodyCompilation context, CallExpression node)
     {
+        if (CallInstruction is null)
+        {
+            // Already reported in ListenToNode; nothing to emit.
+            return;
+        }
+
         if (shouldEmit && CallInstruction.Block == null)
         {
             context.Builder.Emit(CallInstruction);

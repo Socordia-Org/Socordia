@@ -1,0 +1,2 @@
+﻿func speed(v: i32) -> none { }
+func main() -> none { speed(true); }

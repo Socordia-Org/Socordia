@@ -96,6 +96,15 @@ public class FeatureTests
         Assert.Contains("without a conversion rule", ex.Message);
     }
 
+    // A wrong argument type must be reported as a clear overload error, not a NullReferenceException.
+    [Fact]
+    public void ArgumentMismatch_ReportsNoMatchingOverload()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "argument-mismatch.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("No matching overload of 'speed'", ex.Message);
+    }
+
     // Every parameter of a function reaches its body, in order.
     [Fact]
     public void TwoParameters_BothReachBody()
