@@ -35,8 +35,9 @@ public sealed partial class Parser
         AddDeclarationParsePoint<MacroDeclarationParser>(TokenType.Macro);
         /*  AddDeclarationParsePoint<ConstructorDeclarationParser>(TokenType.Constructor);
           AddDeclarationParsePoint<DestructorDeclaration>(TokenType.Destructor);
-          AddDeclarationParsePoint<BitFieldDeclaration>(TokenType.Bitfield);*/
+          */
         AddDeclarationParsePoint<ImplementationDeclarationParser>(TokenType.Implement);
+        AddDeclarationParsePoint<BitFieldDeclarationParser>(TokenType.Bitfield);
         // AddDeclarationParsePoint<MacroBlockDeclaration>(TokenType.Identifier);
 
         AddExpressionParsePoint<IdentifierParser>(TokenType.Identifier);
