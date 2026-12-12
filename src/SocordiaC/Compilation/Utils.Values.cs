@@ -75,6 +75,7 @@ public partial class Utils
             // `none` has no value; only a none-returning function may return it.
             NoneLiteral => new Undef(PrimType.Void),
             CastExpression cast => CreateCast(cast, compilation),
+            UnitLiteral unitLiteral => CreateUnitLiteral(unitLiteral, compilation),
             _ => throw new NotImplementedException()
         };
     }
@@ -122,6 +123,23 @@ public partial class Utils
 
         var ctor = unit.FindMethod(".ctor");
         return compilation.Builder.CreateNewObj(ctor, raw);
+    }
+
+    // A literal such as 12<km/h>: the number becomes the raw value of the unit type named by the literal.
+    private static Value CreateUnitLiteral(UnitLiteral literal, BodyCompilation compilation)
+    {
+        var unit = compilation.Driver.Compilation.Module.FindType(
+            compilation.Driver.GetNamespaceOf(literal), literal.Unit);
+        if (unit is null)
+        {
+            literal.AddError("Unit not found");
+            return new Undef(PrimType.Void);
+        }
+
+        var valueField = unit.Fields.Single(f => f.Name == "value__");
+        var raw = compilation.Builder.Emit(new ConvertInst(CreateValue(literal.Value, compilation), valueField.Type));
+
+        return compilation.Builder.CreateNewObj(unit.FindMethod(".ctor"), raw);
     }
 
     private static Value CreateBinary(BinaryOperatorExpression binary, BodyCompilation compilation)

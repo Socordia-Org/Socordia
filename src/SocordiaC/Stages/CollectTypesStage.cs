@@ -37,6 +37,14 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             }
         }
 
+        // Composite units (km/h) have no declaration of their own, so each one gets a generated UnitDeclaration.
+        // One generated declaration per name, attached beside its first use so it resolves in the same namespace.
+        var roots = context.Trees.Select(t => (AstNode)t.Declarations).ToList();
+        foreach (var (parent, unit) in CompositeUnitCollector.Collect(roots))
+        {
+            parent.Children.Add(unit);
+        }
+
         foreach (var tree in context.Trees)
         {
             foreach (var decl in tree.Declarations.Children)

@@ -121,6 +121,15 @@ public static partial class Utils
             }
         }
 
+        if (node is SimpleTypeName declared)
+        {
+            var declaredType = module.FindType(string.Empty, declared.Name);
+            if (declaredType != null)
+            {
+                return declaredType;
+            }
+        }
+
         if (node is UnitTypeName unitTypeName)
         {
             return GetTypeFromNode(unitTypeName.Unit, module);
