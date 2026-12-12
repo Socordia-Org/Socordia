@@ -39,7 +39,11 @@ public sealed class SignatureParser
             //generics.Add(LNode.Call(Symbols.Where, LNode.List(genericName, LNode.Call(CodeSymbols.Base, bases))));
         }
 
-        if (iterator.ConsumeIfMatch(TokenType.Colon))
+        if (iterator.ConsumeIfMatch(TokenType.Arrow))
+        {
+            returnType = TypeNameParser.Parse(parser);
+        }
+        else if (iterator.ConsumeIfMatch(TokenType.Colon))
         {
             returnType = TypeNameParser.Parse(parser);
         }
