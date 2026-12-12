@@ -7,7 +7,12 @@ public static class CompilerRunner
     public static string CompilerDll { get; } = Path.GetFullPath(
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "SocordiaC", "bin", "Debug", "net11.0", "SocordiaC.dll"));
 
-    public static string Compile(string sourceFile)
+    public static string Compile(string sourceFile) => Compile(sourceFile, null, null, null);
+
+    // reference: a compiled assembly to link against; referenceNamespace: the namespace it was compiled into.
+    // rootNamespace: fixed namespace for the output, so a consumer can name it. Random when null.
+    public static string Compile(string sourceFile, string? reference, string? referenceNamespace,
+        string? rootNamespace)
     {
         var output = Path.Combine(Path.GetTempPath(), $"scc_{Guid.NewGuid():N}.dll");
         var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
@@ -20,9 +25,17 @@ public static class CompilerRunner
         psi.ArgumentList.Add(sourceFile);
         // Each compilation gets a unique assembly identity, so several outputs can be loaded in one test process.
         psi.ArgumentList.Add("--root-namespace");
-        psi.ArgumentList.Add($"Out{Guid.NewGuid():N}");
+        psi.ArgumentList.Add(rootNamespace ?? $"Out{Guid.NewGuid():N}");
         psi.ArgumentList.Add("--output-path");
         psi.ArgumentList.Add(output);
+
+        if (reference is not null && referenceNamespace is not null)
+        {
+            psi.ArgumentList.Add("--reference");
+            psi.ArgumentList.Add(reference);
+            psi.ArgumentList.Add("--reference-namespace");
+            psi.ArgumentList.Add(referenceNamespace);
+        }
 
         using var proc = System.Diagnostics.Process.Start(psi)!;
 

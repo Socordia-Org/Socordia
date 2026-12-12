@@ -96,6 +96,19 @@ public class FeatureTests
         Assert.Contains("without a conversion rule", ex.Message);
     }
 
+    // A unit declared in a referenced library must be usable from a consumer that references it.
+    [Fact]
+    public void ReferencedLibraryUnit_IsUsableFromConsumer()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "base-units.scs");
+        var library = CompilerRunner.Compile(source, null, null, "SocordiaTestBase");
+        var consumer = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "uses-base-units.scs");
+
+        var dll = CompilerRunner.Compile(consumer, library, "SocordiaTestBase", null);
+
+        Assert.True(File.Exists(dll));
+    }
+
     // A wrong argument type must be reported as a clear overload error, not a NullReferenceException.
     [Fact]
     public void ArgumentMismatch_ReportsNoMatchingOverload()
@@ -103,6 +116,16 @@ public class FeatureTests
         var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "argument-mismatch.scs");
         var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
         Assert.Contains("No matching overload of 'speed'", ex.Message);
+    }
+
+    // Assigning a composite unit to a different declared unit must be a clear type error, not an IR failure.
+    [Fact]
+    public void UnitAssignment_Mismatch_ReportsTypeMismatch()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unit-assign-mismatch.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("Type mismatch", ex.Message);
+        Assert.DoesNotContain("IR verification", ex.Message);
     }
 
     // Every parameter of a function reaches its body, in order.

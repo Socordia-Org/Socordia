@@ -1,0 +1,4 @@
+﻿unit km of f64;
+unit h of f64;
+unit kg of f64;
+func main() { let x = 12<km/h>; let y : unit kg = x; }

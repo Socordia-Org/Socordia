@@ -18,6 +18,35 @@ public class BuildTaskTests
         OptimizeLevel = "O0",
     };
 
+    // The task accepts the full framework reference list of the selected target framework and still compiles
+    // a source that calls into the framework. Guards the task path; it does not prove the references are needed.
+    [Fact]
+    public void FrameworkReferenceList_FromTargetPack_CompilesFrameworkCall()
+    {
+        var packRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "dotnet", "packs", "Microsoft.NETCore.App.Ref");
+        var tfm = "net" + Environment.Version.Major + ".0";
+        var refDir = Directory.GetDirectories(packRoot).Select(d => Path.Combine(d, "ref", tfm)).FirstOrDefault(Directory.Exists);
+        Assert.NotNull(refDir);
+
+        var references = Directory.GetFiles(refDir!, "*.dll").Select(f => new Microsoft.Build.Utilities.TaskItem(f)).ToArray();
+        var engine = new FakeEngine();
+        var task = new Socordia.Build.Tasks.SocordiaBuildTask
+        {
+            BuildEngine = engine,
+            SourceFiles = [new Microsoft.Build.Utilities.TaskItem(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "framework-call.scs"))],
+            OutputPath = Path.Combine(Path.GetTempPath(), $"sdk_{Guid.NewGuid():N}.dll"),
+            ReferencePaths = references,
+            RootNamespace = "Out",
+            Version = "1.0",
+            Configuration = "Debug",
+            OptimizeLevel = "O0",
+        };
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+    }
+
     [Fact]
     public void SyntaxError_ReportsTaskFailure()
     {
@@ -34,16 +63,17 @@ public class BuildTaskTests
 
         Assert.False(TaskFor("type_error.scs", engine).Execute());
         Assert.True(engine.ErrorCount > 0);
-        Assert.Contains("Compilation failed", engine.LastError);
+        Assert.Contains("Type mismatch", engine.LastError);
     }
 
     [Fact]
-    public void EmptySource_ReportsTaskFailureWithoutPosition()
+    public void EmptySource_IsAValidProgram_WithoutErrors()
     {
+        // An empty file has no declarations, which is a valid program. It must not be reported as an error.
         var engine = new FakeEngine();
 
-        Assert.False(TaskFor("empty.scs", engine).Execute());
-        Assert.True(engine.ErrorCount > 0);
+        Assert.True(TaskFor("empty.scs", engine).Execute());
+        Assert.Equal(0, engine.ErrorCount);
     }
 }
 
