@@ -10,7 +10,7 @@
             "request": "launch",
             "preLaunchTask": "build",
             "program": "${workspaceFolder}/src/SocordiaC/bin/Debug/net11.0/SocordiaC.dll",
-            "args": ["-i", "${workspaceFolder}/src/SocordiaC/bin/Debug/net11.0/compilation.scs", "-o", "compilation"],
+            "args": ["${workspaceFolder}/src/CompilerCompatibility.Tests/Fixtures/hello.scs", "--output-path", "${workspaceFolder}/src/SocordiaC/bin/Debug/net11.0/hello.dll"],
             "cwd": "${workspaceFolder}",
             "stopAtEntry": false,
             "console": "internalConsole"
