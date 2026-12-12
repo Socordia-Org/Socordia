@@ -1,5 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace TestProject1.AST.Statements;
 
@@ -31,11 +33,11 @@ public class VariableTests : ParserTestBase
     [TestMethod]
     public void VariableDeclaration_Without_Type_Should_Pass()
     {
-        var (node, errors) = ParseAndGetNodesInFunction("let hello = 42;");
+        var (node, errors) = ParseAndGetNodesInFunction("func test() { let hello = 42; }");
 
         Assert.AreEqual(0, errors.Count);
-        var variable = (VariableStatement)node;
+        var variable = (VariableStatement)((FunctionDefinition)node).Body!.Children.First;
         Assert.AreEqual("hello", variable.Name);
-        Assert.IsNull(variable.Type);
+        Assert.IsInstanceOfType<NoTypeName>(variable.Type);
     }
 }

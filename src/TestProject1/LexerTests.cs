@@ -1,3 +1,4 @@
+﻿using MrKWatkins.Ast.Position;
 using Socordia.CodeAnalysis.Parsing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -11,7 +12,7 @@ public class LexerTests
     {
         var src = "a -> b";
         var lexer = new Lexer();
-        var tokens = lexer.Tokenize(new SourceDocument("test", src));
+        var tokens = lexer.Tokenize(new TextFile("test", src));
 
         Assert.AreEqual(4, tokens.Count);
         Assert.AreEqual(tokens[1].Type, TokenType.Arrow);
@@ -22,7 +23,7 @@ public class LexerTests
     {
         var src = "0x1011011110110110";
         var lexer = new Lexer();
-        var tokens = lexer.Tokenize(new SourceDocument("test", src));
+        var tokens = lexer.Tokenize(new TextFile("test", src));
 
         Assert.AreEqual(tokens.Count, 2);
         Assert.AreEqual(tokens[0].Type, TokenType.HexNumber);
@@ -34,7 +35,7 @@ public class LexerTests
     {
         var src = "0x1011_0111_1011_0110";
         var lexer = new Lexer();
-        var tokens = lexer.Tokenize(new SourceDocument("test", src));
+        var tokens = lexer.Tokenize(new TextFile("test", src));
 
         Assert.AreEqual(tokens.Count, 2);
         Assert.AreEqual(tokens[0].Type, TokenType.HexNumber);
@@ -46,7 +47,7 @@ public class LexerTests
     {
         var src = "0xc0ffee";
         var lexer = new Lexer();
-        var tokens = lexer.Tokenize(new SourceDocument("test", src));
+        var tokens = lexer.Tokenize(new TextFile("test", src));
 
         Assert.AreEqual(tokens.Count, 2);
         Assert.AreEqual(tokens[0].Type, TokenType.HexNumber);
@@ -58,7 +59,7 @@ public class LexerTests
     {
         var src = "0xc0_ff_ee";
         var lexer = new Lexer();
-        var tokens = lexer.Tokenize(new SourceDocument("test", src));
+        var tokens = lexer.Tokenize(new TextFile("test", src));
 
         Assert.AreEqual(tokens.Count, 2);
         Assert.AreEqual(tokens[0].Type, TokenType.HexNumber);
@@ -70,7 +71,7 @@ public class LexerTests
     {
         var src = "hello_world";
         var lexer = new Lexer();
-        var tokens = lexer.Tokenize(new SourceDocument("test", src));
+        var tokens = lexer.Tokenize(new TextFile("test", src));
 
         Assert.AreEqual(tokens.Count, 2);
         Assert.AreEqual(tokens[0].Type, TokenType.Identifier);
@@ -82,7 +83,7 @@ public class LexerTests
     {
         var src = "a <-> b";
         var lexer = new Lexer();
-        var tokens = lexer.Tokenize(new SourceDocument("test", src));
+        var tokens = lexer.Tokenize(new TextFile("test", src));
 
         Assert.AreEqual(4, tokens.Count);
         Assert.AreEqual(tokens[1].Type, TokenType.SwapOperator);

@@ -8,7 +8,7 @@ public class CallExpressionTests : ParserTestBase
     [TestMethod]
     public void Call_With_Array_Index_Argument_Should_Pass()
     {
-        var src = "print(arr[1]);";
+        var src = "func test() { print(arr[1]); }";
         var result = ParseAndGetNodesInFunction(src);
 
         Assert.AreEqual(0, result.errors.Count);
@@ -17,7 +17,7 @@ public class CallExpressionTests : ParserTestBase
     [TestMethod]
     public void Call_With_One_Argument_Should_Pass()
     {
-        var src = "print(true);";
+        var src = "func test() { print(true); }";
         var result = ParseAndGetNodesInFunction(src);
 
         Assert.AreEqual(0, result.errors.Count);
@@ -26,7 +26,7 @@ public class CallExpressionTests : ParserTestBase
     [TestMethod]
     public void Call_With_One_Argument_With_Trailling_Comma_Should_Fail()
     {
-        var src = "print(true,);";
+        var src = "func test() { print(true,); }";
         var result = ParseAndGetNodesInFunction(src);
 
         Assert.AreEqual(1, result.errors.Count);
@@ -35,7 +35,7 @@ public class CallExpressionTests : ParserTestBase
     [TestMethod]
     public void Call_With_Two_Arguments_Should_Pass()
     {
-        var src = "print(1, true);";
+        var src = "func test() { print(1, true); }";
         var result = ParseAndGetNodesInFunction(src);
 
         Assert.AreEqual(0, result.errors.Count);
@@ -44,7 +44,7 @@ public class CallExpressionTests : ParserTestBase
     [TestMethod]
     public void Call_Without_Arguments_Should_Pass()
     {
-        var src = "print();";
+        var src = "func test() { print(); }";
         var result = ParseAndGetNodesInFunction(src);
 
         Assert.AreEqual(0, result.errors.Count);

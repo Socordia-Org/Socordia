@@ -8,7 +8,7 @@ public class TupleTests : ParserTestBase
     [TestMethod]
     public void SimpleTuple_Should_Pass()
     {
-        var src = "(1, 2);";
+        var src = "func test() { (1, 2); }";
         var result = ParseAndGetNodesInFunction(src);
 
         Assert.AreEqual(0, result.errors.Count);
@@ -17,7 +17,7 @@ public class TupleTests : ParserTestBase
     [TestMethod]
     public void TrailingComma_Should_Fail()
     {
-        var src = "(1,2,);";
+        var src = "func test() { (1,2,); }";
         var result = ParseAndGetNodesInFunction(src);
 
         Assert.AreEqual(1, result.errors.Count);

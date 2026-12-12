@@ -1,4 +1,5 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Socordia.CodeAnalysis.AST;
 
 namespace TestProject1.AST.Declarations;
 
@@ -8,13 +9,13 @@ public class UsingTests : ParserTestBase
     [TestMethod]
     public void IntUsing_Should_Pass()
     {
-        var src = "using i32 as int;";
+        var src = "using int as i32;";
         var result = ParseAndGetNode(src);
-        var node = result.nodes;
+        var alias = (TypeAliasDeclaration)result.nodes;
 
         Assert.AreEqual(0, result.errors.Count);
 
-        Assert.AreEqual("i32", node.Args[0].Name.Name);
-        Assert.AreEqual("int", node.Args[1].Name.Name);
+        Assert.AreEqual("int", alias.Name.Name);
+        Assert.AreEqual("i32", ((Identifier)alias.Type).Name);
     }
 }
