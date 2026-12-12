@@ -1,0 +1,5 @@
+module Socordia.Base.Units;
+
+unit m of f64;
+
+func main() -> none { }

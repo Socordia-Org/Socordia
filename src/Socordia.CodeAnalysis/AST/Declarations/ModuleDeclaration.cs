@@ -23,28 +23,19 @@ public class ModuleDeclaration : Declaration
         return string.Join('.', names);
     }
 
+    // A dotted name nests on either side depending on its length (a.b.c), so both sides are flattened.
     private IEnumerable<string> GetNames(AstNode node)
     {
-        List<string> result = [];
-        while (true)
+        if (node is Identifier id)
         {
-            if (node is Identifier id)
-            {
-                result.Add(id.Name);
-                break;
-            }
-
-            if (node is BinaryOperatorExpression { Operator: "." } bin)
-            {
-                result.Add(((Identifier)bin.Left).Name);
-
-                node = bin.Right;
-                continue;
-            }
-
-            break;
+            return [id.Name];
         }
 
-        return result;
+        if (node is BinaryOperatorExpression { Operator: "." } bin)
+        {
+            return [.. GetNames(bin.Left), .. GetNames(bin.Right)];
+        }
+
+        return [];
     }
 }

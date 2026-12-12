@@ -8,6 +8,17 @@ public class FeatureTests
     private static Type FindType(Assembly asm, string name) =>
         asm.GetTypes().Single(t => t.FullName!.EndsWith("." + name) || t.FullName == name);
 
+    // A dotted module name with more than two parts must be accepted as the namespace of the unit declarations.
+    [Fact]
+    public void DottedModuleName_WithThreeParts_Compiles()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "module-dotted.scs");
+
+        var dll = CompilerRunner.Compile(source, null, null, null);
+
+        Assert.True(File.Exists(dll));
+    }
+
     // out parameters must write the caller's variable.
     [Fact]
     public void OutParameter_WritesCallerVariable()
@@ -116,6 +127,19 @@ public class FeatureTests
         var reference = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "length-library.scs");
         var library = CompilerRunner.Compile(reference, null, null, "Socordia.Base");
         var consumer = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "converts-across-library.scs");
+
+        var dll = CompilerRunner.Compile(consumer, library, "Socordia.Base", null);
+
+        Assert.True(File.Exists(dll));
+    }
+
+    // Mass and time rules from the base library must also be found across the assembly boundary.
+    [Fact]
+    public void MassAndTimeRules_FromReferencedLibrary_AreUsedByConsumer()
+    {
+        var reference = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "mass-time-library.scs");
+        var library = CompilerRunner.Compile(reference, null, null, "Socordia.Base");
+        var consumer = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "converts-mass-time.scs");
 
         var dll = CompilerRunner.Compile(consumer, library, "Socordia.Base", null);
 
