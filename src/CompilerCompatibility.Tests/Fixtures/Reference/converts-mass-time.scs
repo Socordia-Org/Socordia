@@ -1,0 +1,7 @@
+﻿unit kg of f64;
+unit g of f64;
+unit min of f64;
+unit s of f64;
+func toGrams(a: unit kg): unit g { return a as unit g; }
+func toSeconds(a: unit min): unit s { return a as unit s; }
+func main() -> none { }
