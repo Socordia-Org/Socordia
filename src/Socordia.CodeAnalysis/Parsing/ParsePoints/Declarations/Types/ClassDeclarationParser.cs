@@ -21,6 +21,12 @@ public sealed class ClassDeclarationParser : IParsePoint
         var inheritances = new List<TypeName>();
         TypeName? baseType = null;
 
+        if (iterator.ConsumeIfMatch(TokenType.Colon))
+        {
+            inheritances = ParsingHelpers.ParseSeperated(parser, TokenType.OpenCurly, TypeNameParser.Parse,
+                TokenType.Comma, false);
+        }
+
         var implementsParsed = false;
         var extendsParsed = false;
 
@@ -41,7 +47,7 @@ public sealed class ClassDeclarationParser : IParsePoint
             }
         }
 
-        var members = ParsingHelpers.ParseDeclarationMembers<TypeMemberDeclaration>(parser);
+        var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
         return new ClassDeclaration(nameToken.Text, baseType, inheritances, members);
     }
 }

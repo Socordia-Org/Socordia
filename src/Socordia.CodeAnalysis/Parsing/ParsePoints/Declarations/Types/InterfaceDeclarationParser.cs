@@ -20,7 +20,7 @@ public sealed class InterfaceDeclarationParser : IParsePoint
                 TokenType.Comma, false);
         }
 
-        var members = ParsingHelpers.ParseDeclarationMembers<TypeMemberDeclaration>(parser);
+        var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
 
         return new InterfaceDeclaration(nameToken.Text, inheritances, members);
     }

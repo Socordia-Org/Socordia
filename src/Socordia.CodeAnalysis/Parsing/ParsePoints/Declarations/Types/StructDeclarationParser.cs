@@ -11,7 +11,7 @@ public sealed class StructDeclarationParser : IParsePoint
         var keywordToken = iterator.Prev;
 
         var nameToken = iterator.Match(TokenType.Identifier);
-        var members = ParsingHelpers.ParseDeclarationMembers<TypeMemberDeclaration>(parser);
+        var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
 
         return new StructDeclaration(nameToken.Text, null, [], members);
     }

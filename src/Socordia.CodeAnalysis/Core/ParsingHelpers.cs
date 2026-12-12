@@ -1,5 +1,6 @@
 ﻿using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
 namespace Socordia.CodeAnalysis.Core;
 
@@ -14,9 +15,13 @@ internal static class ParsingHelpers
         }
 
         parser.Iterator.Match(TokenType.OpenCurly);
-        List<T> members = []; //ParsingHelpers.ParseUntil<TypeMemberDeclaration>(parser, TokenType.CloseCurly);
+        var members = new List<T>();
+        while (!parser.Iterator.IsMatch(TokenType.CloseCurly) && !parser.Iterator.IsMatch(TokenType.EOF))
+        {
+            members.Add((T)TypeMemberParser.Parse(parser.Iterator, parser));
+        }
 
-        parser.Iterator.Match(TokenType.CloseCurly); //remove if member parsing works
+        parser.Iterator.Match(TokenType.CloseCurly);
 
         return members;
     }
