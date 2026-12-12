@@ -40,7 +40,7 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
     }
 
     // Takes the raw value__ of a unit value and builds the target unit from it.
-    private static Value WrapRaw(BodyCompilation context, Value unitValue, TypeDef target)
+    internal static Value WrapRaw(BodyCompilation context, Value unitValue, TypeDef target)
     {
         var source = (TypeDef)unitValue.ResultType;
         var sourceField = source.Fields.Single(f => f.Name == "value__");

@@ -109,6 +109,19 @@ public class FeatureTests
         Assert.True(File.Exists(dll));
     }
 
+    // A conversion rule defined in a referenced library must be found and called from the consumer.
+    [Fact]
+    public void ConversionRuleFromReferencedLibrary_IsUsedByConsumer()
+    {
+        var reference = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "length-library.scs");
+        var library = CompilerRunner.Compile(reference, null, null, "Socordia.Base");
+        var consumer = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "converts-across-library.scs");
+
+        var dll = CompilerRunner.Compile(consumer, library, "Socordia.Base", null);
+
+        Assert.True(File.Exists(dll));
+    }
+
     // A wrong argument type must be reported as a clear overload error, not a NullReferenceException.
     [Fact]
     public void ArgumentMismatch_ReportsNoMatchingOverload()

@@ -114,6 +114,8 @@ public static partial class Utils
     public static List<string> ReferenceNamespaces { get; } = [];
 
     public static TypeDef? FindInReferencesPublic(ModuleDef module, string name) => FindInReferences(module, name);
+
+    public static IEnumerable<string> ReferenceNamespacesFor(ModuleDef module) => ReferenceNamespaces;
 
 
     private static TypeDef? FindInReferences(ModuleDef module, string name)

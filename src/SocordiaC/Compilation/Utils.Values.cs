@@ -211,7 +211,13 @@ public partial class Utils
     // Converts a unit value to another unit by calling the conversion rule ConvertTo<target>, if one exists.
     private static Value? TryConvertUnit(TypeDef from, TypeDef to, Value value, BodyCompilation compilation)
     {
-        var globals = compilation.Driver.Compilation.Module.FindType(to.Namespace, "Globals");
+        // The rules of a referenced library live on that library's Globals, not on the target unit's namespace.
+        var module = compilation.Driver.Compilation.Module;
+        // FindType only searches this module; the resolver also finds types in referenced assemblies.
+        var globalsCandidates = new[] { to.Namespace }.Concat(ReferenceNamespacesFor(module)).Distinct().ToList();
+        var globals = globalsCandidates
+            .Select(ns => module.Resolver.FindType($"{ns}.Globals") as TypeDef)
+            .FirstOrDefault(g => g is not null && FindConversionPath(g, from.Name, to.Name) is not null);
         if (globals is null)
         {
             return null;
@@ -228,10 +234,27 @@ public partial class Utils
         var current = value;
         foreach (var convert in path)
         {
+            // The rule may live in a referenced assembly, where its unit parameter is a distinct type
+            // with the same name; re-wrap the raw value so the argument matches the parameter type.
+            var parameterType = convert.Params[0].Type as TypeDef;
+            if (parameterType is not null && current.ResultType is TypeDef argType && argType != parameterType
+                && argType.IsUnitType() && parameterType.IsUnitType())
+            {
+                current = ReturnStatementListener.WrapRaw(compilation, current, parameterType);
+            }
+
             current = compilation.Builder.CreateCall(convert, current);
         }
 
         return current;
+    }
+
+    // The name of a type without its namespace, e.g. "Socordia.Base.M" -> "M".
+    private static string SimpleName(TypeSig type)
+    {
+        var full = type.ToString();
+        var dot = full.LastIndexOf('.');
+        return dot < 0 ? full : full[(dot + 1)..];
     }
 
     // Breadth-first search over the rule edges. Returns the rule methods to call in order, or null when
@@ -255,9 +278,10 @@ public partial class Utils
                 break;
             }
 
-            foreach (var rule in edges.Where(m => m.Params.First().Type.ToString() == unit))
+            // Compare simple names: a unit from a referenced library has its namespace in the full type name.
+            foreach (var rule in edges.Where(m => SimpleName(m.Params.First().Type) == unit))
             {
-                var next = rule.ReturnType.ToString();
+                var next = SimpleName(rule.ReturnType);
                 if (visited.Add(next))
                 {
                     previous[next] = (unit, rule);

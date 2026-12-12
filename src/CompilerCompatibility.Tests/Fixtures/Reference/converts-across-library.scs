@@ -1,0 +1,4 @@
+﻿unit cm of f64;
+unit m of f64;
+func toCm(a: unit m): unit cm { return a as unit cm; }
+func main() -> none { }
