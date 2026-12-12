@@ -1,0 +1,9 @@
+module Socordia.Base.Units;
+
+unit g of f64;
+unit kg of f64;
+
+rules for kg {
+    to g(x: unit kg): unit g { return x * 1000; }
+    from g(x: unit g): unit kg { return x / 1000; }
+}

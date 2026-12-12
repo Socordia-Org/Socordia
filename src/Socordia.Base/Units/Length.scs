@@ -1,4 +1,6 @@
-﻿unit mm of f64;
+module Socordia.Base.Units;
+
+unit mm of f64;
 unit cm of f64;
 unit m of f64;
 unit km of f64;

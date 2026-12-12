@@ -1,0 +1,17 @@
+<Project Sdk="Socordia.Sdk/0.2.0">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <AssemblyName>Socordia.Base</AssemblyName>
+        <RootNamespace>Socordia.Base</RootNamespace>
+        <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    </PropertyGroup>
+
+    <!-- The compiler needs the runtime attributes (Measure, Unit) to build unit declarations. -->
+    <ItemGroup>
+        <Reference Include="Socordia.Runtime">
+            <HintPath>$(NuGetPackageRoot)socordia.sdk\0.2.0\Tasks\bin\Socordia.Runtime.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+
+</Project>

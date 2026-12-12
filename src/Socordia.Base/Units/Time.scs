@@ -1,0 +1,12 @@
+module Socordia.Base.Units;
+
+unit s of f64;
+unit min of f64;
+unit h of f64;
+
+rules for s {
+    to min(x: unit s): unit min { return x / 60; }
+    from min(x: unit min): unit s { return x * 60; }
+    to h(x: unit s): unit h { return x / 3600; }
+    from h(x: unit h): unit s { return x * 3600; }
+}
