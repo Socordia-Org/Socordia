@@ -150,7 +150,7 @@ Bezug: Issues #197 (unit of measure types are implemented) und #218 (working uni
 
 Ziel: Der Nutzer definiert Regeln, wie eine Unit in eine andere umgerechnet wird. Gibt es für einen Wechsel keine Regel, ist das ein echter Typfehler. Es gibt keine stille Umwandlung.
 
-Heute: Eine Unit ist ein `Measure`-Typ um einen Zahlenwert (`CollectUnitsListener`). Konvertierungen gibt es nicht.
+Heute: Eine Unit ist ein `Measure`-Typ um einen Zahlenwert (`CollectUnitsListener`). Konvertierungen sind teilweise umgesetzt (siehe Stand unten). Zusammengesetzte Units mit `/` und `*` sind in Arbeit: Parser und Namensbildung stehen, Tests und Codegenerierung fehlen noch (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md#zusammengesetzte-units)).
 
 Schritte:
 1. Syntax für Konvertierungsregeln entwerfen. Prüfen, ob `rules for` (`RulesForDeclarationParser`) wiederverwendbar ist.
@@ -240,6 +240,79 @@ Entschieden:
 Offen: keine.
 
 Abhängigkeit: Phase 7 (Standardbibliothek), da die Tags dort ausgeliefert werden.
+
+## Phase 10 – Pattern Matching (geplant, später)
+
+Ziel: Muster-Matching wie in C#, sowohl für Werte im Code als auch in Macros. In Macros soll direkt auf AST-Knoten gematcht werden können, ohne dass die Knotenstruktur von Hand geprüft wird.
+
+Geplant:
+- switch-Ausdruck mit Mustern (Konstante, Typ, Eigenschaft, Tupel, Bereich).
+- is-Muster in Bedingungen, inklusive Bindung einer Variable (if (x is Call c)).
+- Muster auf AST-Knoten in Macros, z. B. ein Muster auf einen Aufruf mit bestimmten Argumenten.
+
+Offen (noch nicht entschieden):
+- Welche Muster-Formen zuerst umgesetzt werden.
+- Ob Muster-Matching auf Knoten über die Typen von AstNode oder über eine eigene Muster-Syntax für Macros läuft.
+- Ob nicht erschöpfende Matches Fehler oder Warnungen sind.
+## Phase 11 – Macros (geplant)
+
+Ziel: Häufige Muster als Macros bereitstellen, die auf den vorhandenen `LexicalMacro`-Einträgen in `SocordiaC/Core/SyntacticMacros.cs` aufbauen.
+
+Geplant:
+- `guard(cond, else { ... })`: Frühes Verlassen, wenn die Bedingung nicht erfüllt ist.
+- `unless(cond) { ... }`: Lesbares Gegenstück zu `if (!cond)`.
+- `repeat(n) { ... }`: Führt den Block n-mal aus.
+- `swap(a, b)`: Vertauscht zwei Variablen.
+- `defer { ... }`: Führt Code am Ende des umgebenden Blocks aus.
+- `using x = expr { ... }`: Gibt die Ressource nach dem Block automatisch frei.
+- `let (a, b) = tuple`: Zerlegt ein Tuple in einzelne Variablen.
+- `enum_to_string(E)`: Erzeugt eine Name-Funktion für Enum-Werte.
+- `assert(cond, "msg")`: Laufzeitprüfung mit Meldung.
+- `todo("msg")`: Platzhalter, der einen Compilerhinweis erzeugt.
+- `dbg(expr)`: Gibt Ausdruck und Wert aus und liefert den Wert zurück.
+- `match_node(node) { Pattern => ... }`: Musterprüfung direkt auf AST-Knoten. Hängt von [Phase 10](#phase-10--pattern-matching-geplant-später) ab.
+- `static_assert(cond, "msg")`: Prüft eine Bedingung zur Compile-Zeit. Passt zu [Phase 8](#phase-8--type-tags-geplant-später) (Type Tags).
+- `timeit { ... }`: Misst die Laufzeit des Blocks und gibt sie aus.
+- `debug_only { ... }`: Kompiliert den Block nur im Debug-Build.
+- `deprecated("msg")`: Markiert eine Funktion oder einen Typ als veraltet.
+- `memoize`: Speichert Ergebnisse einer reinen Funktion zwischen.
+- `nameof(x)`: Gibt den Namen eines Bezeichners als Text zurück.
+- `with_lock(obj) { ... }`: Schützt den Block mit einer Sperre.
+
+Offen (noch nicht entschieden):
+- Reihenfolge der Umsetzung.
+- Ob `defer` und `using` auf denselben Mechanismus zurückgreifen.
+
+## Phase 12 – Sprachfeatures für vollständige .NET-Nutzung (geplant)
+
+Ziel: Die Sprache soll die Fähigkeiten von .NET vollständig abdecken. Erweiterungsmethoden laufen über `implement` und sind daher nicht enthalten.
+
+Wiederherstellen (Code existiert, ist aber auskommentiert):
+- Properties mit `get`/`set`/`init`.
+- Constructor und Destructor.
+- Bitfield.
+- `implement`-Blöcke (Grundlage für Erweiterungsmethoden).
+
+Neue Features:
+- Lambdas und Closures (`x => x + 1`, `Func<T>`, `Action`).
+- Nullable Referenztypen (`T?`, `?.`, `??`, `??=`).
+- Iteratoren (`yield return`, `yield break`).
+- Records mit `with`-Ausdruck und Primärkonstruktor.
+- Indexer (`this[int i]`).
+- `using`-Deklaration ohne Block für `IDisposable`.
+- Bereiche und Indizes (`..`, `^1`).
+- Varianz bei Generics (`in`/`out`).
+- Erweiterte Generic-Constraints (`new()`, `class`, `struct`).
+- Default-Methoden in Interfaces.
+- `ref struct`, `Span<T>`, `ref`-Locals.
+- `readonly struct` und `readonly`-Member.
+- Operatorüberladung allgemein. Teilweise vorhanden: Unit-Arithmetik. Fehlt: `operator`-Deklaration für eigene Typen.
+- Attribute mit Parametern und Laufzeit-Zugriff (Reflection).
+- `catch` mit `when`-Filter.
+- Benannte Tuple-Elemente (`(x: 1, y: 2)`).
+
+Offen (noch nicht entschieden):
+- Reihenfolge. Die Wiederherstellungen sollten vor den Neuerungen stehen, weil die Tests darauf aufbauen.
 
 ## Bekannte Fehler (Compiler)
 

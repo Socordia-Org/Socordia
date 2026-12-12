@@ -57,6 +57,20 @@ Die Standardbibliothek (Roadmap Phase 7) liefert Einheiten und ihre Umrechnungen
 - **Binär und dezimal sind getrennte Familien.** `KiB` (1024 B) und `kB` (1000 B) sind verschiedene Units. Es gibt keine implizite Umrechnung zwischen ihnen, außer über eine explizite Regel mit Faktor.
 - **Pixel braucht einen Kontext.** `px` ist keine feste Länge. Die Umrechnung zu physikalischen Längen ist eine Funktion mit Pixeldichte als Parameter. Kein stiller Standardwert (z. B. 96 dpi). Entschieden: Jede Pixel-Umrechnung verlangt die dpi explizit.
 
+## Zusammengesetzte Units
+
+Units lassen sich aus anderen Units zusammensetzen, mit `/` (Division) und `*` (Multiplikation):
+
+```
+let x : unit km/h = 12<km/h>;
+let y : unit kg*m = 3<kg*m>;
+```
+
+- Typ und Literal lesen denselben Ausdruck (`UnitExpressionParser`) und erzeugen denselben Namen. Dadurch findet die Regelsuche den Typ immer.
+- Der Name ist ein gültiger Bezeichner: `/` wird zu `_Per_`, `*` zu `_Times_`. Also `km/h` → `Km_Per_H`, `kg*m` → `Kg_Times_M`. Die Namensbildung liegt zentral in `ParsingUtils.CompositeUnitName`.
+- Ein zusammengesetzter Typ ist eine eigene Unit mit eigenem Rohwert. Er ist nicht automatisch gleich seinen Bestandteilen, `km/h` braucht also Regeln, um in `km` oder `h` umgerechnet zu werden.
+- Status: Parser und Namensbildung sind umgesetzt. Die Abdeckung durch Tests und die Codegenerierung für zusammengesetzte Typen sind noch zu prüfen.
+
 ## Offene Punkte
 
 - Genaue Syntax der Regeln (Funktionsform und Paarung von Hin- und Rückrichtung).
