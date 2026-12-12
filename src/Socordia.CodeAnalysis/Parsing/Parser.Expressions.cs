@@ -3,8 +3,10 @@ using Loyc;
 using Loyc.Syntax;
 using MrKWatkins.Ast.Position;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.Parsing.ParsePoints;
+using Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
 using LiteralNode = Socordia.CodeAnalysis.AST.Literals.LiteralNode;
 
 namespace Socordia.CodeAnalysis.Parsing;
@@ -58,8 +60,81 @@ public sealed partial class Parser
             TokenType.TrueLiteral => ParseBooleanLiteral(true),
             TokenType.FalseLiteral => ParseBooleanLiteral(false),
             TokenType.OpenSquare => ParseArrayLiteral(),
+            TokenType.At => ParseMacroCall(),
+            TokenType.Dollar => ParsePlaceholder(),
+            TokenType.LessThan when Iterator.Peek(1).Type == TokenType.OpenSquare => ParseQuasiQuote(),
             _ => InvokeExpressionParsePoint(parsePoints)
         };
+    }
+
+    // $name: a placeholder that is replaced during macro expansion.
+    private AstNode ParsePlaceholder()
+    {
+        Iterator.Match(TokenType.Dollar);
+
+        return new Placeholder(ParseIdentifier());
+    }
+
+    // <[ statements ]>: the body ends at a `]` directly followed by `>`.
+    private AstNode ParseQuasiQuote()
+    {
+        Iterator.Match(TokenType.LessThan);
+        var openToken = Iterator.Match(TokenType.OpenSquare);
+
+        var body = new List<AstNode>();
+        while (!(Iterator.IsMatch(TokenType.CloseSquare) && Iterator.Peek(1).Type == TokenType.GreaterThan)
+               && !Iterator.IsMatch(TokenType.EOF))
+        {
+            body.Add(InvokeStatementParsePoint());
+        }
+
+        var closeToken = Iterator.Match(TokenType.CloseSquare);
+        Iterator.Match(TokenType.GreaterThan);
+
+        // The source between the brackets is kept so macro expansion can parse a fresh copy of the template.
+        var source = Document.Text.Substring(openToken.End, closeToken.Start - openToken.End);
+
+        return new QuasiQuote(body, source);
+    }
+
+    // @name(args): the name is required, the argument list may be empty.
+    // Each argument's source text is kept, so macro expansion can parse a fresh copy per use of a parameter.
+    private AstNode ParseMacroCall()
+    {
+        Iterator.Match(TokenType.At);
+        var name = ParseIdentifier();
+
+        var arguments = new List<AstNode>();
+        var sources = new List<string>();
+        if (Iterator.ConsumeIfMatch(TokenType.OpenParen))
+        {
+            while (!Iterator.IsMatch(TokenType.CloseParen) && !Iterator.IsMatch(TokenType.EOF))
+            {
+                var startToken = Iterator.Current;
+                arguments.Add(Expression.Parse(this));
+                var endToken = Iterator.Prev;
+                sources.Add(Document.Text.Substring(startToken.Start, endToken.End - startToken.Start));
+
+                if (!Iterator.ConsumeIfMatch(TokenType.Comma))
+                {
+                    break;
+                }
+            }
+
+            Iterator.Match(TokenType.CloseParen);
+        }
+
+        // A trailing `{ ... }` is a block argument. Its source text is kept like an expression argument's.
+        string? blockSource = null;
+        if (Iterator.IsMatch(TokenType.OpenCurly))
+        {
+            var openToken = Iterator.Current;
+            Statement.ParseBlock(this);
+            var closeToken = Iterator.Prev;
+            blockSource = Document.Text.Substring(openToken.Start + 1, closeToken.Start - openToken.Start - 1);
+        }
+
+        return new MacroCallExpression(name, arguments, sources, blockSource);
     }
 
     private AstNode ParseArrayLiteral()

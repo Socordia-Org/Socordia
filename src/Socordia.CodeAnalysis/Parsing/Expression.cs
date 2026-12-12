@@ -52,7 +52,7 @@ public static class Expression
         AstNode left = null;
         var preUnaryOperatorPrecedence = GetPreUnaryOperatorPrecedence(parser.Iterator.Current.Type);
 
-        if (preUnaryOperatorPrecedence != 0 && preUnaryOperatorPrecedence >= parentPrecedence)
+        if (preUnaryOperatorPrecedence != 0 && preUnaryOperatorPrecedence >= parentPrecedence && IsPreUnary(parser.Iterator.Current.Type))
         {
             if (IsPreUnary(parser.Iterator.Current.Type))
             {
@@ -135,9 +135,10 @@ public static class Expression
         return PostUnaryOperators.GetValueOrDefault(kind);
     }
 
+    // `$` is a placeholder inside quotations, parsed as a primary (see ParsePlaceholder), not a prefix operator.
     private static bool IsPreUnary(TokenType kind)
     {
-        return PreUnaryOperators.ContainsKey(kind);
+        return kind != TokenType.Dollar && PreUnaryOperators.ContainsKey(kind);
     }
 
     private static bool IsPostUnary(TokenType kind)

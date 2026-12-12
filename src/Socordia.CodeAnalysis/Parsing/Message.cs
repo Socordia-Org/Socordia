@@ -37,6 +37,11 @@ public sealed class Message(MessageSeverity severity, string text, TextFilePosit
         return new Message(MessageSeverity.Warning, message, range);
     }
 
+    public static Message Warning(string message)
+    {
+        return new Message(MessageSeverity.Warning, message, null);
+    }
+
     public override string ToString()
     {
         if (Document == null)

@@ -1,0 +1,56 @@
+module Socordia.Base.Macros;
+
+// Expression-only system macros. A macro body is a single quotation, and each parameter is
+// substituted with the argument's source text, so an argument may be used more than once.
+
+macro todo(message: string) {
+    <[ $message; ]>;
+}
+
+macro assert(condition: bool, message: string) {
+    <[ if (!$condition) { throw $message; } ]>;
+}
+
+macro dbg(expr: i32) {
+    <[ $expr; ]>;
+}
+
+// `unless(cond) { ... }` runs the block when the condition is false.
+macro unless(condition: bool, body: block) {
+    <[ if (!$condition) { $body; } ]>;
+}
+
+// `guard(cond) { ... }` runs the block when the condition holds. The block can return early.
+macro guard(condition: bool, body: block) {
+    <[ if ($condition) { $body; } ]>;
+}
+
+// `debug_only { ... }` keeps the block in debug builds. Outside them the block is dropped by the expander.
+macro debug_only(body: block) {
+    <[ $body; ]>;
+}
+
+// `swap(a, b)` exchanges two variables. The temporary is a hygienic local, so it never clashes with the caller.
+macro swap(a: i32, b: i32) {
+    <[ let __tmp = $a; $a = $b; $b = __tmp; ]>;
+}
+
+// `timeit { ... }` runs the block and prints how long it took. The stopwatch is a hygienic local.
+macro timeit(body: block) {
+    <[ let __sw = System.Diagnostics.Stopwatch.StartNew(); $body; System.Console.WriteLine(__sw.Elapsed); ]>;
+}
+
+// `with_lock(obj) { ... }` runs the block while holding the lock on obj.
+macro with_lock(target: object, body: block) {
+    <[ System.Threading.Monitor.Enter($target); try { $body; } finally { System.Threading.Monitor.Exit($target); } ]>;
+}
+
+// `defer { ... }` runs the block when the enclosing block ends. The expander moves its statements to that point.
+macro defer(body: block) {
+    <[ $body; ]>;
+}
+
+// `repeat(n) { ... }` runs the block n times. The counter is a hygienic local.
+macro repeat(count: i32, body: block) {
+    <[ let __i = 0; while (__i < $count) { $body; __i = __i + 1; } ]>;
+}

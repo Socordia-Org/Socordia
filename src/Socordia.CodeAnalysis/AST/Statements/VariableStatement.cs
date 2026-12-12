@@ -12,7 +12,11 @@ public class VariableStatement : Declaration
         Properties.Set(nameof(IsMutable), isMutable);
     }
 
-    public string Name => Properties.GetOrThrow<string>(nameof(Name));
+    public string Name
+    {
+        get => Properties.GetOrThrow<string>(nameof(Name));
+        set => Properties.Set(nameof(Name), value);
+    }
     public bool IsMutable => Properties.GetOrDefault<bool>(nameof(IsMutable));
 
     public TypeName? Type => (TypeName)Children.First;

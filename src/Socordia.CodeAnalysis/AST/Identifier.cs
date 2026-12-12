@@ -7,7 +7,11 @@ public class Identifier : AstNode
         Properties.Set(nameof(Name), name);
     }
 
-    public string Name => Properties.GetOrThrow<string>(nameof(Name));
+    public string Name
+    {
+        get => Properties.GetOrThrow<string>(nameof(Name));
+        set => Properties.Set(nameof(Name), value);
+    }
 
     public override string ToString()
     {

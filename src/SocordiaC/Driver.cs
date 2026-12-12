@@ -95,6 +95,7 @@ public class Driver
         var pipeline = Pipeline.Build<Driver, Driver>(
             cfg => {
                 cfg.Add<ParsingStage>();
+                cfg.Add<MacroExpansionStage>();
                 cfg.Add<LoweringStage>();
                 cfg.Add<ValidationStage>();
                 cfg.Add<CollectTypesStage>();
