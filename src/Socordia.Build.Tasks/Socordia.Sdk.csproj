@@ -18,7 +18,7 @@
 
     <PropertyGroup Label="PackageInfo">
         <PackageId>Socordia.Sdk</PackageId>
-        <Version>0.1.5</Version>
+        <Version>0.2.1</Version>
         <PackageType>MSBuildSdk</PackageType>
         <PackageTags>msbuild sdk Socordia</PackageTags>
         <Description>MSBuild SDK for Socordia</Description>
@@ -32,7 +32,7 @@
         <None Include=".\core\**" Pack="true" PackagePath="core\"/>
         <None Include=".\Tasks\**" Pack="true" PackagePath="Tasks\"/>
         <None Include=".\Sdk\**" Pack="true" PackagePath="Sdk\"/>
-        <None Include="bin\$(Configuration)\*.dll" Pack="true" PackagePath="Tasks\bin\"/>
+        <None Include="bin\$(Configuration)\$(TargetFramework)\*.dll" Pack="true" PackagePath="Tasks\bin\"/>
     </ItemGroup>
 
     <ItemGroup>
