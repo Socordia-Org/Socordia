@@ -11,7 +11,7 @@ public class FeatureFixtureTests
     private static readonly Dictionary<string, string> KnownBroken = new()
     {
         ["class-members"] = "class members are not parsed (docs/ROADMAP.md)",
-        ["unit"] = "unit parameter raises NullReferenceException (docs/ROADMAP.md)",
+        ["unit"] = "fixture uses 'unit cm;' without 'of <type>' (current syntax is 'unit <name> of <type>;')",
         ["union"] = "union declaration fails in the parser (column index error)",
         ["delegate"] = "delegate declaration is not implemented",
         ["initializer-list"] = "initializer list is not implemented",

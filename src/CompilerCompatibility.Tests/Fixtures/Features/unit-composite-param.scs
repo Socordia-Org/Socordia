@@ -1,0 +1,4 @@
+﻿unit km of f64;
+unit h of f64;
+func speed(v: unit km/h): unit km/h { return v; }
+func main() { }
