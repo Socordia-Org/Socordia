@@ -120,9 +120,13 @@ public sealed partial class Parser
 
         if (parsePoints.ContainsKey(type))
         {
+            var startToken = Iterator.Current;
             Iterator.NextToken();
 
-            return parsePoints[type](Iterator, this);
+            var node = parsePoints[type](Iterator, this);
+            RecordSpan(node, startToken);
+
+            return node;
         }
 
         var pos = Document.SafePosition(oldPos,
@@ -141,11 +145,31 @@ public sealed partial class Parser
 
         if (StatementParsePoints.ContainsKey(type))
         {
+            var startToken = Iterator.Current;
             Iterator.NextToken();
 
-            return StatementParsePoints[type](Iterator, this);
+            var statement = StatementParsePoints[type](Iterator, this);
+            RecordSpan(statement, startToken);
+
+            return statement;
         }
 
-        return ExpressionStatementParser.Parse(Iterator, this);
+        var startExpression = Iterator.Current;
+        var expression = ExpressionStatementParser.Parse(Iterator, this);
+        RecordSpan(expression, startExpression);
+
+        return expression;
+    }
+
+    // Sets the node's span from its first token to the last consumed token. A node that already has a span keeps it.
+    private void RecordSpan(AstNode node, Token startToken)
+    {
+        if (node.Span is not null || Iterator.Position == 0)
+        {
+            return;
+        }
+
+        var lastToken = Iterator.Prev;
+        node.Span = (startToken.Start, lastToken.End);
     }
 }

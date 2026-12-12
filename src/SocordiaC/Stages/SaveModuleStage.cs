@@ -9,6 +9,7 @@ public sealed class SaveModuleStage : IHandler<Driver, Driver>
         // Do not write an assembly when errors were recorded; it would be invalid or misleading.
         if (!context.HasErrors)
         {
+            context.AddMacroAttribute();
             context.Compilation.Module.Save(context.Settings.OutputPath, context.Settings.DebugSymbols);
         }
 

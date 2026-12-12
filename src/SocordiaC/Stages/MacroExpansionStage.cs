@@ -1,4 +1,5 @@
 using Flo;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.Macros;
 
 namespace SocordiaC.Stages;
@@ -8,16 +9,34 @@ public sealed class MacroExpansionStage : IHandler<Driver, Driver>
 {
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
     {
-        // Macros are collected from all files first, so a call can use a macro defined in another file.
         var expander = new MacroExpander(context.Messages, context.Settings.IsDebug);
+
+        // Macros are collected from all files first, so a call can use a macro defined in another file.
         foreach (var tree in context.Trees)
         {
             expander.Collect(tree.Declarations);
         }
 
+        // Macros from referenced assemblies are read from their MacroLibAttribute and collected as well.
+        foreach (var source in context.ReferencedMacroSources())
+        {
+            var referenced = Socordia.CodeAnalysis.AST.CompilationUnit.FromText(source);
+            context.Messages.AddRange(referenced.Messages);
+            expander.Collect(referenced.Declarations);
+        }
+
         foreach (var tree in context.Trees)
         {
             expander.Expand(tree.Declarations);
+        }
+
+        // A library that declares macros carries their source, so a program referencing it can use them.
+        var macroSource = string.Join(Environment.NewLine, context.Trees
+            .Where(tree => tree.Declarations.Children.OfType<MacroDeclaration>().Any())
+            .Select(tree => tree.Document.Text));
+        if (macroSource.Length > 0)
+        {
+            context.SetMacroSource(macroSource);
         }
 
         return await next.Invoke(context);

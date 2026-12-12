@@ -28,6 +28,30 @@ public class Driver
     public List<CompilationUnit> Trees { get; set; } = [];
     public List<(FieldDef Field, Value Value)> GlobalInitializers { get; } = [];
 
+    // Macro source written into this module's MacroLibAttribute, when the compiled library declares macros.
+    private string? _macroSource;
+
+    public void SetMacroSource(string source)
+    {
+        _macroSource = source;
+    }
+
+    // Reads the macro source stored by MacroLibAttribute in each referenced assembly. The reference is only read
+    // through reflection, so nothing from it runs.
+    public IEnumerable<string> ReferencedMacroSources()
+    {
+        foreach (var reference in Settings.References ?? [])
+        {
+            var assembly = System.Reflection.Assembly.LoadFrom(reference);
+            var attribute = assembly.GetCustomAttributesData()
+                .FirstOrDefault(a => a.AttributeType.FullName == "Socordia.Core.CompilerService.MacroLibAttribute");
+            if (attribute is not null && attribute.ConstructorArguments.Count == 1)
+            {
+                yield return (string)attribute.ConstructorArguments[0].Value!;
+            }
+        }
+    }
+
     public static Driver Create(DriverSettings settings)
     {
         var moduleResolver = new ModuleResolver();
@@ -75,6 +99,21 @@ public class Driver
             .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [".NETCoreApp,Version=v9.0"]);
 
         module.GetCustomAttribs(true).Add(targetFramework);
+    }
+
+    // Stores the macro source in the module, so a program that references this assembly can use its macros.
+    public void AddMacroAttribute()
+    {
+        if (_macroSource is null)
+        {
+            return;
+        }
+
+        var resolver = ModuleResolver;
+        var attribute = new CustomAttrib(resolver.Import(typeof(Socordia.Core.CompilerService.MacroLibAttribute))
+            .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [_macroSource]);
+
+        Compilation.Module.GetCustomAttribs(true).Add(attribute);
     }
 
     // Version.Parse("1.0") leaves Build and Revision at -1, which is written as 65535.
