@@ -10,19 +10,14 @@ Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, so
 
 Ziel: alle Projekte auf **net11.0** und alle NuGet-Pakete auf den aktuellen stabilen Stand. Cilica braucht .NET 10+, deshalb ist dieser Schritt Voraussetzung für Phase 3.
 
-### 2.1 Hartkodierte Zielframeworks (Stand: net9.0 bzw. net7.0)
+### 2.1 Hartkodierte Zielframeworks (offen)
+
+Offen, weil die Dateien nicht im lokalen Arbeitsstand liegen:
 
 | Datei | Aktuell | Ziel |
 |---|---|---|
-| `src/*/*.csproj` (13 Projekte) | net9.0 | net11.0 |
-
-| `VSCode-Extension/LSP/LSP-Server.csproj` | net9.0 | net11.0 |
 | `socordia-templates/socordia-templates.csproj` | net9.0 | net11.0 |
 | `learn-solution/Solution/Solution.scsproj` | net9.0 | net11.0 |
-
-| `.vscode/launch.json`, `Backlang-Compiler/Properties/launchSettings.json` | Pfade/Args mit `net7.0` | net11.0 |
-
-| `VSCode-Extension/Source/client/src/assets.ts:115` | `"net7.0"` | net11.0 |
 
 ### 2.2 NuGet-Pakete
 

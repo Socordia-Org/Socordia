@@ -110,3 +110,12 @@ Die Punkte aus den Roadmaps, die umgesetzt sind. Sie stehen hier, damit die Road
 - [x] Sicherheitswarnungen NU1903 für Microsoft.Build.Tasks.Core und Microsoft.Build.Utilities.Core behoben. Eingebunden ist 18.13.1, dotnet list package --vulnerable meldet für Socordia.Sdk keine verwundbaren Pakete mehr.
 - Ziel-Frameworks: src/Directory.Build.props und TestProject1 setzen 
 et11.0.
+
+### 2.1 Hartkodierte Zielframeworks (aus ROADMAP.md, abgeschlossen)
+
+| Datei | Aktuell | Ziel |
+|---|---|---|
+| `src/*/*.csproj` (13 Projekte) | net9.0 | net11.0 |
+| `VSCode-Extension/LSP/LSP-Server.csproj` | net9.0 | net11.0 |
+| `.vscode/launch.json`, `Backlang-Compiler/Properties/launchSettings.json` | Pfade/Args mit `net7.0` | net11.0 |
+| `VSCode-Extension/Source/client/src/assets.ts:115` | `"net7.0"` | net11.0 |
