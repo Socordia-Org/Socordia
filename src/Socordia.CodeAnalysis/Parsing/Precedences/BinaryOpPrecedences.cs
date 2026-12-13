@@ -1,29 +1,37 @@
-﻿namespace Socordia.CodeAnalysis.Parsing.Precedences;
+namespace Socordia.CodeAnalysis.Parsing.Precedences;
 
+// A higher number binds tighter: an operator joins the expression only when its precedence is above the one the
+// surrounding expression is parsed with. The order follows C#, from the loosest operator to the tightest.
 public enum BinaryOpPrecedences
 {
-    Casting = 1, // as
+    Equals = 1,
+    OperationShortcuts = Equals, // += -= *= /=
+    SwapOperator = Equals, // <->
 
-    Hat = 2,
+    PipeOperator = 2, // |>
 
-    Ampersand = 3,
+    Or = 3, // || or
 
-    EqualsEquals = 4,
-    DashedOps = EqualsEquals, // add, sub
-    Range = DashedOps,
-    And = Range, // &&
+    And = 4, // && and
 
-    DottedOps = 5, // mul, div
-    Percent = DottedOps,
-    Or = Percent,
-    Comparisons = Or, // < <= >= >
-    SwapOperator = 2,
+    Ampersand = 5, // & |
 
-    FunctionCalls = 7, // . ::
+    EqualsEquals = 6, // == !=
 
-    PipeOperator = 8, // |>
+    Comparisons = 7, // < <= > >=
 
-    Dot = 8,
-    OperationShortcuts = 2, // += -= *= /=
-    Equals = OperationShortcuts
+    Casting = 8, // as
+
+    Range = 9, // ..
+
+    DashedOps = 10, // + -
+
+    DottedOps = 11, // * /
+    Percent = DottedOps, // %
+
+    Hat = 12, // ** ^
+
+    FunctionCalls = 13, // ::
+
+    Dot = 14 // .
 }

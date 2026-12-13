@@ -1,14 +1,16 @@
-﻿namespace Socordia.CodeAnalysis.Parsing.Precedences;
+namespace Socordia.CodeAnalysis.Parsing.Precedences;
 
+// A unary operator binds tighter than every binary one, so `-a * b` is `(-a) * b`. The numbers continue above
+// BinaryOpPrecedences.
 public enum UnaryOpPrecedences
 {
-    Literals = 3, // u ui ub us ul b s l
+    Literals = 15, // u ui ub us ul b s l
 
-    LogicalNot = 6, // !bool
+    LogicalNot = 16, // !bool
     Negate = LogicalNot, // -int
 
-    Ampersand = 9,
+    Ampersand = 17,
     Hat = Ampersand,
 
-    Dollar = 10
+    Dollar = 18
 }

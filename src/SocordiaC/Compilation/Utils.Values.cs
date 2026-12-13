@@ -426,6 +426,14 @@ public partial class Utils
         }
 
         var left = CreateValue(binary.Left, compilation);
+
+        // `&&` and `||` read the right side only when the left one does not decide the result, so the right side is
+        // compiled here instead of being evaluated with the other operands.
+        if (binary.Operator is "&&" or "and" or "||" or "or")
+        {
+            return CreateShortCircuit(binary, left, compilation);
+        }
+
         var right = CreateValue(binary.Right, compilation);
 
         // Two compile-time strings compare at compile time, so the result is a constant that a condition can fold.
@@ -463,6 +471,47 @@ public partial class Utils
     }
 
     // `value as <type>`: converts a unit value to the target unit through its rules. Other casts are not supported yet.
+    // `a && b` and `a || b` evaluate the left side first and the right side only when it can still change the result.
+    // The result is held in a temporary, so a short circuit needs no phi node: the right side is compiled into the
+    // block that tests the left one.
+    private static Value CreateShortCircuit(BinaryOperatorExpression binary, Value left, BodyCompilation compilation)
+    {
+        var isAnd = binary.Operator is "&&" or "and";
+
+        // A constant left side already decides the result.
+        if (left is ConstInt known)
+        {
+            var truth = known.Value != 0;
+
+            if (isAnd == truth)
+            {
+                return CreateValue(binary.Right, compilation);
+            }
+
+            return ConstInt.Create(PrimType.Bool, isAnd ? 0 : 1);
+        }
+
+        var slot = compilation.Method.Body!.CreateVar(PrimType.Bool, "__condition");
+        compilation.Builder.CreateStore(slot, Emitted(left, compilation));
+
+        // `&&` reads the right side when the left one holds, `||` when it does not.
+        var condition = isAnd
+            ? left
+            : compilation.Builder.CreateEq(left, ConstInt.Create(PrimType.Bool, 0));
+
+        compilation.Builder.ForkIf(Emitted(condition, compilation), (builder, _) =>
+        {
+            var inner = compilation with { Builder = builder };
+            inner.Builder.CreateStore(slot, CreateValue(binary.Right, inner));
+        });
+
+        return compilation.Builder.CreateLoad(slot);
+    }
+
+    // A value that is an instruction of its own is attached to the block that uses it, which the IR verifier needs.
+    private static Value Emitted(Value value, BodyCompilation compilation) =>
+        value is Instruction { Block: null } instruction ? compilation.Builder.Emit(instruction) : value;
+
     private static Value CreateCast(CastExpression cast, BodyCompilation compilation)
     {
         var value = CreateValue(cast.Value, compilation);
