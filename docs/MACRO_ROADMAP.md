@@ -63,12 +63,12 @@ Die Phasen bauen aufeinander auf. Innerhalb einer Phase ist die Reihenfolge die 
 
 Vorher einen Benchmark anlegen (z. B. 1 000 Aufrufe von `swap`, `repeat` und `with_lock`), damit sich die Verbesserungen messen lassen.
 
-- [ ] **M4.1 Klonen statt neu parsen.** Pro Aufruf wird das Template geparst, dazu jede Verwendung jedes Arguments und der Block. Der Parser hat die Argumente in `ParseMacroCall` bereits geparst, das Ergebnis wird verworfen.
+- [x] **M4.1 Klonen statt neu parsen.** Pro Aufruf wird das Template geparst, dazu jede Verwendung jedes Arguments und der Block. Der Parser hat die Argumente in `ParseMacroCall` bereits geparst, das Ergebnis wird verworfen.
   - Umsetzung: Eine `DeepClone()` für `AstNode`. Das Template wird einmal pro Makro geparst und gecacht, Argumente und Block werden für jede Verwendung geklont. Das löst auch das Problem mit zwei Eltern pro Knoten, wegen dem neu geparst wird.
   - Abhängig von M1.2 (gemeinsame Hilfsmethode fürs Parsen).
-- [ ] **M4.2 Makro-Metadaten cachen.** `IsTyped`, die Parameterliste, `expectsBlock` und das Quote-Template werden bei jedem Aufruf neu berechnet. Einmal in `Collect` als `MacroInfo` ablegen.
+- [x] **M4.2 Makro-Metadaten cachen.** `IsTyped`, die Parameterliste, `expectsBlock` und das Quote-Template werden bei jedem Aufruf neu berechnet. Einmal in `Collect` als `MacroInfo` ablegen.
 - [ ] **M4.3 Durchläufe pro Knoten verringern.** `MoveDeferredToEnd` und `WarnDeprecatedCalls` laufen über jeden Knoten und bauen jeweils eine Liste. Nur bei Blöcken ausführen bzw. nur, wenn `_deferred` oder `_deprecated` nicht leer ist (entfällt teilweise durch M1.4 und M2.2).
-- [ ] **M4.4 `TypedMacroListener` ohne Listenkopie.** `parent.Children.ToList().IndexOf(node)` durch einen direkten Index ersetzen.
+- [x] **M4.4 `TypedMacroListener` ohne Listenkopie.** `parent.Children.ToList().IndexOf(node)` durch einen direkten Index ersetzen.
 - [ ] **M4.5 Einfache eingebaute Makros direkt als AST.** `nameof` und `enum_to_string` bauen ihre Knoten direkt, statt einen Wrapper-Quelltext zu parsen.
 
 ## Phase M5 – Aufräumen (P3)

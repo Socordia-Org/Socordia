@@ -267,52 +267,68 @@ public sealed class MacroExpander
         }
     }
 
+    // The children are rebuilt in one pass when a call is among them. Removing and inserting one child at a time
+    // searches the whole list each time, which made a block with thousands of calls quadratic.
     private void ExpandChildren(AstNode node, int depth)
     {
-        for (var i = 0; i < node.Children.Count; i++)
+        var children = node.Children.ToList();
+        if (!children.Any(c => c is MacroCallExpression call && !IsTypedCall(call)))
         {
-            var child = node.Children[i];
-            if (child is null)
+            foreach (var child in children)
             {
-                continue;
-            }
-
-            // A typed call is left as it is: the body compilation expands it once the argument's type is known.
-            if (child is MacroCallExpression typed && IsTypedCall(typed))
-            {
-                continue;
-            }
-
-            if (child is MacroCallExpression call)
-            {
-                // A call may expand to several statements. They take the call's place in order, and each one is
-                // expanded in turn, so a call produced by an expansion is handled too.
-                var replacements = ExpandCall(call, depth);
-                node.Children.Remove(child);
-                for (var j = 0; j < replacements.Count; j++)
+                if (child is not null && child is not MacroCallExpression)
                 {
-                    node.Children.Insert(i + j, replacements[j]);
+                    ExpandNode(child, depth);
                 }
-
-                _expanding.Add(call.Callee.Name);
-                for (var j = 0; j < replacements.Count; j++)
-                {
-                    var expanded = ExpandAt(replacements[j], depth + 1);
-                    if (!ReferenceEquals(expanded, replacements[j]))
-                    {
-                        node.Children.Replace(replacements[j], expanded);
-                    }
-                }
-
-                _expanding.RemoveAt(_expanding.Count - 1);
-
-                i += replacements.Count - 1;
             }
-            else
-            {
-                ExpandNode(child, depth);
-            }
+
+            return;
         }
+
+        // A call is expanded while it is still in the tree, because some expansions look at its parent. The
+        // results are placed afterwards.
+        var result = new List<AstNode?>(children.Count);
+        foreach (var child in children)
+        {
+            // A typed call is left as it is: the body compilation expands it once the argument's type is known.
+            if (child is not MacroCallExpression call || IsTypedCall(call))
+            {
+                if (child is not null and not MacroCallExpression)
+                {
+                    ExpandNode(child, depth);
+                }
+
+                result.Add(child);
+                continue;
+            }
+
+            // A call may expand to several statements. They take the call's place in order, and each one is
+            // expanded in turn, so a call produced by an expansion is handled too.
+            var replacements = ExpandCall(call, depth);
+            var holder = new Block(replacements);
+
+            _expanding.Add(call.Callee.Name);
+            foreach (var replacement in replacements.ToList())
+            {
+                var expanded = ExpandAt(replacement, depth + 1);
+                if (!ReferenceEquals(expanded, replacement))
+                {
+                    holder.Children.Replace(replacement, expanded);
+                }
+            }
+
+            _expanding.RemoveAt(_expanding.Count - 1);
+
+            var expandedStatements = holder.Children.ToList();
+            holder.Children.Clear();
+            result.AddRange(expandedStatements);
+        }
+
+        // The node's own expansion may have changed its children, for example by `memoize` inserting a check.
+        // Children that are not part of the original list keep their place at the front.
+        var added = node.Children.Where(c => c is not null && !children.Contains(c)).ToList();
+        node.Children.Clear();
+        node.Children.Add(added.Concat(result.Where(c => c is not null)).Cast<AstNode>());
     }
 
     // Statements produced by `defer`, mapped to the expansion they came from, so each `defer` stays one group.
@@ -716,21 +732,32 @@ public sealed class MacroExpander
 
     // Parses statements generated or quoted by a macro as the body of a throwaway function. Parse errors are reported
     // at the call, so a broken template or argument is an error instead of a silently wrong tree. Null on error.
+    // Each text is parsed once. Later uses of the same template, argument or block get a copy of the parsed tree,
+    // which is much cheaper than parsing again, and the copy can be changed without affecting the cached tree.
     private Block? ParseFragment(string statements, MacroCallExpression call, string what)
     {
-        var unit = CompilationUnit.FromText("func __fragment__() { " + statements + " }");
-        var errors = unit.Messages.Where(m => m.Severity == MessageSeverity.Error).ToList();
-        var body = unit.Declarations.Children.OfType<FunctionDefinition>().FirstOrDefault()?.Body;
-
-        if (errors.Count > 0 || body is null)
+        if (!_fragments.TryGetValue(statements, out var cached))
         {
-            var detail = errors.Count > 0 ? errors[0].Text : "no statements";
-            AddError($"Macro '{call.Callee.Name}': {what} does not parse: {detail}", call);
-            return null;
+            var unit = CompilationUnit.FromText("func __fragment__() { " + statements + " }");
+            var errors = unit.Messages.Where(m => m.Severity == MessageSeverity.Error).ToList();
+            var body = unit.Declarations.Children.OfType<FunctionDefinition>().FirstOrDefault()?.Body;
+
+            if (errors.Count > 0 || body is null)
+            {
+                var detail = errors.Count > 0 ? errors[0].Text : "no statements";
+                AddError($"Macro '{call.Callee.Name}': {what} does not parse: {detail}", call);
+                return null;
+            }
+
+            body.Parent.Children.Remove(body);
+            cached = body;
+            _fragments[statements] = cached;
         }
 
-        return body;
+        return AstCloner.Clone(cached);
     }
+
+    private readonly Dictionary<string, Block> _fragments = new(StringComparer.Ordinal);
 
     // Parses one generated top-level declaration, detached so it can be added to the compilation unit.
     private T? ParseDeclaration<T>(string source, MacroCallExpression call) where T : AstNode
