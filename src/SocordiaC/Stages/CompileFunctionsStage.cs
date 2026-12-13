@@ -19,13 +19,30 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
     {
         foreach (var (node, def) in Mappings.Functions)
         {
+            var builder = new IRBuilder(def.Body!.CreateBlock());
+
             var scope = ((Scope)node.Root.Tag!).CreateChildScope();
-            for (var i = 0; i < def.Body!.Args.Length; i++)
+            for (var i = 0; i < def.Body.Args.Length; i++)
             {
-                var arg = def.Body!.Args[i];
+                var arg = def.Body.Args[i];
                 var param = def.Params[i];
 
-                scope.Add(new ParameterScopeItem { Name = arg.Name, Arg = arg, Parameter = param });
+                var parameter = new ParameterScopeItem { Name = arg.Name, Arg = arg, Parameter = param };
+
+                // A struct that is passed by value has no storage of its own in the callee: the argument is the value
+                // itself, so a member write cannot reach it, and a member that takes a pointer (a property getter for
+                // instance) rejects it. The value is copied into a local at entry, which provides the pointer. An `out`
+                // parameter is a pointer already and keeps its argument.
+                if (node.Body is not null && !parameter.IsOut
+                    && arg.ResultType is TypeDef { IsValueType: true } structType)
+                {
+                    var slot = def.Body.CreateVar(structType, arg.Name);
+                    builder.CreateStore(slot, arg);
+                    scope.Add(new VariableScopeItem { Name = arg.Name, Slot = slot, IsMutable = true });
+                    continue;
+                }
+
+                scope.Add(parameter);
             }
 
             // The fields of the declaring type are in scope, so a member can read and assign them by name.
@@ -38,7 +55,6 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 }
             }
 
-            var builder = new IRBuilder(def.Body!.CreateBlock());
             EmitParameterNullChecks(builder, node, context);
             
             var (sourceName, sourceText) = DebugLocations.SourceOf(context, node);

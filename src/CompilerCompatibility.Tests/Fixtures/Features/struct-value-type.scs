@@ -1,4 +1,4 @@
-// A struct is a real value type: it derives from System.ValueType, it has a zeroed default, and a member that writes a
+﻿// A struct is a real value type: it derives from System.ValueType, it has a zeroed default, and a member that writes a
 // field changes the value it was called on.
 
 public struct Point
@@ -54,6 +54,30 @@ implement Counter
     }
 }
 
+// A property is read and written through its accessors, which take a pointer to the value like any other member.
+implement Point
+{
+    prop Doubled: i32
+    {
+        get
+        {
+            return X * 2;
+        }
+    }
+
+    prop Shifted: i32
+    {
+        get
+        {
+            return X + Y;
+        }
+        set
+        {
+            X = value;
+        }
+    }
+}
+
 func sumOf(shape: Point) -> i32
 {
     return shape.Sum();
@@ -93,6 +117,60 @@ func bumpingMember() -> i32
     let mut c = Counter::new(41);
     c.Bump();
     return c.N;
+}
+
+// A field of a value type is written through a pointer to the value, so the write reaches the value it was made on.
+func fieldWriteOnLocal() -> i32
+{
+    let mut c = Counter::new(1);
+    c.N = 9;
+    return c.N;
+}
+
+// A struct that is passed by value is the callee's own copy, so a field write changes that copy.
+func fieldWriteOnParameter() -> i32
+{
+    return setX(Point::new(2, 3));
+}
+
+func setX(p: Point) -> i32
+{
+    p.X = 40;
+    return p.X;
+}
+
+func propertyOnLocal() -> i32
+{
+    let p = Point::new(3, 4);
+    return p.Doubled;
+}
+
+func propertyOnParameter() -> i32
+{
+    return doubledOf(Point::new(5, 1));
+}
+
+func doubledOf(p: Point) -> i32
+{
+    return p.Doubled;
+}
+
+// The setter takes the same pointer as the getter, so the write lands in the copy the member runs on.
+func propertySetterOnParameter() -> i32
+{
+    return shiftOf(Point::new(1, 2));
+}
+
+func shiftOf(p: Point) -> i32
+{
+    p.Shifted = 40;
+    return p.X;
+}
+
+// A value without storage is copied into a local so the accessor gets its pointer.
+func propertyOfTemporary() -> i32
+{
+    return Point::new().Doubled;
 }
 
 func main() { }

@@ -772,6 +772,38 @@ public partial class Utils
         return path;
     }
 
+    // The storage a pointer can refer to: the slot of a variable or the argument of a parameter. A static field has no
+    // instance of its own, so it has none either.
+    internal static Value? StorageOf(AstNode node, BodyCompilation compilation)
+    {
+        if (node is not Identifier name || !compilation.Scope.TryGet<ScopeItem>(name.Name, out var item))
+        {
+            return null;
+        }
+
+        return item switch
+        {
+            VariableScopeItem variable => variable.Slot,
+            ParameterScopeItem parameter => parameter.Arg,
+            _ => null
+        };
+    }
+
+    // A member of a value type is reached through a pointer to the value. A receiver with storage provides that pointer;
+    // an expression that has none is copied into a local, whose pointer the read takes.
+    private static Value ReceiverStorage(Value instance, AstNode receiver, BodyCompilation compilation)
+    {
+        if (StorageOf(receiver, compilation) is { } storage)
+        {
+            return storage;
+        }
+
+        var copy = compilation.Method.Body!.CreateVar(instance.ResultType, GenerateIdentifier());
+        compilation.Builder.CreateStore(copy, instance);
+
+        return copy;
+    }
+
     private static Value CreateMemberAccess(BinaryOperatorExpression binary, Value instance, Identifier member,
         BodyCompilation compilation)
     {
@@ -782,6 +814,12 @@ public partial class Utils
         {
             member.AddError($"'{binary.Left}' has no member '{member.Name}'");
             return new Undef(PrimType.Void);
+        }
+
+        // A member of a value type is reached through a pointer to the value, so the receiver is not a copy of it.
+        if (type.IsValueType)
+        {
+            instance = ReceiverStorage(instance, binary.Left, compilation);
         }
 
         // A missing field is the normal case here: the member may be a property, so no exception is wanted.

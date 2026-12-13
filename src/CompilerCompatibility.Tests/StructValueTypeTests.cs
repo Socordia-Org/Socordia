@@ -55,4 +55,34 @@ public class StructValueTypeTests
     {
         Assert.Equal(42, Call("bumpingMember"));
     }
+
+    // A field write goes through a pointer to the value, on a local and on a by-value parameter alike. Before, the
+    // write crashed in the IR with "obj == null || obj.ResultType.IsPointerOrObject()".
+    [Fact]
+    public void FieldWrite_ReachesTheValue()
+    {
+        Assert.Equal(9, Call("fieldWriteOnLocal"));
+        Assert.Equal(40, Call("fieldWriteOnParameter"));
+    }
+
+    // A property is read and written through an accessor that takes the pointer as well.
+    [Fact]
+    public void Property_IsReadOnALocalAndOnAParameter()
+    {
+        Assert.Equal(6, Call("propertyOnLocal"));
+        Assert.Equal(10, Call("propertyOnParameter"));
+    }
+
+    [Fact]
+    public void PropertySetter_WritesTheValue()
+    {
+        Assert.Equal(40, Call("propertySetterOnParameter"));
+    }
+
+    // A value that has no storage is copied into a local, so the accessor still gets a pointer.
+    [Fact]
+    public void Property_OfATemporary_IsRead()
+    {
+        Assert.Equal(0, Call("propertyOfTemporary"));
+    }
 }

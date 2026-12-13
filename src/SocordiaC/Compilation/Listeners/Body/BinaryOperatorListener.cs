@@ -86,6 +86,19 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             return;
         }
 
+        // A member of a value type is written through a pointer to the value; the value itself is only a copy. Only a
+        // variable or a parameter has storage such a pointer can refer to.
+        if (type.IsValueType)
+        {
+            if (Utils.StorageOf(member.Left, context) is not { } storage)
+            {
+                member.AddError($"Cannot write to a member of '{type.Name}' here; store the value in a variable first");
+                return;
+            }
+
+            instance = storage;
+        }
+
         // A missing field is the normal case here: the member may be a property, so no exception is wanted.
         var field = type.FindField(name.Name, false);
 
