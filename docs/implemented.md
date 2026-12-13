@@ -129,3 +129,71 @@ et11.0.
 - [x] #216 working string interpolation implementation
 - [x] #193 If-Statement is implemented
 - [x] #194 While-statement is implemented
+
+## Phase 4 – Umgesetzte Sprachkonstrukte (aus [ROADMAP.md](./ROADMAP.md))
+
+- [x] #209 operator overloading is implemented
+  - `operator func <name>` in `implement <Typ>` wird als statische `op_*`-Methode mit `SpecialName` emittiert (`OperatorNames`, Test `Operator_IsEmittedUnderItsCilName`), und der Lookup `TryGetOperator` übergibt die Operanden.
+  - Typ-Member (Felder), Member-Zugriff (`a.X`) und generierte Konstruktoren (`Typ::new(...)`) stehen; damit lässt sich ein Operatorwert aufbauen. End-to-End geprüft: `a + b` ruft `op_Addition` auf, `FieldAccessTests` und `InstanceMethodTests` sind grün.
+
+## Mixins – Phase 13, Schritte 1 bis 4 (aus [ROADMAP.md](./ROADMAP.md))
+
+- [x] **Schritt 1 – Syntax und AST**
+  - `TokenType`: `[Keyword("mixin")] Mixin`, `[Keyword("includes")] Includes`.
+  - `AST/Declarations/MixinDeclaration.cs` (Signatur, Parameter, `for`-Liste, `requires`-Liste, Mitglieder) und `AST/Expressions/MixinReference.cs` (Name + Argumente).
+  - `ParsePoints/Declarations/MixinDeclarationParser.cs`; `includes`-Klausel in `ClassDeclarationParser` und `StructDeclarationParser`.
+  - Rollout: zunächst `class` und `struct`; `union`, `enum`, `interface` und `implement … includes …` folgen in Schritt 2, sobald der Expander steht. Der Parser soll die Klausel deshalb von Anfang an für alle Typdeklarationen lesen und nur die Anwendung begrenzen.
+  - Abnahme: `CompilerCompatibility.Tests` parst ein Fixture mit `mixin`-Deklaration, `includes A, B(arg: true)` und `implement T includes A`, ohne Parserfehler.
+
+- [x] **Schritt 2 – Expansion**
+  - `Mixins/MixinExpander.cs` (Sammeln, Auflösen, Argumente binden, `SELF` ersetzen, neu parsen) und `Stages/MixinExpansionStage.cs`, in `Driver.cs` **vor** `MacroExpansionStage` registriert – so können die generierten Mitglieder selbst Makros nutzen.
+  - `implement SELF { … }` wird zu `implement <Ziel> { … }`, `implements`-Namen werden an die Schnittstellenliste des Ziels gehängt, Annotationen an das Ziel.
+  - Nach der Expansion sind die erzeugten Mitglieder gewöhnliche Deklarationen; `ValidationStage`, `CollectTypesStage`, `ImplementInterfacesStage` und der Emitter bleiben unverändert.
+  - Reihenfolge: Mixins werden in Deklarationsreihenfolge angewandt, verschachtelte `includes` zuerst, Zyklen sind ein Fehler.
+  - Konflikte: ein selbst deklariertes Mitglied gewinnt gegen ein generiertes; zwei Mixins mit derselben Signatur sind ein Fehler.
+  - Abnahme: `class Point includes Equality` enthält nach der Expansion einen `implement Point`-Block mit den Mitgliedern; `MixinTests` prüft Mitglieder, Schnittstellen, Annotationen, Felder, Argumente und die beiden Fehlerfälle. Die Prüfung in den Metadaten der Ausgabe folgt, sobald Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
+  - Offen aus diesem Schritt: `$`-Platzhalter in Namens- und Typposition (der Parser kennt `$` nur in Ausdrücken), `implement … includes …`, und das Entfernen der Mixin-Deklarationen aus dem Baum beim Editor (Parameter `keepDeclarations`).
+
+- [x] **Schritt 3 – Diagnosen und `requires`**
+  - Unbekanntes Mixin, falsche Typart (`for`), nicht erfülltes `requires` (Schnittstelle fehlt oder Mitglied fehlt), Konflikt zwischen zwei Mixins, Zyklus, falscher Argument-Kind.
+  - `requires`-Prüfung erst nach `CollectTypesStage` (neue `ValidateMixinsStage`), weil sie Typwissen braucht; die syntaktische Expansion bleibt davor.
+  - Meldungen wie in `learn/mixins.md` dokumentiert.
+
+- [x] **Schritt 4 – LSP**
+  - `TextDocumentSyncHandler.ParseDocument` um `MixinExpander` erweitern, damit Hover, Completion und Definition generierte Mitglieder sehen (analog zur Makro-Expansion).
+  - Nach `includes` nur Mixins vorschlagen, die laut `for` zur Typart passen.
+  - Generierte Mitglieder tragen im `Tag` die Mixin-Deklaration, und der Expander löscht ihre Spans: die Positionen zeigen sonst in den Mixin-Quelltext und damit an eine falsche Stelle im Dokument. Umgesetzt ist `Tag`, offen ist Hover/Definition **auf** einem generierten Mitglied (der Name des Mixins in `includes` springt bereits zur Deklaration).
+
+## Compiler-Fehler, behoben (aus [ROADMAP.md](./ROADMAP.md))
+
+- [x] **Schnittstelle mit einem Mitglied:** Behoben – `CollectInterfacesListener` legt jedes Mitglied als `Public | Virtual | Abstract | HideBySig | NewSlot` auf der Schnittstelle an (ohne Rumpf), und `CollectFunctionsListener` überspringt es, statt es als statische Methode in den Globals-Typ zu legen und in `CompileFunctionsStage` an `node.Children[1]` zu scheitern. `ImplementInterfacesStage.ImplementMembers` markiert die passende Methode des implementierenden Typs als `Virtual | Final | HideBySig | NewSlot`; die Runtime baut daraus die Zuordnung (kein MethodImpl-Eintrag nötig). Ein Aufruf über eine Interface-Variable geht als `CallVirt` (`CallExpressionListener`). Geprüft mit `InterfaceTests`: `IShape.Area` ist abstrakt und virtual, `Square.Area` ist über die Schnittstelle gemappt, `areaOf(shape)` liefert 36 und 81, und `implements System.IDisposable` lädt samt `Dispose`-Mapping.
+
+- [x] **Fehlendes Makro-Argument:** Behoben – ein Parameter darf jetzt einen Default tragen (`macro assert(condition: bool, message: string = "assertion failed")`), ein Aufruf darf ihn weglassen, und der Expander setzt die Konstante ein. Ein fehlendes Argument ohne Default wird weiterhin am Aufruf gemeldet. Damit übersetzt `Socordia.Base`, und die fünf `DefaultImportTests` laufen grün.
+
+- [x] **`unit`-Variable aus einer Zahl:** Behoben in `Socordia.Base/Units/SI.scs` – `let x: unit A = 1.0;` war die alte Syntax; ein Unit-Wert entsteht als `1.0<A>`. Dieselbe Datei rief `assert` ohne `#` auf, was ein Makro nie trifft.
+
+- [x] **`override` erzeugt keine virtuellen Methoden:** Behoben – `CollectImplementationsListener.CreateMethod` setzt für einen Member mit `Modifier.Override` `Virtual` und `HideBySig`, aber kein `NewSlot`. Damit ersetzt die Methode den Slot des Basistyps, statt einen eigenen zu belegen: `override func GetHashCode() -> i32` überschreibt `System.Object.GetHashCode` und wird über eine `object`-Referenz aufgerufen (Test `OverrideTests`). Auf einem `static`-Member wird `override` ignoriert, weil es dort keinen Slot zu ersetzen gibt. `Hashing` nutzt das jetzt. Eine Property trägt das Flag noch nicht: ihre Accessoren entstehen in `CreateAccessor` ohne `Virtual`, was sich erst prüfen lässt, wenn die Sprache ein `virtual`-Member kennt.
+
+- [x] **`default` ohne Typangabe:** Behoben – `Utils.CreateValue` nimmt einen erwarteten Typ entgegen, und `VariableDeclarationListener` (deklarierter Typ) sowie `ReturnStatementListener` (Rückgabetyp) geben ihn an `CreateDefault` weiter. `default(Type)` scheiterte an `TryGetOperator(\"default\", out method)` ohne Argumente, was in `OperatorOverloadingHelpers` bei jeder Typplatzahl außer 1 wirft; der Operator bekommt jetzt den Typ als Argument. `DefaultLiteralTests` prüft beide Formen. Für einen Referenztyp ist das Ergebnis `none` – und da ein Socordia-Struct als Klasse emittiert wird, auch für ein Struct (siehe „Konstruktor an einem Struct deklariert“).
+
+- [x] **`T::new()` auf einem Wertetyp:** Behoben – `CallExpressionListener.CreateStaticExternalCall` liefert für `T::new()` ohne Argumente auf einem Wertetyp den Standardwert (`CreateDefaultOf`), weil die Laufzeit für ein Struct ohne parameterlosen Konstruktor genau das tut. Eine fehlende Entsprechung meldet der Aufruf jetzt als Fehler, statt als `null`-Wert weiterzulaufen: `CallInstruction` ist `Value?`, und `Utils.CreateCall` steht mit `none` ein. `System.HashCode::new()` und `System.DateTime::new()` übersetzen.
+
+- [x] **`if` nahm den falschen Zweig:** `IfStatementListener` negierte die Bedingung vor `ForkIf`, das ohnehin bei wahrer Bedingung abzweigt. Dadurch lief der Rumpf bei falscher Bedingung, `else` bei wahrer, und der `!`-Check eines Parameters warf für jedes Argument außer `none`. Behoben, samt `ConditionTests`.
+
+- [x] **Bedingung als Aufruf:** `if (f(x))` und `while (f(x))` scheiterten an der IR-Prüfung, weil die aufgerufene Instruktion nicht an den Block gehängt wurde. Behoben in `IfStatementListener`, `WhileStatementListener` und `DoWhileStatementListener`.
+
+- [x] **Präzedenz von `&&` und `||`:** Behoben – `BinaryOpPrecedences` und `UnaryOpPrecedences` sind als durchgehende Tabelle nach C#-Vorbild neu gesetzt (höhere Zahl bindet fester: `.` 14, `::` 13, `**`/`^` 12, `*`/`/`/`%` 11, `+`/`-` 10, `..` 9, `as` 8, Vergleiche 7, `==`/`!=` 6, `&`/`|` 5, `&&`/`and` 4, `||`/`or` 3, `|>` 2, Zuweisungen 1; unäre Operatoren ab 15). `a == b && c != d` liest sich jetzt als `(a == b) && (c != d)`, `a || b && c` als `a || (b && c)`. `BooleanOperatorTests` hält das fest.
+
+- [x] **`&&` und `||` waren keine Operatoren:** Behoben – beide sind jetzt kurzschließend übersetzt (`Utils.Values.CreateShortCircuit`): die linke Seite wird in eine lokale Kopie gelegt, `ForkIf` prüft sie, und die rechte Seite wird nur innerhalb des Zweigs übersetzt. `value != 0 && 100 / value > 10` teilt deshalb nicht durch null. Die Wortformen `and` und `or` sind dieselben Operatoren. `BooleanOperatorTests` prüft Wahrheitstafel, Kurzschluss und Gruppierung.
+
+- [x] **`!` auf `bool`:** Behoben – `!x` wurde als bitweises `Not` übersetzt und war damit ein `int`, das eine Bedingung nicht akzeptiert. Für `bool` ist es jetzt `x == false`, für ganze Zahlen bleibt es das bitweise `Not`. Betraf die Makros `assert` und `unless`.
+
+- [x] **`!=` auf `string`:** Behoben – `a != b` verglich den Inhalt und negierte das Ergebnis mit demselben bitweisen `Not`, also war das Ergebnis ein `int` und `if (a != b)` scheiterte („Expected value of type System.Boolean, but got int"). `a == b` funktionierte. Die Negation ist jetzt ebenfalls ein Vergleich. Betraf `Equality` mit einem `string`-Feld.
+
+- [x] **Konstante Bedingung mit `return`:** Behoben – `BodyCompilation.ListenWithLocation` überspringt eine Anweisung, wenn der Block bereits durch `return`, `throw`, `break`, `continue` oder einen Sprung beendet ist; `BlockStatementListener` beendet die Schleife über die Anweisungen eines Blocks genauso. `if (!false) { return 1; } return 0;` übersetzt damit, und die tote Anweisung wird nicht hinter den Terminator geschrieben. `ConditionTests.ConstantCondition_KeepsTheBranchThatRuns` hält den Fall fest.
+
+- [x] **`else` lief im `then`-Zweig mit:** Behoben – `IfStatementListener` legte den `else`-Rumpf in den Block *nach* dem `if`. Ein `then`-Zweig, der nicht zurückkehrte, fiel damit in den `else`-Rumpf: `if (c) { x = 1; } else { x = 2; }` ergab für `c == true` den Wert `2`. Jetzt bekommt jeder Zweig einen eigenen Block (`then`, `else`, `after`); ein Zweig, der nicht endet, springt nach `after`. Enden beide Zweige, bekommt `after` einen nicht erreichbaren `return` als Terminator. `ConditionTests.Else_RunsOnTheFalsePathOnly`, `BothBranchesReturn_LeaveTheCodeAfterTheIfUnreachable` und `BranchThatFallsThrough_ReachesTheCodeAfterTheIf` halten das fest.
+
+- [x] **`implement` in einer Datei mit `module`:** Behoben – `Utils.GetTypeFromNode` sucht den Typ eines `implement`-Blocks auch im Namespace seines Moduls (`FindInModuleByName`). `ModuleImplementationTests` hält den Fall fest. Ohne `module`-Deklaration kompilierte dieselbe Datei schon vorher.
+
+- [x] **Struct ohne parameterlosen Konstruktor:** Behoben – `CollectTypesStage` gibt jedem `StructDeclaration` zusätzlich zum Konstruktor über die Felder einen parameterlosen, wenn keiner deklariert ist. `Type::new()` baut damit die Instanz mit genullten Feldern. `CommonIR.GenerateEmptyCtor` nimmt für einen Wertetyp jetzt `this` als managed pointer, wie es `GenerateCtor` schon tat. `StructConstructorTests` und `FieldAccessTests.StructWithoutConstructor_GetsTheGeneratedOne` halten das fest.
