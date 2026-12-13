@@ -1,0 +1,49 @@
+// A string is the runtime's type, so its members are reached like those of any other value, and `+` joins a string
+// with a value of any type by asking that value for its text.
+
+func lengthOfText() -> i32
+{
+    let text = "hallo";
+    return text.Length;
+}
+
+func upperOf() -> string
+{
+    let text = "hallo";
+    return text.ToUpper();
+}
+
+func textOfNumber() -> string
+{
+    let value = 42;
+    return value.ToString();
+}
+
+func concatNumber() -> string
+{
+    return "v=" + 42;
+}
+
+func concatText() -> string
+{
+    let value = "abc";
+    return "v=" + value;
+}
+
+func concatThenLength() -> i32
+{
+    let value = 7;
+    return ("v=" + value).Length;
+}
+
+func concatBothSides() -> string
+{
+    return "a" + 1 + "b";
+}
+
+func lengthOfArray(values: i32[]) -> i32
+{
+    return values.Length;
+}
+
+func main() { }

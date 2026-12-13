@@ -1,0 +1,16 @@
+module Socordia.Base.Mixins;
+
+// `includes ToString` adds `ToString`, which writes the name of the type and its fields: `Point(1, 2)`.
+//
+// It is an `override`, so a call through `System.Object` reaches it. The fields have to be able to become text: a number,
+// a bool and a string can, a field of an own type only when it has a `ToString` itself.
+public mixin ToString for class, struct
+{
+    implement SELF
+    {
+        override func ToString() -> string
+        {
+            return "SELF(" + $fields(' + ", " + ') { $field } + ")";
+        }
+    }
+}

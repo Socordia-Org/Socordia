@@ -1,0 +1,26 @@
+// `ToString` writes the name of the type and its fields.
+
+public class Named includes ToString
+{
+    let Id: i32;
+    let Title: string;
+}
+
+public struct Point includes ToString
+{
+    let X: i32;
+    let Y: i32;
+}
+
+func pointText() -> string
+{
+    return Point::new(1, 2).ToString();
+}
+
+// The member decides how the value appears in text, so a join uses it as well.
+func pointLabel() -> string
+{
+    return "point: " + Point::new(1, 2);
+}
+
+func main() { }

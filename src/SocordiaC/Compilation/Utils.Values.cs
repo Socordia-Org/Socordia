@@ -415,22 +415,23 @@ public partial class Utils
         }
 
         // `array.Length` reads the length of an array, the IR operation for it.
-        if (binary.Operator == "." && binary.Right is Identifier { Name: "Length" })
+        if (binary.Operator == "." && binary.Right is Identifier { Name: "Length" } length)
         {
             var array = CreateValue(binary.Left, compilation);
+
             if (array.ResultType is ArrayType)
             {
                 return compilation.Builder.CreateArrayLen(array);
             }
 
-            binary.AddError($"'Length' is not a member of type '{array.ResultType.Name}'");
-            return new Undef(PrimType.Void);
+            // A string has `Length` as a property of its runtime type, so the member lookup continues with this value.
+            return CreateMemberAccess(binary, array, length, compilation);
         }
 
         // `instance.Field` reads a field of that instance.
         if (binary.Operator == "." && binary.Right is Identifier member)
         {
-            return CreateMemberAccess(binary, member, compilation);
+            return CreateMemberAccess(binary, CreateValue(binary.Left, compilation), member, compilation);
         }
 
         // `instance.Member(...)`: the call on the right already resolved against the instance on the left.
@@ -656,12 +657,13 @@ public partial class Utils
         return path;
     }
 
-    private static Value CreateMemberAccess(BinaryOperatorExpression binary, Identifier member,
+    private static Value CreateMemberAccess(BinaryOperatorExpression binary, Value instance, Identifier member,
         BodyCompilation compilation)
     {
-        var instance = CreateValue(binary.Left, compilation);
+        // A primitive carries the members of its runtime type, so `string.Length` is read on `System.String`.
+        var type = instance.ResultType is TypeDef declared ? declared : ImportRuntimeType(instance.ResultType, compilation);
 
-        if (instance.ResultType is not TypeDef type)
+        if (type is null)
         {
             member.AddError($"'{binary.Left}' has no member '{member.Name}'");
             return new Undef(PrimType.Void);
@@ -686,6 +688,65 @@ public partial class Utils
         member.AddError($"Type '{type.Name}' has no member '{member.Name}'");
 
         return new Undef(PrimType.Void);
+    }
+
+    // The text of an operand of `+`: a string stays as it is, and anything else is turned into its text by the
+    // `ToString` of its runtime type, so `"v=" + value` reads the way it looks.
+    private static Value? AsText(Value value, AstNode node, BodyCompilation compilation)
+    {
+        if (value.ResultType == PrimType.String)
+        {
+            return value;
+        }
+
+        var type = value.ResultType as TypeDef ?? ImportRuntimeType(value.ResultType, compilation);
+        var toString = type?.Methods.FirstOrDefault(m => m.Name == "ToString" && m.ParamSig.Count == 1);
+
+        if (toString is null)
+        {
+            node.AddError($"Cannot turn '{value.ResultType.Name}' into text for `+`");
+
+            return null;
+        }
+
+        // A member of a value type takes a managed pointer, so the value goes into a local the call can point at.
+        if (value.ResultType.IsValueType)
+        {
+            var storage = compilation.Method.Body!.CreateVar(value.ResultType, GenerateIdentifier());
+            compilation.Builder.CreateStore(storage, value);
+
+            return compilation.Builder.CreateCall(toString, [storage]);
+        }
+
+        return compilation.Builder.CreateCall(toString, [value]);
+    }
+
+    // The type of the runtime that a primitive stands for, so its members can be looked up. `string` has no fields and
+    // methods of its own, `System.String` has.
+    public static TypeDesc? ImportRuntimeType(TypeDesc type, BodyCompilation compilation)
+    {
+        var clr = type.Name switch
+        {
+            "Bool" => typeof(bool),
+            "Char" => typeof(char),
+            "SByte" => typeof(sbyte),
+            "Byte" => typeof(byte),
+            "Int16" => typeof(short),
+            "UInt16" => typeof(ushort),
+            "Int32" => typeof(int),
+            "UInt32" => typeof(uint),
+            "Int64" => typeof(long),
+            "UInt64" => typeof(ulong),
+            "Single" => typeof(float),
+            "Double" => typeof(double),
+            "IntPtr" => typeof(IntPtr),
+            "UIntPtr" => typeof(UIntPtr),
+            "String" => typeof(string),
+            "Object" => typeof(object),
+            _ => null
+        };
+
+        return clr is null ? null : compilation.Driver.Compilation.Module.Resolver.Import(clr);
     }
 
     private static Value CreateBinaryValues(BinaryOperatorExpression binary, Value left, Value right, BodyCompilation compilation)
@@ -719,6 +780,23 @@ public partial class Utils
             && left.ResultType is PrimType)
         {
             return CreateUnitScalar("*", scaledRight, right, left, compilation);
+        }
+
+        // `+` on a string concatenates. The runtime method takes two strings, so the other side is turned into its text.
+        if (binary.Operator == "+" && (left.ResultType == PrimType.String || right.ResultType == PrimType.String))
+        {
+            var textLeft = AsText(left, binary.Left, compilation);
+            var textRight = AsText(right, binary.Right, compilation);
+
+            if (textLeft is null || textRight is null)
+            {
+                return new Undef(PrimType.Void);
+            }
+
+            var concat = compilation.Driver.Compilation.Module.Resolver.FindMethod("System.String::Concat",
+                [textLeft, textRight]);
+
+            return compilation.Builder.CreateCall(concat, [textLeft, textRight]);
         }
 
         // Strings compare by content, as in C#. A reference comparison would make equal strings unequal.

@@ -170,7 +170,10 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
         var instance = Utils.CreateValue(access.Left, context);
 
-        if (instance.ResultType is not TypeDef type)
+        // A primitive carries the members of its runtime type, so `value.ToString()` is the `ToString` of `System.Int32`.
+        var type = instance.ResultType as TypeDef ?? Utils.ImportRuntimeType(instance.ResultType, context);
+
+        if (type is null)
         {
             return false;
         }
