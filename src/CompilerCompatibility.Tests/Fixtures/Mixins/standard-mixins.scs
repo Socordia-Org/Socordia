@@ -79,8 +79,29 @@ public class Label includes Equality, Copy
     let Text: string;
 }
 
-implement Point
+// `Serialize` writes the name of the type and every field with its name, so the text differs from `ToString`.
+public class Record includes Serialize
 {
+    let Id: i32;
+    let Title: string;
+}
+
+implement Record
+{
+    constructor(id: i32, title: string)
+    {
+        Id = id;
+        Title = title;
+    }
+}
+
+public struct Vec2 includes Serialize
+{
+    let X: i32;
+    let Y: i32;
+}
+
+implement Point{
     constructor(x: i32, y: i32)
     {
         X = x;

@@ -1,0 +1,18 @@
+module Socordia.Base.Mixins;
+
+// `includes Serialize` adds `Serialize`, which writes the name of the type and every field with its name:
+// `Point(X=1, Y=2)`. The text keeps the names, so it can be read back by a person and told apart from `ToString`, which
+// writes the values only.
+//
+// A field has to be able to become text: a number, a bool and a string can, a field of an own type only when it has a
+// `ToString` itself.
+public mixin Serialize for class, struct
+{
+    implement SELF
+    {
+        func Serialize() -> string
+        {
+            return "SELF(" + $fields(' + ", " + ') { "$field=" + $field } + ")";
+        }
+    }
+}

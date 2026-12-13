@@ -341,4 +341,25 @@ public class StandardMixinTests
         Assert.Equal(true, operatorInequality.Invoke(null, [text, otherText]));
         Assert.Equal(false, operatorInequality.Invoke(null, [text, sameText]));
     }
+
+    // `Serialize` writes the name of the type and every field with its name, so the text carries more than `ToString`.
+    [Fact]
+    public void Serialize_WritesTheFieldNames()
+    {
+        var assembly = Load();
+        var record = assembly.GetTypes().Single(type => type.Name == "Record");
+        var vec = assembly.GetTypes().Single(type => type.Name == "Vec2");
+
+        Assert.Equal("Record(Id=7, Title=abc)", Serialize(Create(record, 7, "abc")));
+        Assert.Equal("Vec2(X=1, Y=2)", Serialize(Create(vec, 1, 2)));
+    }
+
+    // A struct has its zeroed constructor as well, so the one with the given arguments is picked.
+    private static object Create(Type type, params object[] arguments) =>
+        type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Single(ctor => ctor.GetParameters().Length == arguments.Length)
+            .Invoke(arguments);
+
+    private static string Serialize(object instance) =>
+        (string)Named(instance.GetType(), "Serialize", 0).Invoke(instance, null)!;
 }
