@@ -1,2 +1,2 @@
 ﻿let answer: i32 = 42;
-func main() { }
+func main() {  }

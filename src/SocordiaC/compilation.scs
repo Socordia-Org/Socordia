@@ -1,4 +1,5 @@
 import System;
+import 
 
 module TestSuite;
 
@@ -8,7 +9,7 @@ type Expr = | Literal(value: obj)
 func main(): none  {
     let myFlag = true;
 
-    //myFlag = false;
+   // myFlag = false;
 /*
     let t = test(1, false);
     let tpp : System.Type = typeof(i32);
@@ -22,9 +23,13 @@ func main(): none  {
 
 func ptr(x: i32 = 42): i32*
 {
-
+     let sb : System.Text.StringBuilder = System.Text.StringBuilder::new();
+     
 }
 
+/// <summary>
+/// TODO: describe ptrDeref.
+/// </summary>
 func ptrDeref(ptr: i32*): i32
 {
     return *ptr;
