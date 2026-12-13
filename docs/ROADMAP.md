@@ -54,6 +54,9 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 ### 4.1 Sprachfeatures (Compiler)
 
 - [ ] #223 Add params parameter
+  - Geplante Syntax: `func hello(x: i32, ...f32) {}`. Ein Aufruf `hello(1, 2.0, 3.0)` sammelt die überzähligen Argumente in einem Array `f32[]`.
+  - Plan (noch nicht umgesetzt): (1) Lexer: Token `...` (`Ellipsis`), damit `..`-Ranges unberührt bleiben. (2) Parser: `...T` ohne Namen als params-Parameter, Flag `IsParams` in `ParameterDeclaration`. (3) Deklaration: Der Parameter wird als `T[]` deklariert und die Funktion in einer Liste `ParamsFunctions` vermerkt. (4) Aufruf: Vor der Kandidatensuche die überzähligen Argumente in ein Array packen (Muster wie `CreateArrayLiteral`), und die Argumentanzahl gegen die festen Parameter prüfen.
+  - Offene Entscheidung: `ParamArrayAttribute` statt eigener Liste, damit auch Aufrufe aus einer anderen Kompilation funktionieren. Vorerst nur innerhalb einer Kompilation.
 - [ ] #222 Add out parameter to functions
 - [ ] #207 Make primary ctor working
 - [ ] #208 generate a copy ctor like C# records does
