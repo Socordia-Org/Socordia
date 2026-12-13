@@ -21,6 +21,30 @@ public sealed class MacroExpander
     // The declared macros by name, each with what a call needs to know about it.
     private readonly Dictionary<string, MacroInfo> _infos = new();
 
+    // The compilation unit being expanded. Macros that add top-level declarations, such as `enum_to_string`, use it.
+    private RootBlock? _root;
+
+    // The functions marked with `deprecated`, mapped to their message.
+    private readonly Dictionary<string, string> _deprecated = new();
+
+    // Statements produced by `defer`, mapped to the expansion they came from, so each `defer` stays one group.
+    private readonly Dictionary<AstNode, int> _deferred = new(ReferenceEqualityComparer.Instance);
+
+    // Macros read from referenced libraries, so a local declaration can take precedence over them.
+    private readonly HashSet<MacroDeclaration> _referenced = new(ReferenceEqualityComparer.Instance);
+
+    // The document of the unit being expanded. Error positions are computed from it.
+    private TextFile? _document;
+
+    private readonly Dictionary<string, Block> _fragments = new(StringComparer.Ordinal);
+
+    // The macros being expanded, innermost last, so an error inside an expansion names the calls it came from.
+    private readonly List<string> _expanding = [];
+
+    // Every local a template declares gets a fresh name per expansion, so two expansions, or a template and the
+    // caller's own code, never share a variable. A name the caller should see is passed in as a `name` argument.
+    private int _expansionCount;
+
     // Macros implemented here, because they inspect or change the tree around the call instead of pasting a template.
     private readonly Dictionary<string, Func<MacroCallExpression, List<AstNode>>> _builtins;
 
@@ -200,12 +224,6 @@ public sealed class MacroExpander
         CollectDeprecated(root);
     }
 
-    // Macros read from referenced libraries, so a local declaration can take precedence over them.
-    private readonly HashSet<MacroDeclaration> _referenced = new(ReferenceEqualityComparer.Instance);
-
-    // The document of the unit being expanded. Error positions are computed from it.
-    private TextFile? _document;
-
     public void Expand(RootBlock root, TextFile? document = null)
     {
         _root = root;
@@ -213,9 +231,6 @@ public sealed class MacroExpander
         ExpandNode(root, 0);
         WarnDeprecatedCalls(root);
     }
-
-    // The compilation unit being expanded. Macros that add top-level declarations, such as `enum_to_string`, use it.
-    private RootBlock? _root;
 
     // Expands every macro call in the subtree. A call replaced by its expansion is expanded again at the next
     // depth, so recursive macros hit MaxDepth instead of being skipped.
@@ -330,9 +345,6 @@ public sealed class MacroExpander
         node.Children.Clear();
         node.Children.Add(added.Concat(result.Where(c => c is not null)).Cast<AstNode>());
     }
-
-    // Statements produced by `defer`, mapped to the expansion they came from, so each `defer` stays one group.
-    private readonly Dictionary<AstNode, int> _deferred = new(ReferenceEqualityComparer.Instance);
 
     // `defer { d } rest` becomes `try { rest } finally { d }`, so `d` also runs when `rest` returns, throws or breaks.
     // Later defers are wrapped inside earlier ones, so the last one runs first.
@@ -659,9 +671,6 @@ public sealed class MacroExpander
         return [];
     }
 
-    // The functions marked with `deprecated`, mapped to their message.
-    private readonly Dictionary<string, string> _deprecated = new();
-
     // `static_assert(cond, "msg")` checks a condition at compile time. Only a literal `true` or `false` can be
     // checked, and a `false` is a compile error with the message. It expands to nothing.
     private List<AstNode> ExpandStaticAssert(MacroCallExpression call)
@@ -756,8 +765,6 @@ public sealed class MacroExpander
 
         return AstCloner.Clone(cached);
     }
-
-    private readonly Dictionary<string, Block> _fragments = new(StringComparer.Ordinal);
 
     // Parses one generated top-level declaration, detached so it can be added to the compilation unit.
     private T? ParseDeclaration<T>(string source, MacroCallExpression call) where T : AstNode
@@ -979,10 +986,6 @@ public sealed class MacroExpander
         return true;
     }
 
-    // Every local a template declares gets a fresh name per expansion, so two expansions, or a template and the
-    // caller's own code, never share a variable. A name the caller should see is passed in as a `name` argument.
-    private int _expansionCount;
-
     // A name for a generated local. It contains `$`, which the lexer does not accept in identifiers, so no source
     // name, and no other expansion, can use it.
     private string FreshName(string hint)
@@ -1087,9 +1090,6 @@ public sealed class MacroExpander
         var position = PositionOf(node);
         return position is null ? Message.Warning(message) : Message.Warning(message, position);
     }
-
-    // The macros being expanded, innermost last, so an error inside an expansion names the calls it came from.
-    private readonly List<string> _expanding = [];
 
     private string ExpansionContext()
     {
