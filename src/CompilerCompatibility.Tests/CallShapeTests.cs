@@ -37,4 +37,12 @@ public class CallShapeTests
         Assert.Equal(9, Call("memberOnAResult"));
         Assert.Equal(9, Call("structReceiverIsACall"));
     }
+
+    // A local takes the type of the call it is initialized with, and a loop that reads it stays typed.
+    [Fact]
+    public void Local_FromACall_KeepsItsTypeInALoop()
+    {
+        Assert.Equal(3, Call("sumToLimit"));
+        Assert.Equal(3, Call("limitedSteps"));
+    }
 }

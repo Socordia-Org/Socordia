@@ -84,4 +84,39 @@ func structReceiverIsACall() -> i32
     return Pair::new(4, 5).Sum();
 }
 
+// A local takes its type from the call it is initialized with, and it keeps that type in a loop condition.
+func countDown() -> i32
+{
+    return 3;
+}
+
+func sumToLimit() -> i32
+{
+    let limit = countDown();
+    let mut i = 0;
+    let mut sum = 0;
+
+    while (i < limit)
+    {
+        sum = sum + i;
+        i = i + 1;
+    }
+
+    return sum;
+}
+
+// The same for a local that is both the bound of a `do`-`while` and written by it.
+func limitedSteps() -> i32
+{
+    let limit = countDown();
+    let mut steps = 0;
+
+    do
+    {
+        steps = steps + 1;
+    } while (steps < limit);
+
+    return steps;
+}
+
 func main() { }
