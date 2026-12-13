@@ -6,11 +6,6 @@ Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, so
 
 ---
 
-## Phase 0 – Vorbereitung (erledigt)
-
-- [x] Alle 7 Repos der Organisation geklont (in diesen Ordner)
-- [x] Issues des Haupt-Repos gesichtet
-
 ## Phase 1 – „Distil“ identifiziert (Basis für Phase 3)
 
 - [x] Der neueste Compiler liegt im Branch `feature/new-backend-sdk` (nicht `new-backend`) unter `src/`. `main` ist veraltet.
