@@ -1,0 +1,32 @@
+// A struct always has a parameterless constructor, so `Point::new()` builds the instance with zeroed fields.
+
+public struct Point
+{
+    let X: i32;
+    let Y: i32;
+}
+
+func zeroFields() -> i32
+{
+    let p = Point::new();
+    return p.X + p.Y;
+}
+
+func withArguments() -> i32
+{
+    let p = Point::new(3, 4);
+    return p.X + p.Y;
+}
+
+// A struct without fields has the parameterless constructor as its only one.
+public struct Empty
+{
+}
+
+func emptyNew() -> i32
+{
+    let e = Empty::new();
+    return 1;
+}
+
+func main() { }

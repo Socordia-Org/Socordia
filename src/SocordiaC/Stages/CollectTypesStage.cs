@@ -75,17 +75,33 @@ public class CollectTypesStage : IHandler<Driver, Driver>
 
         // Every type needs a constructor to be constructible. A type that declares none gets the generated one:
         // one parameter per field, stored in order, so `Type::new(fields...)` builds the instance.
-        foreach (var type in Mappings.Types.Values.Distinct())
+        //
+        // A struct always gets a parameterless constructor as well, so `Type::new()` builds the instance with zeroed
+        // fields even when the type declares a constructor of its own.
+        var handled = new HashSet<TypeDef>();
+        foreach (var (declaration, type) in Mappings.Types)
         {
-            if (type.Methods.Any(method => method.IsConstructor))
-                continue;
-
-            // A field the compiler created for an auto property does not make the type constructible with values.
-            if (type.Fields.Any(field => !field.IsStatic && !CommonIR.IsGeneratedBackingField(field.Name)))
+            // Several declarations can point at one type, and a type is handled once.
+            if (!handled.Add(type))
             {
-                CommonIR.GenerateCtor(type);
+                continue;
             }
-            else
+
+            if (!type.Methods.Any(method => method.IsConstructor))
+            {
+                // A field the compiler created for an auto property does not make the type constructible with values.
+                if (type.Fields.Any(field => !field.IsStatic && !CommonIR.IsGeneratedBackingField(field.Name)))
+                {
+                    CommonIR.GenerateCtor(type);
+                }
+                else
+                {
+                    CommonIR.GenerateEmptyCtor(type);
+                }
+            }
+
+            // A parameterless constructor declares only the receiver, so it is the one with a single parameter here.
+            if (declaration is StructDeclaration && !type.Methods.Any(method => method.IsConstructor && method.Params.Length == 1))
             {
                 CommonIR.GenerateEmptyCtor(type);
             }

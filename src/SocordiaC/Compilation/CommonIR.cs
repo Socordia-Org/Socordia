@@ -51,7 +51,9 @@ public class CommonIR
 
     public static void GenerateEmptyCtor(TypeDef type)
     {
-        var parameters = new List<ParamDef> { new(new TypeSig(type), "this") };
+        // Structs are initialized through a managed pointer to `this`, classes through the reference.
+        var thisType = type.IsValueType ? new TypeSig(type.CreateByref()) : new TypeSig(type);
+        var parameters = new List<ParamDef> { new(thisType, "this") };
 
         var ctor = type.CreateMethod(".ctor", new TypeSig(PrimType.Void), [.. parameters],
             MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);

@@ -1,0 +1,40 @@
+// `Disposable` makes the type claim `System.IDisposable` and generates a `Dispose` that forwards the call to every
+// field, so a type that holds resources does not write the method itself.
+
+public class Inner implements System.IDisposable
+{
+    let Id: i32;
+}
+
+implement Inner
+{
+    func Dispose()
+    {
+        throw "inner disposed";
+    }
+}
+
+public class Outer includes Disposable
+{
+    let Handle: Inner;
+}
+
+public class Quiet implements System.IDisposable
+{
+    let Id: i32;
+}
+
+implement Quiet
+{
+    func Dispose()
+    {
+    }
+}
+
+// The mixin fits a struct as well, and a struct always has a parameterless constructor.
+public struct Holder includes Disposable
+{
+    let Item: Quiet;
+}
+
+func main() { }

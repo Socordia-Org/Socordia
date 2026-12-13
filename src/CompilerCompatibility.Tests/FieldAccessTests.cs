@@ -54,13 +54,16 @@ public class FieldAccessTests
         Assert.Equal(2, point.GetField("X")!.GetValue(instance));
     }
 
-    // Without a declared constructor the generated one takes every field in order, so `Vec::new(5, 8)` works.
+    // Without a declared constructor the generated one takes every field in order, so `Vec::new(5, 8)` works. A struct
+    // has the parameterless constructor besides it, so `Vec::new()` works as well.
     [Fact]
     public void StructWithoutConstructor_GetsTheGeneratedOne()
     {
         var (globals, vec) = Compile("auto-constructor.scs", "Vec");
 
-        var constructor = vec.GetConstructors().Single();
+        Assert.Contains(vec.GetConstructors(), candidate => candidate.GetParameters().Length == 0);
+
+        var constructor = vec.GetConstructors().Single(candidate => candidate.GetParameters().Length == 2);
         Assert.Equal(["X", "Y"], constructor.GetParameters().Select(parameter => parameter.Name));
 
         var instance = constructor.Invoke([5, 8]);

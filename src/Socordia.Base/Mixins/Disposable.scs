@@ -1,0 +1,22 @@
+module Socordia.Base.Mixins;
+
+// `includes Disposable` adds `Dispose` and makes the type claim `System.IDisposable`. The generated `Dispose` forwards
+// the call to every field, so a type that holds resources releases them without writing the method itself.
+//
+// A field has to be disposable as well: every field is called, and a field of a type without `Dispose` fails to
+// compile. A number or a string therefore cannot sit in a type that includes this mixin.
+//
+// The type has to be able to write `Dispose` as a member, which `implement SELF` does: `Dispose` becomes a member of
+// the type, and the runtime maps it to `System.IDisposable.Dispose`.
+public mixin Disposable for class, struct
+{
+    implements System.IDisposable;
+
+    implement SELF
+    {
+        func Dispose()
+        {
+$fields { $field.Dispose(); }
+        }
+    }
+}
