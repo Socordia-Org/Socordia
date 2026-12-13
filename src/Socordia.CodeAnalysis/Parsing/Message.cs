@@ -49,6 +49,6 @@ public sealed class Message(MessageSeverity severity, string text, TextFilePosit
             return Text;
         }
 
-        return $"{Document.Name}:{Range.StartLine}:{Range.StartColumnNumber} {Text}";
+        return $"{Document.Name}:{Range.StartLineNumber}:{Range.StartColumnNumber} {Text}";
     }
 }

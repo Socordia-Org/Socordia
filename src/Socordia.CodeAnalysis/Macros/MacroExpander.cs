@@ -7,6 +7,8 @@ using Socordia.CodeAnalysis.AST.Statements.Loops;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Message = Socordia.CodeAnalysis.Parsing.Message;
 using MessageSeverity = Socordia.CodeAnalysis.Parsing.MessageSeverity;
+using MrKWatkins.Ast.Position;
+using Socordia.CodeAnalysis.Parsing;
 
 namespace Socordia.CodeAnalysis.Macros;
 
@@ -18,8 +20,6 @@ public sealed class MacroExpander
 
     private readonly Dictionary<string, MacroDeclaration> _macros = new();
 
-    // Set while a typed call is expanded from the body compilation, so the typed short-circuit does not apply.
-    private bool _expandingTyped;
     private readonly List<Message> _messages;
     private readonly bool _isDebug;
 
@@ -45,6 +45,22 @@ public sealed class MacroExpander
     private static string? ParameterKind(ParameterDeclaration parameter)
     {
         return parameter.Type is SimpleTypeName { Name: "expr" or "name" or "type" } kind ? kind.Name : null;
+    }
+
+    // The parameter declared with type `block` takes the trailing `{ ... }` of a call, not an argument in parentheses.
+    private static bool IsBlockParameter(ParameterDeclaration parameter)
+    {
+        return parameter.Type is SimpleTypeName { Name: "block" };
+    }
+
+    private static List<ParameterDeclaration> ValueParameters(MacroDeclaration macro)
+    {
+        return macro.Signature.Parameters.Where(p => !IsBlockParameter(p)).ToList();
+    }
+
+    private static string? BlockParameterName(MacroDeclaration macro)
+    {
+        return macro.Signature.Parameters.FirstOrDefault(IsBlockParameter)?.Name;
     }
 
     // Reports an argument that does not match its parameter's kind. Returns false when the argument is rejected.
@@ -86,7 +102,7 @@ public sealed class MacroExpander
     public IReadOnlyList<string> ParameterNames(string name)
     {
         return _macros.TryGetValue(name, out var macro)
-            ? macro.Signature.Parameters.Select(p => p.Name).Where(p => p != BlockParameter).ToList()
+            ? ValueParameters(macro).Select(p => p.Name).ToList()
             : [];
     }
 
@@ -99,7 +115,7 @@ public sealed class MacroExpander
             return null;
         }
 
-        var parameters = macro.Signature.Parameters.Select(p => p.Name).ToList();
+        var parameters = ValueParameters(macro).Select(p => p.Name).ToList();
         var bindings = new Dictionary<string, string>();
         for (var i = 0; i < parameters.Count && i < call.ArgumentSources.Count; i++)
         {
@@ -112,35 +128,69 @@ public sealed class MacroExpander
             return null;
         }
 
-        var template = ParseTemplate(source, bindings, call.BlockSource, call);
+        var template = ParseTemplate(source, bindings, BlockParameterName(macro), call.BlockSource, call);
         return template is null ? null : Detach(template);
     }
 
+    // Only this call is expanded as typed. A typed call inside its expansion stays in the tree for the body compilation.
     public List<AstNode> ExpandTypedCall(MacroCallExpression call)
     {
-        _expandingTyped = true;
-        try
-        {
-            return ExpandCall(call, 0).ToList();
-        }
-        finally
-        {
-            _expandingTyped = false;
-        }
+        return ExpandCall(call, 0, expandTyped: true);
     }
 
-    public void Collect(RootBlock root)
+    // Collects the macros declared in a compilation unit. A macro from a referenced library (`fromReference`) never
+    // replaces one of this compilation: the local one wins, with a warning. Two local macros with one name are an error.
+    // Functions marked with `#deprecated` are collected here too, so a call before the declaration is warned about.
+    public void Collect(RootBlock root, bool fromReference = false)
     {
         foreach (var macro in root.Children.OfType<MacroDeclaration>())
         {
-            _macros[macro.Signature.Name.Name] = macro;
+            var name = macro.Signature.Name.Name;
+            if (_macros.TryGetValue(name, out var existing))
+            {
+                var existingIsReference = _referenced.Contains(existing);
+                if (fromReference && !existingIsReference)
+                {
+                    _messages.Add(Message.Warning(
+                        $"Macro '{name}' from a referenced library is hidden by the macro declared in this compilation."));
+                    continue;
+                }
+
+                if (!fromReference && !existingIsReference)
+                {
+                    AddError($"Macro '{name}' is declared more than once.", macro);
+                    continue;
+                }
+
+                if (!fromReference)
+                {
+                    _messages.Add(Message.Warning(
+                        $"Macro '{name}' declared in this compilation hides the one from a referenced library."));
+                }
+            }
+
+            _macros[name] = macro;
+            if (fromReference)
+            {
+                _referenced.Add(macro);
+            }
         }
+
+        CollectDeprecated(root);
     }
 
-    public void Expand(RootBlock root)
+    // Macros read from referenced libraries, so a local declaration can take precedence over them.
+    private readonly HashSet<MacroDeclaration> _referenced = new(ReferenceEqualityComparer.Instance);
+
+    // The document of the unit being expanded. Error positions are computed from it.
+    private TextFile? _document;
+
+    public void Expand(RootBlock root, TextFile? document = null)
     {
         _root = root;
+        _document = document;
         ExpandNode(root, 0);
+        WarnDeprecatedCalls(root);
     }
 
     // The compilation unit being expanded. Macros that add top-level declarations, such as `enum_to_string`, use it.
@@ -153,18 +203,46 @@ public sealed class MacroExpander
     {
         ExpandChildren(node, depth);
         WrapDeferred(node);
-        WarnDeprecatedCalls(node);
     }
 
-    // A call to a function marked `deprecated` gets a warning with the function's message.
-    private void WarnDeprecatedCalls(AstNode node)
+    // Records each function whose body contains `#deprecated("msg")`, with its message.
+    private void CollectDeprecated(RootBlock root)
     {
-        foreach (var call in node.Children.OfType<CallExpression>())
+        foreach (var function in root.Children.OfType<FunctionDefinition>())
         {
-            if (_deprecated.TryGetValue(call.Callee.Name, out var message))
+            var marker = function.Body?.Children.OfType<MacroCallExpression>()
+                .FirstOrDefault(c => c.Callee.Name == "deprecated" && c.ArgumentSources.Count == 1);
+            if (marker is not null)
             {
-                _messages.Add(Message.Warning($"Call to deprecated function '{call.Callee.Name}': {message}"));
+                _deprecated[function.Signature.Name.Name] = marker.ArgumentSources[0].Trim().Trim('"');
             }
+        }
+    }
+
+    // Every call to a function marked `deprecated` gets a warning with the function's message, wherever it appears.
+    // A deprecated function calling itself is not warned about.
+    private void WarnDeprecatedCalls(AstNode node, string? insideFunction = null)
+    {
+        if (_deprecated.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var child in node.Children)
+        {
+            if (child is null)
+            {
+                continue;
+            }
+
+            var function = child is FunctionDefinition f ? f.Signature.Name.Name : insideFunction;
+            if (child is CallExpression call && call.Callee.Name != insideFunction
+                && _deprecated.TryGetValue(call.Callee.Name, out var message))
+            {
+                _messages.Add(Warning($"Call to deprecated function '{call.Callee.Name}': {message}", call));
+            }
+
+            WarnDeprecatedCalls(child, function);
         }
     }
 
@@ -195,6 +273,7 @@ public sealed class MacroExpander
                     node.Children.Insert(i + j, replacements[j]);
                 }
 
+                _expanding.Add(call.Callee.Name);
                 for (var j = 0; j < replacements.Count; j++)
                 {
                     var expanded = ExpandAt(replacements[j], depth + 1);
@@ -203,6 +282,8 @@ public sealed class MacroExpander
                         node.Children.Replace(replacements[j], expanded);
                     }
                 }
+
+                _expanding.RemoveAt(_expanding.Count - 1);
 
                 i += replacements.Count - 1;
             }
@@ -276,20 +357,28 @@ public sealed class MacroExpander
         }
 
         var replacements = ExpandCall(call, depth);
-        if (replacements.Count == 1)
+        _expanding.Add(call.Callee.Name);
+        try
         {
-            return ExpandAt(replacements[0], depth + 1);
-        }
+            if (replacements.Count == 1)
+            {
+                return ExpandAt(replacements[0], depth + 1);
+            }
 
-        // Several statements have no single node to stand in for the call, so they are grouped in a block.
-        var wrapper = new Block(replacements);
-        ExpandNode(wrapper, depth + 1);
-        return wrapper;
+            // Several statements have no single node to stand in for the call, so they are grouped in a block.
+            var wrapper = new Block(replacements);
+            ExpandNode(wrapper, depth + 1);
+            return wrapper;
+        }
+        finally
+        {
+            _expanding.RemoveAt(_expanding.Count - 1);
+        }
     }
 
     // Returns the statements a call expands to. A single-expression template gives one node, and a multi-statement
     // template gives several, which the caller places where the call was.
-    private List<AstNode> ExpandCall(MacroCallExpression call, int depth)
+    private List<AstNode> ExpandCall(MacroCallExpression call, int depth, bool expandTyped = false)
     {
         var name = call.Callee.Name;
 
@@ -338,15 +427,14 @@ public sealed class MacroExpander
 
         // A typed macro needs the argument's type, which only exists after type checking. Its call is kept in the
         // tree, so the body compilation can expand it once the type is known. ExpandTypedCall does that expansion.
-        if (IsTyped(macro) && !_expandingTyped)
+        if (IsTyped(macro) && !expandTyped)
         {
             return [call];
         }
 
-        // The block parameter `body` is filled by a trailing block, not by an argument in parentheses.
-        var parameters = macro.Signature.Parameters.Select(p => p.Name)
-            .Where(p => p != BlockParameter)
-            .ToList();
+        // The `block` parameter is filled by a trailing block, not by an argument in parentheses.
+        var declared = ValueParameters(macro);
+        var parameters = declared.Select(p => p.Name).ToList();
         var sources = call.ArgumentSources;
 
         if (parameters.Count != sources.Count)
@@ -357,7 +445,6 @@ public sealed class MacroExpander
         }
 
         // Each argument must match the kind its parameter declares, so a wrong argument is reported at the call.
-        var declared = macro.Signature.Parameters.Where(p => p.Name != BlockParameter).ToList();
         for (var i = 0; i < declared.Count; i++)
         {
             if (!CheckParameterKind(declared[i], sources[i], call))
@@ -372,7 +459,8 @@ public sealed class MacroExpander
             return [new EmptyNode()];
         }
 
-        var expectsBlock = macro.Signature.Parameters.Any(p => p.Name == BlockParameter);
+        var blockName = BlockParameterName(macro);
+        var expectsBlock = blockName is not null;
         if (expectsBlock != (call.BlockSource is not null))
         {
             AddError(expectsBlock
@@ -394,7 +482,8 @@ public sealed class MacroExpander
             bindings[parameters[i]] = sources[i];
         }
 
-        var block = ParseTemplate(quote.Source, bindings, call.BlockSource, call, hoist: call is { HasParent: true, Parent: Block });
+        var block = ParseTemplate(quote.Source, bindings, blockName, call.BlockSource, call,
+            hoist: call is { HasParent: true, Parent: Block });
         if (block is null)
         {
             return [new EmptyNode()];
@@ -551,18 +640,7 @@ public sealed class MacroExpander
             return [new EmptyNode()];
         }
 
-        var message = call.ArgumentSources[0].Trim().Trim('"');
-        var owner = call.Parent;
-        while (owner is not null && owner is not FunctionDefinition)
-        {
-            owner = owner.Parent;
-        }
-
-        if (owner is FunctionDefinition function)
-        {
-            _deprecated[function.Signature.Name.Name] = message;
-        }
-
+        // The mark itself was recorded by Collect, so the macro only checks its argument and leaves no code.
         return [];
     }
 
@@ -687,8 +765,8 @@ public sealed class MacroExpander
     // Parses the template text as a statement list. Each placeholder is replaced by a fresh parse of the argument
     // text it names, so the same argument can be used several times. Null when the template or an argument is broken.
     // `hoist` is set for a call in statement position, where the template can start with locals for its arguments.
-    private Block? ParseTemplate(string source, Dictionary<string, string> bindings, string? blockSource,
-        MacroCallExpression call, bool hoist = false)
+    private Block? ParseTemplate(string source, Dictionary<string, string> bindings, string? blockName,
+        string? blockSource, MacroCallExpression call, bool hoist = false)
     {
         var block = ParseFragment(source, call, "the template");
         if (block is null)
@@ -705,7 +783,7 @@ public sealed class MacroExpander
             return null;
         }
 
-        if (!Substitute(block, bindings, blockSource, call))
+        if (!Substitute(block, bindings, blockName, blockSource, call))
         {
             return null;
         }
@@ -735,7 +813,7 @@ public sealed class MacroExpander
         CountPlaceholders(template, uses, inLoop: false);
 
         var arguments = call.Arguments.ToList();
-        var parameters = macro.Signature.Parameters.Where(p => p.Name != BlockParameter).ToList();
+        var parameters = ValueParameters(macro);
         var locals = new Dictionary<string, string>();
 
         for (var i = 0; i < parameters.Count && i < arguments.Count; i++)
@@ -818,8 +896,8 @@ public sealed class MacroExpander
     // Replaces every Placeholder whose name is bound with a fresh parse of the bound argument text.
     // A block argument used as a statement is spliced in: its statements take the place of the placeholder.
     // Returns false when an argument does not parse.
-    private bool Substitute(AstNode node, Dictionary<string, string> bindings, string? blockSource,
-        MacroCallExpression call)
+    private bool Substitute(AstNode node, Dictionary<string, string> bindings, string? blockName,
+        string? blockSource, MacroCallExpression call)
     {
         for (var i = 0; i < node.Children.Count; i++)
         {
@@ -833,7 +911,7 @@ public sealed class MacroExpander
             {
                 var name = placeholder.Name.Name;
 
-                if (name == BlockParameter && blockSource is not null)
+                if (name == blockName && blockSource is not null)
                 {
                     var parsed = ParseFragment(blockSource, call, "the block argument");
                     if (parsed is null)
@@ -865,7 +943,7 @@ public sealed class MacroExpander
                 }
             }
 
-            if (!Substitute(child, bindings, blockSource, call))
+            if (!Substitute(child, bindings, blockName, blockSource, call))
             {
                 return false;
             }
@@ -874,12 +952,8 @@ public sealed class MacroExpander
         return true;
     }
 
-    // The reserved name of the parameter that receives a macro's trailing block.
-    private const string BlockParameter = "body";
-
-    // Locals a template declares are named with a `__` prefix. Each expansion gives them a fresh suffix, so two
-    // expansions, or a template and the caller's own code, never share a variable.
-    private const string HygienePrefix = "__";
+    // Every local a template declares gets a fresh name per expansion, so two expansions, or a template and the
+    // caller's own code, never share a variable. A name the caller should see is passed in as a `name` argument.
     private int _expansionCount;
 
     // A name for a generated local. It contains `$`, which the lexer does not accept in identifiers, so no source
@@ -898,13 +972,13 @@ public sealed class MacroExpander
             return;
         }
 
-        var suffix = "_" + (++_expansionCount);
         var renames = new Dictionary<string, string>();
         foreach (var local in declared)
         {
-            var fresh = local.Name + suffix;
-            renames[local.Name] = fresh;
-            local.Name = fresh;
+            if (!renames.ContainsKey(local.Name))
+            {
+                renames[local.Name] = FreshName(local.Name);
+            }
         }
 
         RenameReferences(template, renames);
@@ -919,7 +993,7 @@ public sealed class MacroExpander
                 continue;
             }
 
-            if (child is VariableStatement local && local.Name.StartsWith(HygienePrefix, StringComparison.Ordinal))
+            if (child is VariableStatement local)
             {
                 found.Add(local);
             }
@@ -934,6 +1008,12 @@ public sealed class MacroExpander
         foreach (var child in node.Children)
         {
             if (child is null)
+            {
+                continue;
+            }
+
+            // A placeholder names a parameter, not a local, so its name is never renamed.
+            if (child is Placeholder)
             {
                 continue;
             }
@@ -966,9 +1046,72 @@ public sealed class MacroExpander
         return expression;
     }
 
+    // Reported once, as a driver message with the position of the node, or of the nearest enclosing node that has
+    // one. A node from an expansion has no position of its own, so the call it came from is named.
     private void AddError(string message, AstNode node)
     {
-        _messages.Add(Message.Error(message));
-        node.AddError(message);
+        var text = message + ExpansionContext();
+        var position = PositionOf(node);
+        _messages.Add(position is null ? Message.Error(text) : Message.Error(text, position));
+    }
+
+    private Message Warning(string message, AstNode node)
+    {
+        var position = PositionOf(node);
+        return position is null ? Message.Warning(message) : Message.Warning(message, position);
+    }
+
+    // The macros being expanded, innermost last, so an error inside an expansion names the calls it came from.
+    private readonly List<string> _expanding = [];
+
+    private string ExpansionContext()
+    {
+        if (_expanding.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        // A deep chain, such as a recursive macro, is shortened to its outermost and innermost calls.
+        var names = _expanding.Select(n => $"'#{n}'").ToList();
+        if (names.Count > 3)
+        {
+            names = [names[0], "…", names[^1]];
+        }
+
+        return " (in expansion of " + string.Join(" → ", names) + ")";
+    }
+
+    private TextFilePosition? PositionOf(AstNode node)
+    {
+        if (_document is null)
+        {
+            return null;
+        }
+
+        AstNode? current = node;
+        while (current is not null && current.Span is null)
+        {
+            current = current.HasParent ? current.Parent : null;
+        }
+
+        if (current?.Span is not { } span)
+        {
+            return null;
+        }
+
+        var text = _document.Text.ToString();
+        var start = Math.Clamp(span.Start, 0, text.Length);
+        var line = 0;
+        var lineStart = 0;
+        for (var i = 0; i < start; i++)
+        {
+            if (text[i] == '\n')
+            {
+                line++;
+                lineStart = i + 1;
+            }
+        }
+
+        return _document.SafePosition(start, span.End - span.Start, line, start - lineStart);
     }
 }

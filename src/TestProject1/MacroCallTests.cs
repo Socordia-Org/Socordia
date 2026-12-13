@@ -164,7 +164,131 @@ public class MacroCallTests : ParserTestBase
             .OfType<VariableStatement>().Select(v => v.Name).ToList();
         Assert.AreEqual(2, names.Count);
         Assert.AreNotEqual(names[0], names[1]);
-        Assert.IsTrue(names.All(n => n.StartsWith("__tmp_", StringComparison.Ordinal)));
+        // `$` cannot appear in a source identifier, so the fresh names cannot clash with the caller's.
+        Assert.IsTrue(names.All(n => n.StartsWith("tmp$", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void Hygiene_LocalWithoutPrefix_IsRenamedToo()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro set(x: i32) { <[ let tmp = $x; print(tmp); ]>; }\nfunc main() { let tmp = 5; #set(1); }");
+        Expand(unit);
+
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        var names = body.Children.OfType<VariableStatement>().Select(v => v.Name).ToList();
+        CollectionAssert.AreEqual(new[] { "tmp", names[1] }, names);
+        Assert.AreNotEqual("tmp", names[1]);
+        var printed = (Identifier)FindNode<CallExpression>(body).Arguments.Single();
+        Assert.AreEqual(names[1], printed.Name);
+    }
+
+    [TestMethod]
+    public void Hygiene_ArgumentWithSameNameAsTemplateLocal_KeepsCallerVariable()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro show(x: i32) { <[ let tmp = 0; print($x); ]>; }\nfunc main() { let tmp = 5; #show(tmp); }");
+        Expand(unit);
+
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        var printed = (Identifier)FindNode<CallExpression>(body).Arguments.Single();
+        Assert.AreEqual("tmp", printed.Name);
+    }
+
+    [TestMethod]
+    public void Deprecated_CallBeforeDeclaration_IsWarned()
+    {
+        var unit = CompilationUnit.FromText(
+            "func main() { let x = 1 + old(); }\nfunc old(): i32 { #deprecated(\"use new\"); return 1; }");
+        Expand(unit);
+
+        Assert.AreEqual(1, unit.Messages.Count(m => m.Severity == MessageSeverity.Warning && m.Text.Contains("old")));
+    }
+
+    [TestMethod]
+    public void Deprecated_CallInOtherUnit_IsWarned()
+    {
+        var library = CompilationUnit.FromText("func old() { #deprecated(\"use new\"); }");
+        var program = CompilationUnit.FromText("func main() { old(); }");
+        var messages = new List<Message>();
+        var expander = new MacroExpander(messages, isDebug: true);
+        expander.Collect(library.Declarations);
+        expander.Collect(program.Declarations);
+        expander.Expand(program.Declarations);
+        expander.Expand(library.Declarations);
+
+        Assert.IsTrue(messages.Any(m => m.Severity == MessageSeverity.Warning && m.Text.Contains("use new")));
+    }
+
+    [TestMethod]
+    public void Error_HasPositionOfTheCall()
+    {
+        var unit = CompilationUnit.FromText("func main() {\n    #missing(1);\n}");
+        var expander = new MacroExpander(unit.Messages, isDebug: true);
+        expander.Collect(unit.Declarations);
+        expander.Expand(unit.Declarations, unit.Document);
+
+        var error = unit.Messages.Single(m => m.Text.Contains("Unknown macro"));
+        Assert.IsNotNull(error.Range);
+        Assert.AreEqual(2, error.Range!.StartLineNumber);
+        StringAssert.StartsWith(error.ToString(), "inline.sc:2:");
+    }
+
+    [TestMethod]
+    public void Error_InsideExpansion_NamesTheMacro()
+    {
+        var unit = CompilationUnit.FromText("macro outer(x: i32) { <[ #missing($x); ]>; }\nfunc main() { #outer(1); }");
+        Expand(unit);
+
+        Assert.IsTrue(unit.Messages.Any(m => m.Text.Contains("Unknown macro 'missing'") && m.Text.Contains("'#outer'")));
+    }
+
+    [TestMethod]
+    public void Collect_DuplicateLocalMacro_IsError()
+    {
+        var unit = CompilationUnit.FromText("macro m(x: i32) { <[ $x; ]>; }\nmacro m(x: i32) { <[ $x; ]>; }");
+        Expand(unit);
+
+        Assert.IsTrue(unit.Messages.Any(m => m.Severity == MessageSeverity.Error && m.Text.Contains("more than once")));
+    }
+
+    [TestMethod]
+    public void Collect_LocalMacroHidesReferencedOne()
+    {
+        var local = CompilationUnit.FromText("macro m(x: i32) { <[ $x + 1; ]>; }\nfunc main() { let y = #m(1); }");
+        var library = CompilationUnit.FromText("macro m(x: i32) { <[ $x * 2; ]>; }");
+        var messages = new List<Message>();
+        var expander = new MacroExpander(messages, isDebug: true);
+        expander.Collect(local.Declarations);
+        expander.Collect(library.Declarations, fromReference: true);
+        expander.Expand(local.Declarations);
+
+        Assert.IsTrue(messages.Any(m => m.Severity == MessageSeverity.Warning && m.Text.Contains("hidden")));
+        Assert.AreEqual("+", FindNode<BinaryOperatorExpression>(local.Declarations).Operator);
+    }
+
+    [TestMethod]
+    public void BlockParameter_IsRecognisedByType()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro twice(b: block) { <[ $b; $b; ]>; }\nfunc main() { #twice { let a = 1; } }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.Severity == MessageSeverity.Error));
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        Assert.AreEqual(2, body.Children.OfType<VariableStatement>().Count());
+    }
+
+    [TestMethod]
+    public void ParameterNamedBody_IsAnOrdinaryArgument()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro show(body: i32) { <[ print($body); ]>; }\nfunc main() { #show(3); }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.Severity == MessageSeverity.Error));
+        var main = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        Assert.AreEqual(3, ((LiteralNode)FindNode<CallExpression>(main).Arguments.Single()).Value);
     }
 
     [TestMethod]

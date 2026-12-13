@@ -23,12 +23,12 @@ public sealed class MacroExpansionStage : IHandler<Driver, Driver>
         {
             var referenced = Socordia.CodeAnalysis.AST.CompilationUnit.FromText(source);
             context.Messages.AddRange(referenced.Messages);
-            expander.Collect(referenced.Declarations);
+            expander.Collect(referenced.Declarations, fromReference: true);
         }
 
         foreach (var tree in context.Trees)
         {
-            expander.Expand(tree.Declarations);
+            expander.Expand(tree.Declarations, tree.Document);
         }
 
         // A library that declares macros carries their source, so a program referencing it can use them.

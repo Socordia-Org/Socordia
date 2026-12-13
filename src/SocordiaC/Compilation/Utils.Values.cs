@@ -96,13 +96,14 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
-        // The parameter names come from the macro declaration; each argument's type is read by compiling it once.
+        // The parameter names come from the macro declaration. Each argument's type is read without emitting its code,
+        // because the expansion compiles the argument again where it is used.
         var argumentTypes = new Dictionary<string, string>();
         var arguments = call.Arguments.ToList();
         var names = expander.ParameterNames(call.Callee.Name);
         for (var i = 0; i < arguments.Count && i < names.Count; i++)
         {
-            argumentTypes[names[i]] = CreateValue(arguments[i], compilation).ResultType.Name;
+            argumentTypes[names[i]] = TypeOf(arguments[i], compilation).Name;
         }
 
         var expansion = expander.ExpandTypedBody(call, argumentTypes);
@@ -125,8 +126,48 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
-        var argument = CreateValue(call.Arguments.Single(), compilation);
-        return CompileTimeString(argument.ResultType.Name);
+        return CompileTimeString(TypeOf(call.Arguments.Single(), compilation).Name);
+    }
+
+    // The type of an expression, without its code in the method: the expression is compiled into a block that is
+    // removed afterwards, so its calls and other effects never run.
+    public static TypeDesc TypeOf(AstNode expression, BodyCompilation compilation)
+    {
+        // A literal or a local has no effects, so its value can be created directly without emitting anything.
+        if (expression is LiteralNode literal)
+        {
+            return CreateLiteral(literal.Value).ResultType;
+        }
+
+        if (expression is Identifier id && compilation.Scope.TryGet<ScopeItem>(id.Name, out var item))
+        {
+            switch (item)
+            {
+                case VariableScopeItem variable:
+                    return variable.Slot.Type;
+                case ParameterScopeItem parameter:
+                    return parameter.Arg.ResultType;
+            }
+        }
+
+        var position = compilation.Builder.Block;
+        var scratch = compilation.Builder.Method.CreateBlock();
+        compilation.Builder.SetPosition(scratch);
+        try
+        {
+            var value = CreateValue(expression, compilation);
+            if (value is Instruction { Block: null } instruction)
+            {
+                compilation.Builder.Emit(instruction);
+            }
+
+            return value.ResultType;
+        }
+        finally
+        {
+            compilation.Builder.SetPosition(position);
+            scratch.Remove();
+        }
     }
 
     // `[a, b, c]`: allocates an array of the first element's type and stores every element into it.

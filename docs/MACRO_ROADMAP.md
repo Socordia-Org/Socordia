@@ -30,19 +30,19 @@ Die Phasen bauen aufeinander auf. Innerhalb einer Phase ist die Reihenfolge die 
 
 ## Phase M2 â€“ Semantik und Diagnosen (P1)
 
-- [ ] **M2.1 Kollisionsfreie Hygiene.** Der Suffix `__tmp_1` kann mit Nutzercode kollidieren, und Template-Locals ohne `__`-PrÃ¤fix werden gar nicht umbenannt.
+- [x] **M2.1 Kollisionsfreie Hygiene.** Der Suffix `__tmp_1` kann mit Nutzercode kollidieren, und Template-Locals ohne `__`-PrÃ¤fix werden gar nicht umbenannt.
   - Umsetzung: Alle Locals im Template umbenennen und einen Namen verwenden, den der Lexer fÃ¼r Nutzer nicht zulÃ¤sst (z. B. `tmp$m1`).
-- [ ] **M2.2 `deprecated` unabhÃ¤ngig von der Reihenfolge.** Ein Aufruf vor der Deklaration oder in einer frÃ¼heren Datei bekommt keine Warnung. AuÃŸerdem prÃ¼ft `WarnDeprecatedCalls` nur direkte Kinder.
+- [x] **M2.2 `deprecated` unabhÃ¤ngig von der Reihenfolge.** Ein Aufruf vor der Deklaration oder in einer frÃ¼heren Datei bekommt keine Warnung. AuÃŸerdem prÃ¼ft `WarnDeprecatedCalls` nur direkte Kinder.
   - Umsetzung: Markierungen schon in `Collect` einsammeln und die Warnungen in einem eigenen Durchlauf nach der Expansion erzeugen.
-- [ ] **M2.3 Diagnosen mit Position.** `AddError` nutzt `Message.Error(message)` ohne `TextFilePosition`.
+- [x] **M2.3 Diagnosen mit Position.** `AddError` nutzt `Message.Error(message)` ohne `TextFilePosition`.
   - Umsetzung: Die Position des Aufrufs mitgeben. Bei Fehlern in einer Expansion einen Hinweis â€žexpandiert aus `#name` in Zeile â€¦â€œ anhÃ¤ngen.
-- [ ] **M2.4 Doppelte Makronamen melden.** `Collect` Ã¼berschreibt still. Lokale Makros und Makros aus Bibliotheken verdrÃ¤ngen sich gegenseitig.
+- [x] **M2.4 Doppelte Makronamen melden.** `Collect` Ã¼berschreibt still. Lokale Makros und Makros aus Bibliotheken verdrÃ¤ngen sich gegenseitig.
   - Umsetzung: Ein doppelter Name in derselben Kompilation ist ein Fehler. Ein lokales Makro hat Vorrang vor einem aus einer Bibliothek, mit Warnung.
-- [ ] **M2.5 Block-Parameter Ã¼ber den Typ erkennen.** Heute ist nur der Name `body` ein Block. `macro foo(b: block)` funktioniert nicht, und ein normaler Parameter `body` wird falsch behandelt.
+- [x] **M2.5 Block-Parameter Ã¼ber den Typ erkennen.** Heute ist nur der Name `body` ein Block. `macro foo(b: block)` funktioniert nicht, und ein normaler Parameter `body` wird falsch behandelt.
   - Umsetzung: `ParameterKind` um `block` erweitern und `BlockParameter` Ã¼berall durch die Art ersetzen.
-- [ ] **M2.6 Globales Flag `_expandingTyped` entfernen.** WÃ¤hrend `ExpandTypedCall` werden auch verschachtelte typisierte Aufrufe sofort expandiert.
+- [x] **M2.6 Globales Flag `_expandingTyped` entfernen.** WÃ¤hrend `ExpandTypedCall` werden auch verschachtelte typisierte Aufrufe sofort expandiert.
   - Umsetzung: Den Modus als Parameter durch `ExpandCall` reichen.
-- [ ] **M2.7 Typisierte Makros ohne doppelte Codeerzeugung.** `CreateTypedMacroValue` und `CreateTypeOfMacro` kompilieren das Argument, nur um seinen Typ zu lesen. Danach wird es in der Expansion noch einmal kompiliert. Das kann IL und Seiteneffekte verdoppeln.
+- [x] **M2.7 Typisierte Makros ohne doppelte Codeerzeugung.** `CreateTypedMacroValue` und `CreateTypeOfMacro` kompilieren das Argument, nur um seinen Typ zu lesen. Danach wird es in der Expansion noch einmal kompiliert. Das kann IL und Seiteneffekte verdoppeln.
   - Umsetzung: Eine reine Typabfrage (`InferType(node)`), die keinen Code erzeugt.
 
 ## Phase M3 â€“ Struktur (P2)
