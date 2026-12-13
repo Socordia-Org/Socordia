@@ -77,6 +77,22 @@ public class ConditionTests
         Assert.Equal(1, negated.Invoke(null, [false]));
     }
 
+    // `a != b` on strings compared by content and negated with a bitwise not, which produced an int. A condition
+    // rejected it, so the negated comparison is a bool now.
+    [Fact]
+    public void Strings_CompareByContent()
+    {
+        var (globals, _) = Compile();
+        var same = globals.GetMethod("sameText", BindingFlags.Public | BindingFlags.Static)!;
+        var other = globals.GetMethod("otherText", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal(1, same.Invoke(null, ["a", "a"]));
+        Assert.Equal(0, same.Invoke(null, ["a", "b"]));
+
+        Assert.Equal(0, other.Invoke(null, ["a", "a"]));
+        Assert.Equal(1, other.Invoke(null, ["a", "b"]));
+    }
+
     // A `!` parameter is checked against none, so the call throws for none and passes every instance.
     [Fact]
     public void NotNullParameter_ThrowsForNoneOnly()

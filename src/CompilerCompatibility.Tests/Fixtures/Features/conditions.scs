@@ -87,6 +87,27 @@ func negated(value: bool) -> i32
     return 0;
 }
 
+// Strings compare by content, and the negated comparison must be a bool as well.
+func sameText(a: string, b: string) -> i32
+{
+    if (a == b)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+func otherText(a: string, b: string) -> i32
+{
+    if (a != b)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
 public class Box
 {
     let Value: i32;

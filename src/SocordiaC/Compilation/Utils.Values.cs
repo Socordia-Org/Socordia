@@ -655,9 +655,12 @@ public partial class Utils
             var equals = compilation.Driver.Compilation.Module.Resolver.FindMethod("System.String::Equals",
                 [left, right]);
             var same = compilation.Builder.CreateCall(equals, left, right);
+
+            // A bool is stored as an integer, so a bitwise not would give an int that a condition rejects. The
+            // negation is written as a comparison, which keeps the result a bool.
             return binary.Operator == "=="
                 ? same
-                : compilation.Builder.Emit(new UnaryInst(UnaryOp.Not, same));
+                : compilation.Builder.CreateEq(same, ConstInt.Create(PrimType.Bool, 0));
         }
 
         if (left.ResultType.TryGetOperator(binary.Operator, out var method, left.ResultType, right.ResultType))
