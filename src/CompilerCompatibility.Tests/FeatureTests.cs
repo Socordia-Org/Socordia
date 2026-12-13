@@ -19,6 +19,25 @@ public class FeatureTests
         Assert.True(File.Exists(dll));
     }
 
+    // A plain number added to or subtracted from a unit keeps the unit and is read in that unit.
+    [Fact]
+    public void UnitOffset_WithNumber_KeepsUnit()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit_offset.scs")));
+        var globals = FindType(asm, "Globals");
+        var unit = FindType(asm, "K");
+
+        double RawOf(string method)
+        {
+            var result = globals.GetMethod(method)!.Invoke(null, null)!;
+            return (double)unit.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result)!;
+        }
+
+        Assert.Equal(27.0, RawOf("offsetInt"));
+        Assert.Equal(26.85, RawOf("offsetFloat"), 10);
+        Assert.Equal(310.0, RawOf("offsetPlus"));
+    }
+
     // out parameters must write the caller's variable.
     [Fact]
     public void OutParameter_WritesCallerVariable()

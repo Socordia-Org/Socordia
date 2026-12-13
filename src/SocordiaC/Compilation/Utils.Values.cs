@@ -340,6 +340,19 @@ public partial class Utils
         return compilation.Builder.CreateNewObj(ctor, raw);
     }
 
+    // Wraps a plain number into the unit it is combined with, so `unit + number` works on the unit's raw value.
+    private static Value CreateUnitOperand(TypeDef unit, Value number, BodyCompilation compilation)
+    {
+        // Units are backed by f64, so an integer constant is widened to a float constant first.
+        if (number is ConstInt integer)
+        {
+            number = ConstFloat.CreateD(integer.Value);
+        }
+
+        var ctor = unit.FindMethod(".ctor");
+        return compilation.Builder.CreateNewObj(ctor, number);
+    }
+
     // A literal such as 12<km/h>: the number becomes the raw value of the unit type named by the literal.
     private static Value CreateUnitLiteral(UnitLiteral literal, BodyCompilation compilation)
     {
@@ -560,6 +573,19 @@ public partial class Utils
             && (binary.Operator == "+" || binary.Operator == "-"))
         {
             return CreateUnitArithmetic(binary.Operator, unit, left, right, compilation);
+        }
+
+        // unit + number and unit - number: the number is read in the unit of the other operand, so the result keeps
+        // that unit. Without this the raw number and the unit reach the IR add/sub with different types.
+        if (left.ResultType is TypeDef offsetUnit && offsetUnit.IsUnitType() && right.ResultType is PrimType
+            && (binary.Operator == "+" || binary.Operator == "-"))
+        {
+            return CreateUnitArithmetic(binary.Operator, offsetUnit, left, CreateUnitOperand(offsetUnit, right, compilation), compilation);
+        }
+        if (binary.Operator == "+" && right.ResultType is TypeDef offsetRight && offsetRight.IsUnitType()
+            && left.ResultType is PrimType)
+        {
+            return CreateUnitArithmetic("+", offsetRight, CreateUnitOperand(offsetRight, left, compilation), right, compilation);
         }
 
         // unit * number, number * unit and unit / number scale the unit and keep its type.
