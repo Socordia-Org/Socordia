@@ -119,3 +119,7 @@ et11.0.
 | `VSCode-Extension/LSP/LSP-Server.csproj` | net9.0 | net11.0 |
 | `.vscode/launch.json`, `Backlang-Compiler/Properties/launchSettings.json` | Pfade/Args mit `net7.0` | net11.0 |
 | `VSCode-Extension/Source/client/src/assets.ts:115` | `"net7.0"` | net11.0 |
+
+### 2.2 NuGet-Pakete (aus ROADMAP.md, teilweise)
+
+- **Eigene Backlang-Pakete:** `Backlang.Codeanalysis/Contracts/Driver 1.0.84` (VSCode-LSP), `Backlang.Templates 1.0.9` (NET.Sdk). Prüfen, ob es neuere Versionen aus dem Socordia-Repo gibt.
