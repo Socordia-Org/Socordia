@@ -80,7 +80,7 @@ public class Label includes Equality, Copy
 }
 
 // `Serialize` writes the name of the type and every field with its name, so the text differs from `ToString`.
-public class Record includes Serialize
+public class Record includes Serialize, Deserialize
 {
     let Id: i32;
     let Title: string;
@@ -95,7 +95,7 @@ implement Record
     }
 }
 
-public struct Vec2 includes Serialize
+public struct Vec2 includes Serialize, Deserialize
 {
     let X: i32;
     let Y: i32;

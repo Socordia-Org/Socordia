@@ -362,4 +362,21 @@ public class StandardMixinTests
 
     private static string Serialize(object instance) =>
         (string)Named(instance.GetType(), "Serialize", 0).Invoke(instance, null)!;
+
+    // `Deserialize` reads the text back, so the fields of the copy hold what the original held.
+    [Fact]
+    public void Deserialize_ReadsTheTextBack()
+    {
+        var assembly = Load();
+        var record = assembly.GetTypes().Single(type => type.Name == "Record");
+        var vec = assembly.GetTypes().Single(type => type.Name == "Vec2");
+
+        var recordCopy = Create(record, 0, "");
+        Named(record, "Deserialize", 1).Invoke(recordCopy, [Serialize(Create(record, 7, "abc"))]);
+        Assert.Equal("Record(Id=7, Title=abc)", Serialize(recordCopy));
+
+        var vecCopy = Create(vec, 0, 0);
+        Named(vec, "Deserialize", 1).Invoke(vecCopy, [Serialize(Create(vec, 1, 2))]);
+        Assert.Equal("Vec2(X=1, Y=2)", Serialize(vecCopy));
+    }
 }

@@ -382,7 +382,7 @@ public sealed class MixinExpander(List<Message> messages)
                 return null;
             }
 
-            source = RepeatPerField(source, fields, rules);
+            source = RepeatPerField(source, fields, rules, reference.Name, targetName);
         }
         var parameters = mixin.Declaration.Parameters.ToList();
 
@@ -472,8 +472,8 @@ public sealed class MixinExpander(List<Message> messages)
     // Repeats a `$fields { … }` block once per field, with `$field` replaced by the name of the field. A separator
     // between the repetitions, written as `$fields(", ") { … }`, stands between them, which builds a list of fields
     // for a call or an array.
-    private static string RepeatPerField(string source, IReadOnlyList<MixinField> fields,
-        IReadOnlyList<MixinRule> rules)
+    private string RepeatPerField(string source, IReadOnlyList<MixinField> fields,
+        IReadOnlyList<MixinRule> rules, string mixinName, string targetName)
     {
         var result = new System.Text.StringBuilder();
         var index = 0;
@@ -526,7 +526,7 @@ public sealed class MixinExpander(List<Message> messages)
                 if (field > 0 && separator is not null)
                     result.Append(separator);
 
-                result.Append(PerField(block, fields[field], rules));
+                result.Append(PerField(block, fields[field], rules, mixinName, targetName));
             }
 
             index = close + 1;
@@ -538,9 +538,10 @@ public sealed class MixinExpander(List<Message> messages)
     // Substitutes the placeholders of one repetition of a `$fields` block. The expander only provides the mechanism:
     // `$field` is the name of the field, `$code(side, expression)` is replaced by the code the mixin itself declares for
     // the type of that expression, and `$fieldType`/`$elementType` are the declared types as they are written.
-    private static string PerField(string block, MixinField field, IReadOnlyList<MixinRule> rules)
+    private string PerField(string block, MixinField field, IReadOnlyList<MixinRule> rules, string mixinName,
+        string targetName)
     {
-        var text = ExpandCodes(block, field, rules);
+        var text = ExpandCodes(block, field, rules, mixinName, targetName);
 
         text = text.Replace("$fieldType", field.TypeName);
 
@@ -553,7 +554,8 @@ public sealed class MixinExpander(List<Message> messages)
 
     // Replaces every `$code(side, expression)` with the code of the rule that fits the type of the expression. Inside
     // an array rule the expression is one element, so `$code` there matches against the element type.
-    private static string ExpandCodes(string text, MixinField field, IReadOnlyList<MixinRule> rules)
+    private string ExpandCodes(string text, MixinField field, IReadOnlyList<MixinRule> rules, string mixinName,
+        string targetName)
     {
         var result = new System.Text.StringBuilder();
         var index = 0;
@@ -593,7 +595,12 @@ public sealed class MixinExpander(List<Message> messages)
 
             if (RuleFor(rules, side, field.TypeName) is not { } rule)
             {
-                result.Append(text, start, close + 1 - start);
+                // Without a rule the placeholder would reach the compiler as code and fail far from here. It stands in
+                // as an empty text instead, so the message below is the only one the build reports.
+                messages.Add(Message.Error($"Mixin '{mixinName}' has no '{side}' rule for the type "
+                                           + $"'{field.TypeName}' of field '{field.Name}' on '{targetName}'."));
+
+                result.Append("\"\"");
                 index = close + 1;
                 continue;
             }
@@ -605,7 +612,7 @@ public sealed class MixinExpander(List<Message> messages)
                 ? field with { TypeName = element }
                 : field;
 
-            result.Append(ExpandCodes(code, nested, rules));
+            result.Append(ExpandCodes(code, nested, rules, mixinName, targetName));
             index = close + 1;
         }
 

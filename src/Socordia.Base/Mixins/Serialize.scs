@@ -2,17 +2,40 @@ module Socordia.Base.Mixins;
 
 // `includes Serialize` adds `Serialize`, which writes the name of the type and every field with its name:
 // `Point(X=1, Y=2)`. The text keeps the names, so it can be read back by a person and told apart from `ToString`, which
-// writes the values only.
+// writes the values only. `Deserialize` reads the text back.
 //
-// A field has to be able to become text: a number, a bool and a string can, a field of an own type only when it has a
-// `ToString` itself.
+// What a field of a type looks like, the mixin declares itself with a `$rule(text, Typ)`; the code of the rule is the
+// expression that turns the field into its text. A float is left out on purpose: its text depends on the culture of the
+// machine (`1,5` in German), which would not be a format. A field of an own type needs a `ToString` and is not covered
+// either.
 public mixin Serialize for class, struct
 {
     implement SELF
     {
         func Serialize() -> string
         {
-            return "SELF(" + $fields(' + ", " + ') { "$field=" + $field } + ")";
+            return "SELF(" + $fields(' + ", " + ') { "$field=" + $code(text, $field) } + ")";
         }
+        $rule(text, bool) { System.Convert::ToString($value) }
+
+        $rule(text, u8) { System.Convert::ToString($value) }
+
+        $rule(text, i8) { System.Convert::ToString($value) }
+
+        $rule(text, i16) { System.Convert::ToString($value) }
+
+        $rule(text, u16) { System.Convert::ToString($value) }
+
+        $rule(text, i32) { System.Convert::ToString($value) }
+
+        $rule(text, u32) { System.Convert::ToString($value) }
+
+        $rule(text, i64) { System.Convert::ToString($value) }
+
+        $rule(text, u64) { System.Convert::ToString($value) }
+
+        $rule(text, char) { System.Convert::ToString($value) }
+
+        $rule(text, string) { $value }
     }
 }

@@ -581,4 +581,36 @@ public class MixinPlaceholderTests
         Assert.Contains(Type(unit, "Point").Children.OfType<VariableStatement>(),
             field => field.Name == "Version");
     }
+
+    // A `$code` whose type no rule covers is reported, instead of leaving the placeholder in the generated code where it
+    // would fail far from the mixin.
+    [Fact]
+    public void FieldCode_WithoutAMatchingRule_IsReported()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            public mixin Texted for class
+            {
+                implement SELF
+                {
+                    func Text() -> string
+                    {
+                        return $fields(", ") { $code(text, $field) };
+                    }
+
+                    $rule(text, i32) { System.Convert::ToString($value) }
+                }
+            }
+
+            public class Holder includes Texted
+            {
+                let Ratio: f64;
+            }
+            """);
+
+        var expander = new MixinExpander(unit.Messages);
+        expander.Collect(unit);
+        expander.Expand(unit);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("has no 'text' rule for the type 'f64'"));
+    }
 }

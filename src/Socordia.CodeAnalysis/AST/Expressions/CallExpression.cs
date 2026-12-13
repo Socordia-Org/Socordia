@@ -5,7 +5,9 @@ public class CallExpression : AstNode
     public CallExpression(Identifier callee, List<AstNode> arguments)
     {
         Children.Add(callee);
-        Children.Add(arguments);
+
+        // An argument that could not be parsed was reported already and stands in as nothing; adding it would throw.
+        Children.Add(arguments.Where(argument => argument is not null).ToList());
     }
 
     public Identifier Callee => (Identifier)Children[0];

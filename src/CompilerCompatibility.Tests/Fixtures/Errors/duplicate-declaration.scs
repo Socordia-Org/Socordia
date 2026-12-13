@@ -1,0 +1,14 @@
+// A block declares a name once. A second declaration of the same name would be dropped, so it is reported instead.
+func twice() -> i32
+{
+    let mut count = 3;
+
+    let mut count = 8;
+
+    return count;
+}
+
+func main()
+{
+    let value = twice();
+}

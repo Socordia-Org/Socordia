@@ -1,0 +1,142 @@
+module Socordia.Base.Mixins;
+
+// `includes Deserialize` adds `Deserialize(text: string)`, which reads back the text `Serialize` wrote:
+// `Point(X=1, Y=2)`. The values are read in the order of the fields, so the two mixins have to agree on that order — a
+// type that includes one should include the other.
+//
+// The body of the text is walked from `Name=value` to `Name=value`. A value therefore ends at the next `, `, and a
+// `)` ends the text; a string field may hold neither.
+public mixin Deserialize for class, struct
+{
+    implement SELF
+    {
+        func Deserialize(text: string)
+        {
+            let open = text.IndexOf("(");
+            let close = text.IndexOf(")");
+            let body = text.Substring(open + 1, close - open - 1);
+
+            // Both cursors stay outside the repetition: a block declares a name once, so a rule may not declare them
+            // again for every field. `__from` is the start of the current value, `__to` its end.
+            let mut __from = 0;
+            let mut __to = 0;
+
+$fields { $code(read, $field) }
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, bool) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.Boolean::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, u8) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.Byte::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, i8) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.SByte::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, i16) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.Int16::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, u16) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.UInt16::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, i32) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.Int32::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, u32) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.UInt32::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, i64) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.Int64::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, u64) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.UInt64::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, f32) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.Single::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, f64) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.Double::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
+        // because the fields are read in the order they are declared.
+        $rule(read, char) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = System.Char::Parse(body.Substring(__from, __to - __from));
+            __from = __to + 2;
+        }
+        $rule(read, string) {
+            __from = body.IndexOf("=", __from) + 1;
+            __to = body.IndexOf(", ", __from);
+            if (__to < 0) { __to = body.Length; }
+            $value = body.Substring(__from, __to - __from);
+            __from = __to + 2;
+        }
+    }
+}

@@ -79,7 +79,13 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
 
         var slot = context.Method.Body!.CreateVar(type, node.Name);
 
-        context.Scope.Add(new VariableScopeItem { Slot = slot, Name = node.Name, IsMutable = node.IsMutable });
+        // A name is declared once per block. A second declaration in the same block would be dropped silently, so it is
+        // reported instead; a nested block still shadows the name of the outer one.
+        if (!context.Scope.Add(new VariableScopeItem { Slot = slot, Name = node.Name, IsMutable = node.IsMutable }))
+        {
+            node.AddError($"The name '{node.Name}' is already declared");
+            return;
+        }
 
         context.Builder.CreateStore(slot, value);
     }

@@ -216,6 +216,17 @@ public class FeatureTests
         Assert.DoesNotContain("IR verification", ex.Message);
     }
 
+    // Two declarations of one name in the same block would silently drop the second one, so the compiler reports it.
+    [Fact]
+    public void DeclaringANameTwice_ReportsIt()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "duplicate-declaration.scs");
+
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+
+        Assert.Contains("The name 'count' is already declared", ex.Message);
+    }
+
     // Every parameter of a function reaches its body, in order.
     [Fact]
     public void TwoParameters_BothReachBody()
