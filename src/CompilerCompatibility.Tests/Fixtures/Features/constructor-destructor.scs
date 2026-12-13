@@ -1,0 +1,24 @@
+// A constructor, a real destructor and a finalizer are three different members: the constructor is called by the
+// runtime as .ctor, the destructor is an ordinary callable method, and only the finalizer is run by the collector.
+public class Resource
+{
+}
+
+implement Resource
+{
+    constructor(name: string)
+    {
+    }
+
+    destructor
+    {
+    }
+
+    finalizer
+    {
+    }
+}
+
+func main()
+{
+}

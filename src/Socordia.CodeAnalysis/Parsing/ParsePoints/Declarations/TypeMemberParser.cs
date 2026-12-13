@@ -19,6 +19,18 @@ public sealed class TypeMemberParser : IParsePoint
         {
             declaration = ParseFunction(iterator, parser);
         }
+        else if (iterator.IsMatch(TokenType.Constructor))
+        {
+            declaration = ParseConstructor(iterator, parser);
+        }
+        else if (iterator.IsMatch(TokenType.Destructor))
+        {
+            declaration = ParseDestructor(iterator, parser);
+        }
+        else if (iterator.IsMatch(TokenType.Finalizer))
+        {
+            declaration = ParseFinalizer(iterator, parser);
+        }
         else if (iterator.IsMatch(TokenType.Let))
         {
             declaration = ParseField(iterator, parser);
@@ -46,6 +58,47 @@ public sealed class TypeMemberParser : IParsePoint
 
         return VariableStatementParser.Parse(iterator, parser);
     }
+
+    // `constructor(params) { ... }`: the runtime calls it as the type's .ctor.
+    private static AstNode ParseConstructor(TokenIterator iterator, Parser parser)
+    {
+        iterator.Match(TokenType.Constructor);
+
+        var parameters = ParseParameterList(iterator, parser);
+        var body = Statement.ParseBlock(parser);
+
+        return new ConstructorDefinition(Signature(".ctor", parameters), false, body);
+    }
+
+    // `destructor { ... }`: a real destructor, emitted as a callable method and never run by the collector.
+    private static AstNode ParseDestructor(TokenIterator iterator, Parser parser)
+    {
+        iterator.Match(TokenType.Destructor);
+
+        var body = Statement.ParseBlock(parser);
+
+        return new DestructorDefinition(Signature("dtor", []), body);
+    }
+
+    // `finalizer { ... }`: emitted as the runtime's Finalize override.
+    private static AstNode ParseFinalizer(TokenIterator iterator, Parser parser)
+    {
+        iterator.Match(TokenType.Finalizer);
+
+        var body = Statement.ParseBlock(parser);
+
+        return new FinalizerDefinition(Signature("Finalize", []), body);
+    }
+
+    private static List<ParameterDeclaration> ParseParameterList(TokenIterator iterator, Parser parser)
+    {
+        iterator.Match(TokenType.OpenParen);
+
+        return ParameterDeclarationParser.ParseList(parser);
+    }
+
+    private static Signature Signature(string name, List<ParameterDeclaration> parameters) =>
+        new(new Identifier(name), new SimpleTypeName("none"), parameters, []);
 
     private static AstNode ParseFunction(TokenIterator iterator, Parser parser)
     {

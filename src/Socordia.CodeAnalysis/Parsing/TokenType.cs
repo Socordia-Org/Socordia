@@ -154,6 +154,8 @@ public enum TokenType
 
     [Keyword("destructor")] Destructor,
 
+    [Keyword("finalizer")] Finalizer,
+
     [Keyword("macro")] Macro,
 
     [Keyword("let")] Let,

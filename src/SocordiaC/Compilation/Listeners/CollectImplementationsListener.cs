@@ -64,8 +64,8 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         Mappings.Functions.Add(function, method);
     }
 
-    // Declares one instance method on the target. Its receiver is the first parameter, as the unit members do.
-    // An operator is static and takes its operands as parameters, so the runtime finds it by its CIL name.
+    // Declares one member on the target. Its receiver is the first parameter, as the unit members do. An operator is
+    // static and takes its operands as parameters; a constructor, destructor and finalizer get their runtime shape.
     private static void CreateMethod(TypeDef target, FunctionDefinition function, string name)
     {
         var isOperator = function.HasModifier(Modifier.Operator);
@@ -99,6 +99,27 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             // Only a name from the table is a real operator; an unknown name stays an ordinary static method.
             if (cilName is not null)
                 attributes |= System.Reflection.MethodAttributes.SpecialName;
+        }
+
+        if (function is ConstructorDefinition)
+        {
+            name = ".ctor";
+            attributes = System.Reflection.MethodAttributes.Public | System.Reflection.MethodAttributes.HideBySig
+                         | System.Reflection.MethodAttributes.SpecialName
+                         | System.Reflection.MethodAttributes.RTSpecialName;
+        }
+        else if (function is FinalizerDefinition)
+        {
+            // The collector calls this one, so it overrides the runtime's Finalize instead of being a method of its own.
+            name = "Finalize";
+            attributes = System.Reflection.MethodAttributes.Family | System.Reflection.MethodAttributes.Virtual
+                         | System.Reflection.MethodAttributes.HideBySig;
+        }
+        else if (function is DestructorDefinition)
+        {
+            // A real destructor is called by the program and never by the collector, so it is an ordinary method.
+            name = "dtor";
+            attributes = System.Reflection.MethodAttributes.Public;
         }
 
         var method = target.CreateMethod(name, returnType, [.. parameters], attributes);

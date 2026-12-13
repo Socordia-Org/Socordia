@@ -89,6 +89,8 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [ ] #204 member functions are implemented
 - [ ] #205 interfaces are implemented
 - [ ] #206 Ctor and dtor are implemented
+  - `constructor`, `destructor` und `finalizer` werden geparst und als `.ctor`, `dtor` und `Finalize`-Override emittiert (Tests `Constructor_IsEmittedAsCtor`, `Destructor_IsAnOrdinaryCallableMethod`, `Finalizer_OverridesFinalize`).
+  - Offen: Ein Konstruktor kann noch keine Felder zuweisen, weil Typ-Felder, Member-Zugriff und `Type::new(...)` fehlen (siehe #204/#207).
 - [ ] #209 operator overloading is implemented
   - Teil 1 steht: `operator func <name>` in `implement <Typ>` wird als statische `op_*`-Methode mit `SpecialName` emittiert (`OperatorNames`, Test `Operator_IsEmittedUnderItsCilName`), und der Lookup `TryGetOperator` übergibt die Operanden.
   - Offen und blockierend: Typ-Member (Felder), Konstruktion (`Typ::new`) und Member-Zugriff (`a.X`) aus #204/#206. Ohne sie lässt sich kein Operand erzeugen, also auch kein Operator aufrufen.
