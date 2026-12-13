@@ -48,4 +48,16 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
 
     // Loops that are open at the current point, innermost last. break and continue act on the innermost loop.
     public Stack<LoopBranches> Loops { get; } = new();
+
+    // Finds the loop a break or continue refers to: the innermost loop, or the innermost loop with the given label.
+    public LoopBranches? FindLoop(string? label)
+    {
+        foreach (var loop in Loops)
+        {
+            if (label is null || loop.Label == label)
+                return loop;
+        }
+
+        return null;
+    }
 }

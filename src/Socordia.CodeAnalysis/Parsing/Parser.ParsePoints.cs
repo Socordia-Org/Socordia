@@ -154,6 +154,16 @@ public sealed partial class Parser
             return statement;
         }
 
+        // name: while / do / for. Checked before the expression fallback, so the name is not read as an expression.
+        if (LabeledLoopParser.IsLabel(Iterator))
+        {
+            var labelStart = Iterator.Current;
+            var labeled = LabeledLoopParser.Parse(Iterator, this);
+            RecordSpan(labeled, labelStart);
+
+            return labeled;
+        }
+
         var startExpression = Iterator.Current;
         var expression = ExpressionStatementParser.Parse(Iterator, this);
         RecordSpan(expression, startExpression);

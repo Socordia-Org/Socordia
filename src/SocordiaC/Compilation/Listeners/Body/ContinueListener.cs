@@ -8,14 +8,17 @@ public class ContinueListener : Listener<BodyCompilation, AstNode, ContinueState
 {
     protected override void ListenToNode(BodyCompilation context, ContinueStatement node)
     {
-        if (context.Loops.Count == 0)
+        var loop = context.FindLoop(node.Label);
+        if (loop is null)
         {
-            node.AddError("Continue is only in loops allowed");
+            node.AddError(node.Label is null
+                ? "Continue is only in loops allowed"
+                : $"No enclosing loop is labeled '{node.Label}'");
             return;
         }
 
-        // Continue goes to the next iteration of the innermost loop.
-        context.Builder.SetBranch(context.Loops.Peek().Start);
+        // Continue goes to the next iteration of the chosen loop.
+        context.Builder.SetBranch(loop.Start);
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, ContinueStatement node)

@@ -1,4 +1,4 @@
-﻿namespace Socordia.CodeAnalysis.AST.Statements.Loops;
+namespace Socordia.CodeAnalysis.AST.Statements.Loops;
 
 public class DoWhileStatement : AstNode
 {
@@ -10,4 +10,6 @@ public class DoWhileStatement : AstNode
 
     public Block Body => (Block)Children[0];
     public AstNode Condition => Children[1];
-}
+
+    // The name the loop or jump is written with. Null when it has no label.
+    public string? Label { get; set; }}

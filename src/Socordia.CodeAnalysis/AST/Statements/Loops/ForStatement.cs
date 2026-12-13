@@ -14,4 +14,6 @@ public class ForStatement : AstNode
     public AstNode Type => Children[1];
     public AstNode Arr => Children[2];
     public Block Body => (Block)Children[3];
-}
+
+    // The name the loop or jump is written with. Null when it has no label.
+    public string? Label { get; set; }}

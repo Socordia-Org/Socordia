@@ -8,14 +8,17 @@ public class BreakListener : Listener<BodyCompilation, AstNode, BreakStatement>
 {
     protected override void ListenToNode(BodyCompilation context, BreakStatement node)
     {
-        if (context.Loops.Count == 0)
+        var loop = context.FindLoop(node.Label);
+        if (loop is null)
         {
-            node.AddError("Break is only in loops allowed");
+            node.AddError(node.Label is null
+                ? "Break is only in loops allowed"
+                : $"No enclosing loop is labeled '{node.Label}'");
             return;
         }
 
-        // Break leaves the innermost loop, continuing after it.
-        context.Builder.SetBranch(context.Loops.Peek().After);
+        // Break leaves the chosen loop, continuing after it.
+        context.Builder.SetBranch(loop.After);
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, BreakStatement node)

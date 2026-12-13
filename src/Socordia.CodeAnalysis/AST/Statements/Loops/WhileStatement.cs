@@ -1,4 +1,4 @@
-﻿namespace Socordia.CodeAnalysis.AST.Statements.Loops;
+namespace Socordia.CodeAnalysis.AST.Statements.Loops;
 
 public class WhileStatement : AstNode
 {
@@ -10,4 +10,6 @@ public class WhileStatement : AstNode
 
     public AstNode Condition => Children.First;
     public Block Body => (Block)Children.Last;
-}
+
+    // The name the loop or jump is written with. Null when it has no label.
+    public string? Label { get; set; }}
