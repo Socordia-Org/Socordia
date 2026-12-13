@@ -39,15 +39,19 @@ public sealed class MixinReferenceParser : IParsePoint
         };
     }
 
-    // The comma separated references of one `includes` clause.
+    // The comma separated references of one `includes` clause. The list ends where no reference can start, so an
+    // unfinished clause such as `includes ` keeps the declaration around it parseable.
     public static List<MixinReference> ParseList(Parser parser)
     {
         var references = new List<MixinReference>();
 
-        do
+        while (parser.Iterator.IsMatch(TokenType.Identifier))
         {
             references.Add((MixinReference)Parse(parser.Iterator, parser));
-        } while (parser.Iterator.ConsumeIfMatch(TokenType.Comma));
+
+            if (!parser.Iterator.ConsumeIfMatch(TokenType.Comma))
+                break;
+        }
 
         return references;
     }
