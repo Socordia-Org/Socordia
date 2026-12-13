@@ -26,7 +26,12 @@ public class IfStatementListener : Listener<BodyCompilation, AstNode, IfStatemen
             return;
         }
 
-        cond = NegateCondition(cond);
+        // A call condition is an instruction of its own, so it is attached to the block that tests it.
+        if (cond is Instruction { Block: null } condition)
+        {
+            cond = context.Builder.Emit(condition);
+        }
+
         context.Builder.ForkIf(cond, (builder, block) => {
             BodyCompilation.ListenWithLocation(context with { Builder = builder }, node.Body);
         });
@@ -35,34 +40,6 @@ public class IfStatementListener : Listener<BodyCompilation, AstNode, IfStatemen
         {
             BodyCompilation.ListenWithLocation(context, node.ElseBlock);
         }
-    }
-
-    public static Value NegateCondition(Value cond)
-    {
-        if (cond is CompareInst cmp)
-        {
-            cmp.Op = cmp.Op switch
-            {
-                CompareOp.Eq => CompareOp.Ne,
-                CompareOp.Ne => CompareOp.Eq,
-                CompareOp.Slt => CompareOp.Sge,
-                CompareOp.Sle => CompareOp.Sgt,
-                CompareOp.Sgt => CompareOp.Sle,
-                CompareOp.Sge => CompareOp.Slt,
-                CompareOp.Ult => CompareOp.Uge,
-                CompareOp.Ugt => CompareOp.Ule,
-                CompareOp.Ule => CompareOp.Ugt,
-                CompareOp.Uge => CompareOp.Ult,
-                _ => throw new NotSupportedException($"Unsupported comparison operator: {cmp.Op}")
-            };
-        }
-
-        if (cond is ConstInt { BitSize: 1 } c)
-        {
-            return ConstInt.CreateI(c.Value == 0 ? 1 : 0);
-        }
-
-        return cond;
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, IfStatement node)

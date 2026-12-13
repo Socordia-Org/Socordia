@@ -39,6 +39,13 @@ public class DoWhileStatementListener : Listener<BodyCompilation, AstNode, DoWhi
         context.Builder.SetPosition(condBlk);
         var cond = Utils.CreateValue(node.Condition, context);
         cond.EnsureType<bool>(node.Condition);
+
+        // A call condition is an instruction of its own, so it is attached to the block that tests it.
+        if (cond is Instruction { Block: null } condition)
+        {
+            cond = context.Builder.Emit(condition);
+        }
+
         condBlk.SetBranch(new BranchInst(cond, body, after));
 
         context.Loops.Pop();

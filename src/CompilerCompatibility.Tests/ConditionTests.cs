@@ -1,0 +1,86 @@
+using System.Reflection;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+// The branch of an if runs when its condition holds. Regression: the condition used to be negated before the branch,
+// so an if ran its body for a condition that was false, and the null check of a `!` parameter threw for every
+// argument but none.
+public class ConditionTests
+{
+    private static (Type Globals, Type Box) Compile()
+    {
+        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "conditions.scs"));
+        var assembly = Assembly.LoadFrom(dll);
+
+        return (assembly.GetTypes().Single(type => type.Name == "Globals"),
+            assembly.GetTypes().Single(type => type.Name == "Box"));
+    }
+
+    private static int Call(Type globals, string name, params object[] arguments) =>
+        (int)globals.GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, arguments)!;
+
+    // A comparison written directly in the condition takes the branch when it holds.
+    [Fact]
+    public void Comparison_InAnIf_TakesTheBranchWhenItHolds()
+    {
+        var (globals, _) = Compile();
+
+        Assert.Equal(1, Call(globals, "ifLess", 1, 3));
+        Assert.Equal(0, Call(globals, "ifLess", 3, 1));
+        Assert.Equal(0, Call(globals, "ifLess", 2, 2));
+
+        Assert.Equal(1, Call(globals, "ifEqual", 2, 2));
+        Assert.Equal(0, Call(globals, "ifEqual", 1, 3));
+    }
+
+    // The else block is the branch of the false condition, so the two are not swapped.
+    [Fact]
+    public void Else_RunsWhenTheConditionDoesNotHold()
+    {
+        var (globals, _) = Compile();
+
+        Assert.Equal(1, Call(globals, "ifElse", 1, 3));
+        Assert.Equal(-1, Call(globals, "ifElse", 3, 1));
+    }
+
+    // A condition that is a call is an instruction of its own, so it is attached before the branch that tests it.
+    [Fact]
+    public void Call_InAnIf_IsEmittedBeforeTheBranch()
+    {
+        var (globals, _) = Compile();
+
+        Assert.Equal(1, Call(globals, "ifCall", 1, 3));
+        Assert.Equal(0, Call(globals, "ifCall", 3, 1));
+    }
+
+    // The body repeats while the condition holds, and a do-while runs it once before the first test.
+    [Fact]
+    public void Call_InALoopCondition_RepeatsTheBody()
+    {
+        var (globals, _) = Compile();
+
+        Assert.Equal(6, Call(globals, "whileSum", 4));
+        Assert.Equal(0, Call(globals, "whileSum", 0));
+
+        Assert.Equal(1, Call(globals, "doWhileCount", 0));
+        Assert.Equal(3, Call(globals, "doWhileCount", 3));
+    }
+
+    // A `!` parameter is checked against none, so the call throws for none and passes every instance.
+    [Fact]
+    public void NotNullParameter_ThrowsForNoneOnly()
+    {
+        var (globals, box) = Compile();
+        var unbox = globals.GetMethod("unbox", BindingFlags.Public | BindingFlags.Static)!;
+
+        var instance = box.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Single()
+            .Invoke([5]);
+
+        Assert.Equal(5, unbox.Invoke(null, [instance]));
+
+        var thrown = Assert.Throws<TargetInvocationException>(() => unbox.Invoke(null, [null]));
+        Assert.IsType<ArgumentNullException>(thrown.InnerException);
+    }
+}

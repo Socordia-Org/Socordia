@@ -102,7 +102,8 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 continue;
             }
 
-            var cmp = builder.CreateNe(builder.Method.Args[i], ConstNull.Create());
+            // `ForkIf` takes the branch when the condition holds, so the check tests for null.
+            var cmp = builder.CreateEq(builder.Method.Args[i], ConstNull.Create());
             var ctor = driver.KnownTypes.ArgumentNullExceptionType!.FindMethod(".ctor",
                 new MethodSig(PrimType.Void, [new TypeSig(PrimType.String)]));
 

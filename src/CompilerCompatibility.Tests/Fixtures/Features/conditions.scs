@@ -1,0 +1,95 @@
+// The branch of an if runs when its condition holds, the same way the body of a while and a do-while repeats. A
+// condition that is a call is emitted before the branch, so a call in a condition works like a comparison written
+// inline.
+
+func less(a: i32, b: i32) -> bool
+{
+    return a < b;
+}
+
+func ifLess(a: i32, b: i32) -> i32
+{
+    if (a < b)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+func ifEqual(a: i32, b: i32) -> i32
+{
+    if (a == b)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+func ifCall(a: i32, b: i32) -> i32
+{
+    if (less(a, b))
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+func ifElse(a: i32, b: i32) -> i32
+{
+    if (a < b)
+    {
+        return 1;
+    }
+    else
+    {
+        return -1;
+    }
+}
+
+func whileSum(count: i32) -> i32
+{
+    let mut i: i32 = 0;
+    let mut sum: i32 = 0;
+
+    while (less(i, count))
+    {
+        sum = sum + i;
+        i = i + 1;
+    }
+
+    return sum;
+}
+
+func doWhileCount(count: i32) -> i32
+{
+    let mut i: i32 = 0;
+
+    do
+    {
+        i = i + 1;
+    }
+    while (less(i, count));
+
+    return i;
+}
+
+public class Box
+{
+    let Value: i32;
+}
+
+implement Box
+{
+    constructor(value: i32)
+    {
+        Value = value;
+    }
+}
+
+func unbox(box!: Box) -> i32
+{
+    return box.Value;
+}
