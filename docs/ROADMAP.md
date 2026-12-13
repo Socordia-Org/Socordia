@@ -60,7 +60,6 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [ ] #210 generate Deconstruct for classes/structs
 - [ ] #182 Define multiple variables with one single line (Feature)
 - [ ] #183 Is Pattern for ranges (Feature)
-- [ ] #216 working string interpolation implementation
 - [ ] #218 working unit of measure types
 - [ ] #220 implement decimal type use (Feature)
 - [ ] #219 add module initializer (Feature)
@@ -68,8 +67,6 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 ### 4.2 Umgesetzte Sprachkonstrukte (prüfen und ggf. schließen)
 
-- [ ] #193 If-Statement is implemented
-- [ ] #194 While-statement is implemented
 - [ ] #195 for loop is implemented
 - [ ] #196 extension methods are implemented
 - [ ] #197 unit of measure types are implemented

@@ -123,3 +123,9 @@ et11.0.
 ### 2.2 NuGet-Pakete (aus ROADMAP.md, teilweise)
 
 - **Eigene Backlang-Pakete:** `Backlang.Codeanalysis/Contracts/Driver 1.0.84` (VSCode-LSP), `Backlang.Templates 1.0.9` (NET.Sdk). Prüfen, ob es neuere Versionen aus dem Socordia-Repo gibt.
+
+### Issues (aus ROADMAP.md, per Compiler-Test bestätigt)
+
+- [x] #216 working string interpolation implementation
+- [x] #193 If-Statement is implemented
+- [x] #194 While-statement is implemented
