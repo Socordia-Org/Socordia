@@ -13,6 +13,12 @@ public class CollectGlobalVariablesListener : Listener<Driver, AstNode, Variable
 {
     protected override void ListenToNode(Driver context, VariableStatement node)
     {
+        // A variable inside a type body is a field of that type, which the type listeners create.
+        if (node.Parent is not RootBlock)
+        {
+            return;
+        }
+
         var type = context.GetGlobalsType(context.GetNamespaceOf(node));
         var varType = Utils.GetTypeFromNode(node.Type, type);
         var field = type.CreateField(node.Name, varType, FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.InitOnly | FieldAttributes.HasDefault);

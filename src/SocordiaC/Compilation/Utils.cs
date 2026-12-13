@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
 using SocordiaC.Compilation.Scoping;
@@ -201,6 +202,34 @@ public static partial class Utils
         }
 
         throw new Exception($"cannot get type {node} from node");
+    }
+
+    public static void CreateInstanceFields(TypeDef type, Declaration declaration)
+    {
+        foreach (var field in declaration.Children.OfType<VariableStatement>())
+        {
+            var attributes = System.Reflection.FieldAttributes.Public;
+
+            if (field.HasModifier(Modifier.Static))
+            {
+                attributes |= System.Reflection.FieldAttributes.Static;
+            }
+
+            var fieldType = GetFieldType(field, type);
+            type.CreateField(field.Name, fieldType, attributes);
+        }
+    }
+
+    // A field needs a type, because there is no initializer to deduce one from at this point.
+    private static TypeDesc GetFieldType(VariableStatement field, TypeDef type)
+    {
+        if (field.Type is NoTypeName)
+        {
+            field.AddError($"Field '{field.Name}' needs a type");
+            return PrimType.Void;
+        }
+
+        return GetTypeFromNode(field.Type, type);
     }
 
     public static TypeAttributes GetTypeModifiers(Declaration node)

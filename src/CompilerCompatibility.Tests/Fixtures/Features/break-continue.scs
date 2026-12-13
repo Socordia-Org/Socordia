@@ -1,1 +1,4 @@
-﻿func main() { while (true) { break; } }
+﻿/// <summary>
+/// TODO: describe main.
+/// </summary>
+func main() { while (true) { break; } }

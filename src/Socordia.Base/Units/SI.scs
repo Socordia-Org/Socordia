@@ -39,7 +39,7 @@ rules for K {
     to degC(x: unit K): unit degC { return x - 273.15; }
     from degC(x: unit degC): unit K { return x + 273.15; }
     to F(x: unit K): unit F { return (x - 273.15) * 9 / 5 + 32; }
-    from F(x: unit F): unit K { return (x - 32) * 5 / 9 + 273.15; }
+    from F(x: unit F): unit K { return ((x - 32) * 5 / 9) + 273.15; }
 }
 
 unit mol of f64;
@@ -141,4 +141,15 @@ unit mC of f64;
 rules for C {
     to mC(x: unit C): unit mC { return x * 1000; }
     from mC(x: unit mC): unit C { return x / 1000; }
+}
+
+
+func main() {
+    let x: unit A = 1.0;
+    let y: unit mA = 1000.0;
+    let z: unit kA = 0.001;
+
+    assert(x == y);
+    assert(x == z);
+    #todo("Add more unit tests for the other units.");
 }

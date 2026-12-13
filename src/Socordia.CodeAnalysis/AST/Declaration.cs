@@ -9,6 +9,10 @@ public class Declaration : AstNode
         set => Properties.Set(nameof(DocComment), value);
     }
 
+    // Declarations that the parser reads outside a declaration position, such as locals, never get the property
+    // set, so reading DocComment would throw for them. Tools that show any declaration use this instead.
+    public DocComment? DocCommentOrDefault => Properties.GetOrDefault<DocComment>(nameof(DocComment));
+
     public List<Modifier> Modifiers {
         get => Properties.GetOrThrow<List<Modifier>>(nameof(Modifiers));
         set => Properties.Set(nameof(Modifiers), value);

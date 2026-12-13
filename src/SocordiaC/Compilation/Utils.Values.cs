@@ -305,6 +305,10 @@ public partial class Utils
                     return shouldLoad ? compilation.Builder.CreateLoad(var.Slot) : var.Slot;
                 case ParameterScopeItem p:
                     return p.Arg;
+                case FieldScopeItem f:
+                    // A static field has no instance; an instance field is read from the method's receiver.
+                    return compilation.Builder.CreateFieldLoad(f.Field,
+                        f.IsStatic ? null! : compilation.Method.Body!.Args[0]);
             }
         }
 
@@ -407,6 +411,18 @@ public partial class Utils
 
             binary.AddError($"'Length' is not a member of type '{array.ResultType.Name}'");
             return new Undef(PrimType.Void);
+        }
+
+        // `instance.Field` reads a field of that instance.
+        if (binary.Operator == "." && binary.Right is Identifier member)
+        {
+            return CreateMemberAccess(binary, member, compilation);
+        }
+
+        // `instance.Member(...)`: the call on the right already resolved against the instance on the left.
+        if (binary.Operator == "." && binary.Right is CallExpression)
+        {
+            return CreateValue(binary.Right, compilation);
         }
 
         var left = CreateValue(binary.Left, compilation);
@@ -575,6 +591,28 @@ public partial class Utils
         }
 
         return path;
+    }
+
+    private static Value CreateMemberAccess(BinaryOperatorExpression binary, Identifier member,
+        BodyCompilation compilation)
+    {
+        var instance = CreateValue(binary.Left, compilation);
+
+        if (instance.ResultType is not TypeDef type)
+        {
+            member.AddError($"'{binary.Left}' has no member '{member.Name}'");
+            return new Undef(PrimType.Void);
+        }
+
+        var field = type.FindField(member.Name);
+
+        if (field is null)
+        {
+            member.AddError($"Type '{type.Name}' has no member '{member.Name}'");
+            return new Undef(PrimType.Void);
+        }
+
+        return compilation.Builder.CreateFieldLoad(field, instance);
     }
 
     private static Value CreateBinaryValues(BinaryOperatorExpression binary, Value left, Value right, BodyCompilation compilation)

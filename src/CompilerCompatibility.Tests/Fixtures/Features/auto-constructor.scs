@@ -1,0 +1,16 @@
+// A struct without a declared constructor gets the generated one: one parameter per field, stored in order.
+public struct Vec
+{
+    let X: i32;
+    let Y: i32;
+}
+
+func sum(v: Vec) -> i32
+{
+    return v.X + v.Y;
+}
+
+func main()
+{
+    let v = Vec::new(5, 8);
+}

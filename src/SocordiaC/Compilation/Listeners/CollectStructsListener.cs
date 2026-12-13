@@ -14,6 +14,9 @@ public class CollectStructsListener : Listener<Driver, AstNode, StructDeclaratio
             Utils.GetTypeModifiers(node) | TypeAttributes.Sealed | TypeAttributes.SequentialLayout,
             context.Compilation.Resolver.SysTypes.ValueType);
 
+        Mappings.Types[node] = type;
+
+        Utils.CreateInstanceFields(type, node);
         Utils.EmitAnnotations(node, type);
     }
 }

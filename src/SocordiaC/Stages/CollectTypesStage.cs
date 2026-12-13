@@ -73,6 +73,23 @@ public class CollectTypesStage : IHandler<Driver, Driver>
 
         EmitGlobalInitializers(context);
 
+        // Every type needs a constructor to be constructible. A type that declares none gets the generated one:
+        // one parameter per field, stored in order, so `Type::new(fields...)` builds the instance.
+        foreach (var type in Mappings.Types.Values.Distinct())
+        {
+            if (type.Methods.Any(method => method.IsConstructor))
+                continue;
+
+            if (type.Fields.Any(field => !field.IsStatic))
+            {
+                CommonIR.GenerateCtor(type);
+            }
+            else
+            {
+                CommonIR.GenerateEmptyCtor(type);
+            }
+        }
+
         return await next.Invoke(context);
     }
 

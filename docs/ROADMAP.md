@@ -92,9 +92,9 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
   - `constructor`, `destructor` und `finalizer` werden geparst und als `.ctor`, `dtor` und `Finalize`-Override emittiert (Tests `Constructor_IsEmittedAsCtor`, `Destructor_IsAnOrdinaryCallableMethod`, `Finalizer_OverridesFinalize`).
   - `Type::new(...)` erzeugt eine Instanz über den passenden `.ctor`, und `Type::Member(...)` ruft ein statisches Member auf (Tests `New_CreatesAnInstance`, `StaticMember_IsCalledOnTheType`).
   - Offen: Ein Konstruktor kann noch keine Felder zuweisen, weil Typ-Felder und Member-Zugriff (`a.X`) fehlen (siehe #204).
-- [ ] #209 operator overloading is implemented
-  - Teil 1 steht: `operator func <name>` in `implement <Typ>` wird als statische `op_*`-Methode mit `SpecialName` emittiert (`OperatorNames`, Test `Operator_IsEmittedUnderItsCilName`), und der Lookup `TryGetOperator` übergibt die Operanden.
-  - Instanzen lassen sich inzwischen mit `Typ::new(...)` erzeugen. Offen und blockierend: Typ-Member (Felder) und Member-Zugriff (`a.X`) aus #204. Ohne Felder lässt sich kein Operatorwert aufbauen.
+- [x] #209 operator overloading is implemented
+  - `operator func <name>` in `implement <Typ>` wird als statische `op_*`-Methode mit `SpecialName` emittiert (`OperatorNames`, Test `Operator_IsEmittedUnderItsCilName`), und der Lookup `TryGetOperator` übergibt die Operanden.
+  - Typ-Member (Felder), Member-Zugriff (`a.X`) und generierte Konstruktoren (`Typ::new(...)`) stehen; damit lässt sich ein Operatorwert aufbauen. End-to-End geprüft: `a + b` ruft `op_Addition` auf, `FieldAccessTests` und `InstanceMethodTests` sind grün.
 
 ### 4.3 Infrastruktur und Tooling
 

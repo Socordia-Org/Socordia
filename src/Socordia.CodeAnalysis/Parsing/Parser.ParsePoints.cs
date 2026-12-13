@@ -152,7 +152,8 @@ public sealed partial class Parser
             var statement = StatementParsePoints[type](Iterator, this);
             RecordSpan(statement, startToken);
 
-            return statement;
+            // Incomplete input can produce no node at all; the block still needs a placeholder.
+            return statement ?? new EmptyNode();
         }
 
         // name: while / do / for. Checked before the expression fallback, so the name is not read as an expression.
@@ -169,13 +170,14 @@ public sealed partial class Parser
         var expression = ExpressionStatementParser.Parse(Iterator, this);
         RecordSpan(expression, startExpression);
 
-        return expression;
+        return expression ?? new EmptyNode();
     }
 
     // Sets the node's span from its first token to the last consumed token. A node that already has a span keeps it.
-    private void RecordSpan(AstNode node, Token startToken)
+    // Incomplete input can produce no node, so a null node is accepted and left alone.
+    private void RecordSpan(AstNode? node, Token startToken)
     {
-        if (node.Span is not null || Iterator.Position == 0)
+        if (node is null || node.Span is not null || Iterator.Position == 0)
         {
             return;
         }

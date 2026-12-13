@@ -1,0 +1,40 @@
+// A method of a type reads and writes the fields of its receiver, and `instance.Method()` calls it.
+public class Point
+{
+    let X: i32;
+    let Y: i32;
+}
+
+implement Point
+{
+    constructor(x: i32, y: i32)
+    {
+        X = x;
+        Y = y;
+    }
+
+    func Doubled() -> i32
+    {
+        return X * 2;
+    }
+
+    func Add(dx: i32)
+    {
+        X = X + dx;
+    }
+}
+
+func doubled(p: Point) -> i32
+{
+    return p.Doubled();
+}
+
+func shift(p: Point, dx: i32)
+{
+    p.Add(dx);
+}
+
+func main()
+{
+    let p = Point::new(1, 2);
+}

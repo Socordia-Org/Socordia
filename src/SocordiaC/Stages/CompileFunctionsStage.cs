@@ -28,6 +28,16 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 scope.Add(new ParameterScopeItem { Name = arg.Name, Arg = arg, Parameter = param });
             }
 
+            // The fields of the declaring type are in scope, so a member can read and assign them by name.
+            var declaringType = def.Definition.DeclaringType;
+            foreach (var field in declaringType.Fields)
+            {
+                if (field.IsStatic || !def.IsStatic)
+                {
+                    scope.Add(new FieldScopeItem { Name = field.Name, Field = field });
+                }
+            }
+
             var builder = new IRBuilder(def.Body!.CreateBlock());
             EmitParameterNullChecks(builder, node, context);
             

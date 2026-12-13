@@ -1,0 +1,30 @@
+// Fields belong to the type, and a member reads and writes them by name. `a.Field` reads a field of an instance.
+public class Point
+{
+    let X: i32;
+    let Y: i32;
+}
+
+implement Point
+{
+    constructor(x: i32, y: i32)
+    {
+        X = x;
+        Y = y;
+    }
+}
+
+func sum(p: Point) -> i32
+{
+    return p.X + p.Y;
+}
+
+func bump(p: Point)
+{
+    p.X = p.X + 1;
+}
+
+func main()
+{
+    let p = Point::new(1, 2);
+}

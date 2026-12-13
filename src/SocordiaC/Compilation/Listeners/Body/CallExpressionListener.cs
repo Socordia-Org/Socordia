@@ -20,6 +20,11 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             return;
         }
 
+        if (CreateInstanceCall(context, node, args))
+        {
+            return;
+        }
+
         if (CreateStaticContainingTypeCalls(context, node, args))
         {
             return;
@@ -127,6 +132,42 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
         // Emitted right away, so the value belongs to the calling method.
         CallInstruction = context.Builder.CreateCall(candidates[0], argList);
+        return true;
+    }
+
+    // `instance.Method(args)` calls the member on the instance, which is passed as the receiver.
+    private bool CreateInstanceCall(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
+    {
+        if (node.Parent is not BinaryOperatorExpression { Operator: "." } access)
+        {
+            return false;
+        }
+
+        var instance = Utils.CreateValue(access.Left, context);
+
+        if (instance.ResultType is not TypeDef type)
+        {
+            return false;
+        }
+
+        var argList = args.ToArray();
+
+        var candidates = type.Methods
+            .Where(m => m.Name == node.Callee.Name && !m.IsStatic && !m.IsConstructor)
+            .Where(m => m.ParamSig.Count == argList.Length + 1)
+            .Where(m => m.ParamSig
+                .Skip(1)
+                .Zip(argList, (parameter, argument) => parameter.Type.IsAssignableTo(argument.ResultType))
+                .All(matches => matches))
+            .ToArray();
+
+        if (candidates.Length == 0)
+        {
+            node.AddError($"No matching member '{node.Callee.Name}' on '{type.Name}'");
+            return true;
+        }
+
+        CallInstruction = context.Builder.CreateCall(candidates[0], [instance, .. argList]);
         return true;
     }
 
