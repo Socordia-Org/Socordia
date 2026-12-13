@@ -62,4 +62,27 @@ public class PackableMixinTests
     // back into the field.
     [Fact]
     public void Unpack_ReachesTheFieldsOfAPackableField() => Assert.Equal(true, Call("roundTripNested"));
+
+    // An array field writes its element count first, then every element. An element that is packable itself comes with
+    // its own length in front.
+    [Fact]
+    public void Pack_WritesTheElementsOfAnArray()
+    {
+        var expected = new byte[]
+        {
+            1, 0, 0, 0, // Sizes: one element
+            8, 0, 0, 0, // the number of bytes of that Size
+            1, 0, 0, 0, // Sizes[0].Width
+            2, 0, 0, 0, // Sizes[0].Height
+            2, 0, 0, 0, // Ids: two elements
+            4, 0, 0, 0, // Ids[0]
+            5, 0, 0, 0 // Ids[1]
+        };
+
+        Assert.Equal(expected, (byte[])Call("packedShelf")!);
+    }
+
+    // Both kinds of array keep their length and every element through a round trip.
+    [Fact]
+    public void Unpack_ReadsAnArrayOfPrimitivesAndOfPackableTypes() => Assert.Equal(true, Call("roundTripArrays"));
 }

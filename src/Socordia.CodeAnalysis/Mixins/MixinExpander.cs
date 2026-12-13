@@ -554,7 +554,8 @@ public sealed class MixinExpander(List<Message> messages)
     }
 
     // The statements that write one field: directly when the runtime writes the type itself, otherwise through the
-    // `Pack` of the type of the field, with the length in front.
+    // `Pack` of the type of the field, with the length in front. An array writes its element count first and then every
+    // element, which is a `Pack` of its own for an element type that is packable.
     private static string FieldWrite(string receiver, MixinField field)
     {
         if (ReaderOf(field.TypeName) is not null)
@@ -562,9 +563,47 @@ public sealed class MixinExpander(List<Message> messages)
             return $"{receiver}.Write($field);";
         }
 
+        if (ArrayElementOf(field.TypeName) is { } element)
+        {
+            return ArrayWrite(receiver, field, element);
+        }
+
         return $"let {Packed(field)} = $field.Pack();{Environment.NewLine}"
                + $"{receiver}.Write({Packed(field)}.Length);{Environment.NewLine}"
                + $"{receiver}.Write({Packed(field)});";
+    }
+
+    // The statements that write every element of an array field.
+    private static string ArrayWrite(string receiver, MixinField field, string element)
+    {
+        var array = Elements(field);
+        var index = IndexOf(field);
+
+        var write = ArrayWriteElement(receiver, field, element, array, index);
+
+        return string.Join(Environment.NewLine,
+            $"let {array} = $field;",
+            $"{receiver}.Write({array}.Length);",
+            $"let mut {index} = 0;",
+            $"while ({index} < {array}.Length) {{",
+            $"    {write}",
+            $"    {index} = {index} + 1;",
+            "}");
+    }
+
+    // One element becomes its value or its own bytes with the length in front, the same way a whole field does.
+    private static string ArrayWriteElement(string receiver, MixinField field, string element, string array, string index)
+    {
+        if (ReaderOf(element) is not null)
+        {
+            return $"{receiver}.Write({array}[{index}]);";
+        }
+
+        var bytes = Packed(field);
+
+        return $"let {bytes} = {array}[{index}].Pack();{Environment.NewLine}"
+               + $"    {receiver}.Write({bytes}.Length);{Environment.NewLine}"
+               + $"    {receiver}.Write({bytes});";
     }
 
     // The statements that read one field. A field of an own type is read into a copy that is written back afterwards,
@@ -576,11 +615,74 @@ public sealed class MixinExpander(List<Message> messages)
             return $"$field = {receiver}.{member};";
         }
 
+        if (ArrayElementOf(field.TypeName) is { } element)
+        {
+            return ArrayRead(receiver, field, element);
+        }
+
         return $"let {LengthOf(field)} = {receiver}.ReadInt32();{Environment.NewLine}"
                + $"let {Packed(field)} = $field;{Environment.NewLine}"
                + $"{Packed(field)}.Unpack({receiver}.ReadBytes({LengthOf(field)}));{Environment.NewLine}"
                + $"$field = {Packed(field)};";
     }
+
+    // The statements that read an array field: the element count, then an array of that length, then every element
+    // into it. The length is only known from the data, which is what `T[n]` creates the array for.
+    private static string ArrayRead(string receiver, MixinField field, string element)
+    {
+        var array = Elements(field);
+        var index = IndexOf(field);
+        var count = CountOf(field);
+
+        var read = ArrayReadElement(receiver, field, element, array, index);
+
+        return string.Join(Environment.NewLine,
+            $"let {count} = {receiver}.ReadInt32();",
+            $"let mut {array} = {element}[{count}];",
+            $"let mut {index} = 0;",
+            $"while ({index} < {count}) {{",
+            read,
+            $"    {index} = {index} + 1;",
+            "}",
+            $"$field = {array};");
+    }
+
+    // One element is read into the array, or unpacked into a copy that is stored back into the array.
+    private static string ArrayReadElement(string receiver, MixinField field, string element, string array, string index)
+    {
+        if (ReaderOf(element) is { } member)
+        {
+            return $"    {array}[{index}] = {receiver}.{member};";
+        }
+
+        var length = LengthOf(field);
+        var bytes = BytesOf(field);
+        var value = ValueOf(field);
+
+        return string.Join(Environment.NewLine,
+            $"    let {length} = {receiver}.ReadInt32();",
+            $"    let {bytes} = {receiver}.ReadBytes({length});",
+            $"    let {value} = {array}[{index}];",
+            $"    {value}.Unpack({bytes});",
+            $"    {array}[{index}] = {value};");
+    }
+
+    // The element type of `T[]`, or null for anything else. `T[,]` and higher have no length of their own here.
+    private static string? ArrayElementOf(string typeName) =>
+        typeName.EndsWith("[]", StringComparison.Ordinal) && !typeName.Contains(',')
+            ? typeName[..^2]
+            : null;
+
+    // The names of the locals an array field needs. The name of the field keeps them apart within one repetition.
+    private static string Elements(MixinField field) => "__array_" + field.Name;
+
+    private static string IndexOf(MixinField field) => "__index_" + field.Name;
+
+    private static string CountOf(MixinField field) => "__count_" + field.Name;
+
+    private static string BytesOf(MixinField field) => "__bytes_" + field.Name;
+
+    private static string ValueOf(MixinField field) => "__value_" + field.Name;
 
     // The names of the locals a nested field needs. The name of the field keeps them apart within one repetition.
     private static string Packed(MixinField field) => "__packed_" + field.Name;

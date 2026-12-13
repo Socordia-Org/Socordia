@@ -28,6 +28,13 @@ public struct Box includes Packable
     let Count: i32;
 }
 
+// An array field writes its element count and then every element.
+public struct Shelf includes Packable
+{
+    let Sizes: Size[];
+    let Ids: i32[];
+}
+
 func packedRecord() -> u8[]
 {
     let record = Record::new(7, 2.5, "abc", true);
@@ -73,6 +80,36 @@ func roundTripNested() -> bool
     copy.Unpack(box.Pack());
 
     return copy.Name == "ab" && copy.Dim.Width == 1 && copy.Dim.Height == 2 && copy.Count == 9;
+}
+
+func packedShelf() -> u8[]
+{
+    let ids = i32[2];
+    ids[0] = 4;
+    ids[1] = 5;
+
+    let sizes = Size[1];
+    sizes[0] = Size::new(1, 2);
+
+    return Shelf::new(sizes, ids).Pack();
+}
+
+// An array of a primitive and an array of a packable type both keep their length and every element.
+func roundTripArrays() -> bool
+{
+    let ids = i32[2];
+    ids[0] = 4;
+    ids[1] = 5;
+
+    let sizes = Size[2];
+    sizes[0] = Size::new(1, 2);
+    sizes[1] = Size::new(3, 4);
+
+    let shelf = Shelf::new(Size[0], i32[0]);
+    shelf.Unpack(Shelf::new(sizes, ids).Pack());
+
+    return shelf.Ids.Length == 2 && shelf.Ids[0] == 4 && shelf.Ids[1] == 5
+        && shelf.Sizes.Length == 2 && shelf.Sizes[0].Width == 1 && shelf.Sizes[1].Height == 4;
 }
 
 func main() { }

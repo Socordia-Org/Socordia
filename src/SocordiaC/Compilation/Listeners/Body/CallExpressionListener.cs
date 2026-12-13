@@ -233,23 +233,8 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
     }
 
     // The left side of `::` names a type, either plainly (`Box`) or qualified (`Lib.Box`).
-    private static TypeDef? ResolveType(AstNode left, BodyCompilation context)
-    {
-        TypeName? name = left switch
-        {
-            Identifier identifier => new SimpleTypeName(identifier.Name),
-            BinaryOperatorExpression { Operator: "." } qualified => new QualifiedTypeName(qualified),
-            _ => null
-        };
-
-        if (name is null)
-        {
-            return null;
-        }
-
-        var containing = context.Builder.Method.Definition.DeclaringType;
-        return Utils.GetTypeFromNode(name, containing) as TypeDef;
-    }
+    private static TypeDef? ResolveType(AstNode left, BodyCompilation context) =>
+        Utils.ResolveTypeName(left, context) as TypeDef;
 
     // A constructor's signature carries the receiver first, so one more parameter than arguments is expected.
     private static MethodDesc? FindConstructor(TypeDesc type, Value[] args)

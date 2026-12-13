@@ -1,10 +1,12 @@
 using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
+using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using System.Reflection;
 using System.Text;
@@ -27,6 +29,36 @@ public static partial class Utils
         }
 
         return resolvedType ?? PrimType.Void;
+    }
+
+    // The same lookup without reporting a miss, for a place that only tries to read the left side as a type.
+    public static TypeDesc? TryGetTypeFromNode(TypeName node, TypeDef containingType) =>
+        GetTypeFromNodeImpl(node, containingType);
+
+    // An expression that names a type: plainly (`Box`), qualified (`Lib.Box`) or a primitive (`i32`). Used where a name
+    // is read as a type instead of a value, by `Type::member(...)` and by `T[n]`.
+    public static TypeDesc? ResolveTypeName(AstNode node, BodyCompilation compilation)
+    {
+        TypeName? name = node switch
+        {
+            Identifier identifier => new SimpleTypeName(identifier.Name),
+            BinaryOperatorExpression { Operator: "." } qualified => new QualifiedTypeName(qualified),
+            _ => null
+        };
+
+        if (name is null)
+        {
+            return null;
+        }
+
+        if (name is SimpleTypeName simple && TypeDeducer.TypenameTable.TryGetValue(simple.Name, out var primitive))
+        {
+            return primitive;
+        }
+
+        var containing = compilation.Builder.Method.Definition.DeclaringType;
+
+        return TryGetTypeFromNode(name, containing);
     }
 
     private static TypeDesc? GetTypeFromNodeImpl(TypeName node, TypeDef containingType)

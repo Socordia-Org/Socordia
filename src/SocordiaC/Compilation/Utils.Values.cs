@@ -262,15 +262,45 @@ public partial class Utils
     // Finds the indexer method on a user type. get_Item takes the indices; set_Item takes the indices and the value.
     private static MethodDesc? FindIndexer(TypeDesc type, string name, int parameterCount)
     {
+        // Only a type of the module has members. A primitive has none, and asking it for them throws.
         // ParamSig counts the receiver of an instance method, so the caller's count includes it.
-        return type.Methods.FirstOrDefault(m => m.Name == name && m.ParamSig.Count == parameterCount);
+        if (type is not TypeDef declared)
+        {
+            return null;
+        }
+
+        return declared.Methods.FirstOrDefault(m => m.Name == name && m.ParamSig.Count == parameterCount);
     }
 
-    // `arr[i]` reads one element; `arr[i, j]` reads a multi-dimensional element.
+    // `arr[i]` reads one element; `arr[i, j]` reads a multi-dimensional element. `T[n]` creates an array of `n`
+    // elements of the type `T`, which is the only way to get an array whose length is only known at runtime.
     private static Value CreateArrayAccess(IndexExpression index, BodyCompilation compilation)
     {
+        var indexNodes = index.Indices.ToList();
+
+        // The left side is read as an array first. Only a plain name that is not in scope as a value can be a type, so
+        // a variable that happens to be called like a type keeps being indexed.
+        var named = index.Array is Identifier && LeftmostName(index.Array) is { } root
+                    && !compilation.Scope.TryGet<ScopeItem>(root, out _);
+
+        if (named && indexNodes.Count == 1 && ResolveTypeName(index.Array, compilation) is { } elementType)
+        {
+            var length = CreateValue(indexNodes[0], compilation);
+
+            return compilation.Builder.CreateNewArray(elementType, length);
+        }
+
         var array = CreateValue(index.Array, compilation);
-        var indices = index.Indices.Select(i => CreateValue(i, compilation)).ToList();
+
+        return CreateArrayElementAccess(index, array, indexNodes, compilation);
+    }
+
+    // `array[i]` on an already compiled array: one element read, or the indexer call of a type that declares one. Also
+    // used for `instance.Member[i]`, where the parser hangs the index on the member name.
+    private static Value CreateArrayElementAccess(IndexExpression index, Value array,
+        IReadOnlyList<AstNode> indexNodes, BodyCompilation compilation)
+    {
+        var indices = indexNodes.Select(i => CreateValue(i, compilation)).ToList();
 
         // A user type may overload the index operator like C#: a get_Item indexer takes the indices and returns the element.
         if (array.ResultType is not ArrayType and not MDArrayType)
@@ -308,6 +338,14 @@ public partial class Utils
         var elemType = ((ArrayType)array.ResultType).ElemType;
         return compilation.Builder.CreateArrayLoad(array, indices[0], elemType, false);
     }
+
+    // The name at the left end of a dotted chain, which is the part that can be a variable.
+    private static string? LeftmostName(AstNode node) => node switch
+    {
+        Identifier identifier => identifier.Name,
+        BinaryOperatorExpression { Operator: ".", Left: { } left } => LeftmostName(left),
+        _ => null
+    };
 
     private static Value ConvertIdentifier(Identifier id, BodyCompilation compilation, bool shouldLoad)
     {
@@ -432,6 +470,15 @@ public partial class Utils
 
             // A string has `Length` as a property of its runtime type, so the member lookup continues with this value.
             return CreateMemberAccess(binary, array, length, compilation);
+        }
+
+        // `instance.Member[...]`: the postfix index hangs on the member name, so the index applies to the member.
+        if (binary.Operator == "." && binary.Right is IndexExpression { Array: Identifier elementMember } element)
+        {
+            var instance = CreateValue(binary.Left, compilation);
+            var memberValue = CreateMemberAccess(binary, instance, elementMember, compilation);
+
+            return CreateArrayElementAccess(element, memberValue, element.Indices.ToList(), compilation);
         }
 
         // `instance.Field` reads a field of that instance.
