@@ -2,8 +2,9 @@ using Xunit;
 
 namespace CompilerCompatibility.Tests;
 
-// Socordia.Base, Socordia.Base.Units and Socordia.Base.Macros are imported by default, so a program that references
-// the base library uses its units and macros without an `import` or a --reference-namespace.
+// Socordia.Base, Socordia.Base.Units, Socordia.Base.Macros and Socordia.Base.Mixins are imported by default, so a
+// program that references the base library uses its units, macros and mixins without an `import` or a
+// --reference-namespace.
 public class DefaultImportTests
 {
     private static readonly Lazy<string> BaseLibrary = new(() =>
@@ -54,13 +55,12 @@ public class DefaultImportTests
     }
 
     // The mixins of the base library travel as source in its MacroLibAttribute, so a program that references the
-    // library includes them without compiling the library's sources again.
+    // library includes them without compiling the library's sources again — and without an `import`, because the
+    // mixin module is imported by default like the other modules of the library.
     [Fact]
     public void BaseMixin_IsUsableThroughTheReference()
     {
         var program = Source("""
-            import Socordia.Base.Mixins;
-
             public class Point includes Equality, Hashing, Comparable, Copy
             {
                 let X: i32;

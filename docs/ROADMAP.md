@@ -176,7 +176,7 @@ Schritte:
 
 Entschieden: Jede Pixel-Umrechnung verlangt die dpi explizit. Es gibt keinen Standardwert (z. B. 96 dpi).
 
-Umgesetzt: Die Module `Socordia.Base`, `Socordia.Base.Units` und `Socordia.Base.Macros` werden standardmäßig importiert. Ein Programm, das die Basisbibliothek referenziert, nutzt deren Units, Regeln und Makros ohne `import` und ohne `--reference-namespace`. Mit `--no-default-imports` lässt sich das abschalten.
+Umgesetzt: Die Module `Socordia.Base`, `Socordia.Base.Units`, `Socordia.Base.Macros` und `Socordia.Base.Mixins` werden standardmäßig importiert. Ein Programm, das die Basisbibliothek referenziert, nutzt deren Units, Regeln, Makros und Mixins ohne `import` und ohne `--reference-namespace`. Mit `--no-default-imports` lässt sich das abschalten.
 
 ## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (geplant)
 
@@ -331,7 +331,7 @@ Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-P
   - Nicht möglich, solange die Sprache sie nicht hergibt (siehe „Bekannte Fehler“, in `learn/mixins.md` tabelliert): `ToString`/`DebugPrint`/`Serialize` (keine Strings), `Disposable` (`System.IDisposable` mit Mitglied wird nicht emittiert, die Assembly lädt nicht) und die BCL-Schnittstellen `IEquatable<T>`, `IComparable<T>` und `IComparable` (Generics, `obj`-Cast).
   - `System.HashCode` ist als Bauplatz für `GetHashCode` vorgesehen, aber `HashCode::Add<T>` und `HashCode::Combine` sind generisch und damit nicht aufrufbar; `Hashing` mischt die Felder deshalb selbst (`17`, `* 31`, `+`).
   - `Hashing` deklariert `GetHashCode` als `override`, sodass die Methode `System.Object.GetHashCode` ersetzt und eine Hashtabelle sie aufruft (`StandardMixinTests.GetHashCode_OverridesTheRuntimeMember`). Der ungenutzte Bauplatz `CommonIR.GenerateGetHashCode` ist damit entfernt.
-  - Transport für Bibliotheken: Der Mixin-Quelltext reist wie der Makro-Quelltext im `MacroLibAttribute` (`Driver.AddLibrarySource`), und `MixinExpansionStage` liest die Deklarationen referenzierter Bibliotheken über `ReferencedMacroSources`. `DefaultImportTests.BaseMixin_IsUsableThroughTheReference` prüft, dass ein Programm die Mixins der Basisbibliothek nutzt, ohne deren Quellen erneut zu übersetzen.
+  - Transport für Bibliotheken: Der Mixin-Quelltext reist wie der Makro-Quelltext im `MacroLibAttribute` (`Driver.AddLibrarySource`), und `MixinExpansionStage` liest die Deklarationen referenzierter Bibliotheken über `ReferencedMacroSources`. `DefaultImportTests.BaseMixin_IsUsableThroughTheReference` prüft, dass ein Programm die Mixins der Basisbibliothek nutzt, ohne deren Quellen erneut zu übersetzen. Ein `import` ist dafür nicht nötig: `Socordia.Base.Mixins` steht wie `Socordia.Base`, `Socordia.Base.Units` und `Socordia.Base.Macros` in `DriverSettings.DefaultImports`, und die Auflösung eines Mixins läuft ohnehin über den einfachen Namen aus allen gesammelten Deklarationen. Ohne Referenz auf die Bibliothek meldet `includes Equality` weiterhin „Mixin 'Equality' is not known.“
 
 Offen (noch nicht entschieden):
 - Ob ein `mixin` generisch werden soll; die Sprache hat derzeit keine Typparameter, also entfällt es vorerst.

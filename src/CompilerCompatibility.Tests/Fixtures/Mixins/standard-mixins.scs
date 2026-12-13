@@ -1,8 +1,6 @@
 // The standard mixins of the base library, applied to a class and a struct. Each one reads the fields of the type it
 // is applied to, so the type does not have to write `Equals`, `CompareTo` or `GetHashCode` itself.
 
-import Socordia.Base.Mixins;
-
 public class Point includes Equality, Hashing, Comparable
 {
     let X: i32;
