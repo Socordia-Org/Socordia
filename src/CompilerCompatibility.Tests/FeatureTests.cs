@@ -52,6 +52,24 @@ public class FeatureTests
         Assert.Equal(2000.0, raw, 10);
     }
 
+    // Celsius and Fahrenheit are offset scales: converting to kelvin adds or subtracts 273.15 or 32 first.
+    [Fact]
+    public void Temperature_ConvertsOffsetScalesToKelvin()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "temperature.scs")));
+        var globals = FindType(asm, "Globals");
+        var unit = FindType(asm, "K");
+
+        double RawOf(string method)
+        {
+            var result = globals.GetMethod(method)!.Invoke(null, null)!;
+            return (double)unit.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result)!;
+        }
+
+        Assert.Equal(273.15, RawOf("zeroCelsiusInKelvin"), 10);
+        Assert.Equal(373.15, RawOf("boilingFahrenheitInKelvin"), 10);
+    }
+
     // out parameters must write the caller's variable.
     [Fact]
     public void OutParameter_WritesCallerVariable()

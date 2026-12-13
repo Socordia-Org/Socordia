@@ -1,0 +1,22 @@
+unit K of f64;
+unit degC of f64;
+unit F of f64;
+
+rules for K {
+    to degC(x: unit K): unit degC { return x - 273.15; }
+    from degC(x: unit degC): unit K { return x + 273.15; }
+    to F(x: unit K): unit F { return (x - 273.15) * 9 / 5 + 32; }
+    from F(x: unit F): unit K { return (x - 32) * 5 / 9 + 273.15; }
+}
+
+func zeroCelsiusInKelvin(): unit K {
+    let c: unit degC = 0<degC>;
+    let k: unit K = c;
+    return k;
+}
+
+func boilingFahrenheitInKelvin(): unit K {
+    let f: unit F = 212<F>;
+    let k: unit K = f;
+    return k;
+}
