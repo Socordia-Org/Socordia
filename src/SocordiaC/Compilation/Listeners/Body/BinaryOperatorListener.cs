@@ -85,15 +85,25 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             return;
         }
 
-        var field = type.FindField(name.Name);
+        // A missing field is the normal case here: the member may be a property, so no exception is wanted.
+        var field = type.FindField(name.Name, false);
 
-        if (field is null)
+        if (field is not null)
         {
-            member.AddError($"Type '{type.Name}' has no field '{name.Name}'");
+            context.Builder.CreateFieldStore(field, instance, value);
             return;
         }
 
-        context.Builder.CreateFieldStore(field, instance, value);
+        // A property is written through its setter, which takes the receiver and the value.
+        var setter = type.Methods.FirstOrDefault(m => m.Name == "set_" + name.Name && m.ParamSig.Count == 2);
+
+        if (setter is not null)
+        {
+            context.Builder.CreateCall(setter, instance, value);
+            return;
+        }
+
+        member.AddError($"Type '{type.Name}' has no field or property '{name.Name}'");
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, BinaryOperatorExpression node)

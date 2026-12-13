@@ -164,14 +164,27 @@ public class StandardMixinTests
         var value = New(counter, 3, 5);
 
         Assert.Equal(8, (int)Named(counter, "Sum", 0).Invoke(value, null)!);
-        Assert.Equal(false, Named(counter, "IsZero", 0).Invoke(value, null));
+
+        // `IsZero` is a property: it is read through its getter, and a free function reads it as `counter.IsZero`.
+        Assert.Equal(false, Named(counter, "get_IsZero", 0).Invoke(value, null));
+        Assert.Equal(false, IsEmpty(value));
 
         Named(counter, "Clear", 0).Invoke(value, null);
 
         Assert.Equal(0, Field(counter, value, "A"));
         Assert.Equal(0, Field(counter, value, "B"));
         Assert.Equal(0, (int)Named(counter, "Sum", 0).Invoke(value, null)!);
-        Assert.Equal(true, Named(counter, "IsZero", 0).Invoke(value, null));
+        Assert.Equal(true, Named(counter, "get_IsZero", 0).Invoke(value, null));
+        Assert.Equal(true, IsEmpty(value));
+    }
+
+    // The property of the mixin is readable from a declaration like a property written by hand.
+    private static bool IsEmpty(object counter)
+    {
+        var globals = Load().GetTypes().Single(type => type.Name == "Globals");
+        var isEmpty = globals.GetMethod("isEmpty", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        return (bool)isEmpty.Invoke(null, [counter])!;
     }
 
     // A field below the low bound moves up, a field above the high bound moves down.

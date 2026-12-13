@@ -21,11 +21,17 @@ public class Entry includes Copy, Versioned
     let Value: i32;
 }
 
-// The operations that change the fields in place, the aggregates, the range and the step.
+// The operations that change the fields in place, the aggregates, the range and the step. `IsZero` is a property of
+// `Aggregates`, so it is read without parentheses.
 public class Counter includes Arithmetic, Aggregates, Ranging, Increment
 {
     let A: i32;
     let B: i32;
+}
+
+func isEmpty(counter: Counter) -> bool
+{
+    return counter.IsZero;
 }
 
 // Ordering, EqualityBy and Tolerance look at the field `Id` only, which the mixin `Identified` brings.

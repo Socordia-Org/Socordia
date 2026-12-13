@@ -42,7 +42,44 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                     CreateSetter(target, indexer.Setter, indexer.Getter, elementType);
                 }
             }
+            else if (member is PropertyDeclaration property)
+            {
+                // A property is read and written through its accessors, which are named get_X and set_X.
+                var propertyType = Utils.GetTypeFromNode(property.Type!, target);
+
+                if (property.Getter is not null)
+                {
+                    CreateAccessor(target, property.Getter, "get_" + property.Name, propertyType, isGetter: true);
+                }
+
+                if (property.Setter is not null)
+                {
+                    CreateAccessor(target, property.Setter, "set_" + property.Name, propertyType, isGetter: false);
+                }
+            }
         }
+    }
+
+    // A property accessor carries no parameters of its own: the getter takes the receiver and returns the value, the
+    // setter takes the receiver and the value. Both are special names, as the runtime expects for an accessor.
+    private static void CreateAccessor(TypeDef target, FunctionDefinition function, string name, TypeDesc propertyType,
+        bool isGetter)
+    {
+        var parameters = new List<ParamDef> { new(new TypeSig(target), "self") };
+
+        if (!isGetter)
+        {
+            parameters.Add(new ParamDef(new TypeSig(propertyType), "value"));
+        }
+
+        var attributes = System.Reflection.MethodAttributes.Public
+                         | System.Reflection.MethodAttributes.HideBySig
+                         | System.Reflection.MethodAttributes.SpecialName;
+
+        var method = target.CreateMethod(name, isGetter ? propertyType : PrimType.Void, [.. parameters], attributes);
+        method.Body = new MethodBody(method);
+
+        Mappings.Functions.Add(function, method);
     }
 
     // A setter returns void and takes the index parameters followed by `value`.

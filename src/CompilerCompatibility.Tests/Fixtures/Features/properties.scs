@@ -1,0 +1,52 @@
+// A property is read through its getter and written through its setter. A read-only property has only a getter, so
+// it is computed from the state of the object.
+
+public class Box
+{
+    let Raw: i32;
+}
+
+implement Box
+{
+    constructor(raw: i32)
+    {
+        Raw = raw;
+    }
+
+    // Computed from the field, so there is nothing to write.
+    prop Doubled: i32
+    {
+        get
+        {
+            return Raw * 2;
+        }
+    }
+
+    // Reads and writes the field, so the property follows it.
+    prop Value: i32
+    {
+        get
+        {
+            return Raw;
+        }
+        set
+        {
+            Raw = value;
+        }
+    }
+}
+
+func readDoubled(box: Box) -> i32
+{
+    return box.Doubled;
+}
+
+func readValue(box: Box) -> i32
+{
+    return box.Value;
+}
+
+func writeValue(box: Box, value: i32)
+{
+    box.Value = value;
+}

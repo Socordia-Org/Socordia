@@ -1,7 +1,7 @@
 module Socordia.Base.Mixins;
 
 // `includes Aggregates` adds the questions a whole number has about its fields: their sum, whether all of them are
-// zero, and a way to clear them.
+// zero, and a way to clear them. `IsZero` is a property, so it is read without parentheses.
 public mixin Aggregates for class, struct
 {
     implement SELF
@@ -13,10 +13,13 @@ public mixin Aggregates for class, struct
             return total;
         }
 
-        func IsZero() -> bool
+        prop IsZero: bool
         {
-            $fields { if ($field != 0) { return false; } }
-            return true;
+            get
+            {
+                $fields { if ($field != 0) { return false; } }
+                return true;
+            }
         }
 
         func Clear()

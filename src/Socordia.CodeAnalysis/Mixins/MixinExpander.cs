@@ -284,6 +284,7 @@ public sealed class MixinExpander(List<Message> messages)
         FunctionDefinition function => "func " + function.Signature.Name.Name + "("
                                        + string.Join(", ", function.Signature.Parameters.Select(p => p.Type.ToString()))
                                        + ")",
+        PropertyDeclaration property => "prop " + property.Name,
         IndexerDeclaration => "indexer",
         VariableStatement field => "field " + field.Name,
         EnumMemberDeclaration enumMember => "enum " + enumMember.Name,
@@ -293,6 +294,7 @@ public sealed class MixinExpander(List<Message> messages)
     private static string Describe(AstNode member) => member switch
     {
         FunctionDefinition function => $"'{function.Signature.Name.Name}'",
+        PropertyDeclaration property => $"the property '{property.Name}'",
         VariableStatement field => $"the field '{field.Name}'",
         IndexerDeclaration => "an indexer",
         _ => "a member"

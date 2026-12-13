@@ -35,6 +35,10 @@ public sealed class TypeMemberParser : IParsePoint
         {
             declaration = ParseField(iterator, parser);
         }
+        else if (iterator.IsMatch(TokenType.Property))
+        {
+            declaration = ParseProperty(iterator, parser);
+        }
         else
         {
             parser.AddError("Unexpected type member " + iterator.Current.Text);
@@ -57,6 +61,67 @@ public sealed class TypeMemberParser : IParsePoint
         iterator.Match(TokenType.Let);
 
         return VariableStatementParser.Parse(iterator, parser);
+    }
+
+    // `prop Name: <type> { get { ... } set { ... } }`: a property, its accessors become `get_Name` and `set_Name`.
+    // Each accessor is optional, but at least one is needed.
+    private static AstNode ParseProperty(TokenIterator iterator, Parser parser)
+    {
+        iterator.Match(TokenType.Property);
+
+        var name = iterator.Match(TokenType.Identifier).Text;
+
+        iterator.Match(TokenType.Colon);
+
+        var type = TypeNameParser.Parse(parser);
+
+        iterator.Match(TokenType.OpenCurly);
+
+        Block? getterBody = null;
+        Block? setterBody = null;
+
+        while (iterator.IsMatch(TokenType.Get, TokenType.Set))
+        {
+            var isGet = iterator.Current.Type == TokenType.Get;
+            iterator.NextToken();
+
+            var block = Statement.ParseBlock(parser);
+
+            if (isGet)
+            {
+                getterBody = block;
+            }
+            else
+            {
+                setterBody = block;
+            }
+        }
+
+        iterator.Match(TokenType.CloseCurly);
+
+        if (getterBody is null && setterBody is null)
+        {
+            parser.AddError($"Property '{name}' needs a get or set accessor");
+        }
+
+        // A node can have only one parent, so the type belongs to one accessor: the getter when present, otherwise the
+        // setter. The getter reads it as its return type; both accessors take no parameters.
+        FunctionDefinition? getter = null;
+        FunctionDefinition? setter = null;
+
+        var signature = new Signature(new Identifier(name), type, [], []);
+
+        if (getterBody is not null)
+        {
+            getter = new FunctionDefinition(signature, false, getterBody);
+            setter = setterBody is null ? null : new FunctionDefinition(EmptySignature("set_" + name), false, setterBody);
+        }
+        else if (setterBody is not null)
+        {
+            setter = new FunctionDefinition(signature, false, setterBody);
+        }
+
+        return new PropertyDeclaration(name, getter, setter);
     }
 
     // `constructor(params) { ... }`: the runtime calls it as the type's .ctor.

@@ -604,15 +604,25 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
-        var field = type.FindField(member.Name);
+        // A missing field is the normal case here: the member may be a property, so no exception is wanted.
+        var field = type.FindField(member.Name, false);
 
-        if (field is null)
+        if (field is not null)
         {
-            member.AddError($"Type '{type.Name}' has no member '{member.Name}'");
-            return new Undef(PrimType.Void);
+            return compilation.Builder.CreateFieldLoad(field, instance);
         }
 
-        return compilation.Builder.CreateFieldLoad(field, instance);
+        // A property is read through its getter, which is a method of the type with the receiver as its only parameter.
+        var getter = type.Methods.FirstOrDefault(m => m.Name == "get_" + member.Name && m.ParamSig.Count == 1);
+
+        if (getter is not null)
+        {
+            return compilation.Builder.CreateCall(getter, instance);
+        }
+
+        member.AddError($"Type '{type.Name}' has no member '{member.Name}'");
+
+        return new Undef(PrimType.Void);
     }
 
     private static Value CreateBinaryValues(BinaryOperatorExpression binary, Value left, Value right, BodyCompilation compilation)
