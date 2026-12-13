@@ -315,10 +315,10 @@ Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-P
   - `requires`-Prüfung erst nach `CollectTypesStage` (neue `ValidateMixinsStage`), weil sie Typwissen braucht; die syntaktische Expansion bleibt davor.
   - Meldungen wie in `learn/mixins.md` dokumentiert.
 
-- [ ] **Schritt 4 – LSP**
+- [x] **Schritt 4 – LSP**
   - `TextDocumentSyncHandler.ParseDocument` um `MixinExpander` erweitern, damit Hover, Completion und Definition generierte Mitglieder sehen (analog zur Makro-Expansion).
   - Nach `includes` nur Mixins vorschlagen, die laut `for` zur Typart passen.
-  - Generierte Mitglieder tragen im `Tag` die Mixin-Deklaration: Hover zeigt „from mixin Equality“, Definition springt in den Mixin-Quelltext. Synthetische Knoten haben keinen `Span`, der `Tag`-Weg ist deshalb nötig.
+  - Generierte Mitglieder tragen im `Tag` die Mixin-Deklaration, und der Expander löscht ihre Spans: die Positionen zeigen sonst in den Mixin-Quelltext und damit an eine falsche Stelle im Dokument. Umgesetzt ist `Tag`, offen ist Hover/Definition **auf** einem generierten Mitglied (der Name des Mixins in `includes` springt bereits zur Deklaration).
 
 - [ ] **Schritt 5 – Standardmixins**
   - `Socordia.Base/Mixins/Equality.scs`, `Hashing.scs`, `Comparable.scs`, `Serialize.scs` in Socordia-Quelltext.
