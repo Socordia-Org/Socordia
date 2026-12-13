@@ -75,18 +75,24 @@ public sealed class MixinExpander(List<Message> messages)
             type.Annotations.AddRange(original.Annotations);
             type.Implementations.AddRange(mixins.Generated.Implementations);
 
-            foreach (var member in mixins.Generated.Members.ToList())
+            var sources = original.Members.ToList();
+            var members = mixins.Generated.Members.ToList();
+
+            for (var index = 0; index < members.Count; index++)
             {
+                var member = members[index];
+                var source = index < sources.Count ? sources[index] : original;
+
                 // A node can only belong to one parent, so it is released from the mixin declaration first.
                 mixins.Generated.Children.Remove(member);
 
                 if (member is ImplementationDeclaration block)
                 {
-                    KeepMembers(block, original.Name, own, generated, original);
+                    KeepMembers(block, source, original.Name, own, generated);
 
                     if (block.Members.Any())
                     {
-                        MarkGenerated(block, original);
+                        MarkGenerated(block, source);
                         unit.Declarations.Children.Add(block);
                     }
 
@@ -95,7 +101,7 @@ public sealed class MixinExpander(List<Message> messages)
 
                 if (Suits(member, original.Name, own, generated))
                 {
-                    MarkGenerated(member, original);
+                    MarkGenerated(member, source);
                     type.Children.Add(member);
                 }
             }
@@ -140,20 +146,33 @@ public sealed class MixinExpander(List<Message> messages)
                 }
             }
 
-            foreach (var member in mixins.Generated.Members.ToList())
+            var sources = original.Members.ToList();
+            var members = mixins.Generated.Members.ToList();
+
+            for (var index = 0; index < members.Count; index++)
             {
+                var member = members[index];
+                var source = index < sources.Count ? sources[index] : original;
+
                 mixins.Generated.Children.Remove(member);
 
                 if (member is ImplementationDeclaration block)
                 {
-                    foreach (var inner in block.Members.ToList())
-                    {
-                        block.Children.Remove(inner);
+                    var innerSources = source is ImplementationDeclaration originalBlock
+                        ? originalBlock.Members.ToList()
+                        : [];
 
-                        if (Suits(inner, original.Name, own, generated))
+                    var inners = block.Members.ToList();
+
+                    for (var inner = 0; inner < inners.Count; inner++)
+                    {
+                        var member2 = inners[inner];
+                        block.Children.Remove(member2);
+
+                        if (Suits(member2, original.Name, own, generated))
                         {
-                            MarkGenerated(inner, original);
-                            implementation.Children.Add(inner);
+                            MarkGenerated(member2, inner < innerSources.Count ? innerSources[inner] : source);
+                            implementation.Children.Add(member2);
                         }
                     }
 
@@ -162,7 +181,7 @@ public sealed class MixinExpander(List<Message> messages)
 
                 if (Suits(member, original.Name, own, generated))
                 {
-                    MarkGenerated(member, original);
+                    MarkGenerated(member, source);
                     implementation.Children.Add(member);
                 }
             }
@@ -194,14 +213,19 @@ public sealed class MixinExpander(List<Message> messages)
     }
 
     // Removes the members the type declares itself and the ones another mixin already generated.
-    private void KeepMembers(ImplementationDeclaration block, string mixinName, HashSet<string> own,
-        Dictionary<string, string> generated, MixinDeclaration mixin)
+    private void KeepMembers(ImplementationDeclaration block, AstNode source, string mixinName, HashSet<string> own,
+        Dictionary<string, string> generated)
     {
-        foreach (var member in block.Members.ToList())
+        var sources = source is ImplementationDeclaration origin ? origin.Members.ToList() : [];
+        var members = block.Members.ToList();
+
+        for (var index = 0; index < members.Count; index++)
         {
+            var member = members[index];
+
             if (Suits(member, mixinName, own, generated))
             {
-                MarkGenerated(member, mixin);
+                MarkGenerated(member, index < sources.Count ? sources[index] : source);
                 continue;
             }
 
@@ -209,16 +233,25 @@ public sealed class MixinExpander(List<Message> messages)
         }
     }
 
-    // Generated code stands nowhere in the document the type was written in, so its positions are dropped. The tag
-    // names the mixin instead, which lets an editor show where the member came from.
-    private static void MarkGenerated(AstNode node, MixinDeclaration mixin)
+    // Generated code stands nowhere in the document the type was written in, so its positions are dropped. Every
+    // generated node is tagged with the node of the mixin it was written as, which is where an editor jumps to.
+    private static void MarkGenerated(AstNode generated, AstNode origin)
     {
-        node.Tag = mixin;
+        generated.Tag = origin;
 
-        foreach (var child in node.Children)
-            MarkGenerated(child, mixin);
+        var children = generated.Children.ToList();
+        var origins = origin.Children.ToList();
 
-        node.Span = null;
+        for (var index = 0; index < children.Count; index++)
+        {
+            var childOrigin = index < origins.Count && origins[index].GetType() == children[index].GetType()
+                ? origins[index]
+                : origin;
+
+            MarkGenerated(children[index], childOrigin);
+        }
+
+        generated.Span = null;
     }
 
     // True when a generated member belongs to the type: not declared by the type itself and not generated before.
