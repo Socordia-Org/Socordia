@@ -73,7 +73,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     private static void CreateAccessor(TypeDef target, PropertyDeclaration property, FunctionDefinition function,
         string name, TypeDesc propertyType, bool isGetter)
     {
-        var parameters = new List<ParamDef> { new(new TypeSig(target), "self") };
+        var parameters = new List<ParamDef> { new(ReceiverOf(target), "self") };
 
         if (!isGetter)
         {
@@ -113,7 +113,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     // A setter returns void and takes the index parameters followed by `value`.
     private static void CreateSetter(TypeDef target, FunctionDefinition function, FunctionDefinition? indexSource, TypeDesc elementType)
     {
-        var parameters = new List<ParamDef> { new(new TypeSig(target), "self") };
+        var parameters = new List<ParamDef> { new(ReceiverOf(target), "self") };
 
         // The index parameters live on the getter when there is one; the setter's own signature is empty then.
         var indexParams = (indexSource ?? function).Signature.Parameters;
@@ -147,7 +147,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         // A static member has no receiver, so its declared parameters are the whole signature.
         if (!isOperator && !isStatic)
         {
-            parameters.Add(new ParamDef(new TypeSig(target), "self"));
+            parameters.Add(new ParamDef(ReceiverOf(target), "self"));
         }
 
         foreach (var param in function.Signature.Parameters)
@@ -213,4 +213,9 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     {
         return false;
     }
+
+    // A value type is reached through a managed pointer to `this`, a class through its reference. A field store is only
+    // valid through a pointer, so a member of a struct has to take the pointer as its receiver.
+    private static TypeSig ReceiverOf(TypeDef target) =>
+        new(target.IsValueType ? target.CreateByref() : target);
 }

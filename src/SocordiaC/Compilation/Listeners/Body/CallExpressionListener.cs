@@ -4,6 +4,8 @@ using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using SocordiaC.Compilation.Scoping;
+using SocordiaC.Compilation.Scoping.Items;
 using System.Reflection;
 
 namespace SocordiaC.Compilation.Listeners.Body;
@@ -17,6 +19,16 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
     protected override void ListenToNode(BodyCompilation context, CallExpression node)
     {
         var args = node.Arguments.Select(arg => Utils.CreateValue(arg, context)).ToArray();
+
+        // An argument that is itself a call is an instruction of its own, so it is attached to the block before the call
+        // that reads its value. Without this the value stays unattached and the IR rejects it.
+        foreach (var argument in args)
+        {
+            if (argument is Instruction { Block: null } instruction)
+            {
+                context.Builder.Emit(instruction);
+            }
+        }
 
         if (CreateStaticExternalCall(context, node, args))
         {
@@ -70,7 +82,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         }
 
         var method = candidates[0];
-        CallInstruction = new CallInst(method, [.. args]);
+        CallInstruction = context.Builder.CreateCall(method, [.. args]);
         return true;
     }
 
@@ -79,14 +91,14 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         if (node.Callee.Name == "print")
         {
             var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::Write", [.. args]);
-            CallInstruction = new CallInst(method, [.. args]);
+            CallInstruction = context.Builder.CreateCall(method, [.. args]);
             return true;
         }
 
         if (node.Callee.Name == "println")
         {
             var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::WriteLine", [.. args]);
-            CallInstruction = new CallInst(method, [.. args]);
+            CallInstruction = context.Builder.CreateCall(method, [.. args]);
             return true;
         }
 
@@ -96,7 +108,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
     private bool CreateStaticExternalCall(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
     {
         // `Type::new(...)` and `Type::Function(...)`: the call happens on the type on the left of `::`.
-        if (node.Parent is not BinaryOperatorExpression { Operator: "::" } access)
+        if (node.Parent is not BinaryOperatorExpression { Operator: "::" } access || !ReferenceEquals(access.Right, node))
         {
             return false;
         }
@@ -149,7 +161,9 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
     // `instance.Method(args)` calls the member on the instance, which is passed as the receiver.
     private bool CreateInstanceCall(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
     {
-        if (node.Parent is not BinaryOperatorExpression { Operator: "." } access)
+        // The call has to be the right side of the dot: `a.b()` is `.`(a, b()). A call that is itself the left side
+        // (`make().GetV()`) is not a member call on that result, and reading it as one recursed forever.
+        if (node.Parent is not BinaryOperatorExpression { Operator: "." } access || !ReferenceEquals(access.Right, node))
         {
             return false;
         }
@@ -180,6 +194,19 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
         var target = candidates[0];
 
+        // A member of a struct receives a managed pointer to the value instead of the value. A variable provides that
+        // pointer directly; everything else is a copy, so it is written into a local the call can take the pointer of.
+        if (type.IsValueType)
+        {
+            var storage = access.Left is Identifier receiver
+                          && context.Scope.TryGet<ScopeItem>(receiver.Name, out var item)
+                          && item is VariableScopeItem variable
+                ? variable.Slot
+                : Spill(context, type, instance);
+
+            instance = storage;
+        }
+
         // A member of an interface has no body, so the call is always dispatched on the runtime type and the IR rejects
         // a direct call to an abstract method. A member of a class or a struct keeps the direct call.
         var dispatched = type.IsInterface || target.Attribs.HasFlag(MethodAttributes.Abstract);
@@ -189,6 +216,16 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             : context.Builder.CreateCall(target, [instance, .. argList]);
 
         return true;
+    }
+
+    // Writes a value into a local of its own type and returns that local, so a member call can take its pointer.
+    private static LocalSlot Spill(BodyCompilation context, TypeDesc type, Value value)
+    {
+        var storage = context.Method.Body!.CreateVar(type, Utils.GenerateIdentifier());
+
+        context.Builder.CreateStore(storage, value);
+
+        return storage;
     }
 
     // The left side of `::` names a type, either plainly (`Box`) or qualified (`Lib.Box`).

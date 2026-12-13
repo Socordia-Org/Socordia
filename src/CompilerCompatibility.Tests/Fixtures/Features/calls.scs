@@ -1,0 +1,87 @@
+// A call is an instruction of its own, so it is attached wherever its value is needed: in return position, as the
+// argument of another call, and as the receiver of a member call.
+
+func twice(value: i32) -> i32
+{
+    return value * 2;
+}
+
+func plusOne(value: i32) -> i32
+{
+    return value + 1;
+}
+
+public struct Pair
+{
+    let Left: i32;
+    let Right: i32;
+}
+
+implement Pair
+{
+    constructor(left: i32, right: i32)
+    {
+        Left = left;
+        Right = right;
+    }
+
+    func Sum() -> i32
+    {
+        return Left + Right;
+    }
+}
+
+class Box
+{
+    let Value: i32;
+}
+
+implement Box
+{
+    constructor(value: i32)
+    {
+        Value = value;
+    }
+
+    func Get() -> i32
+    {
+        return Value;
+    }
+}
+
+func returningACall(value: i32) -> i32
+{
+    return plusOne(value);
+}
+
+func callAsArgument(value: i32) -> i32
+{
+    return twice(plusOne(value));
+}
+
+func arithmeticAsArgument(value: i32) -> i32
+{
+    return twice(value + 1);
+}
+
+func sumOf(pair: Pair) -> i32
+{
+    return pair.Sum();
+}
+
+func structAsArgument() -> i32
+{
+    return sumOf(Pair::new(2, 3));
+}
+
+func memberOnAResult() -> i32
+{
+    return Box::new(9).Get();
+}
+
+func structReceiverIsACall() -> i32
+{
+    return Pair::new(4, 5).Sum();
+}
+
+func main() { }

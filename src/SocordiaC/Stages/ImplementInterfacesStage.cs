@@ -36,7 +36,12 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
                 }
             }
 
-            type.SetBaseType((TypeDefOrSpec)GetBaseType(node, context.Compilation));
+            // A struct already has its base type: System.ValueType, which is what makes it a value type. Naming Object
+            // again would turn it into a class.
+            if (!type.IsValueType)
+            {
+                type.SetBaseType((TypeDefOrSpec)GetBaseType(node, context.Compilation));
+            }
         }
 
         Mappings.Types.Clear();

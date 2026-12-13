@@ -31,7 +31,9 @@ public enum BinaryOpPrecedences
 
     Hat = 12, // ** ^
 
-    FunctionCalls = 13, // ::
+    Dot = 13, // .
 
-    Dot = 14 // .
+    // `::` binds tighter than `.`, so `Type::new(...).Member()` reads as `(Type::new(...)).Member()` and not as a member
+    // of the call result the type would be joined with.
+    FunctionCalls = 14 // ::
 }

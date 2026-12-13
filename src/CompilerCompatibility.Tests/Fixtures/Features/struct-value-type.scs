@@ -1,0 +1,98 @@
+// A struct is a real value type: it derives from System.ValueType, it has a zeroed default, and a member that writes a
+// field changes the value it was called on.
+
+public struct Point
+{
+    let X: i32;
+    let Y: i32;
+}
+
+implement Point
+{
+    constructor(x: i32, y: i32)
+    {
+        X = x;
+        Y = y;
+    }
+
+    func Sum() -> i32
+    {
+        return X + Y;
+    }
+}
+
+// A struct with a declared constructor and the generated parameterless one.
+public struct Sized
+{
+    let Width: i32;
+}
+
+implement Sized
+{
+    constructor(width: i32)
+    {
+        Width = width;
+    }
+}
+
+// A member that writes a field, which only works on a real value type.
+public struct Counter
+{
+    let N: i32;
+}
+
+implement Counter
+{
+    constructor(n: i32)
+    {
+        N = n;
+    }
+
+    func Bump()
+    {
+        N = N + 1;
+    }
+}
+
+func sumOf(shape: Point) -> i32
+{
+    return shape.Sum();
+}
+
+func declaredCtor() -> i32
+{
+    let s = Sized::new(5);
+    return s.Width;
+}
+
+func declaredCtorDefault() -> i32
+{
+    let s = Sized::new();
+    return s.Width;
+}
+
+func defaultFields() -> i32
+{
+    let p: Point = default;
+    return p.X + p.Y;
+}
+
+func memberOnLocal() -> i32
+{
+    let p = Point::new(3, 4);
+    return p.Sum();
+}
+
+func memberOnParameter() -> i32
+{
+    return sumOf(Point::new(6, 1));
+}
+
+func bumpingMember() -> i32
+{
+    let mut c = Counter::new(41);
+    c.Bump();
+    return c.N;
+}
+
+func main() { }
