@@ -104,3 +104,9 @@ Die Punkte aus den Roadmaps, die umgesetzt sind. Sie stehen hier, damit die Road
 
 - [x] **Globale Variable wird nicht initialisiert (behoben):** Initialisierte Felder bekommen ihren Wert jetzt über einen statischen Konstruktor (`.cctor`) pro `Globals`-Typ. Vorher wurde nur ein Metadaten-Standardwert gesetzt.
 - [x] **Enum-Werte beginnen bei 1 (behoben):** Nicht angegebene Werte werden ab 0 vergeben. Ursache: der Index zählte alle Kinder des Enums, nicht nur die Member.
+
+## Phase 1 – „Distil“ identifiziert (aus ROADMAP.md, abgeschlossen)
+
+- [x] Sicherheitswarnungen NU1903 für Microsoft.Build.Tasks.Core und Microsoft.Build.Utilities.Core behoben. Eingebunden ist 18.13.1, dotnet list package --vulnerable meldet für Socordia.Sdk keine verwundbaren Pakete mehr.
+- Ziel-Frameworks: src/Directory.Build.props und TestProject1 setzen 
+et11.0.

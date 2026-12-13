@@ -6,14 +6,6 @@ Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, so
 
 ---
 
-## Phase 1 – „Distil“ identifiziert (Basis für Phase 3)
-
-- [ ] Sicherheitswarnungen NU1903 für `Microsoft.Build.Tasks.Core` und `Microsoft.Build.Utilities.Core` 17.12.6 (High). Upgrade auf neuere Version einplanen.
-
-**Hinweis zu `main`:** Die Phasen 2 und 4 unten beziehen sich auf den Stand von `main`. Auf `feature/new-backend-sdk` sind unter anderem Out-Parameter, Type-Aliase und globale Variablen bereits umgesetzt (Commits „Add out parameters“, „type aliases“, „global variables“). Einige offene Issues (#222, #200, #223) könnten dort erledigt sein und sollten gegen den neuen Branch geprüft werden.
-
-**Ziel-Frameworks im neuen Branch:** `src/Directory.Build.props` setzt `net9.0` für alle Projekte. `TestProject1` setzt `net9.0` zusätzlich.
-
 ## Phase 2 – Dependency-Update und Upgrade auf .NET 11
 
 Ziel: alle Projekte auf **net11.0** und alle NuGet-Pakete auf den aktuellen stabilen Stand. Cilica braucht .NET 10+, deshalb ist dieser Schritt Voraussetzung für Phase 3.
