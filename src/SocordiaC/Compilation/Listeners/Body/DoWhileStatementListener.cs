@@ -1,0 +1,52 @@
+using Cilica.IR;
+using MrKWatkins.Ast.Listening;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Statements.Loops;
+using Socordia.Compilation;
+
+namespace SocordiaC.Compilation.Listeners.Body;
+
+// The body runs once before the condition is first tested, then the loop repeats while the condition holds.
+public class DoWhileStatementListener : Listener<BodyCompilation, AstNode, DoWhileStatement>
+{
+    protected override void ListenToNode(BodyCompilation context, DoWhileStatement node)
+    {
+        var entry = context.Builder.Block;
+
+        var body = context.Builder.Method.CreateBlock();
+        var condBlk = context.Builder.Method.CreateBlock();
+        var after = context.Builder.Method.CreateBlock();
+        body.SetName("body");
+        condBlk.SetName("cond");
+        after.SetName("after");
+
+        // continue goes to the condition, so the test runs before the next iteration.
+        context.Loops.Push(new LoopBranches(condBlk, after));
+
+        if (!BodyCompilation.IsTerminated(entry))
+        {
+            entry.SetBranch(body);
+        }
+
+        context.Builder.SetPosition(body);
+        BodyCompilation.ListenWithLocation(context, node.Body);
+
+        if (!BodyCompilation.IsTerminated(context.Builder.Block))
+        {
+            context.Builder.Block.SetBranch(condBlk);
+        }
+
+        context.Builder.SetPosition(condBlk);
+        var cond = Utils.CreateValue(node.Condition, context);
+        cond.EnsureType<bool>(node.Condition);
+        condBlk.SetBranch(new BranchInst(cond, body, after));
+
+        context.Loops.Pop();
+        context.Builder.SetPosition(after);
+    }
+
+    protected override bool ShouldListenToChildren(BodyCompilation context, DoWhileStatement node)
+    {
+        return false;
+    }
+}

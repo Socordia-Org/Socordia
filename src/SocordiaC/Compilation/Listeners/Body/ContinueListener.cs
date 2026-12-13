@@ -8,14 +8,14 @@ public class ContinueListener : Listener<BodyCompilation, AstNode, ContinueState
 {
     protected override void ListenToNode(BodyCompilation context, ContinueStatement node)
     {
-        if (context.Tag is LoopBranches loopBranches)
+        if (context.Loops.Count == 0)
         {
-            context.Builder.SetBranch(loopBranches.Start);
-
+            node.AddError("Continue is only in loops allowed");
             return;
         }
 
-        node.AddError("Continue is only in loops allowed");
+        // Continue goes to the next iteration of the innermost loop.
+        context.Builder.SetBranch(context.Loops.Peek().Start);
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, ContinueStatement node)

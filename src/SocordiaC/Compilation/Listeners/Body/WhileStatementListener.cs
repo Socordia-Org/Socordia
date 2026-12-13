@@ -10,21 +10,31 @@ public class WhileStatementListener : Listener<BodyCompilation, AstNode, WhileSt
 {
     protected override void ListenToNode(BodyCompilation context, WhileStatement node)
     {
-        var o2 = context.Builder.Block;
+        var entry = context.Builder.Block;
 
         var body = context.Builder.Method.CreateBlock();
         var condBlk = context.Builder.Method.CreateBlock();
-
+        var after = context.Builder.Method.CreateBlock();
         condBlk.SetName("cond");
         body.SetName("body");
-        var after = context.Builder.Method.CreateBlock();
         after.SetName("after");
-        context.Tag = new LoopBranches(o2, after); //used for break and continue
+
+        // continue re-tests the condition, break leaves the loop.
+        context.Loops.Push(new LoopBranches(condBlk, after));
 
         context.Builder.SetPosition(body);
         BodyCompilation.ListenWithLocation(context, node.Body);
-        o2.SetBranch(condBlk);
-        body.SetBranch(condBlk);
+
+        // A break or continue inside the body already ends the block, so no second branch may be added.
+        if (!BodyCompilation.IsTerminated(context.Builder.Block))
+        {
+            context.Builder.Block.SetBranch(condBlk);
+        }
+
+        if (!BodyCompilation.IsTerminated(entry))
+        {
+            entry.SetBranch(condBlk);
+        }
 
         // The condition must be evaluated inside the cond block, so the branch uses a value that block dominates.
         context.Builder.SetPosition(condBlk);
@@ -32,8 +42,8 @@ public class WhileStatementListener : Listener<BodyCompilation, AstNode, WhileSt
         cond.EnsureType<bool>(node.Condition);
         condBlk.SetBranch(new BranchInst(cond, body, after));
 
+        context.Loops.Pop();
         context.Builder.SetPosition(after);
-        context.Tag = null;
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, WhileStatement node)

@@ -1,4 +1,5 @@
 using Cilica.AsmIO;
+using Cilica.IR;
 using Cilica.IR.Utils;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
@@ -19,6 +20,8 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
             .With(new CallExpressionListener(true))
             .With(new BinaryOperatorListener())
             .With(new ContinueListener())
+            .With(new BreakListener())
+            .With(new DoWhileStatementListener())
             .With(new ThrowStatementListener())
             .With(new ReturnStatementListener())
             .With(new WhileStatementListener())
@@ -36,4 +39,13 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     }
 
     public object? Tag { get; set; }
+
+    // True when the block already ends with a return, throw or branch, so no further branch may be added to it.
+    public static bool IsTerminated(BasicBlock block)
+    {
+        return block.Last is ReturnInst or ThrowInst or BranchInst;
+    }
+
+    // Loops that are open at the current point, innermost last. break and continue act on the innermost loop.
+    public Stack<LoopBranches> Loops { get; } = new();
 }
