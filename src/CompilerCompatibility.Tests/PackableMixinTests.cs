@@ -40,4 +40,26 @@ public class PackableMixinTests
     // A struct packs and unpacks the same way; its `Unpack` writes through the pointer to the value.
     [Fact]
     public void Unpack_WorksForAStruct() => Assert.Equal(34, Call("roundTripStruct"));
+
+    // A field whose type is packable itself is packed by that type and gets its length in front, so the reader knows
+    // where the field ends and the next one starts.
+    [Fact]
+    public void Pack_PacksAPackableFieldWithItsLengthInFront()
+    {
+        var expected = new byte[]
+        {
+            2, 97, 98, // Name: the length, then "ab"
+            8, 0, 0, 0, // the number of bytes of the nested Size
+            1, 0, 0, 0, // Dim.Width
+            2, 0, 0, 0, // Dim.Height
+            9, 0, 0, 0 // Count
+        };
+
+        Assert.Equal(expected, (byte[])Call("packedBox")!);
+    }
+
+    // The nested value is read back into the fields two levels deep, which for a struct means writing the changed copy
+    // back into the field.
+    [Fact]
+    public void Unpack_ReachesTheFieldsOfAPackableField() => Assert.Equal(true, Call("roundTripNested"));
 }

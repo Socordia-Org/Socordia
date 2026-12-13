@@ -503,15 +503,115 @@ public sealed class MixinExpander(List<Message> messages)
         return result.ToString();
     }
 
-    // Substitutes the placeholders that describe a single field inside a `$fields` block. `$fieldRead` stands for the
-    // member of `System.IO.BinaryReader` that reads a value of the field's type, so a mixin can pack and unpack a field
-    // without knowing its type. `$fieldRead` is replaced first, because `$field` is a prefix of it.
-    private static string PerField(string block, MixinField field) =>
-        block.Replace("$fieldRead", ReaderOf(field.TypeName) ?? "$fieldRead")
-            .Replace("$field", field.Name);
+    // Substitutes the placeholders that describe a single field inside a `$fields` block. `$fieldWrite(writer)` stands
+    // for the statements that write the field to a `System.IO.BinaryWriter` of that name, `$fieldRead(reader)` for the
+    // ones that read it back from a `System.IO.BinaryReader`. A field of a type the runtime writes on its own is
+    // written and read directly; any other field is packed and unpacked by the `Pack` and `Unpack` of its own type,
+    // with the number of bytes in front so the other side knows where the field ends. That way a mixin packs nested
+    // values without knowing a single type, and a field whose type has no `Pack` is reported at the generated member.
+    private static string PerField(string block, MixinField field)
+    {
+        var result = ReplaceMarker(block, "$fieldWrite", field, true);
 
-    // The `BinaryReader` member for a declared field type. A type without one keeps the marker, so the compiler reports
-    // it at that place instead of silently writing nothing.
+        result = ReplaceMarker(result, "$fieldRead", field, false);
+
+        return result.Replace("$field", field.Name);
+    }
+
+    // Replaces every marker of one kind in the block, and leaves it alone when it is not followed by a receiver.
+    private static string ReplaceMarker(string block, string marker, MixinField field, bool write)
+    {
+        var result = new System.Text.StringBuilder();
+        var index = 0;
+
+        while (index < block.Length)
+        {
+            var start = block.IndexOf(marker, index, StringComparison.Ordinal);
+
+            if (start < 0)
+            {
+                result.Append(block, index, block.Length - index);
+                break;
+            }
+
+            var after = start + marker.Length;
+            var receiver = ReadMarkerArgument(block, ref after);
+
+            result.Append(block, index, start - index);
+
+            if (receiver is null)
+            {
+                result.Append(marker);
+                index = after;
+                continue;
+            }
+
+            result.Append(write ? FieldWrite(receiver, field) : FieldRead(receiver, field));
+            index = after;
+        }
+
+        return result.ToString();
+    }
+
+    // The statements that write one field: directly when the runtime writes the type itself, otherwise through the
+    // `Pack` of the type of the field, with the length in front.
+    private static string FieldWrite(string receiver, MixinField field)
+    {
+        if (ReaderOf(field.TypeName) is not null)
+        {
+            return $"{receiver}.Write($field);";
+        }
+
+        return $"let {Packed(field)} = $field.Pack();{Environment.NewLine}"
+               + $"{receiver}.Write({Packed(field)}.Length);{Environment.NewLine}"
+               + $"{receiver}.Write({Packed(field)});";
+    }
+
+    // The statements that read one field. A field of an own type is read into a copy that is written back afterwards,
+    // because the `Unpack` of a value type changes the value it is called on, which would be a local copy of the field.
+    private static string FieldRead(string receiver, MixinField field)
+    {
+        if (ReaderOf(field.TypeName) is { } member)
+        {
+            return $"$field = {receiver}.{member};";
+        }
+
+        return $"let {LengthOf(field)} = {receiver}.ReadInt32();{Environment.NewLine}"
+               + $"let {Packed(field)} = $field;{Environment.NewLine}"
+               + $"{Packed(field)}.Unpack({receiver}.ReadBytes({LengthOf(field)}));{Environment.NewLine}"
+               + $"$field = {Packed(field)};";
+    }
+
+    // The names of the locals a nested field needs. The name of the field keeps them apart within one repetition.
+    private static string Packed(MixinField field) => "__packed_" + field.Name;
+
+    private static string LengthOf(MixinField field) => "__length_" + field.Name;
+
+    // The receiver written in parentheses after a marker, read from the text after it, and the position past it.
+    private static string? ReadMarkerArgument(string source, ref int after)
+    {
+        var cursor = after;
+
+        while (cursor < source.Length && char.IsWhiteSpace(source[cursor]))
+            cursor++;
+
+        if (cursor >= source.Length || source[cursor] != '(')
+            return null;
+
+        var close = source.IndexOf(')', cursor);
+
+        if (close < 0)
+            return null;
+
+        after = close + 1;
+
+        var argument = source[(cursor + 1)..close].Trim();
+
+        return argument.Length == 0 ? null : argument;
+    }
+
+    // The `BinaryReader` member for a declared field type, or null when the type is not one the runtime reads and
+    // writes on its own.
     private static string? ReaderOf(string typeName) => typeName switch
     {
         "bool" => "ReadBoolean()",

@@ -421,7 +421,13 @@ public partial class Utils
 
             if (array.ResultType is ArrayType)
             {
-                return compilation.Builder.CreateArrayLen(array);
+                // The length of an array is a native integer on the stack. `Length` is documented as an `i32`, and a
+                // native integer is not accepted where one is expected, so the value is converted.
+                var lengthOfArray = compilation.Builder.CreateArrayLen(array);
+
+                return lengthOfArray.ResultType == PrimType.Int32
+                    ? lengthOfArray
+                    : compilation.Builder.Emit(new ConvertInst(lengthOfArray, PrimType.Int32));
             }
 
             // A string has `Length` as a property of its runtime type, so the member lookup continues with this value.

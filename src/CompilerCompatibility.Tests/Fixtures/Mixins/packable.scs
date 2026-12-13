@@ -14,6 +14,20 @@ public struct Point includes Packable
     let Y: i32;
 }
 
+// A field of a type that is packable itself is packed with the `Pack` of that type, with its length in front.
+public struct Size includes Packable
+{
+    let Width: i32;
+    let Height: i32;
+}
+
+public struct Box includes Packable
+{
+    let Name: string;
+    let Dim: Size;
+    let Count: i32;
+}
+
 func packedRecord() -> u8[]
 {
     let record = Record::new(7, 2.5, "abc", true);
@@ -43,6 +57,22 @@ func roundTripStruct() -> i32
     copy.Unpack(point.Pack());
 
     return copy.X * 10 + copy.Y;
+}
+
+func packedBox() -> u8[]
+{
+    let box = Box::new("ab", Size::new(1, 2), 9);
+    return box.Pack();
+}
+
+// The nested value keeps its own bytes, so the round trip has to reach the fields two levels deep.
+func roundTripNested() -> bool
+{
+    let box = Box::new("ab", Size::new(1, 2), 9);
+    let copy = Box::new("", Size::new(0, 0), 0);
+    copy.Unpack(box.Pack());
+
+    return copy.Name == "ab" && copy.Dim.Width == 1 && copy.Dim.Height == 2 && copy.Count == 9;
 }
 
 func main() { }

@@ -3,11 +3,12 @@ module Socordia.Base.Mixins;
 // `includes Packable` adds `Pack` and `Unpack`. `Pack` writes every field with a `System.IO.BinaryWriter` and returns
 // the bytes, `Unpack` reads them back with a `System.IO.BinaryReader` and writes them into the fields.
 //
-// The two halves are written with `$fields`, so the mixin does not know the fields of the type. Reading a value needs
-// the member of the reader that belongs to the field's type, which `$fieldRead` picks: an `i32` field reads
-// `ReadInt32()`, a `string` field `ReadString()`. The types that can be packed are the ones a `BinaryWriter` writes
-// directly: `bool`, `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32`, `f64`, `char` and `string`. A field of
-// any other type fails to compile, so a nested type has to be packed by hand.
+// The two halves are written with `$fields`, so the mixin does not know the fields of the type. `$fieldWrite(writer)`
+// and `$fieldRead(reader)` stand for the statements that write and read one field: a `bool`, `u8`, `i8`, `i16`, `u16`,
+// `i32`, `u32`, `i64`, `u64`, `f32`, `f64`, `char` or `string` goes straight through the reader and writer, every other
+// type is packed and unpacked by its own `Pack` and `Unpack` with the number of bytes in front. A field of such a type
+// therefore has to include `Packable` itself (or declare the two methods), and a field of a type without them is
+// reported at the generated member.
 //
 // `Pack` writes the fields in declaration order and `Unpack` reads them in the same order, so both sides of a binary
 // format stay in step. The bytes are little-endian, the layout of the runtime.
@@ -20,7 +21,7 @@ public mixin Packable for class, struct
             let stream = System.IO.MemoryStream::new();
             let writer = System.IO.BinaryWriter::new(stream);
 
-$fields { writer.Write($field); }
+$fields { $fieldWrite(writer) }
 
             // The writer buffers, so the bytes reach the stream only when it flushes.
             writer.Flush();
@@ -35,7 +36,7 @@ $fields { writer.Write($field); }
             let stream = System.IO.MemoryStream::new(data);
             let reader = System.IO.BinaryReader::new(stream);
 
-$fields { $field = reader.$fieldRead; }
+$fields { $fieldRead(reader) }
 
             reader.Dispose();
         }
