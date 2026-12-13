@@ -1,5 +1,6 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Core;
 
@@ -20,6 +21,7 @@ public sealed class ClassDeclarationParser : IParsePoint
 
         var inheritances = new List<TypeName>();
         TypeName? baseType = null;
+        var includes = new List<MixinReference>();
 
         if (iterator.ConsumeIfMatch(TokenType.Colon))
         {
@@ -30,7 +32,8 @@ public sealed class ClassDeclarationParser : IParsePoint
         var implementsParsed = false;
         var extendsParsed = false;
 
-        while (iterator.IsMatch(TokenType.Implements) || iterator.IsMatch(TokenType.Extends))
+        while (iterator.IsMatch(TokenType.Implements) || iterator.IsMatch(TokenType.Extends) ||
+               iterator.IsMatch(TokenType.Includes))
         {
             if (iterator.Current.Type == TokenType.Implements && !implementsParsed)
             {
@@ -45,9 +48,14 @@ public sealed class ClassDeclarationParser : IParsePoint
                 baseType = TypeNameParser.Parse(parser);
                 extendsParsed = true;
             }
+            else if (iterator.Current.Type == TokenType.Includes)
+            {
+                iterator.NextToken();
+                includes.AddRange(MixinReferenceParser.ParseList(parser));
+            }
         }
 
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
-        return new ClassDeclaration(nameToken.Text, baseType, inheritances, members);
+        return new ClassDeclaration(nameToken.Text, baseType, inheritances, members, includes);
     }
 }

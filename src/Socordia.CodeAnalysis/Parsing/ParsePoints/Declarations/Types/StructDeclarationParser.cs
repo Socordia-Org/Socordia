@@ -1,5 +1,6 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.Core;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
@@ -11,8 +12,13 @@ public sealed class StructDeclarationParser : IParsePoint
         var keywordToken = iterator.Prev;
 
         var nameToken = iterator.Match(TokenType.Identifier);
+        var includes = new List<MixinReference>();
+
+        while (iterator.ConsumeIfMatch(TokenType.Includes))
+            includes.AddRange(MixinReferenceParser.ParseList(parser));
+
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
 
-        return new StructDeclaration(nameToken.Text, null, [], members);
+        return new StructDeclaration(nameToken.Text, null, [], members, includes);
     }
 }

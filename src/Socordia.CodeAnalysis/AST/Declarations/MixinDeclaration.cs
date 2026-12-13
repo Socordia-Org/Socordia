@@ -1,0 +1,33 @@
+using Socordia.CodeAnalysis.AST.TypeNames;
+
+namespace Socordia.CodeAnalysis.AST.Declarations;
+
+// `mixin Equality for class, struct requires IComparable { ... }`. The body holds the declarations a type gains by
+// including the mixin: members in an `implement SELF` block, interfaces, and annotations for the target.
+public class MixinDeclaration : Declaration
+{
+    public MixinDeclaration(Signature signature, List<string> targetKinds, List<TypeName> requirements,
+        List<TypeName> implementations, List<AstNode> members)
+    {
+        Children.Add(signature);
+        Children.Add(members);
+        Properties.Set(nameof(TargetKinds), targetKinds);
+        Properties.Set(nameof(Requirements), requirements);
+        Properties.Set(nameof(Implementations), implementations);
+    }
+
+    public Signature Signature => (Signature)Children[0];
+    public string Name => Signature.Name.Name;
+    public IEnumerable<ParameterDeclaration> Parameters => Signature.Parameters;
+
+    // The kinds of type the mixin fits, such as `class` or `struct`. Empty when it fits every kind.
+    public List<string> TargetKinds => Properties.GetOrThrow<List<string>>(nameof(TargetKinds));
+
+    // What the target must already provide, such as an interface it implements.
+    public List<TypeName> Requirements => Properties.GetOrThrow<List<TypeName>>(nameof(Requirements));
+
+    // The interfaces the target gains by including the mixin.
+    public List<TypeName> Implementations => Properties.GetOrThrow<List<TypeName>>(nameof(Implementations));
+
+    public IEnumerable<AstNode> Members => Children.Skip(1);
+}

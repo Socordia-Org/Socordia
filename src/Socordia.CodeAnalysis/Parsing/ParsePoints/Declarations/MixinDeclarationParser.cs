@@ -1,0 +1,111 @@
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Core;
+
+namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
+
+// `mixin Name(parameters) for class, struct requires IComparable { annotations, implements, implement SELF, members }`.
+public sealed class MixinDeclarationParser : IParsePoint
+{
+    public static AstNode Parse(TokenIterator iterator, Parser parser)
+    {
+        var nameToken = iterator.Match(TokenType.Identifier);
+        var parameters = new List<ParameterDeclaration>();
+
+        if (iterator.ConsumeIfMatch(TokenType.OpenParen))
+            parameters = ParameterDeclarationParser.ParseList(parser);
+
+        var targetKinds = new List<string>();
+
+        if (iterator.ConsumeIfMatch(TokenType.For))
+        {
+            do
+            {
+                targetKinds.Add(ParseTargetKind(parser));
+            } while (iterator.ConsumeIfMatch(TokenType.Comma));
+        }
+
+        var requirements = new List<TypeName>();
+
+        while (iterator.ConsumeIfMatch(TokenType.Requires))
+            requirements.AddRange(ParsingHelpers.ParseSeperated(parser, TokenType.Semicolon, TypeNameParser.Parse));
+
+        var implementations = new List<TypeName>();
+        var members = new List<AstNode>();
+
+        var annotations = ParseBody(parser, implementations, members);
+
+        var signature = new Signature(new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) },
+            new SimpleTypeName("none"), parameters, []);
+
+        var mixin = new MixinDeclaration(signature, targetKinds, requirements, implementations, members);
+        mixin.Annotations.AddRange(annotations);
+
+        return mixin;
+    }
+
+    // The body holds the annotations for the target, the interfaces the target gains, and the declarations to
+    // generate. An annotation that starts the body belongs to the target; later ones belong to the member below it.
+    private static List<Annotation> ParseBody(Parser parser, List<TypeName> implementations, List<AstNode> members)
+    {
+        parser.Iterator.Match(TokenType.OpenCurly);
+
+        var annotations = new List<Annotation>();
+        _ = AnnotationParser.TryParse(parser, out annotations);
+
+        while (!parser.Iterator.IsMatch(TokenType.CloseCurly) && !parser.Iterator.IsMatch(TokenType.EOF))
+        {
+            if (parser.Iterator.IsMatch(TokenType.Implements))
+            {
+                parser.Iterator.NextToken();
+                implementations.AddRange(ParsingHelpers.ParseSeperated(parser, TokenType.Semicolon,
+                    TypeNameParser.Parse));
+            }
+            else if (parser.Iterator.IsMatch(TokenType.Implement))
+            {
+                // `implement SELF { ... }`: the members are generated for the type that includes the mixin.
+                parser.Iterator.NextToken();
+                members.Add(ImplementationDeclarationParser.Parse(parser.Iterator, parser));
+            }
+            else
+            {
+                members.Add(TypeMemberParser.Parse(parser.Iterator, parser));
+            }
+        }
+
+        parser.Iterator.Match(TokenType.CloseCurly);
+
+        return annotations;
+    }
+
+    // `class`, `struct`, `union`, `enum` or `interface` in the `for` clause.
+    private static string ParseTargetKind(Parser parser)
+    {
+        var token = parser.Iterator.Current;
+
+        var kind = token.Type switch
+        {
+            TokenType.Class => "class",
+            TokenType.Struct => "struct",
+            TokenType.Union => "union",
+            TokenType.Enum => "enum",
+            TokenType.Interface => "interface",
+            _ => null
+        };
+
+        if (kind is null)
+        {
+            parser.AddError($"Expected a kind of type such as 'class', but got '{token.Text}'");
+
+            if (!parser.Iterator.IsMatch(TokenType.EOF))
+                parser.Iterator.NextToken();
+
+            return "class";
+        }
+
+        parser.Iterator.NextToken();
+
+        return kind;
+    }
+}

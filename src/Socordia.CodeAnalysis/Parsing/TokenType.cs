@@ -158,6 +158,8 @@ public enum TokenType
 
     [Keyword("macro")] Macro,
 
+    [Keyword("mixin")] Mixin,
+
     [Keyword("let")] Let,
 
     [Keyword("prop")] Property,
@@ -167,6 +169,10 @@ public enum TokenType
     [Keyword("extends")] Extends,
 
     [Keyword("implements")] Implements,
+
+    [Keyword("includes")] Includes,
+
+    [Keyword("requires")] Requires,
 
     [Keyword("enum")] Enum,
 

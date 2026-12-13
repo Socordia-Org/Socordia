@@ -34,6 +34,7 @@ public sealed partial class Parser
         AddDeclarationParsePoint<VariableStatementParser>(TokenType.Let);
 
         AddDeclarationParsePoint<MacroDeclarationParser>(TokenType.Macro);
+        AddDeclarationParsePoint<MixinDeclarationParser>(TokenType.Mixin);
         /*  AddDeclarationParsePoint<ConstructorDeclarationParser>(TokenType.Constructor);
           AddDeclarationParsePoint<DestructorDeclaration>(TokenType.Destructor);
           */
