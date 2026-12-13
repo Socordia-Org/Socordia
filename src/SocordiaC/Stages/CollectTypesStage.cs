@@ -5,6 +5,7 @@ using Cilica.IR.Utils;
 using Flo;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.Compilation;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Listeners;
@@ -60,9 +61,10 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             .With(new CollectImplementationsListener())
             .ToListener();
 
+        // A macro's quoted body is a template, not code of this module: its `let` is no global variable.
         foreach (var tree in context.Trees)
         {
-            foreach (var decl in tree.Declarations.Children)
+            foreach (var decl in tree.Declarations.Children.Where(d => d is not MacroDeclaration))
             {
                 secondPhasePipeline.Listen(context, decl);
             }

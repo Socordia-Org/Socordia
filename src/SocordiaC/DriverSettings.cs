@@ -12,4 +12,24 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     // Namespace the types of the referenced assembly were compiled into (its --root-namespace).
     [CommandLine.Option("reference-namespace", Separator = ';', HelpText = "Namespace of each referenced assembly.")]
     public IEnumerable<string>? ReferenceNamespaces { get; set; } = new List<string>();
+
+    // The modules of the base library, imported into every compilation, so their units, rules and macros need no
+    // `import`. They only take effect when the base library is referenced.
+    public static readonly IReadOnlyList<string> DefaultImports =
+        ["Socordia.Base", "Socordia.Base.Units", "Socordia.Base.Macros"];
+
+    [CommandLine.Option("no-default-imports", HelpText = "Do not import Socordia.Base, Socordia.Base.Units and Socordia.Base.Macros.")]
+    public bool NoDefaultImports { get; set; }
+
+    // The referenced namespaces with the default imports added, unless they are turned off.
+    public IEnumerable<string> EffectiveReferenceNamespaces()
+    {
+        var namespaces = (ReferenceNamespaces ?? []).ToList();
+        if (!NoDefaultImports)
+        {
+            namespaces.AddRange(DefaultImports.Where(ns => !namespaces.Contains(ns)));
+        }
+
+        return namespaces;
+    }
 }

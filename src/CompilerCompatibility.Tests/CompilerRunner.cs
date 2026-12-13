@@ -9,6 +9,51 @@ public static class CompilerRunner
 
     public static string Compile(string sourceFile) => Compile(sourceFile, null, null, null);
 
+    // The base library's sources in the repository, so a test can compile the real Socordia.Base.
+    public static string[] BaseLibrarySources { get; } = Directory
+        .GetFiles(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base")),
+            "*.scs", SearchOption.AllDirectories)
+        .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
+                    && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+        .ToArray();
+
+    // Compiles several sources with the given extra compiler arguments and returns the output path.
+    public static string CompileWith(IEnumerable<string> sources, params string[] arguments)
+    {
+        var output = Path.Combine(Path.GetTempPath(), $"scc_{Guid.NewGuid():N}.dll");
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        psi.ArgumentList.Add(CompilerDll);
+        foreach (var source in sources)
+        {
+            psi.ArgumentList.Add(source);
+        }
+
+        foreach (var argument in arguments)
+        {
+            psi.ArgumentList.Add(argument);
+        }
+
+        psi.ArgumentList.Add("--output-path");
+        psi.ArgumentList.Add(output);
+
+        using var proc = System.Diagnostics.Process.Start(psi)!;
+        var stdout = proc.StandardOutput.ReadToEndAsync();
+        var stderr = proc.StandardError.ReadToEnd();
+        proc.WaitForExit();
+
+        if (proc.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"SocordiaC failed: {stderr}{stdout.Result}");
+        }
+
+        return output;
+    }
+
     // reference: a compiled assembly to link against; referenceNamespace: the namespace it was compiled into.
     // rootNamespace: fixed namespace for the output, so a consumer can name it. Random when null.
     public static string Compile(string sourceFile, string? reference, string? referenceNamespace,

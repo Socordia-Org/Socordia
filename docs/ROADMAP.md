@@ -206,6 +206,8 @@ Schritte:
 
 Entschieden: Jede Pixel-Umrechnung verlangt die dpi explizit. Es gibt keinen Standardwert (z. B. 96 dpi).
 
+Umgesetzt: Die Module `Socordia.Base`, `Socordia.Base.Units` und `Socordia.Base.Macros` werden standardmäßig importiert. Ein Programm, das die Basisbibliothek referenziert, nutzt deren Units, Regeln und Makros ohne `import` und ohne `--reference-namespace`. Mit `--no-default-imports` lässt sich das abschalten.
+
 ## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (geplant)
 
 Ziel: `async` und `await` in Socordia, abgebildet auf die Runtime-Async-Unterstützung von .NET 11.

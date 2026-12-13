@@ -68,7 +68,7 @@ public class Driver
         }
 
         Utils.ReferenceNamespaces.Clear();
-        Utils.ReferenceNamespaces.AddRange(settings.ReferenceNamespaces ?? []);
+        Utils.ReferenceNamespaces.AddRange(settings.EffectiveReferenceNamespaces());
 
         var version = ToFullVersion(settings.Version);
         Utils.RootNamespace = settings.RootNamespace ?? string.Empty;
