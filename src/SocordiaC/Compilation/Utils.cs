@@ -13,20 +13,9 @@ namespace SocordiaC.Compilation;
 
 public static partial class Utils
 {
-    private static readonly Dictionary<string, TypeDesc> Primities = new()
-    {
-        ["none"] = PrimType.Void,
-        ["obj"] = PrimType.Object,
-        ["bool"] = PrimType.Bool,
-        ["string"] = PrimType.String,
-        ["char"] = PrimType.Char,
-        ["i8"] = PrimType.Byte,
-        ["i16"] = PrimType.Int16,
-        ["i32"] = PrimType.Int32,
-        ["i64"] = PrimType.Int64,
-        ["f32"] = PrimType.Single,
-        ["f64"] = PrimType.Double
-    };
+    // The primitive type names of the language. `TypeDeducer` carries the same table for its own lookups, so the two
+    // cannot drift apart any more: `u8`, `u16`, `u32` and `u64` were missing here, and `i8` was mapped to `Byte`.
+    private static System.Collections.Immutable.ImmutableDictionary<string, PrimType> Primities => TypeDeducer.TypenameTable;
 
     public static TypeDesc? GetTypeFromNode(TypeName node, TypeDef containingType)
     {

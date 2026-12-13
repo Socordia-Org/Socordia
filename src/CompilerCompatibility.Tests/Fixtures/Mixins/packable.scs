@@ -1,0 +1,48 @@
+// `Packable` writes the fields of an instance into bytes and reads them back into another instance.
+
+public class Record includes Packable
+{
+    let Id: i32;
+    let Size: f64;
+    let Name: string;
+    let Flag: bool;
+}
+
+public struct Point includes Packable
+{
+    let X: i32;
+    let Y: i32;
+}
+
+func packedRecord() -> u8[]
+{
+    let record = Record::new(7, 2.5, "abc", true);
+    return record.Pack();
+}
+
+// A class has no parameterless constructor, so the instance that receives the bytes is built with the fields it will
+// overwrite. `Unpack` writes every field, so the values do not matter.
+func emptyRecord() -> Record
+{
+    return Record::new(0, 0.0, "", false);
+}
+
+func roundTripRecord() -> bool
+{
+    let record = Record::new(7, 2.5, "abc", true);
+    let copy = emptyRecord();
+    copy.Unpack(record.Pack());
+
+    return copy.Id == 7 && copy.Size == 2.5 && copy.Name == "abc" && copy.Flag;
+}
+
+func roundTripStruct() -> i32
+{
+    let point = Point::new(3, 4);
+    let copy = Point::new();
+    copy.Unpack(point.Pack());
+
+    return copy.X * 10 + copy.Y;
+}
+
+func main() { }

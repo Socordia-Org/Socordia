@@ -46,11 +46,15 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
 
             if (type != value.ResultType)
             {
-                // Storing a mismatched value would fail IR verification and hide this error, so stop here.
-                var expectedName = node.Type is UnitTypeName unitName ? "unit " + unitName.Unit.Name : node.Type.ToString();
-                var actual = value.ResultType.Name;
-                node.Type.AddError($"Type mismatch: declared '{expectedName}' but value is '{actual}'");
-                return;
+                // A value of a derived type fits the declared base type, `MemoryStream` into `Stream` for instance.
+                if (!ImplicitTypeCastTable.CanAssignTo(value.ResultType, type))
+                {
+                    // Storing a mismatched value would fail IR verification and hide this error, so stop here.
+                    var expectedName = node.Type is UnitTypeName unitName ? "unit " + unitName.Unit.Name : node.Type.ToString();
+                    var actual = value.ResultType.Name;
+                    node.Type.AddError($"Type mismatch: declared '{expectedName}' but value is '{actual}'");
+                    return;
+                }
             }
         }
         else

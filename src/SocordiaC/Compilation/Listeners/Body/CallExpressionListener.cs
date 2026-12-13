@@ -154,7 +154,8 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         }
 
         // Emitted right away, so the value belongs to the calling method.
-        CallInstruction = context.Builder.CreateCall(candidates[0], argList);
+        CallInstruction = context.Builder.CreateCall(
+            PickBest(candidates, argList.Select(a => a.ResultType).ToArray(), 0)!, argList);
         return true;
     }
 
@@ -185,7 +186,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             .Where(m => m.ParamSig.Count == argList.Length + 1)
             .Where(m => m.ParamSig
                 .Skip(1)
-                .Zip(argList, (parameter, argument) => parameter.Type.IsAssignableTo(argument.ResultType))
+                .Zip(argList, (parameter, argument) => ImplicitTypeCastTable.CanAssignTo(argument.ResultType, parameter.Type))
                 .All(matches => matches))
             .ToArray();
 
@@ -195,7 +196,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             return true;
         }
 
-        var target = candidates[0];
+        var target = PickBest(candidates, argList.Select(a => a.ResultType).ToArray(), 1)!;
 
         // A member of a struct receives a managed pointer to the value instead of the value. A variable provides that
         // pointer directly; everything else is a copy, so it is written into a local the call can take the pointer of.
@@ -253,12 +254,32 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
     // A constructor's signature carries the receiver first, so one more parameter than arguments is expected.
     private static MethodDesc? FindConstructor(TypeDesc type, Value[] args)
     {
-        return type.Methods
+        var candidates = type.Methods
             .Where(m => m.IsConstructor && m.ParamSig.Count == args.Length + 1)
-            .FirstOrDefault(m => m.ParamSig
+            .Where(m => m.ParamSig
                 .Skip(1)
-                .Zip(args, (parameter, argument) => parameter.Type.IsAssignableTo(argument.ResultType))
-                .All(matches => matches));
+                .Zip(args, (parameter, argument) => ImplicitTypeCastTable.CanAssignTo(argument.ResultType, parameter.Type))
+                .All(matches => matches))
+            .ToArray();
+
+        return PickBest(candidates, args.Select(a => a.ResultType).ToArray(), 1);
+    }
+
+    // Overload resolution: an overload whose parameters match the arguments exactly wins over one that only accepts them
+    // through a conversion. Without that, `writer.Write(value)` would reach `Write(double)` for an `i32` argument,
+    // because an `i32` converts to a `double` as well and the first overload of the type would be taken.
+    private static MethodDesc? PickBest(MethodDesc[] candidates, TypeDesc[] arguments, int receiverCount)
+    {
+        if (candidates.Length == 0)
+        {
+            return null;
+        }
+
+        return candidates.FirstOrDefault(m => m.ParamSig
+                   .Skip(receiverCount)
+                   .Zip(arguments, (parameter, argument) => parameter.Type == argument)
+                   .All(exact => exact))
+               ?? candidates[0];
     }
 
     private static MethodDesc[] GetStaticMethodCandidates(CallExpression node, IEnumerable<Value> args, TypeDesc type)
@@ -268,7 +289,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             .Where(m => m.ParamSig.Count == node.Arguments.Count())
             .Where(m => m.ParamSig.Zip(
                 args,
-                (p, a) => p.Type.IsAssignableTo(a.ResultType)).All(x => x)).ToArray();
+                (p, a) => ImplicitTypeCastTable.CanAssignTo(a.ResultType, p.Type)).All(x => x)).ToArray();
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, CallExpression node)

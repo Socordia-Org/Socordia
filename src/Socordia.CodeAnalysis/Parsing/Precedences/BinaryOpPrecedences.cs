@@ -33,7 +33,8 @@ public enum BinaryOpPrecedences
 
     Dot = 13, // .
 
-    // `::` binds tighter than `.`, so `Type::new(...).Member()` reads as `(Type::new(...)).Member()` and not as a member
-    // of the call result the type would be joined with.
-    FunctionCalls = 14 // ::
+    // `::` binds like `.` and is left-associative, so both chains read the way they are written:
+    // `System.IO.BinaryWriter::new(...)` is `((System.IO).BinaryWriter)::new(...)`, a qualified type and its static
+    // member, and `Type::new(...).Member()` is `(Type::new(...)).Member()`, a member of the new instance.
+    FunctionCalls = Dot // ::
 }

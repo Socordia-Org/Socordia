@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Parsing;
@@ -310,7 +311,7 @@ public sealed class MixinExpander(List<Message> messages)
 
     // The original mixin declaration and the copy generated for one target, or null after reporting an error.
     private (MixinDeclaration Original, MixinDeclaration Generated)? Generate(MixinReference reference,
-        string targetName, string? kind, IReadOnlyList<string>? fields, string documentText)
+        string targetName, string? kind, IReadOnlyList<MixinField>? fields, string documentText)
     {
         if (!_mixins.TryGetValue(reference.Name, out var mixin))
         {
@@ -335,7 +336,7 @@ public sealed class MixinExpander(List<Message> messages)
     // Parses the mixin declaration with `SELF` and the `$`-placeholders of the parameters replaced, so the result is
     // the code the type asked for.
     private MixinDeclaration? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
-        IReadOnlyList<string>? fields, string documentText)
+        IReadOnlyList<MixinField>? fields, string documentText)
     {
         var source = Regex.Replace(mixin.Source, @"\bSELF\b", targetName);
 
@@ -403,12 +404,17 @@ public sealed class MixinExpander(List<Message> messages)
     }
 
     // The fields of a type, which a mixin can compare or hash without knowing the type: the targets of `$fields`.
-    private static IReadOnlyList<string> FieldsOf(ClassDeclaration type) =>
-        type.Children.OfType<VariableStatement>().Select(field => field.Name).ToList();
+    private static IReadOnlyList<MixinField> FieldsOf(ClassDeclaration type) =>
+        type.Children.OfType<VariableStatement>()
+            .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type)))
+            .ToList();
+
+    // The declared type of a field as it is written, so a mixin can pick a member by that type.
+    private static string TypeText(TypeName type) => type.ToString();
 
     // The fields the type will have once all its mixins are applied: the ones it declares and the ones the mixins of
     // its `includes` clause bring. A mixin body reads them while it is expanded, so they are collected up front.
-    private IReadOnlyList<string> PlannedFields(ClassDeclaration type)
+    private IReadOnlyList<MixinField> PlannedFields(ClassDeclaration type)
     {
         var fields = FieldsOf(type).ToList();
 
@@ -424,8 +430,8 @@ public sealed class MixinExpander(List<Message> messages)
 
             foreach (var field in mixin.Declaration.Members.OfType<VariableStatement>())
             {
-                if (!fields.Contains(field.Name))
-                    fields.Add(field.Name);
+                if (fields.All(existing => existing.Name != field.Name))
+                    fields.Add(new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type)));
             }
         }
 
@@ -435,7 +441,7 @@ public sealed class MixinExpander(List<Message> messages)
     // Repeats a `$fields { … }` block once per field, with `$field` replaced by the name of the field. A separator
     // between the repetitions, written as `$fields(", ") { … }`, stands between them, which builds a list of fields
     // for a call or an array.
-    private static string RepeatPerField(string source, IReadOnlyList<string> fields)
+    private static string RepeatPerField(string source, IReadOnlyList<MixinField> fields)
     {
         var result = new System.Text.StringBuilder();
         var index = 0;
@@ -488,7 +494,7 @@ public sealed class MixinExpander(List<Message> messages)
                 if (field > 0 && separator is not null)
                     result.Append(separator);
 
-                result.Append(block.Replace("$field", fields[field]));
+                result.Append(PerField(block, fields[field]));
             }
 
             index = close + 1;
@@ -496,6 +502,36 @@ public sealed class MixinExpander(List<Message> messages)
 
         return result.ToString();
     }
+
+    // Substitutes the placeholders that describe a single field inside a `$fields` block. `$fieldRead` stands for the
+    // member of `System.IO.BinaryReader` that reads a value of the field's type, so a mixin can pack and unpack a field
+    // without knowing its type. `$fieldRead` is replaced first, because `$field` is a prefix of it.
+    private static string PerField(string block, MixinField field) =>
+        block.Replace("$fieldRead", ReaderOf(field.TypeName) ?? "$fieldRead")
+            .Replace("$field", field.Name);
+
+    // The `BinaryReader` member for a declared field type. A type without one keeps the marker, so the compiler reports
+    // it at that place instead of silently writing nothing.
+    private static string? ReaderOf(string typeName) => typeName switch
+    {
+        "bool" => "ReadBoolean()",
+        "u8" => "ReadByte()",
+        "i8" => "ReadSByte()",
+        "i16" => "ReadInt16()",
+        "u16" => "ReadUInt16()",
+        "i32" => "ReadInt32()",
+        "u32" => "ReadUInt32()",
+        "i64" => "ReadInt64()",
+        "u64" => "ReadUInt64()",
+        "f32" => "ReadSingle()",
+        "f64" => "ReadDouble()",
+        "char" => "ReadChar()",
+        "string" => "ReadString()",
+        _ => null
+    };
+
+    // A field of a type, with the name it is declared with and the type as it is written.
+    private sealed record MixinField(string Name, string TypeName);
 
     // The separator of a `$fields("…")` marker, read from the text after it, or null when there is none. The position
     // moves past the separator, so the block is looked for after it.

@@ -2,50 +2,25 @@ using Cilica.AsmIO;
 
 namespace SocordiaC.Compilation;
 
+// Decides whether a value of one type can be stored where another type is expected: an argument of a call, a field, a
+// local variable. The rule is the one the IR accepts, which is not the stack compatibility of the runtime: `true` does
+// not fit an `i32` even though both are an integer on the stack, and a number is not widened implicitly either. What
+// does fit is a reference of a derived type where the base is expected.
 public static class ImplicitTypeCastTable
 {
-    private static readonly Dictionary<TypeDesc, TypeDesc[]> CastMap = new();
-
-    static ImplicitTypeCastTable()
+    // `from` is the type of the value, `target` the one the place expects. Both are `TypeDesc`, because a primitive is
+    // not a `TypeDef`.
+    public static bool CanAssignTo(TypeDesc from, TypeDesc target)
     {
-        CastMap.Add(PrimType.SByte, [PrimType.UInt16, PrimType.UInt32, PrimType.UInt64]);
-        CastMap.Add(PrimType.UInt16, [PrimType.UInt32, PrimType.UInt64]);
-        CastMap.Add(PrimType.UInt32, [PrimType.UInt64]);
-
-        CastMap.Add(PrimType.Byte, [PrimType.Int16, PrimType.Int32, PrimType.Int64, PrimType.Single]);
-        CastMap.Add(PrimType.Int16, [PrimType.Int32, PrimType.Int64, PrimType.Single, PrimType.Double]);
-        CastMap.Add(PrimType.Int32, [PrimType.Int64, PrimType.Double]);
-    }
-
-    public static bool IsAssignableTo(this TypeDef type, TypeDef toCast)
-    {
-        if (type == toCast)
+        if (from == target)
         {
             return true;
         }
 
-        /* if (toCast.IsUnitType())
-         {
-             return IsAssignableTo(type, ut.BaseTypes[0]);
-         }*/
-
-        if (HasImplicitCastOperator(type, toCast))
-        {
-            return true;
-        }
-
-        if (CastMap.TryGetValue(toCast, out var value))
-        {
-            return value.Contains(type);
-        }
-
-        return toCast == PrimType.Object;
-    }
-
-    private static bool HasImplicitCastOperator(TypeDesc type, TypeDesc toCast)
-    {
-        var result = type.TryGetOperator("implicit", out var method, type);
-
-        return result && method?.ReturnType == toCast;
+        // A derived type fits the base it derives from: `MemoryStream` into a `Stream` parameter. A conversion the IR
+        // does not emit — a box into `obj`, a widening number, a call to an `implicit` operator — is not accepted here,
+        // because the call would fail verification afterwards and hide the real error. A value type reaches `object`
+        // only through a box, so it takes that path as well.
+        return from is TypeDef { IsValueType: false } declared && declared.Inherits(target);
     }
 }
