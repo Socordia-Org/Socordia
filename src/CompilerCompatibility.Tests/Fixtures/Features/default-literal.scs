@@ -1,0 +1,33 @@
+// `default` without a type takes the type of the place the value is stored in, `default(Type)` names it. Both are the
+// zeroed value of the runtime: `0` for a number, `none` for a reference.
+
+public struct Pair
+{
+    let Left: i32;
+    let Right: i32;
+}
+
+func fromDeclaredType() -> i32
+{
+    let x: i32 = default;
+    return x;
+}
+
+func fromReturnType() -> i32
+{
+    return default;
+}
+
+func withTypedDefault() -> i32
+{
+    let x: i32 = default(i32);
+    return x + 3;
+}
+
+func typedStructDefault() -> i32
+{
+    let p = default(Pair);
+    return 1;
+}
+
+func main() { }

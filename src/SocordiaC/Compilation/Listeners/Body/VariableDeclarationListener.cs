@@ -12,13 +12,9 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
 {
     protected override void ListenToNode(BodyCompilation context, VariableStatement node)
     {
-        var value = Utils.CreateValue(node.Initializer, context);
-        if (value is Instruction { Block: null } instr)
-        {
-            context.Builder.Emit(instr);
-        }
-
-        TypeDesc type;
+        // The declared type is resolved before the value, so `default` and other values that leave the type open can
+        // take it.
+        TypeDesc? declared = null;
         if (node.Type is not NoTypeName)
         {
             // Aliases are resolved here because the module-level lookup has no scope to find them in.
@@ -27,7 +23,19 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
                 ? alias!
                 : node.Type;
 
-            type = Utils.GetTypeFromNode(declaredNode, context.Driver.Compilation.Module)!;
+            declared = Utils.GetTypeFromNode(declaredNode, context.Driver.Compilation.Module)!;
+        }
+
+        var value = Utils.CreateValue(node.Initializer, context, expected: declared);
+        if (value is Instruction { Block: null } instr)
+        {
+            context.Builder.Emit(instr);
+        }
+
+        TypeDesc type;
+        if (declared is not null)
+        {
+            type = declared;
 
             // A unit group declares its base unit, so a value in another unit of the group is converted to it.
             if (type is TypeDef declaredUnit && declaredUnit.IsUnitType() && value.ResultType is TypeDef valueUnit
@@ -39,9 +47,9 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
             if (type != value.ResultType)
             {
                 // Storing a mismatched value would fail IR verification and hide this error, so stop here.
-                var declared = node.Type is UnitTypeName unitName ? "unit " + unitName.Unit.Name : node.Type.ToString();
+                var expectedName = node.Type is UnitTypeName unitName ? "unit " + unitName.Unit.Name : node.Type.ToString();
                 var actual = value.ResultType.Name;
-                node.Type.AddError($"Type mismatch: declared '{declared}' but value is '{actual}'");
+                node.Type.AddError($"Type mismatch: declared '{expectedName}' but value is '{actual}'");
                 return;
             }
         }

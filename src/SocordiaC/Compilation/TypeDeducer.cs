@@ -55,7 +55,8 @@ public static class TypeDeducer
 
         if (node is DefaultLiteral defaultLiteral)
         {
-            return TypenameTable[defaultLiteral.Type!.ToString()];
+            // `default` without a type takes the type of the place it is stored in, which is not known here.
+            return defaultLiteral.Type is null ? null : TypenameTable[defaultLiteral.Type.ToString()];
         }
 
         node.AddError("Cannot deduce type");

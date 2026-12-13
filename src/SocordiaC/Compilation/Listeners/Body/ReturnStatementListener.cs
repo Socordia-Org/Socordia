@@ -10,7 +10,8 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
 {
     protected override void ListenToNode(BodyCompilation context, ReturnStatement node)
     {
-        var value = Utils.CreateValue(node.Value, context);
+        // The return type is the type a `default` without one takes.
+        var value = Utils.CreateValue(node.Value, context, expected: context.Method.ReturnType);
 
         // `none` means "no value". It is valid only in a function that returns none.
         var returnsNone = context.Method.ReturnType.Kind == PrimType.Void.Kind;

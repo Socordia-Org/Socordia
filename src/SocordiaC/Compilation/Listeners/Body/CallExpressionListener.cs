@@ -10,7 +10,9 @@ namespace SocordiaC.Compilation.Listeners.Body;
 
 public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation, AstNode, CallExpression>
 {
-    public Instruction CallInstruction;
+    // The value of the call, or an instruction that still has to be emitted. Null when the call was reported as an
+    // error, in which case the caller stands in `none`.
+    public Value? CallInstruction;
 
     protected override void ListenToNode(BodyCompilation context, CallExpression node)
     {
@@ -53,9 +55,9 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             return;
         }
 
-        if (shouldEmit && CallInstruction.Block == null)
+        if (shouldEmit && CallInstruction is Instruction { Block: null } instruction)
         {
-            context.Builder.Emit(CallInstruction);
+            context.Builder.Emit(instruction);
         }
     }
 
@@ -115,6 +117,14 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
             if (ctor is null)
             {
+                // A value type has a default value even when it declares no parameterless constructor, so `T::new()`
+                // is the same zeroed value as `default(T)`, which is what the runtime does for a struct.
+                if (argList.Length == 0 && type.IsValueType)
+                {
+                    CallInstruction = context.Builder.CreateDefaultOf(type);
+                    return true;
+                }
+
                 node.AddError($"No constructor of '{type}' matches the given arguments");
                 return true;
             }

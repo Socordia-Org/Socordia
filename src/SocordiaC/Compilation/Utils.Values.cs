@@ -29,14 +29,27 @@ public partial class Utils
         var listener = new CallExpressionListener(false);
         listener.Listen(compilation, call);
 
-        return listener.CallInstruction;
+        // An unknown function or a mismatched overload is reported at the call itself. The call has no value then, so
+        // `none` stands in and the statements around it keep compiling instead of failing on a missing value.
+        return listener.CallInstruction ?? new Undef(PrimType.Void);
     }
 
-    private static Value CreateDefault(DefaultLiteral def, BodyCompilation compilation)
+    // `default` without a type takes the type the value is stored in; `default(Type)` names it. A type may overload
+    // the operator, so a user definition wins over the default value of the runtime.
+    private static Value CreateDefault(DefaultLiteral def, BodyCompilation compilation, TypeDesc? expected)
     {
-        var type = GetTypeFromNode(def.Type, compilation.Driver.Compilation.Module)!;
+        var type = def.Type is null
+            ? expected
+            : GetTypeFromNode(def.Type, compilation.Driver.Compilation.Module);
 
-        if (type.TryGetOperator("default", out var method))
+        if (type is null)
+        {
+            def.AddError("The type of `default` is not known here; write default(Type)");
+
+            return new Undef(PrimType.Void);
+        }
+
+        if (type.TryGetOperator("default", out var method, type))
         {
             return compilation.Builder.CreateCall(method!);
         }
@@ -62,12 +75,13 @@ public partial class Utils
         };
     }
 
-    public static Value CreateValue(AstNode valueNode, BodyCompilation compilation, bool shouldLoad = true)
+    public static Value CreateValue(AstNode valueNode, BodyCompilation compilation, bool shouldLoad = true,
+        TypeDesc? expected = null)
     {
         return valueNode switch
         {
             LiteralNode literal => CreateLiteral(literal.Value),
-            DefaultLiteral def => CreateDefault(def, compilation),
+            DefaultLiteral def => CreateDefault(def, compilation, expected),
             CallExpression call => CreateCall(call, compilation),
             TypeOfExpression typeOf => CreateTypeOf(typeOf, compilation),
             UnaryOperatorExpression unary => CreateUnary(unary, compilation),
