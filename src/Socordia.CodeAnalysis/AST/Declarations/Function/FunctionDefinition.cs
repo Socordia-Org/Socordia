@@ -5,12 +5,16 @@ public class FunctionDefinition : Declaration
     public FunctionDefinition(Signature signature, bool isExpressionBody, Block? body)
     {
         Children.Add(signature);
-        Children.Add(body);
+
+        // A declaration without a body (`virtual func Foo(): i32;`) has no block to add.
+        if (body is not null)
+            Children.Add(body);
+
         Properties.Set(nameof(IsExpressionBody), isExpressionBody);
     }
 
     public bool IsExpressionBody => Properties.GetOrDefault<bool>(nameof(IsExpressionBody));
 
     public Signature Signature => (Signature)Children[0];
-    public Block? Body => (Block?)Children[1];
+    public Block? Body => Children.Count > 1 ? Children[1] as Block : null;
 }

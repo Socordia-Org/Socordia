@@ -15,7 +15,11 @@ public sealed class TypeNameParser
         {
             var (units, operators) = UnitExpressionParser.Parse(iterator);
 
-            return new UnitTypeName(new SimpleTypeName(ParsingUtils.CompositeUnitName(units, operators)));
+            // The span starts at `unit`, so tools can tell a unit type from the `unit` declaration keyword.
+            return new UnitTypeName(new SimpleTypeName(ParsingUtils.CompositeUnitName(units, operators)))
+            {
+                Span = (typeToken.Start, iterator.Prev.End)
+            };
         }
 
         if (iterator.IsMatch(TokenType.Identifier))

@@ -18,6 +18,12 @@ public sealed class CompilationUnit
 
     public static CompilationUnit FromText(string text)
     {
-        return Parser.Parse(new TextFile("inline.sc", text));
+        return FromText("inline.sc", text);
+    }
+
+    // Tools parse text that has not been saved yet, but still need the document to carry its real path.
+    public static CompilationUnit FromText(string documentName, string text)
+    {
+        return Parser.Parse(new TextFile(documentName, text));
     }
 }

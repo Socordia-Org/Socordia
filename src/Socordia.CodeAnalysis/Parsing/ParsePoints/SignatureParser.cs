@@ -12,7 +12,7 @@ public sealed class SignatureParser
         var iterator = parser.Iterator;
 
         var nameToken = iterator.NextToken();
-        var name = new Identifier(nameToken.Text);
+        var name = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
 
         AstNode? returnType = new SimpleTypeName("none");
         iterator.Match(TokenType.OpenParen);
