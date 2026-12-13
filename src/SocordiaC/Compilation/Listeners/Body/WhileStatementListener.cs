@@ -22,7 +22,7 @@ public class WhileStatementListener : Listener<BodyCompilation, AstNode, WhileSt
         context.Tag = new LoopBranches(o2, after); //used for break and continue
 
         context.Builder.SetPosition(body);
-        BodyCompilation.Listener.Listen(context, node.Body);
+        BodyCompilation.ListenWithLocation(context, node.Body);
         o2.SetBranch(condBlk);
         body.SetBranch(condBlk);
 

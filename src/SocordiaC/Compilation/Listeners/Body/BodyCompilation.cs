@@ -2,12 +2,17 @@ using Cilica.AsmIO;
 using Cilica.IR.Utils;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
+using SocordiaC.Compilation;
 using SocordiaC.Compilation.Scoping;
 
 namespace SocordiaC.Compilation.Listeners.Body;
 
 public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder, Scope Scope)
 {
+    // The file the body was written in, and its text. Needed to turn node spans into debug locations.
+    public string SourceName { get; init; } = string.Empty;
+    public string SourceText { get; init; } = string.Empty;
+
     public static readonly CompositeListener<BodyCompilation, AstNode> Listener =
         CompositeListener<BodyCompilation, AstNode>.Build()
             .With(new VariableDeclarationListener())
@@ -19,6 +24,16 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
             .With(new WhileStatementListener())
             .With(new IfStatementListener())
             .ToListener();
+
+    // Compiles a body node. Its source location becomes the location of the instructions it emits, so every
+    // statement gets a sequence point. Only done when debug symbols are requested, so release builds are unchanged.
+    public static void ListenWithLocation(BodyCompilation context, AstNode node)
+    {
+        if (context.Driver.Settings.DebugSymbols && context.SourceText.Length > 0)
+            context.Builder.SetNextDebugLocation(DebugLocations.For(node, context.SourceName, context.SourceText));
+
+        Listener.Listen(context, node);
+    }
 
     public object? Tag { get; set; }
 }

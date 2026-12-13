@@ -31,7 +31,8 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             var builder = new IRBuilder(def.Body!.CreateBlock());
             EmitParameterNullChecks(builder, node, context);
             
-            var bodyCompilation = new BodyCompilation(context, def, builder, scope);
+            var (sourceName, sourceText) = DebugLocations.SourceOf(context, node);
+            var bodyCompilation = new BodyCompilation(context, def, builder, scope) { SourceName = sourceName, SourceText = sourceText };
 
             if (!node.Children[1].HasChildren)
             {
@@ -42,7 +43,18 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             }
             else
             {
-                BodyCompilation.Listener.Listen(bodyCompilation, node);
+                if (node.IsExpressionBody || node.Body is null)
+                {
+                    BodyCompilation.ListenWithLocation(bodyCompilation, node);
+                }
+                else
+                {
+                    // Each statement of a block body gets its own location, so it becomes its own sequence point.
+                    foreach (var statement in node.Body.Children.ToList())
+                    {
+                        BodyCompilation.ListenWithLocation(bodyCompilation, statement);
+                    }
+                }
 
                 if (node.IsExpressionBody && def.ReturnType == PrimType.Void)
                 {

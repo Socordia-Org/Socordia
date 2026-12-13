@@ -15,12 +15,12 @@ public class IfStatementListener : Listener<BodyCompilation, AstNode, IfStatemen
 
         cond = NegateCondition(cond);
         context.Builder.ForkIf(cond, (builder, block) => {
-            BodyCompilation.Listener.Listen(context with { Builder = builder }, node.Body);
+            BodyCompilation.ListenWithLocation(context with { Builder = builder }, node.Body);
         });
 
         if (node.ElseBlock.HasChildren)
         {
-            BodyCompilation.Listener.Listen(context, node.ElseBlock);
+            BodyCompilation.ListenWithLocation(context, node.ElseBlock);
         }
     }
 

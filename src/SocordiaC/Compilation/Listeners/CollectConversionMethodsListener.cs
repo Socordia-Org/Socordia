@@ -50,9 +50,10 @@ public class CollectConversionMethodsListener : Listener<Driver, AstNode, RulesD
         scope.Add(new ParameterScopeItem { Name = method.Body!.Args[0].Name, Arg = method.Body.Args[0], Parameter = method.Params[0] });
 
         var builder = new IRBuilder(method.Body.CreateBlock());
-        var bodyCompilation = new BodyCompilation(context, method, builder, scope);
+        var (sourceName, sourceText) = DebugLocations.SourceOf(context, rule);
+        var bodyCompilation = new BodyCompilation(context, method, builder, scope) { SourceName = sourceName, SourceText = sourceText };
 
-        BodyCompilation.Listener.Listen(bodyCompilation, rule.Body);
+        BodyCompilation.ListenWithLocation(bodyCompilation, rule.Body);
 
         if (!IsTerminated(builder.Block))
         {
