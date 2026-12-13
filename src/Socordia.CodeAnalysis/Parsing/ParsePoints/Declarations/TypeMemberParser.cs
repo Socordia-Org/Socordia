@@ -1,4 +1,4 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
@@ -38,6 +38,18 @@ public sealed class TypeMemberParser : IParsePoint
         else if (iterator.IsMatch(TokenType.Property))
         {
             declaration = ParseProperty(iterator, parser);
+        }
+        else if (iterator.IsMatch(TokenType.Dollar))
+        {
+            // A placeholder declaration of a mixin, `$rule(write, i32) { … }`: the expander reads it from the source
+            // text and removes it, so the parser only has to keep the declaration parseable. The `$` and the name are
+            // consumed here, because the member parser peeks at the token instead of letting the dispatcher consume it.
+            iterator.Match(TokenType.Dollar);
+            iterator.Match(TokenType.Identifier);
+
+            parser.SkipPlaceholderArguments();
+
+            return new EmptyNode();
         }
         else
         {

@@ -338,7 +338,8 @@ public sealed class MixinExpander(List<Message> messages)
     private MixinDeclaration? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
         IReadOnlyList<MixinField>? fields, string documentText)
     {
-        var source = Regex.Replace(mixin.Source, @"\bSELF\b", targetName);
+        var rules = RulesOf(mixin.Source);
+        var source = Regex.Replace(WithoutRules(mixin.Source), @"\bSELF\b", targetName);
 
         // `$fields { … }` stands once per field of the target type. Without the declaration of the type there are no
         // fields to repeat, so a mixin that needs them is reported instead of generating nothing.
@@ -351,7 +352,7 @@ public sealed class MixinExpander(List<Message> messages)
                 return null;
             }
 
-            source = RepeatPerField(source, fields);
+            source = RepeatPerField(source, fields, rules);
         }
         var parameters = mixin.Declaration.Parameters.ToList();
 
@@ -441,7 +442,8 @@ public sealed class MixinExpander(List<Message> messages)
     // Repeats a `$fields { … }` block once per field, with `$field` replaced by the name of the field. A separator
     // between the repetitions, written as `$fields(", ") { … }`, stands between them, which builds a list of fields
     // for a call or an array.
-    private static string RepeatPerField(string source, IReadOnlyList<MixinField> fields)
+    private static string RepeatPerField(string source, IReadOnlyList<MixinField> fields,
+        IReadOnlyList<MixinRule> rules)
     {
         var result = new System.Text.StringBuilder();
         var index = 0;
@@ -494,7 +496,7 @@ public sealed class MixinExpander(List<Message> messages)
                 if (field > 0 && separator is not null)
                     result.Append(separator);
 
-                result.Append(PerField(block, fields[field]));
+                result.Append(PerField(block, fields[field], rules));
             }
 
             index = close + 1;
@@ -503,237 +505,202 @@ public sealed class MixinExpander(List<Message> messages)
         return result.ToString();
     }
 
-    // Substitutes the placeholders that describe a single field inside a `$fields` block. `$fieldWrite(writer)` stands
-    // for the statements that write the field to a `System.IO.BinaryWriter` of that name, `$fieldRead(reader)` for the
-    // ones that read it back from a `System.IO.BinaryReader`. A field of a type the runtime writes on its own is
-    // written and read directly; any other field is packed and unpacked by the `Pack` and `Unpack` of its own type,
-    // with the number of bytes in front so the other side knows where the field ends. That way a mixin packs nested
-    // values without knowing a single type, and a field whose type has no `Pack` is reported at the generated member.
-    private static string PerField(string block, MixinField field)
+    // Substitutes the placeholders of one repetition of a `$fields` block. The expander only provides the mechanism:
+    // `$field` is the name of the field, `$code(side, expression)` is replaced by the code the mixin itself declares for
+    // the type of that expression, and `$fieldType`/`$elementType` are the declared types as they are written.
+    private static string PerField(string block, MixinField field, IReadOnlyList<MixinRule> rules)
     {
-        var result = ReplaceMarker(block, "$fieldWrite", field, true);
+        var text = ExpandCodes(block, field, rules);
 
-        result = ReplaceMarker(result, "$fieldRead", field, false);
+        text = text.Replace("$fieldType", field.TypeName);
 
-        return result.Replace("$field", field.Name);
+        var element = ArrayElementOf(field.TypeName);
+
+        text = text.Replace("$elementType", element ?? field.TypeName);
+
+        return text.Replace("$field", field.Name);
     }
 
-    // Replaces every marker of one kind in the block, and leaves it alone when it is not followed by a receiver.
-    private static string ReplaceMarker(string block, string marker, MixinField field, bool write)
+    // Replaces every `$code(side, expression)` with the code of the rule that fits the type of the expression. Inside
+    // an array rule the expression is one element, so `$code` there matches against the element type.
+    private static string ExpandCodes(string text, MixinField field, IReadOnlyList<MixinRule> rules)
     {
         var result = new System.Text.StringBuilder();
         var index = 0;
 
-        while (index < block.Length)
+        while (index < text.Length)
         {
-            var start = block.IndexOf(marker, index, StringComparison.Ordinal);
+            var start = text.IndexOf("$code(", index, StringComparison.Ordinal);
 
             if (start < 0)
             {
-                result.Append(block, index, block.Length - index);
+                result.Append(text, index, text.Length - index);
                 break;
             }
 
-            var after = start + marker.Length;
-            var receiver = ReadMarkerArgument(block, ref after);
+            var close = text.IndexOf(')', start);
 
-            result.Append(block, index, start - index);
-
-            if (receiver is null)
+            if (close < 0)
             {
-                result.Append(marker);
-                index = after;
+                result.Append(text, index, text.Length - index);
+                break;
+            }
+
+            result.Append(text, index, start - index);
+
+            var arguments = text[(start + "$code(".Length)..close]
+                .Split(',', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+            if (arguments.Length != 2)
+            {
+                result.Append(text, start, close + 1 - start);
+                index = close + 1;
                 continue;
             }
 
-            result.Append(write ? FieldWrite(receiver, field) : FieldRead(receiver, field));
-            index = after;
+            var side = arguments[0];
+            var subject = arguments[1].Replace("$field", field.Name);
+
+            if (RuleFor(rules, side, field.TypeName) is not { } rule)
+            {
+                result.Append(text, start, close + 1 - start);
+                index = close + 1;
+                continue;
+            }
+
+            var code = rule.Code.Replace("$value", subject);
+
+            // The code of an array rule repeats per element, so a `$code` inside it applies to the element type.
+            var nested = rule.Types.Contains("*[]") && ArrayElementOf(field.TypeName) is { } element
+                ? field with { TypeName = element }
+                : field;
+
+            result.Append(ExpandCodes(code, nested, rules));
+            index = close + 1;
         }
 
         return result.ToString();
     }
 
-    // The statements that write one field: directly when the runtime writes the type itself, otherwise through the
-    // `Pack` of the type of the field, with the length in front. An array writes its element count first and then every
-    // element, which is a `Pack` of its own for an element type that is packable.
-    private static string FieldWrite(string receiver, MixinField field)
+    // The rule that fits a declared type: an exact type name first, then the array rule, then the rule for any type.
+    private static MixinRule? RuleFor(IReadOnlyList<MixinRule> rules, string side, string type)
     {
-        if (ReaderOf(field.TypeName) is not null)
+        var forSide = rules.Where(rule => rule.Side == side).ToList();
+
+        foreach (var rule in forSide)
         {
-            return $"{receiver}.Write($field);";
+            if (rule.Types.Any(candidate => candidate == type))
+            {
+                return rule;
+            }
         }
 
-        if (ArrayElementOf(field.TypeName) is { } element)
+        if (type.EndsWith("[]", StringComparison.Ordinal)
+            && forSide.FirstOrDefault(rule => rule.Types.Contains("*[]")) is { } array)
         {
-            return ArrayWrite(receiver, field, element);
+            return array;
         }
 
-        return $"let {Packed(field)} = $field.Pack();{Environment.NewLine}"
-               + $"{receiver}.Write({Packed(field)}.Length);{Environment.NewLine}"
-               + $"{receiver}.Write({Packed(field)});";
+        return forSide.FirstOrDefault(rule => rule.Types.Contains("*"));
     }
 
-    // The statements that write every element of an array field.
-    private static string ArrayWrite(string receiver, MixinField field, string element)
-    {
-        var array = Elements(field);
-        var index = IndexOf(field);
-
-        var write = ArrayWriteElement(receiver, field, element, array, index);
-
-        return string.Join(Environment.NewLine,
-            $"let {array} = $field;",
-            $"{receiver}.Write({array}.Length);",
-            $"let mut {index} = 0;",
-            $"while ({index} < {array}.Length) {{",
-            $"    {write}",
-            $"    {index} = {index} + 1;",
-            "}");
-    }
-
-    // One element becomes its value or its own bytes with the length in front, the same way a whole field does.
-    private static string ArrayWriteElement(string receiver, MixinField field, string element, string array, string index)
-    {
-        if (ReaderOf(element) is not null)
-        {
-            return $"{receiver}.Write({array}[{index}]);";
-        }
-
-        var bytes = Packed(field);
-
-        return $"let {bytes} = {array}[{index}].Pack();{Environment.NewLine}"
-               + $"    {receiver}.Write({bytes}.Length);{Environment.NewLine}"
-               + $"    {receiver}.Write({bytes});";
-    }
-
-    // The statements that read one field. A field of an own type is read into a copy that is written back afterwards,
-    // because the `Unpack` of a value type changes the value it is called on, which would be a local copy of the field.
-    private static string FieldRead(string receiver, MixinField field)
-    {
-        if (ReaderOf(field.TypeName) is { } member)
-        {
-            return $"$field = {receiver}.{member};";
-        }
-
-        if (ArrayElementOf(field.TypeName) is { } element)
-        {
-            return ArrayRead(receiver, field, element);
-        }
-
-        return $"let {LengthOf(field)} = {receiver}.ReadInt32();{Environment.NewLine}"
-               + $"let {Packed(field)} = $field;{Environment.NewLine}"
-               + $"{Packed(field)}.Unpack({receiver}.ReadBytes({LengthOf(field)}));{Environment.NewLine}"
-               + $"$field = {Packed(field)};";
-    }
-
-    // The statements that read an array field: the element count, then an array of that length, then every element
-    // into it. The length is only known from the data, which is what `T[n]` creates the array for.
-    private static string ArrayRead(string receiver, MixinField field, string element)
-    {
-        var array = Elements(field);
-        var index = IndexOf(field);
-        var count = CountOf(field);
-
-        var read = ArrayReadElement(receiver, field, element, array, index);
-
-        return string.Join(Environment.NewLine,
-            $"let {count} = {receiver}.ReadInt32();",
-            $"let mut {array} = {element}[{count}];",
-            $"let mut {index} = 0;",
-            $"while ({index} < {count}) {{",
-            read,
-            $"    {index} = {index} + 1;",
-            "}",
-            $"$field = {array};");
-    }
-
-    // One element is read into the array, or unpacked into a copy that is stored back into the array.
-    private static string ArrayReadElement(string receiver, MixinField field, string element, string array, string index)
-    {
-        if (ReaderOf(element) is { } member)
-        {
-            return $"    {array}[{index}] = {receiver}.{member};";
-        }
-
-        var length = LengthOf(field);
-        var bytes = BytesOf(field);
-        var value = ValueOf(field);
-
-        return string.Join(Environment.NewLine,
-            $"    let {length} = {receiver}.ReadInt32();",
-            $"    let {bytes} = {receiver}.ReadBytes({length});",
-            $"    let {value} = {array}[{index}];",
-            $"    {value}.Unpack({bytes});",
-            $"    {array}[{index}] = {value};");
-    }
-
-    // The element type of `T[]`, or null for anything else. `T[,]` and higher have no length of their own here.
+    // The element type of an array, or null for anything else.
     private static string? ArrayElementOf(string typeName) =>
         typeName.EndsWith("[]", StringComparison.Ordinal) && !typeName.Contains(',')
             ? typeName[..^2]
             : null;
 
-    // The names of the locals an array field needs. The name of the field keeps them apart within one repetition.
-    private static string Elements(MixinField field) => "__array_" + field.Name;
-
-    private static string IndexOf(MixinField field) => "__index_" + field.Name;
-
-    private static string CountOf(MixinField field) => "__count_" + field.Name;
-
-    private static string BytesOf(MixinField field) => "__bytes_" + field.Name;
-
-    private static string ValueOf(MixinField field) => "__value_" + field.Name;
-
-    // The names of the locals a nested field needs. The name of the field keeps them apart within one repetition.
-    private static string Packed(MixinField field) => "__packed_" + field.Name;
-
-    private static string LengthOf(MixinField field) => "__length_" + field.Name;
-
-    // The receiver written in parentheses after a marker, read from the text after it, and the position past it.
-    private static string? ReadMarkerArgument(string source, ref int after)
+    // The rules a mixin declares with `$rule(side, Type, …) { … }`, read from the source of the mixin. A rule names the
+    // side it belongs to (`write`, `read`, …) and the declared types it applies to; `*[]` matches every array and `*`
+    // every other type.
+    private static IReadOnlyList<MixinRule> RulesOf(string source)
     {
-        var cursor = after;
+        var rules = new List<MixinRule>();
+        var index = 0;
 
-        while (cursor < source.Length && char.IsWhiteSpace(source[cursor]))
-            cursor++;
+        while (index < source.Length)
+        {
+            var start = source.IndexOf("$rule(", index, StringComparison.Ordinal);
 
-        if (cursor >= source.Length || source[cursor] != '(')
-            return null;
+            if (start < 0)
+            {
+                break;
+            }
 
-        var close = source.IndexOf(')', cursor);
+            var close = source.IndexOf(')', start);
+            var open = source.IndexOf('{', close < 0 ? start : close);
 
-        if (close < 0)
-            return null;
+            if (close < 0 || open < 0)
+            {
+                break;
+            }
 
-        after = close + 1;
+            var end = MatchingBrace(source, open);
 
-        var argument = source[(cursor + 1)..close].Trim();
+            if (end < 0)
+            {
+                break;
+            }
 
-        return argument.Length == 0 ? null : argument;
+            var arguments = source[(start + "$rule(".Length)..close]
+                .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+            if (arguments.Length >= 2)
+            {
+                rules.Add(new MixinRule(arguments[0], [.. arguments[1..]], source[(open + 1)..end]));
+            }
+
+            index = end + 1;
+        }
+
+        return rules;
     }
 
-    // The `BinaryReader` member for a declared field type, or null when the type is not one the runtime reads and
-    // writes on its own.
-    private static string? ReaderOf(string typeName) => typeName switch
+    // The source of the mixin without its `$rule(…) { … }` declarations, which only the expander reads.
+    private static string WithoutRules(string source)
     {
-        "bool" => "ReadBoolean()",
-        "u8" => "ReadByte()",
-        "i8" => "ReadSByte()",
-        "i16" => "ReadInt16()",
-        "u16" => "ReadUInt16()",
-        "i32" => "ReadInt32()",
-        "u32" => "ReadUInt32()",
-        "i64" => "ReadInt64()",
-        "u64" => "ReadUInt64()",
-        "f32" => "ReadSingle()",
-        "f64" => "ReadDouble()",
-        "char" => "ReadChar()",
-        "string" => "ReadString()",
-        _ => null
-    };
+        var result = new System.Text.StringBuilder();
+        var index = 0;
 
-    // A field of a type, with the name it is declared with and the type as it is written.
+        while (index < source.Length)
+        {
+            var start = source.IndexOf("$rule(", index, StringComparison.Ordinal);
+
+            if (start < 0)
+            {
+                result.Append(source, index, source.Length - index);
+                break;
+            }
+
+            var close = source.IndexOf(')', start);
+            var open = source.IndexOf('{', close < 0 ? start : close);
+
+            if (close < 0 || open < 0)
+            {
+                result.Append(source, index, source.Length - index);
+                break;
+            }
+
+            var end = MatchingBrace(source, open);
+
+            if (end < 0)
+            {
+                result.Append(source, index, source.Length - index);
+                break;
+            }
+
+            result.Append(source, index, start - index);
+            index = end + 1;
+        }
+
+        return result.ToString();
+    }
+
+
     private sealed record MixinField(string Name, string TypeName);
+
+    // A rule a mixin declares for one side and a set of declared types.
+    private sealed record MixinRule(string Side, IReadOnlyList<string> Types, string Code);
 
     // The separator of a `$fields("…")` marker, read from the text after it, or null when there is none. The position
     // moves past the separator, so the block is looked for after it.

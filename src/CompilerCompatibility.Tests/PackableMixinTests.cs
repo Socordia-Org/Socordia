@@ -85,4 +85,17 @@ public class PackableMixinTests
     // Both kinds of array keep their length and every element through a round trip.
     [Fact]
     public void Unpack_ReadsAnArrayOfPrimitivesAndOfPackableTypes() => Assert.Equal(true, Call("roundTripArrays"));
+    // The expander only selects a rule by the declared field type; what the rule does is the mixin's code. This mixin
+    // builds text, so nothing in the mechanism depends on binary readers or writers.
+    [Fact]
+    public void FieldCode_ComesFromTheRulesOfTheMixin()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "custom-rules.scs")));
+
+        var describe = asm.GetTypes().Single(type => type.Name == "Globals")
+            .GetMethod("describe", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal("number, text", describe.Invoke(null, null));
+    }
 }

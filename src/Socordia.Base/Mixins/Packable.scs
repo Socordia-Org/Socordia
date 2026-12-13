@@ -3,12 +3,11 @@ module Socordia.Base.Mixins;
 // `includes Packable` adds `Pack` and `Unpack`. `Pack` writes every field with a `System.IO.BinaryWriter` and returns
 // the bytes, `Unpack` reads them back with a `System.IO.BinaryReader` and writes them into the fields.
 //
-// The two halves are written with `$fields`, so the mixin does not know the fields of the type. `$fieldWrite(writer)`
-// and `$fieldRead(reader)` stand for the statements that write and read one field: a `bool`, `u8`, `i8`, `i16`, `u16`,
-// `i32`, `u32`, `i64`, `u64`, `f32`, `f64`, `char` or `string` goes straight through the reader and writer, every other
-// type is packed and unpacked by its own `Pack` and `Unpack` with the number of bytes in front. A field of such a type
-// therefore has to include `Packable` itself (or declare the two methods), and a field of a type without them is
-// reported at the generated member.
+// The mixin walks the fields with `$fields` and asks for the code that fits the declared type of a field with
+// `$code(write, $field)` and `$code(read, $field)`. Which code that is, the mixin declares itself in the `$rule`
+// blocks below: a rule names the side (`write`, `read`), the declared types it applies to, and what to do with `$value`.
+// `*[]` applies to every array, `*` to every other type — that is how a field of a packable type is packed with its own
+// `Pack` and `Unpack`.
 //
 // `Pack` writes the fields in declaration order and `Unpack` reads them in the same order, so both sides of a binary
 // format stay in step. The bytes are little-endian, the layout of the runtime.
@@ -16,12 +15,101 @@ public mixin Packable for class, struct
 {
     implement SELF
     {
+        $rule(write, bool, u8, i8, i16, u16, i32, u32, i64, u64, f32, f64, char, string) {
+            writer.Write($value);
+        }
+
+        $rule(write, *[]) {
+            let __array_$field = $value;
+            writer.Write(__array_$field.Length);
+            let mut __index_$field = 0;
+            while (__index_$field < __array_$field.Length) {
+                $code(write, __array_$field[__index_$field])
+                __index_$field = __index_$field + 1;
+            }
+        }
+
+        $rule(write, *) {
+            let __bytes_$field = $value.Pack();
+            writer.Write(__bytes_$field.Length);
+            writer.Write(__bytes_$field);
+        }
+
+        $rule(read, bool) {
+            $value = reader.ReadBoolean();
+        }
+
+        $rule(read, u8) {
+            $value = reader.ReadByte();
+        }
+
+        $rule(read, i8) {
+            $value = reader.ReadSByte();
+        }
+
+        $rule(read, i16) {
+            $value = reader.ReadInt16();
+        }
+
+        $rule(read, u16) {
+            $value = reader.ReadUInt16();
+        }
+
+        $rule(read, i32) {
+            $value = reader.ReadInt32();
+        }
+
+        $rule(read, u32) {
+            $value = reader.ReadUInt32();
+        }
+
+        $rule(read, i64) {
+            $value = reader.ReadInt64();
+        }
+
+        $rule(read, u64) {
+            $value = reader.ReadUInt64();
+        }
+
+        $rule(read, f32) {
+            $value = reader.ReadSingle();
+        }
+
+        $rule(read, f64) {
+            $value = reader.ReadDouble();
+        }
+
+        $rule(read, char) {
+            $value = reader.ReadChar();
+        }
+
+        $rule(read, string) {
+            $value = reader.ReadString();
+        }
+
+        $rule(read, *[]) {
+            let __count_$field = reader.ReadInt32();
+            let mut __array_$field = $elementType[__count_$field];
+            let mut __index_$field = 0;
+            while (__index_$field < __count_$field) {
+                $code(read, __array_$field[__index_$field])
+                __index_$field = __index_$field + 1;
+            }
+            $value = __array_$field;
+        }
+
+        $rule(read, *) {
+            let __packed_$field = $value;
+            __packed_$field.Unpack(reader.ReadBytes(reader.ReadInt32()));
+            $value = __packed_$field;
+        }
+
         func Pack() -> u8[]
         {
             let stream = System.IO.MemoryStream::new();
             let writer = System.IO.BinaryWriter::new(stream);
 
-$fields { $fieldWrite(writer) }
+$fields { $code(write, $field) }
 
             // The writer buffers, so the bytes reach the stream only when it flushes.
             writer.Flush();
@@ -36,7 +124,7 @@ $fields { $fieldWrite(writer) }
             let stream = System.IO.MemoryStream::new(data);
             let reader = System.IO.BinaryReader::new(stream);
 
-$fields { $fieldRead(reader) }
+$fields { $code(read, $field) }
 
             reader.Dispose();
         }

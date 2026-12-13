@@ -1,0 +1,38 @@
+// The expander does not know what a rule does: it selects the rule of the declared field type and pastes its body.
+// This mixin builds text from its fields, without any knowledge of readers or writers in the expander.
+
+public mixin Summary for class, struct
+{
+    implement SELF
+    {
+        $rule(text, i32) {
+            "number"
+        }
+
+        $rule(text, string) {
+            "text"
+        }
+
+        $rule(text, *) {
+            "other"
+        }
+
+        func Describe() -> string
+        {
+            return $fields(' + ", " + ') { $code(text, $field) };
+        }
+    }
+}
+
+public class Sample includes Summary
+{
+    let Count: i32;
+    let Label: string;
+}
+
+func describe() -> string
+{
+    return Sample::new(1, "a").Describe();
+}
+
+func main() { }
