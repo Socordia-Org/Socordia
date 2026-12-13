@@ -1,5 +1,6 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Mixins;
@@ -361,6 +362,47 @@ public class MixinTests
 
         Assert.Empty(unit.Messages);
     }
+    // A `$fields { ... $field ... }` block is written once per field of the type, so a mixin can name the fields it
+    // has never seen.
+    [Fact]
+    public void FieldsBlock_IsRepeatedPerField()
+    {
+        var unit = Expand("""
+            mixin Hashing for class, struct
+            {
+                implement SELF
+                {
+                    func GetHashCode() -> i32
+                    {
+                        let mut hash: i32 = 17;
+                        $fields { hash = hash * 31 + $field; }
+                        return hash;
+                    }
+                }
+            }
+
+            class Point includes Hashing
+            {
+                let X: i32;
+                let Y: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
+
+        // One statement per field: two assignments inside the body of `GetHashCode`, one naming X and one naming Y.
+        var body = Descendants(function.Body!).ToList();
+        var assignments = body.OfType<BinaryOperatorExpression>().Where(expression => expression.Operator == "=").ToList();
+        var identifiers = body.OfType<Identifier>().Select(identifier => identifier.Name).ToList();
+
+        Assert.Equal(2, assignments.Count);
+        Assert.Contains("X", identifiers);
+        Assert.Contains("Y", identifiers);
+    }
+
     [Fact]
     public void MixinOfAnotherKind_IsAnError()
     {

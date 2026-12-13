@@ -310,7 +310,7 @@ Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-P
   - Abnahme: `class Point includes Equality` enthält nach der Expansion einen `implement Point`-Block mit den Mitgliedern; `MixinTests` prüft Mitglieder, Schnittstellen, Annotationen, Felder, Argumente und die beiden Fehlerfälle. Die Prüfung in den Metadaten der Ausgabe folgt, sobald Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
   - Offen aus diesem Schritt: `$`-Platzhalter in Namens- und Typposition (der Parser kennt `$` nur in Ausdrücken), `implement … includes …`, und das Entfernen der Mixin-Deklarationen aus dem Baum beim Editor (Parameter `keepDeclarations`).
 
-- [ ] **Schritt 3 – Diagnosen und `requires`**
+- [x] **Schritt 3 – Diagnosen und `requires`**
   - Unbekanntes Mixin, falsche Typart (`for`), nicht erfülltes `requires` (Schnittstelle fehlt oder Mitglied fehlt), Konflikt zwischen zwei Mixins, Zyklus, falscher Argument-Kind.
   - `requires`-Prüfung erst nach `CollectTypesStage` (neue `ValidateMixinsStage`), weil sie Typwissen braucht; die syntaktische Expansion bleibt davor.
   - Meldungen wie in `learn/mixins.md` dokumentiert.
@@ -321,7 +321,11 @@ Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-P
   - Generierte Mitglieder tragen im `Tag` die Mixin-Deklaration, und der Expander löscht ihre Spans: die Positionen zeigen sonst in den Mixin-Quelltext und damit an eine falsche Stelle im Dokument. Umgesetzt ist `Tag`, offen ist Hover/Definition **auf** einem generierten Mitglied (der Name des Mixins in `includes` springt bereits zur Deklaration).
 
 - [ ] **Schritt 5 – Standardmixins**
-  - `Socordia.Base/Mixins/Equality.scs`, `Hashing.scs`, `Comparable.scs`, `Serialize.scs` in Socordia-Quelltext.
+  - `Socordia.Base/Mixins/Equality.scs`, `Hashing.scs` und `Comparable.scs` sind geschrieben und über `$fields` feldunabhängig: `Equals`, `==`, `!=`, `GetHashCode` und `CompareTo`. `StandardMixinTests` kompiliert die Mixin-Quellen mit einem Fixture und ruft die erzeugten Mitglieder auf.
+  - `$fields { … }` ist Teil des Expanders (`RepeatPerField`, `MatchingBrace`, `FieldsOf`) und in `learn/mixins.md` dokumentiert; `PlaceholderStatementParser` hält `$name`, `$name.Mitglied` und `$name(...)` als Anweisung parsebar.
+  - Offen: `Serialize.scs` (braucht Properties und eine Zahl-zu-String-Konvertierung).
+  - Offen: die BCL-Schnittstellen `IEquatable<T>`, `IComparable<T>` und `IComparable` – sie scheitern an fehlenden Generics, am `obj`-Cast und daran, dass `override` keine virtuellen Methoden erzeugt (siehe „Bekannte Fehler“). Bis dahin erzeugen die Mixins nur die Methoden in der Form, die die BCL erwartet.
+  - `System.HashCode` ist als Bauplatz für `GetHashCode` vorgesehen, aber `HashCode::Add<T>` und `HashCode::Combine` sind generisch und damit nicht aufrufbar; `Hashing` mischt die Felder deshalb selbst (`17`, `* 31`, `+`).
   - `CommonIR.GenerateGetHashCode` entfernen, sobald `Hashing` das leistet.
   - Transport für Bibliotheken: Mixin-Quelltext über `MacroLibAttribute` mitliefern und `MacroLibraryReader` (LSP) sowie `Driver.ReferencedMacroSources` um Mixins erweitern.
 
@@ -332,12 +336,20 @@ Offen (noch nicht entschieden):
 
 ## Bekannte Fehler (Compiler)
 
+- [ ] **Generische Typnamen:** `GenericTypeName` wird geparst, aber nirgends aufgelöst; `implements System.IEquatable<Point>` kompiliert und erzeugt trotzdem keine Schnittstelle. Deshalb sind die generischen BCL-Schnittstellen und `System.HashCode.Add<T>`/`Combine` nicht nutzbar.
+- [ ] **`override` erzeugt keine virtuellen Methoden:** `override func GetHashCode() -> i32` kompiliert, die Methode ist aber nicht `virtual`, überschreibt also `System.Object.GetHashCode` nicht.
+- [ ] **`as` von `obj`:** `other as Point` führt zur IR-Meldung „typeL == typeR || …“; `System.IComparable` mit `CompareTo(other: obj)` ist damit nicht implementierbar.
+- [ ] **`default` ohne Typangabe:** `let p: Point = default;` meldet „cannot get type from node“; nur `default(Type)` ist geparst, und auch das scheitert („Invalid number of arguments for operator“).
+- [ ] **`T::new()` auf einem Wertetyp:** `System.HashCode::new()` findet keinen parameterlosen Konstruktor; der Aufruf endet in einer IR-Meldung, statt einen Standardwert zu liefern.
+
+- [x] **`if` nahm den falschen Zweig:** `IfStatementListener` negierte die Bedingung vor `ForkIf`, das ohnehin bei wahrer Bedingung abzweigt. Dadurch lief der Rumpf bei falscher Bedingung, `else` bei wahrer, und der `!`-Check eines Parameters warf für jedes Argument außer `none`. Behoben, samt `ConditionTests`.
+- [x] **Bedingung als Aufruf:** `if (f(x))` und `while (f(x))` scheiterten an der IR-Prüfung, weil die aufgerufene Instruktion nicht an den Block gehängt wurde. Behoben in `IfStatementListener`, `WhileStatementListener` und `DoWhileStatementListener`.
 - [ ] **Präzedenz von `&&` und `||`:** `&&` hat dieselbe Präzedenz wie `==` und `+`, `||` eine höhere als `<`. `a == b && c != d` wird als `((a == b) && c) != d` gelesen. Bis zur Korrektur in `BinaryOpPrecedences` müssen Teilbedingungen geklammert werden.
 - [ ] **`!` auf `bool`:** `if (!false)` meldet „Expected value of type System.Boolean, but got int“. Betrifft die Makros `assert` und `unless`.
 - [ ] **`return` in `try`:** `try { return 1; } finally { … }` scheitert an der IR-Prüfung („Terminator must be last in its block“). Betrifft `defer` mit vorzeitigem `return`.
 - [ ] **Untypisierte lokale Variable aus Aufruf:** `let x = f(); while (i < x) …` scheitert in Kombination mit Schleifen an der IR-Prüfung („Stored value must match the element stack type“). Betrifft `repeat` mit Aufruf-Argument.
 - [ ] **Member-Zugriff und Instanzmethoden:** `a.b`, `x.Dispose()`, `Dictionary::new()` werden nicht kompiliert („Unsupported binary operator '.'“). Betrifft `use`, `with_lock`, `timeit` und `memoize` zur Laufzeit; die Expansion selbst ist korrekt.
 
-- [ ] **Klassen erzeugen keine Ausgabe:** `class Point { x: i32; y: i32; }` führt zu keiner DLL (Exit 0, aber keine Datei). Bereits auf `e045dbb1` vorhanden, also nicht durch die Cilica-Umstellung verursacht.
+- [ ] **Klassen erzeugen keine Ausgabe:** Nein – `class Point { let X: i32; let Y: i32; }` erzeugt eine DLL. Der alte Eintrag beruhte auf `class Point { x: i32; }`, also einer Deklaration ohne `let`; das ist ein Syntaxfehler („Unexpected type member x“) und kein Ausgabeproblem. Der Eintrag bleibt nur als Notiz für den nächsten, der darüber stolpert.
 - [ ] **`unit cm`-Parameter schlägt fehl:** `func unit(x: unit cm): none` führt zu `NullReferenceException`. Bereits auf `e045dbb1` vorhanden.
-- [ ] **`implement` in einer Datei mit `module`:** `module X;` zusammen mit `class Point { … }` und `implement Point { … }` scheitert mit „cannot get type Point from node“. Ohne `module`-Deklaration kompiliert dieselbe Datei. Auf `5b606441` (vor der Mixin-Arbeit) reproduziert, betrifft also nicht nur Mixins, sondern jeden Erweiterungsblock in einem Modul.
+- [x] **`implement` in einer Datei mit `module`:** Behoben – `Utils.GetTypeFromNode` sucht den Typ eines `implement`-Blocks auch im Namespace seines Moduls (`FindInModuleByName`). `ModuleImplementationTests` hält den Fall fest. Ohne `module`-Deklaration kompilierte dieselbe Datei schon vorher.

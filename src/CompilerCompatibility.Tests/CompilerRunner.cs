@@ -17,6 +17,13 @@ public static class CompilerRunner
                     && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
         .ToArray();
 
+    // The standard mixins of the base library. They are compiled on their own, because the macro and unit sources of
+    // the base library do not compile yet (see DefaultImportTests).
+    public static string[] BaseMixinSources { get; } = Directory
+        .GetFiles(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base",
+            "Mixins")), "*.scs", SearchOption.AllDirectories)
+        .ToArray();
+
     // Compiles several sources with the given extra compiler arguments and returns the output path.
     public static string CompileWith(IEnumerable<string> sources, params string[] arguments)
     {
