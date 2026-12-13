@@ -331,7 +331,7 @@ Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-P
   - Nicht möglich, solange die Sprache sie nicht hergibt (siehe „Bekannte Fehler“, in `learn/mixins.md` tabelliert): `ToString`/`DebugPrint`/`Serialize` (keine Strings), `Disposable` (`System.IDisposable` mit Mitglied wird nicht emittiert, die Assembly lädt nicht) und die BCL-Schnittstellen `IEquatable<T>`, `IComparable<T>` und `IComparable` (Generics, `obj`-Cast, `override`).
   - `System.HashCode` ist als Bauplatz für `GetHashCode` vorgesehen, aber `HashCode::Add<T>` und `HashCode::Combine` sind generisch und damit nicht aufrufbar; `Hashing` mischt die Felder deshalb selbst (`17`, `* 31`, `+`).
   - `CommonIR.GenerateGetHashCode` entfernen, sobald `Hashing` das leistet.
-  - Transport für Bibliotheken: Mixin-Quelltext über `MacroLibAttribute` mitliefern und `MacroLibraryReader` (LSP) sowie `Driver.ReferencedMacroSources` um Mixins erweitern.
+  - Transport für Bibliotheken: Der Mixin-Quelltext reist wie der Makro-Quelltext im `MacroLibAttribute` (`Driver.AddLibrarySource`), und `MixinExpansionStage` liest die Deklarationen referenzierter Bibliotheken über `ReferencedMacroSources`. `DefaultImportTests.BaseMixin_IsUsableThroughTheReference` prüft, dass ein Programm die Mixins der Basisbibliothek nutzt, ohne deren Quellen erneut zu übersetzen.
 
 Offen (noch nicht entschieden):
 - Ob ein `mixin` generisch werden soll; die Sprache hat derzeit keine Typparameter, also entfällt es vorerst.
@@ -344,7 +344,8 @@ Offen (noch nicht entschieden):
 
 - [ ] **Schnittstelle mit einem Mitglied:** `interface IShape { func Area() -> i32; }` scheitert schon beim Übersetzen (NullReferenceException), und `implements System.IDisposable` mit passender `Dispose`-Methode kompiliert, lädt aber nicht: „Method 'Dispose' … does not have an implementation“. Die Methode wird also nicht als Schnittstellenmitglied emittiert (kein `virtual final newslot`). Deshalb können Mixins heute nur leere Schnittstellen hinzufügen.
 
-- [ ] **Fehlendes Makro-Argument wird nicht gemeldet:** `assert(x == y)` ohne zweiten Parameter expandiert zu `$message` und endet als „Undef as operand“ – ohne Ort und ohne Hinweis, dass ein Argument fehlt. Genau das verhindert, dass `Socordia.Base` übersetzt (`Socordia.Base/Units/SI.scs` ruft `assert` mit einem Argument), und damit die fünf `DefaultImportTests`.
+- [x] **Fehlendes Makro-Argument:** Behoben – ein Parameter darf jetzt einen Default tragen (`macro assert(condition: bool, message: string = "assertion failed")`), ein Aufruf darf ihn weglassen, und der Expander setzt die Konstante ein. Ein fehlendes Argument ohne Default wird weiterhin am Aufruf gemeldet. Damit übersetzt `Socordia.Base`, und die fünf `DefaultImportTests` laufen grün.
+- [x] **`unit`-Variable aus einer Zahl:** Behoben in `Socordia.Base/Units/SI.scs` – `let x: unit A = 1.0;` war die alte Syntax; ein Unit-Wert entsteht als `1.0<A>`. Dieselbe Datei rief `assert` ohne `#` auf, was ein Makro nie trifft.
 
 - [ ] **Generische Typnamen:** `GenericTypeName` wird geparst, aber nirgends aufgelöst; `implements System.IEquatable<Point>` kompiliert und erzeugt trotzdem keine Schnittstelle. Deshalb sind die generischen BCL-Schnittstellen und `System.HashCode.Add<T>`/`Combine` nicht nutzbar.
 - [ ] **`override` erzeugt keine virtuellen Methoden:** `override func GetHashCode() -> i32` kompiliert, die Methode ist aber nicht `virtual`, überschreibt also `System.Object.GetHashCode` nicht.

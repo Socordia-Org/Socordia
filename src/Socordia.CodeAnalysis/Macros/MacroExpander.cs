@@ -1,3 +1,4 @@
+using System.Globalization;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
@@ -83,7 +84,7 @@ public sealed class MacroExpander
     private bool CheckParameterKind(ParameterDeclaration parameter, string argument, MacroCallExpression call)
     {
         var kind = ParameterKind(parameter);
-        var text = argument.Trim();
+        var text = argument.Trim();
 
         var ok = kind switch
         {
@@ -464,13 +465,30 @@ public sealed class MacroExpander
         // The `block` parameter is filled by a trailing block, not by an argument in parentheses.
         var declared = info.ValueParameters;
         var parameters = declared.Select(p => p.Name).ToList();
-        var sources = call.ArgumentSources;
+        var sources = call.ArgumentSources.ToList();
 
-        if (parameters.Count != sources.Count)
+        // A parameter with a default may be left out, so a call may pass fewer arguments than the macro declares.
+        if (sources.Count > parameters.Count || declared.Skip(sources.Count).Any(p => p.DefaultValue is null))
         {
-            AddError(
-                $"Macro '{name}' expects {parameters.Count} argument(s) but got {sources.Count}.", call);
+            var required = declared.Count(p => p.DefaultValue is null);
+
+            AddError(required == parameters.Count
+                ? $"Macro '{name}' expects {parameters.Count} argument(s) but got {sources.Count}."
+                : $"Macro '{name}' expects {required} to {parameters.Count} argument(s) but got {sources.Count}.", call);
+
             return [new EmptyNode()];
+        }
+
+        // The missing arguments are the defaults of their parameters, written as the constant they hold.
+        for (var index = sources.Count; index < declared.Count; index++)
+        {
+            if (ConstantText(declared[index].DefaultValue) is not { } text)
+            {
+                AddError($"Macro '{name}' needs a value for parameter '{declared[index].Name}'.", call);
+                return [new EmptyNode()];
+            }
+
+            sources.Add(text);
         }
 
         // Each argument must match the kind its parameter declares, so a wrong argument is reported at the call.
@@ -532,6 +550,18 @@ public sealed class MacroExpander
 
         return statements;
     }
+
+    // The text of a constant a parameter is declared with, so a call that leaves the parameter out can paste it in.
+    // Nil when the node is not a constant, which the caller reports as a missing argument.
+    private static string? ConstantText(AstNode? node) => node switch
+    {
+        LiteralNode { Value: string text } => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"",
+        LiteralNode { Value: bool flag } => flag ? "true" : "false",
+        LiteralNode { Value: null } => "none",
+        LiteralNode literal => Convert.ToString(literal.Value, CultureInfo.InvariantCulture),
+        NoneLiteral => "none",
+        _ => null
+    };
 
     // `enum_to_string(E)` adds a function `E_to_string(value: E): string` next to the enum. It returns the member's name.
     private List<AstNode> ExpandEnumToString(MacroCallExpression call)

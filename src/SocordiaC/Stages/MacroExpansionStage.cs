@@ -36,7 +36,7 @@ public sealed class MacroExpansionStage : IHandler<Driver, Driver>
         var macroSource = string.Join(Environment.NewLine, context.Trees.SelectMany(MacroSources));
         if (macroSource.Length > 0)
         {
-            context.SetMacroSource(macroSource);
+            context.AddLibrarySource(macroSource);
         }
 
         return await next.Invoke(context);

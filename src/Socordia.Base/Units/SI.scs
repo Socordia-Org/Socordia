@@ -145,11 +145,11 @@ rules for C {
 
 
 func main() {
-    let x: unit A = 1.0;
-    let y: unit mA = 1000.0;
-    let z: unit kA = 0.001;
+    let x: unit A = 1.0<A>;
+    let y: unit mA = 1000.0<mA>;
+    let z: unit kA = 0.001<kA>;
 
-    assert(x == y);
-    assert(x == z);
+    #assert(x == y);
+    #assert(x == z);
     #todo("Add more unit tests for the other units.");
 }

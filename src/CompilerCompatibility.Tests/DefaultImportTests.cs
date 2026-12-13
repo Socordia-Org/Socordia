@@ -42,6 +42,46 @@ public class DefaultImportTests
         Assert.True(File.Exists(dll));
     }
 
+    // `assert` takes a message but declares a default for it, so a check without a message compiles.
+    [Fact]
+    public void BaseMacro_WithADefaultArgument_IsUsable()
+    {
+        var program = Source("func check(value: i32) { #assert(value == 1); }\nfunc main() { }");
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        Assert.True(File.Exists(dll));
+    }
+
+    // The mixins of the base library travel as source in its MacroLibAttribute, so a program that references the
+    // library includes them without compiling the library's sources again.
+    [Fact]
+    public void BaseMixin_IsUsableThroughTheReference()
+    {
+        var program = Source("""
+            import Socordia.Base.Mixins;
+
+            public class Point includes Equality, Hashing, Comparable, Copy
+            {
+                let X: i32;
+                let Y: i32;
+            }
+
+            func main() { }
+            """);
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        // A separate load context, so the identity of the output does not clash with another test's output.
+        var context = new System.Runtime.Loader.AssemblyLoadContext($"mixins-{Guid.NewGuid():N}", isCollectible: true);
+        var point = context.LoadFromAssemblyPath(dll).GetTypes().Single(type => type.Name == "Point");
+
+        Assert.Contains("Equals", point.GetMethods().Select(method => method.Name));
+        Assert.Contains("GetHashCode", point.GetMethods().Select(method => method.Name));
+        Assert.Contains("CompareTo", point.GetMethods().Select(method => method.Name));
+        Assert.Contains("Copy", point.GetMethods().Select(method => method.Name));
+    }
+
     [Fact]
     public void BaseLibrary_StoresOnlyMacroDeclarations()
     {
@@ -50,8 +90,14 @@ public class DefaultImportTests
         Assert.NotNull(source);
         Assert.Contains("macro unless", source);
         Assert.Contains("@BuiltIn(\"defer\")", source);
+
+        // A mixin is source as well, because the members it generates depend on the type that includes it.
+        Assert.Contains("mixin Equality", source);
+
+        // Everything else of the library is compiled already, so it is not stored again.
         Assert.DoesNotContain("unit km", source);
         Assert.DoesNotContain("rules for", source);
+        Assert.DoesNotContain("public class", source);
     }
 
     [Fact]

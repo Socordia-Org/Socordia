@@ -32,12 +32,14 @@ public class Driver
     // The macro table of this compilation. Typed macros are expanded later, in the body compilation, through it.
     public MacroExpander? Macros { get; set; }
 
-    // Macro source written into this module's MacroLibAttribute, when the compiled library declares macros.
-    private string? _macroSource;
+    // Source written into this module's MacroLibAttribute: the macros and the mixins the library declares, so a
+    // program that references the library can use both.
+    private readonly List<string> _librarySources = [];
 
-    public void SetMacroSource(string source)
+    // Adds the source of the declarations a referencing program needs. Each part is collected by its own stage.
+    public void AddLibrarySource(string source)
     {
-        _macroSource = source;
+        _librarySources.Add(source);
     }
 
     // Reads the macro source stored by MacroLibAttribute in each referenced assembly. The metadata is read directly
@@ -103,17 +105,19 @@ public class Driver
         module.GetCustomAttribs(true).Add(targetFramework);
     }
 
-    // Stores the macro source in the module, so a program that references this assembly can use its macros.
+    // Stores the library source in the module, so a program that references this assembly can use its macros and
+    // mixins.
     public void AddMacroAttribute()
     {
-        if (_macroSource is null)
+        if (_librarySources.Count == 0)
         {
             return;
         }
 
         var resolver = ModuleResolver;
         var attribute = new CustomAttrib(resolver.Import(typeof(Socordia.Core.CompilerService.MacroLibAttribute))
-            .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [_macroSource]);
+            .FindMethod(".ctor", new MethodSig(default, [PrimType.String])),
+            [string.Join(Environment.NewLine, _librarySources)]);
 
         Compilation.Module.GetCustomAttribs(true).Add(attribute);
     }

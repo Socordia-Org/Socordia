@@ -7,7 +7,7 @@ macro todo(message: string) {
     <[ $message; ]>;
 }
 
-macro assert(condition: bool, message: string) {
+macro assert(condition: bool, message: string = "assertion failed") {
     <[ if (!$condition) { throw $message; } ]>;
 }
 
