@@ -72,7 +72,45 @@ public sealed partial class Parser
     {
         Iterator.Match(TokenType.Dollar);
 
-        return new Placeholder(ParseIdentifier());
+        var name = ParseIdentifier();
+
+        // `$fields { … }` and `$fields(", ") { … }` stand for a repetition that the mixin expander replaces. The block
+        // is skipped here, because its content is not a statement of this document.
+        SkipPlaceholderArguments();
+
+        return new Placeholder(name);
+    }
+
+    // Consumes the optional `(", ")` separator and the `{ … }` block of a placeholder, without reading the block.
+    // The mixin expander works on the source text of the mixin, so only the surrounding declaration must stay
+    // parseable. A `$`-placeholder without a block is a value, and nothing is consumed for it.
+    public void SkipPlaceholderArguments()
+    {
+        if (Iterator.IsMatch(TokenType.OpenParen))
+        {
+            Iterator.NextToken();
+
+            while (!Iterator.IsMatch(TokenType.CloseParen) && !Iterator.IsMatch(TokenType.EOF))
+                Iterator.NextToken();
+
+            Iterator.Match(TokenType.CloseParen);
+        }
+
+        if (!Iterator.IsMatch(TokenType.OpenCurly))
+            return;
+
+        var depth = 0;
+
+        do
+        {
+            if (Iterator.IsMatch(TokenType.OpenCurly))
+                depth++;
+            else if (Iterator.IsMatch(TokenType.CloseCurly))
+                depth--;
+
+            Iterator.NextToken();
+        }
+        while (depth > 0 && !Iterator.IsMatch(TokenType.EOF));
     }
 
     // True when the tokens up to the closing `]>` hold no semicolon, so the rest is one expression.

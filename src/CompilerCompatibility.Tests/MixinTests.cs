@@ -403,6 +403,42 @@ public class MixinTests
         Assert.Contains("Y", identifiers);
     }
 
+    // A separator between the repetitions builds a list: `$fields(", ") { $field }` is `X, Y`, which a constructor
+    // call or an array can take.
+    [Fact]
+    public void FieldsBlock_WithSeparator_BuildsAList()
+    {
+        var unit = Expand("""
+            mixin Copy for class, struct
+            {
+                implement SELF
+                {
+                    func Copy() -> SELF
+                    {
+                        return SELF::new($fields(", ") { $field });
+                    }
+                }
+            }
+
+            class Point includes Copy
+            {
+                let X: i32;
+                let Y: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
+
+        // `SELF::new(X, Y)`: one argument per field, in the order of the fields.
+        var call = Descendants(function.Body!).OfType<CallExpression>().Single(expression => expression.Callee.Name == "new");
+        var names = call.Arguments.OfType<Identifier>().Select(identifier => identifier.Name).ToList();
+
+        Assert.Equal(["X", "Y"], names);
+    }
+
     [Fact]
     public void MixinOfAnotherKind_IsAnError()
     {

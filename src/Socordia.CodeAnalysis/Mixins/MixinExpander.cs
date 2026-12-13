@@ -64,9 +64,13 @@ public sealed class MixinExpander(List<Message> messages)
         var generated = new Dictionary<string, string>(StringComparer.Ordinal);
         var applied = new List<MixinDeclaration>();
 
+        // Every field the type will have, including the ones its mixins declare, so a generated body that reads the
+                // fields of the type sees all of them, whichever mixin they come from.
+        var fields = PlannedFields(type);
+
         foreach (var reference in type.Includes.ToList())
         {
-            if (Generate(reference, type.Name, KindOf(type), FieldsOf(type), documentText) is not { } mixins)
+            if (Generate(reference, type.Name, KindOf(type), fields, documentText) is not { } mixins)
                 continue;
 
             var original = mixins.Original;
@@ -400,7 +404,35 @@ public sealed class MixinExpander(List<Message> messages)
     private static IReadOnlyList<string> FieldsOf(ClassDeclaration type) =>
         type.Children.OfType<VariableStatement>().Select(field => field.Name).ToList();
 
-    // Repeats a `$fields { … }` block once per field, with `$field` replaced by the name of the field.
+    // The fields the type will have once all its mixins are applied: the ones it declares and the ones the mixins of
+    // its `includes` clause bring. A mixin body reads them while it is expanded, so they are collected up front.
+    private IReadOnlyList<string> PlannedFields(ClassDeclaration type)
+    {
+        var fields = FieldsOf(type).ToList();
+
+        foreach (var reference in type.Includes.ToList())
+        {
+            if (!_mixins.TryGetValue(reference.Name, out var mixin))
+                continue;
+
+            var kinds = mixin.Declaration.TargetKinds;
+
+            if (kinds.Count > 0 && !kinds.Contains(KindOf(type)))
+                continue;
+
+            foreach (var field in mixin.Declaration.Members.OfType<VariableStatement>())
+            {
+                if (!fields.Contains(field.Name))
+                    fields.Add(field.Name);
+            }
+        }
+
+        return fields;
+    }
+
+    // Repeats a `$fields { … }` block once per field, with `$field` replaced by the name of the field. A separator
+    // between the repetitions, written as `$fields(", ") { … }`, stands between them, which builds a list of fields
+    // for a call or an array.
     private static string RepeatPerField(string source, IReadOnlyList<string> fields)
     {
         var result = new System.Text.StringBuilder();
@@ -424,12 +456,15 @@ public sealed class MixinExpander(List<Message> messages)
                 continue;
             }
 
-            var open = source.IndexOf('{', start + "$fields".Length);
+            var after = start + "$fields".Length;
+            var separator = ReadSeparator(source, ref after);
+
+            var open = source.IndexOf('{', after);
 
             if (open < 0)
             {
-                result.Append(source, index, start + "$fields".Length - index);
-                index = start + "$fields".Length;
+                result.Append(source, index, after - index);
+                index = after;
                 continue;
             }
 
@@ -437,8 +472,8 @@ public sealed class MixinExpander(List<Message> messages)
 
             if (close < 0)
             {
-                result.Append(source, index, start + "$fields".Length - index);
-                index = start + "$fields".Length;
+                result.Append(source, index, after - index);
+                index = after;
                 continue;
             }
 
@@ -446,13 +481,45 @@ public sealed class MixinExpander(List<Message> messages)
 
             var block = source[(open + 1)..close];
 
-            foreach (var field in fields)
-                result.Append(block.Replace("$field", field));
+            for (var field = 0; field < fields.Count; field++)
+            {
+                if (field > 0 && separator is not null)
+                    result.Append(separator);
+
+                result.Append(block.Replace("$field", fields[field]));
+            }
 
             index = close + 1;
         }
 
         return result.ToString();
+    }
+
+    // The separator of a `$fields("…")` marker, read from the text after it, or null when there is none. The position
+    // moves past the separator, so the block is looked for after it.
+    private static string? ReadSeparator(string source, ref int after)
+    {
+        var cursor = after;
+
+        while (cursor < source.Length && char.IsWhiteSpace(source[cursor]))
+            cursor++;
+
+        if (cursor >= source.Length || source[cursor] != '(')
+            return null;
+
+        var close = source.IndexOf(')', cursor);
+
+        if (close < 0)
+            return null;
+
+        var separator = source[(cursor + 1)..close].Trim();
+
+        if (separator.Length >= 2 && (separator[0] == '"' || separator[0] == '\'') && separator[^1] == separator[0])
+            separator = separator[1..^1];
+
+        after = close + 1;
+
+        return separator;
     }
 
     // The brace that closes the one at `open`, skipping braces inside a string.

@@ -15,9 +15,13 @@ public sealed class PlaceholderStatementParser : IParsePoint
 
         iterator.Match(TokenType.Identifier);
 
-        if (iterator.IsMatch(TokenType.OpenCurly))
+        // `$fields { … }` and `$fields(", ") { … }` are repetitions the mixin expander replaces, so the statement is a
+        // placeholder and the block is skipped instead of being read as statements.
+        if (iterator.IsMatch(TokenType.OpenCurly) || iterator.IsMatch(TokenType.OpenParen))
         {
-            return Statement.ParseBlock(parser);
+            parser.SkipPlaceholderArguments();
+
+            return new EmptyNode();
         }
 
         // `$name;`, `$name.Member;` and `$name(...);` are ordinary expression statements, which know the placeholder

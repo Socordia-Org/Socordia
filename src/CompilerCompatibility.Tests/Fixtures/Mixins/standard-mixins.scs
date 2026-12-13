@@ -14,6 +14,18 @@ public struct Vec includes Equality, Hashing, Comparable
     let A: i32;
 }
 
+// A field of a mixin is part of the type, so `Copy` has to copy it as well, even though `Versioned` is named after
+// `Copy` in the `includes` clause.
+mixin Versioned for class, struct
+{
+    let Version: i32;
+}
+
+public class Entry includes Copy, Versioned
+{
+    let Value: i32;
+}
+
 implement Point
 {
     constructor(x: i32, y: i32)

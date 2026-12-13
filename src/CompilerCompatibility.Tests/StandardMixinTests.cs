@@ -80,6 +80,30 @@ public class StandardMixinTests
         Assert.NotEqual(getHashCode.Invoke(point12, null), getHashCode.Invoke(otherPoint, null));
     }
 
+    // `Copy` builds a new instance from every field, including a field that a later mixin of the clause declares.
+    [Fact]
+    public void Copy_CreatesANewInstanceWithTheFieldsOfTheMixins()
+    {
+        var dll = CompilerRunner.CompileWith([
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "standard-mixins.scs"),
+            .. CompilerRunner.BaseMixinSources
+        ]);
+        var entry = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Entry");
+
+        var constructor = entry.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Single();
+        var original = constructor.Invoke([5, 7]);
+
+        var copy = entry.GetMethod("Copy", Declared, Type.EmptyTypes)!.Invoke(original, null);
+
+        Assert.NotSame(original, copy);
+
+        foreach (var field in entry.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+        {
+            Assert.Equal(field.GetValue(original), field.GetValue(copy));
+        }
+    }
+
     // The mixins are available for a struct as well, and they are generated into its members the same way.
     [Fact]
     public void Struct_CanIncludeTheStandardMixins()

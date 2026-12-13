@@ -321,10 +321,12 @@ Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-P
   - Generierte Mitglieder tragen im `Tag` die Mixin-Deklaration, und der Expander löscht ihre Spans: die Positionen zeigen sonst in den Mixin-Quelltext und damit an eine falsche Stelle im Dokument. Umgesetzt ist `Tag`, offen ist Hover/Definition **auf** einem generierten Mitglied (der Name des Mixins in `includes` springt bereits zur Deklaration).
 
 - [ ] **Schritt 5 – Standardmixins**
-  - `Socordia.Base/Mixins/Equality.scs`, `Hashing.scs` und `Comparable.scs` sind geschrieben und über `$fields` feldunabhängig: `Equals`, `==`, `!=`, `GetHashCode` und `CompareTo`. `StandardMixinTests` kompiliert die Mixin-Quellen mit einem Fixture und ruft die erzeugten Mitglieder auf.
+  - `Socordia.Base/Mixins/Equality.scs`, `Hashing.scs`, `Comparable.scs` und `Copy.scs` sind geschrieben und über `$fields` feldunabhängig: `Equals`, `==`, `!=`, `GetHashCode`, `CompareTo` und `Copy`. `StandardMixinTests` kompiliert die Mixin-Quellen mit einem Fixture und ruft die erzeugten Mitglieder auf.
   - `$fields { … }` ist Teil des Expanders (`RepeatPerField`, `MatchingBrace`, `FieldsOf`) und in `learn/mixins.md` dokumentiert; `PlaceholderStatementParser` hält `$name`, `$name.Mitglied` und `$name(...)` als Anweisung parsebar.
+  - `$fields(", ") { … }` setzt zwischen die Wiederholungen ein Trennzeichen, sodass daraus eine Liste für einen Aufruf oder ein Array wird; `Copy` baut damit `SELF::new(X, Y, …)`. Der Parser überspringt den Block roh (`Parser.SkipPlaceholderArguments`), weil sein Inhalt keine Anweisung des Dokuments ist.
+  - `PlannedFields` sammelt die Felder aller Mixins der Klausel vor der Expansion, damit ein Rumpf mit `$fields` auch die Felder sieht, die ein anderer Mixin erst hinzufügt – die Reihenfolge in `includes` spielt damit keine Rolle.
   - Offen: `Serialize.scs` (braucht Properties und eine Zahl-zu-String-Konvertierung).
-  - Offen: die BCL-Schnittstellen `IEquatable<T>`, `IComparable<T>` und `IComparable` – sie scheitern an fehlenden Generics, am `obj`-Cast und daran, dass `override` keine virtuellen Methoden erzeugt (siehe „Bekannte Fehler“). Bis dahin erzeugen die Mixins nur die Methoden in der Form, die die BCL erwartet.
+  - Nicht möglich, solange die Sprache sie nicht hergibt (siehe „Bekannte Fehler“, in `learn/mixins.md` tabelliert): `ToString`/`DebugPrint`/`Serialize` (keine Strings), `Disposable` (`System.IDisposable` mit Mitglied wird nicht emittiert, die Assembly lädt nicht) und die BCL-Schnittstellen `IEquatable<T>`, `IComparable<T>` und `IComparable` (Generics, `obj`-Cast, `override`).
   - `System.HashCode` ist als Bauplatz für `GetHashCode` vorgesehen, aber `HashCode::Add<T>` und `HashCode::Combine` sind generisch und damit nicht aufrufbar; `Hashing` mischt die Felder deshalb selbst (`17`, `* 31`, `+`).
   - `CommonIR.GenerateGetHashCode` entfernen, sobald `Hashing` das leistet.
   - Transport für Bibliotheken: Mixin-Quelltext über `MacroLibAttribute` mitliefern und `MacroLibraryReader` (LSP) sowie `Driver.ReferencedMacroSources` um Mixins erweitern.
@@ -335,6 +337,8 @@ Offen (noch nicht entschieden):
 - Reihenfolge gegenüber [Phase 12](#phase-12--sprachfeatures-für-vollständige-net-nutzung-geplant): Mixins brauchen keine Member-Zugriffe zur Laufzeit, sind also unabhängig. Sinnvoll ist Schritt 1–3 direkt nach den Makros, Schritt 5 erst, wenn Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
 
 ## Bekannte Fehler (Compiler)
+
+- [ ] **Schnittstelle mit einem Mitglied:** `interface IShape { func Area() -> i32; }` scheitert schon beim Übersetzen (NullReferenceException), und `implements System.IDisposable` mit passender `Dispose`-Methode kompiliert, lädt aber nicht: „Method 'Dispose' … does not have an implementation“. Die Methode wird also nicht als Schnittstellenmitglied emittiert (kein `virtual final newslot`). Deshalb können Mixins heute nur leere Schnittstellen hinzufügen.
 
 - [ ] **Fehlendes Makro-Argument wird nicht gemeldet:** `assert(x == y)` ohne zweiten Parameter expandiert zu `$message` und endet als „Undef as operand“ – ohne Ort und ohne Hinweis, dass ein Argument fehlt. Genau das verhindert, dass `Socordia.Base` übersetzt (`Socordia.Base/Units/SI.scs` ruft `assert` mit einem Argument), und damit die fünf `DefaultImportTests`.
 
