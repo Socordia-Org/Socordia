@@ -21,7 +21,13 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
         TypeDesc type;
         if (node.Type is not NoTypeName)
         {
-            type = Utils.GetTypeFromNode(node.Type, context.Driver.Compilation.Module)!;
+            // Aliases are resolved here because the module-level lookup has no scope to find them in.
+            var declaredName = node.Type is SimpleTypeName simple ? simple : null;
+            var declaredNode = declaredName != null && context.Scope.TryGetTypeAlias(declaredName.Name, out var alias)
+                ? alias!
+                : node.Type;
+
+            type = Utils.GetTypeFromNode(declaredNode, context.Driver.Compilation.Module)!;
             if (type != value.ResultType)
             {
                 // Storing a mismatched value would fail IR verification and hide this error, so stop here.

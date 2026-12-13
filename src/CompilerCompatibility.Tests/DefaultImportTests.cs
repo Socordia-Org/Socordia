@@ -69,6 +69,16 @@ public class DefaultImportTests
     }
 
     [Fact]
+    public void TypeAlias_ResolvesInVariableDeclaration()
+    {
+        var program = Source("using g as f64;\nfunc main() { let m: g = 2.5; }");
+
+        var dll = CompilerRunner.CompileWith([program]);
+
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
     public void NoDefaultImports_HidesBaseUnits()
     {
         var program = Source("func main() { let d = 12<km>; }");
