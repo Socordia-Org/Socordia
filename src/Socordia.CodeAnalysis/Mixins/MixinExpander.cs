@@ -94,6 +94,7 @@ public sealed class MixinExpander(List<Message> messages)
                 if (member is ImplementationDeclaration block)
                 {
                     KeepMembers(block, source, original.Name, own, generated);
+                    MoveFieldsTo(type, block, original.Name);
 
                     if (block.Members.Any())
                     {
@@ -178,6 +179,24 @@ public sealed class MixinExpander(List<Message> messages)
                         if (Suits(member2, original.Name, own, generated))
                         {
                             MarkGenerated(member2, inner < innerSources.Count ? innerSources[inner] : source);
+
+                            // A field belongs to the declaration of the type, which an `implement` block cannot carry.
+                            if (member2 is VariableStatement field)
+                            {
+                                if (type is null)
+                                {
+                                    messages.Add(Message.Error($"Mixin '{original.Name}' adds the field "
+                                                               + $"'{field.Name}', which needs the declaration of "
+                                                               + $"'{targetName}'."));
+                                }
+                                else
+                                {
+                                    type.Children.Add(field);
+                                }
+
+                                continue;
+                            }
+
                             implementation.Children.Add(member2);
                         }
                     }
@@ -195,6 +214,17 @@ public sealed class MixinExpander(List<Message> messages)
 
         if (type is not null)
             CheckRequirements(type, applied);
+    }
+
+    // A field declared inside `implement SELF` belongs to the declaration of the type: an `implement` block carries
+    // members only, and the collector reads the fields of a type from its declaration.
+    private void MoveFieldsTo(ClassDeclaration type, ImplementationDeclaration block, string mixinName)
+    {
+        foreach (var field in block.Members.OfType<VariableStatement>().ToList())
+        {
+            block.Children.Remove(field);
+            type.Children.Add(field);
+        }
     }
 
     // Reports every requirement of the applied mixins the type does not fulfil. The type's own interfaces and the

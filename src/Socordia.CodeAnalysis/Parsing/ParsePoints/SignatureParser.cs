@@ -2,6 +2,7 @@ using Loyc.Syntax;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
+using Socordia.CodeAnalysis.Core;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints;
 
@@ -11,7 +12,7 @@ public sealed class SignatureParser
     {
         var iterator = parser.Iterator;
 
-        var nameToken = iterator.NextToken();
+        var nameToken = ParsingHelpers.AnyName(iterator);
         var name = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
 
         AstNode? returnType = new SimpleTypeName("none");

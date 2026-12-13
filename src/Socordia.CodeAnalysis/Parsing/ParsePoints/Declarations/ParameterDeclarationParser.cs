@@ -12,7 +12,7 @@ public sealed class ParameterDeclarationParser : IParsePoint
 
         var isOut = iterator.ConsumeIfMatch(TokenType.Out);
 
-        var name = iterator.Match(TokenType.Identifier);
+        var name = ParsingHelpers.Name(iterator);
 
         var assertNotNull = iterator.ConsumeIfMatch(TokenType.Exclamation);
 

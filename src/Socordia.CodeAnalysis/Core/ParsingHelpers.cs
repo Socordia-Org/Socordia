@@ -6,6 +6,32 @@ namespace Socordia.CodeAnalysis.Core;
 
 internal static class ParsingHelpers
 {
+    // A name where a declaration expects one: `x`, or `$x` for a value a mixin fills in. The `$` stays in the text,
+    // because the expander replaces `$name` in the source of the mixin before the declaration is used.
+    public static Token Name(TokenIterator iterator)
+    {
+        if (!iterator.IsMatch(TokenType.Dollar))
+        {
+            return iterator.Match(TokenType.Identifier);
+        }
+
+        return Placeholder(iterator);
+    }
+
+    // The same for a place that accepts any token as the name, such as a macro named like the keyword `set`. Only the
+    // `$` is read differently; everything else stays the token that follows.
+    public static Token AnyName(TokenIterator iterator) =>
+        iterator.IsMatch(TokenType.Dollar) ? Placeholder(iterator) : iterator.NextToken();
+
+    private static Token Placeholder(TokenIterator iterator)
+    {
+        var dollar = iterator.NextToken();
+        var identifier = iterator.Match(TokenType.Identifier);
+
+        return new Token(TokenType.Identifier, "$" + identifier.Text, dollar.Start, identifier.End,
+            dollar.Line, dollar.Column);
+    }
+
     public static List<T> ParseDeclarationMembers<T>(Parser parser)
         where T : AstNode
     {

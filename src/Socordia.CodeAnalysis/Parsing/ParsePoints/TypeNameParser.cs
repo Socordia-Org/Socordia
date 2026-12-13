@@ -22,7 +22,16 @@ public sealed class TypeNameParser
             };
         }
 
-        if (iterator.IsMatch(TokenType.Identifier))
+        if (iterator.IsMatch(TokenType.Dollar))
+        {
+            // A `$` placeholder stands where a type is expected, so a mixin can take a type as a parameter:
+            // `func Make() -> $target`. The expander replaces it before the declaration is used.
+            iterator.NextToken();
+            var placeholder = iterator.Match(TokenType.Identifier).Text;
+
+            typeNode = new SimpleTypeName("$" + placeholder);
+        }
+        else if (iterator.IsMatch(TokenType.Identifier))
         {
             var typename = iterator.Match(TokenType.Identifier).Text;
             var args = new List<TypeName>();

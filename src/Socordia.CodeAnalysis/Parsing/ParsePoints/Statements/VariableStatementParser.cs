@@ -1,6 +1,7 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Core;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
 
@@ -19,7 +20,7 @@ public class VariableStatementParser : IParsePoint
             iterator.NextToken();
         }
 
-        var nameToken = iterator.Match(TokenType.Identifier);
+        var nameToken = ParsingHelpers.Name(iterator);
 
         if (iterator.Current.Type == TokenType.Colon)
         {

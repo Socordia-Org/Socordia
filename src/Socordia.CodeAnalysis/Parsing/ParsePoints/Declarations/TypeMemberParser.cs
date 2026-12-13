@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
+using Socordia.CodeAnalysis.Core;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
@@ -81,7 +82,7 @@ public sealed class TypeMemberParser : IParsePoint
     {
         iterator.Match(TokenType.Property);
 
-        var name = iterator.Match(TokenType.Identifier).Text;
+        var name = ParsingHelpers.Name(iterator).Text;
 
         iterator.Match(TokenType.Colon);
 
