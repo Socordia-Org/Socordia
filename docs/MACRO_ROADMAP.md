@@ -73,9 +73,9 @@ Vorher einen Benchmark anlegen (z. B. 1 000 Aufrufe von `swap`, `repeat` und `wi
 
 ## Phase M5 – Aufräumen (P3)
 
-- [ ] **M5.1 `SyntacticMacros.cs` auflösen.** Die Datei ist auskommentierter LeMP-Altcode, aktiv ist nur `OpMap`. Die noch gewünschten Teile (`+=`, `-=`, `*=`, `**`, `%`, `!!=`, Operatorüberladung) in den Parser oder die Lowering-Stage verschieben, den Rest löschen. Den Verweis in [Phase 11](./ROADMAP.md#phase-11--macros-geplant) anpassen.
+- [x] **M5.1 `SyntacticMacros.cs` auflösen.** Die Datei ist auskommentierter LeMP-Altcode, aktiv ist nur `OpMap`. Die noch gewünschten Teile (`+=`, `-=`, `*=`, `**`, `%`, `!!=`, Operatorüberladung) in den Parser oder die Lowering-Stage verschieben, den Rest löschen. Den Verweis in [Phase 11](./ROADMAP.md#phase-11--macros-geplant) anpassen.
 - [ ] **M5.2 Kommentare und Reihenfolge in `MacroExpander`.** Den verwaisten Kommentar über `ParameterNames` entfernen und die Felder (`_root`, `_deferred`, `_deprecated`, `_expansionCount`) an den Anfang der Klasse stellen.
-- [ ] **M5.3 `MacroExpander` aufteilen.** Nach M3.1 in `MacroExpander` (Durchlauf), `TemplateInstantiator` (Parsen, Hygiene, Einsetzen) und `BuiltinMacros` (eingebaute Makros) trennen.
+- [ ] **M5.3 (zurückgestellt: reine Aufteilung ohne Verhaltensänderung, nach Abschluss von M3 und M4 sinnvoll, aber nicht dringend) `MacroExpander` aufteilen.** Nach M3.1 in `MacroExpander` (Durchlauf), `TemplateInstantiator` (Parsen, Hygiene, Einsetzen) und `BuiltinMacros` (eingebaute Makros) trennen.
 
 ---
 
