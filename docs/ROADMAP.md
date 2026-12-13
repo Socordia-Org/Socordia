@@ -336,6 +336,8 @@ Offen (noch nicht entschieden):
 
 ## Bekannte Fehler (Compiler)
 
+- [ ] **Fehlendes Makro-Argument wird nicht gemeldet:** `assert(x == y)` ohne zweiten Parameter expandiert zu `$message` und endet als „Undef as operand“ – ohne Ort und ohne Hinweis, dass ein Argument fehlt. Genau das verhindert, dass `Socordia.Base` übersetzt (`Socordia.Base/Units/SI.scs` ruft `assert` mit einem Argument), und damit die fünf `DefaultImportTests`.
+
 - [ ] **Generische Typnamen:** `GenericTypeName` wird geparst, aber nirgends aufgelöst; `implements System.IEquatable<Point>` kompiliert und erzeugt trotzdem keine Schnittstelle. Deshalb sind die generischen BCL-Schnittstellen und `System.HashCode.Add<T>`/`Combine` nicht nutzbar.
 - [ ] **`override` erzeugt keine virtuellen Methoden:** `override func GetHashCode() -> i32` kompiliert, die Methode ist aber nicht `virtual`, überschreibt also `System.Object.GetHashCode` nicht.
 - [ ] **`as` von `obj`:** `other as Point` führt zur IR-Meldung „typeL == typeR || …“; `System.IComparable` mit `CompareTo(other: obj)` ist damit nicht implementierbar.
@@ -345,7 +347,8 @@ Offen (noch nicht entschieden):
 - [x] **`if` nahm den falschen Zweig:** `IfStatementListener` negierte die Bedingung vor `ForkIf`, das ohnehin bei wahrer Bedingung abzweigt. Dadurch lief der Rumpf bei falscher Bedingung, `else` bei wahrer, und der `!`-Check eines Parameters warf für jedes Argument außer `none`. Behoben, samt `ConditionTests`.
 - [x] **Bedingung als Aufruf:** `if (f(x))` und `while (f(x))` scheiterten an der IR-Prüfung, weil die aufgerufene Instruktion nicht an den Block gehängt wurde. Behoben in `IfStatementListener`, `WhileStatementListener` und `DoWhileStatementListener`.
 - [ ] **Präzedenz von `&&` und `||`:** `&&` hat dieselbe Präzedenz wie `==` und `+`, `||` eine höhere als `<`. `a == b && c != d` wird als `((a == b) && c) != d` gelesen. Bis zur Korrektur in `BinaryOpPrecedences` müssen Teilbedingungen geklammert werden.
-- [ ] **`!` auf `bool`:** `if (!false)` meldet „Expected value of type System.Boolean, but got int“. Betrifft die Makros `assert` und `unless`.
+- [x] **`!` auf `bool`:** Behoben – `!x` wurde als bitweises `Not` übersetzt und war damit ein `int`, das eine Bedingung nicht akzeptiert. Für `bool` ist es jetzt `x == false`, für ganze Zahlen bleibt es das bitweise `Not`. Betraf die Makros `assert` und `unless`.
+- [ ] **Konstante Bedingung mit `return`:** `if (!false) { return 1; } return 0;` scheitert an der IR-Prüfung („Terminator must be last in its block“): der genommene Zweig beendet den Block, der Rest der Anweisungen wird trotzdem in denselben Block emittiert. Betrifft jede Bedingung, die schon beim Übersetzen feststeht.
 - [ ] **`return` in `try`:** `try { return 1; } finally { … }` scheitert an der IR-Prüfung („Terminator must be last in its block“). Betrifft `defer` mit vorzeitigem `return`.
 - [ ] **Untypisierte lokale Variable aus Aufruf:** `let x = f(); while (i < x) …` scheitert in Kombination mit Schleifen an der IR-Prüfung („Stored value must match the element stack type“). Betrifft `repeat` mit Aufruf-Argument.
 - [ ] **Member-Zugriff und Instanzmethoden:** `a.b`, `x.Dispose()`, `Dictionary::new()` werden nicht kompiliert („Unsupported binary operator '.'“). Betrifft `use`, `with_lock`, `timeit` und `memoize` zur Laufzeit; die Expansion selbst ist korrekt.

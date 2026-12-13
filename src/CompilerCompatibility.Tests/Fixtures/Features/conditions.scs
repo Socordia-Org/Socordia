@@ -76,6 +76,17 @@ func doWhileCount(count: i32) -> i32
     return i;
 }
 
+// A bool is stored as an integer, so negating it must still produce a bool that a condition accepts.
+func negated(value: bool) -> i32
+{
+    if (!value)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
 public class Box
 {
     let Value: i32;

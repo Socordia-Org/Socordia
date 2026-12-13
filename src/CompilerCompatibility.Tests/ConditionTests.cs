@@ -67,6 +67,16 @@ public class ConditionTests
         Assert.Equal(3, Call(globals, "doWhileCount", 3));
     }
 
+    [Fact]
+    public void Negation_OfABool_IsABool()
+    {
+        var (globals, _) = Compile();
+        var negated = globals.GetMethod("negated", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal(0, negated.Invoke(null, [true]));
+        Assert.Equal(1, negated.Invoke(null, [false]));
+    }
+
     // A `!` parameter is checked against none, so the call throws for none and passes every instance.
     [Fact]
     public void NotNullParameter_ThrowsForNoneOnly()

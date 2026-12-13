@@ -696,6 +696,10 @@ public partial class Utils
                 new UnaryInst(UnaryOp.Neg, left)),
             "-" when left.ResultType.IsFloat() && unary.Kind == UnaryOperatorKind.Prefix => compilation.Builder.Emit(
                 new UnaryInst(UnaryOp.FNeg, left)),
+            // A bool is stored as an integer, so a bitwise not would produce an int. Negating it as a comparison keeps
+            // the result a bool, which a condition requires.
+            "!" when unary.Kind == UnaryOperatorKind.Prefix && left.ResultType == PrimType.Bool =>
+                compilation.Builder.CreateEq(left, ConstInt.Create(PrimType.Bool, 0)),
             "!" when unary.Kind == UnaryOperatorKind.Prefix => compilation.Builder.Emit(
                 new UnaryInst(UnaryOp.Not, left)),
             "*" when unary.Kind == UnaryOperatorKind.Prefix => compilation.Builder.CreateLoad(left),
