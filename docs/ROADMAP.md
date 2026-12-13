@@ -286,6 +286,49 @@ Neue Features:
 Offen (noch nicht entschieden):
 - Reihenfolge. Die Wiederherstellungen sollten vor den Neuerungen stehen, weil die Tests darauf aufbauen.
 
+## Phase 13 – Mixins (geplant)
+
+Ziel: Ein Typ bindet Mixins mit `includes` ein, und Nutzer deklarieren eigene Mixins mit `mixin`. Die Sprache selbst ist in `learn/mixins.md` dokumentiert (Syntax, Grammatik, Expansionsschritte, Diagnosen, Standardmixins); hier steht die Umsetzung.
+
+Ausgangslage: `includes` ist seit langem dokumentiert, im Compiler aber unbekannt – `TokenType` kennt weder `mixin` noch `includes`. Einziges Überbleibsel ist `CommonIR.GenerateGetHashCode`, das nirgends aufgerufen wird.
+
+Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-Parameter nutzen dieselben Kinds (`expr`, `name`, `type`, `block`) wie Makro-Parameter, und Mixin-Quelltext reist wie Makro-Quelltext über `MacroLibAttribute` in referenzierten Bibliotheken.
+
+- [ ] **Schritt 1 – Syntax und AST**
+  - `TokenType`: `[Keyword("mixin")] Mixin`, `[Keyword("includes")] Includes`.
+  - `AST/Declarations/MixinDeclaration.cs` (Signatur, Parameter, `for`-Liste, `requires`-Liste, Mitglieder) und `AST/Expressions/MixinReference.cs` (Name + Argumente).
+  - `ParsePoints/Declarations/MixinDeclarationParser.cs`; `includes`-Klausel in `ClassDeclarationParser` und `StructDeclarationParser`.
+  - Rollout: zunächst `class` und `struct`; `union`, `enum`, `interface` und `implement … includes …` folgen in Schritt 2, sobald der Expander steht. Der Parser soll die Klausel deshalb von Anfang an für alle Typdeklarationen lesen und nur die Anwendung begrenzen.
+  - Abnahme: `CompilerCompatibility.Tests` parst ein Fixture mit `mixin`-Deklaration, `includes A, B(arg: true)` und `implement T includes A`, ohne Parserfehler.
+
+- [ ] **Schritt 2 – Expansion**
+  - Neu `Macros/MixinExpander.cs` (Sammeln, Auflösen, Argumente binden, `SELF` ersetzen, Klonen) und `Stages/MixinExpansionStage.cs`, in `Driver.cs` zwischen `MacroExpansionStage` und `LoweringStage` registriert.
+  - `implement SELF { … }` wird zu `implement <Ziel> { … }`, `implements`-Namen werden an die Schnittstellenliste des Ziels gehängt, Annotationen an das Ziel.
+  - Nach der Expansion sind die erzeugten Mitglieder gewöhnliche Deklarationen; `ValidationStage`, `CollectTypesStage`, `ImplementInterfacesStage` und der Emitter bleiben unverändert.
+  - Reihenfolge: Mixins werden in Deklarationsreihenfolge angewandt, verschachtelte `includes` zuerst, Zyklen sind ein Fehler.
+  - Konflikte: ein selbst deklariertes Mitglied gewinnt gegen ein generiertes; zwei Mixins mit derselben Signatur sind ein Fehler.
+  - Abnahme: `class Point includes Equality` enthält nach der Expansion einen `implement Point`-Block mit `op_Equality`/`op_Inequality`; ein Test prüft den expandierten Baum. Die Prüfung in den Metadaten der Ausgabe folgt, sobald Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
+
+- [ ] **Schritt 3 – Diagnosen und `requires`**
+  - Unbekanntes Mixin, falsche Typart (`for`), nicht erfülltes `requires` (Schnittstelle fehlt oder Mitglied fehlt), Konflikt zwischen zwei Mixins, Zyklus, falscher Argument-Kind.
+  - `requires`-Prüfung erst nach `CollectTypesStage` (neue `ValidateMixinsStage`), weil sie Typwissen braucht; die syntaktische Expansion bleibt davor.
+  - Meldungen wie in `learn/mixins.md` dokumentiert.
+
+- [ ] **Schritt 4 – LSP**
+  - `TextDocumentSyncHandler.ParseDocument` um `MixinExpander` erweitern, damit Hover, Completion und Definition generierte Mitglieder sehen (analog zur Makro-Expansion).
+  - Nach `includes` nur Mixins vorschlagen, die laut `for` zur Typart passen.
+  - Generierte Mitglieder tragen im `Tag` die Mixin-Deklaration: Hover zeigt „from mixin Equality“, Definition springt in den Mixin-Quelltext. Synthetische Knoten haben keinen `Span`, der `Tag`-Weg ist deshalb nötig.
+
+- [ ] **Schritt 5 – Standardmixins**
+  - `Socordia.Base/Mixins/Equality.scs`, `Hashing.scs`, `Comparable.scs`, `Serialize.scs` in Socordia-Quelltext.
+  - `CommonIR.GenerateGetHashCode` entfernen, sobald `Hashing` das leistet.
+  - Transport für Bibliotheken: Mixin-Quelltext über `MacroLibAttribute` mitliefern und `MacroLibraryReader` (LSP) sowie `Driver.ReferencedMacroSources` um Mixins erweitern.
+
+Offen (noch nicht entschieden):
+- Ob ein `mixin` generisch werden soll; die Sprache hat derzeit keine Typparameter, also entfällt es vorerst.
+- Ob `requires` auch Signaturen prüft (Mitglied vorhanden) oder zunächst nur Schnittstellen.
+- Reihenfolge gegenüber [Phase 12](#phase-12--sprachfeatures-für-vollständige-net-nutzung-geplant): Mixins brauchen keine Member-Zugriffe zur Laufzeit, sind also unabhängig. Sinnvoll ist Schritt 1–3 direkt nach den Makros, Schritt 5 erst, wenn Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
+
 ## Bekannte Fehler (Compiler)
 
 - [ ] **Präzedenz von `&&` und `||`:** `&&` hat dieselbe Präzedenz wie `==` und `+`, `||` eine höhere als `<`. `a == b && c != d` wird als `((a == b) && c) != d` gelesen. Bis zur Korrektur in `BinaryOpPrecedences` müssen Teilbedingungen geklammert werden.
