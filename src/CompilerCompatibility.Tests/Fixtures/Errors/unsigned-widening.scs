@@ -1,0 +1,7 @@
+// An unsigned `u32` fits an `i64` by the rules of the language, but the backend cannot zero extend it yet, so the
+// compiler reports the mismatch instead of failing while emitting.
+func widen(value: u32) -> i64
+{
+    let wide: i64 = value;
+    return wide;
+}

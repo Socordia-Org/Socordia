@@ -1,0 +1,6 @@
+// An unsigned number reaches no wider integer: the backend cannot zero extend it. The pair is reported instead of
+// failing while emitting.
+func add(a: u8, b: i16) -> i32
+{
+    return a + b;
+}

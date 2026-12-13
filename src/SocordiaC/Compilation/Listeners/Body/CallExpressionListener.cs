@@ -75,30 +75,36 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
     private bool CreateStaticContainingTypeCalls(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
     {
-        var candidates = GetStaticMethodCandidates(node, args, context.Builder.Method.Definition.DeclaringType);
+        var argList = args.ToArray();
+        var candidates = GetStaticMethodCandidates(node, argList, context.Builder.Method.Definition.DeclaringType);
         if (candidates.Length == 0)
         {
             return false;
         }
 
         var method = candidates[0];
-        CallInstruction = context.Builder.CreateCall(method, [.. args]);
+        CallInstruction = context.Builder.CreateCall(method,
+            Utils.ConvertArguments(method, argList, 0, context));
         return true;
     }
 
     private bool CreatePrintCalls(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
     {
+        var argList = args.ToArray();
+
         if (node.Callee.Name == "print")
         {
-            var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::Write", [.. args]);
-            CallInstruction = context.Builder.CreateCall(method, [.. args]);
+            var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::Write", argList);
+            CallInstruction = context.Builder.CreateCall(method,
+                Utils.ConvertArguments(method, argList, 0, context));
             return true;
         }
 
         if (node.Callee.Name == "println")
         {
-            var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::WriteLine", [.. args]);
-            CallInstruction = context.Builder.CreateCall(method, [.. args]);
+            var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::WriteLine", argList);
+            CallInstruction = context.Builder.CreateCall(method,
+                Utils.ConvertArguments(method, argList, 0, context));
             return true;
         }
 
@@ -141,7 +147,8 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
                 return true;
             }
 
-            CallInstruction = context.Builder.CreateNewObj(ctor, argList);
+            CallInstruction = context.Builder.CreateNewObj(ctor,
+                Utils.ConvertArguments(ctor, argList, 1, context));
             return true;
         }
 
@@ -154,8 +161,10 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         }
 
         // Emitted right away, so the value belongs to the calling method.
-        CallInstruction = context.Builder.CreateCall(
-            PickBest(candidates, argList.Select(a => a.ResultType).ToArray(), 0)!, argList);
+        var best = PickBest(candidates, argList.Select(a => a.ResultType).ToArray(), 0)!;
+
+        CallInstruction = context.Builder.CreateCall(best,
+            Utils.ConvertArguments(best, argList, 0, context));
         return true;
     }
 
@@ -212,12 +221,17 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         }
 
         // A member of an interface has no body, so the call is always dispatched on the runtime type and the IR rejects
-        // a direct call to an abstract method. A member of a class or a struct keeps the direct call.
-        var dispatched = type.IsInterface || target.Attribs.HasFlag(MethodAttributes.Abstract);
+        // a direct call to an abstract method. A member of a class or a struct keeps the direct call, unless it is
+        // virtual: a call through `obj` has to reach the override, as it does in C#.
+        var dispatched = type.IsInterface
+            || (!type.IsValueType && target.Attribs.HasFlag(MethodAttributes.Virtual));
+
+        // The receiver counts as the first parameter, so the arguments start after it.
+        var converted = Utils.ConvertArguments(target, argList, 1, context);
 
         CallInstruction = dispatched
-            ? context.Builder.CreateCallVirt(target, [instance, .. argList])
-            : context.Builder.CreateCall(target, [instance, .. argList]);
+            ? context.Builder.CreateCallVirt(target, [instance, .. converted])
+            : context.Builder.CreateCall(target, [instance, .. converted]);
 
         return true;
     }

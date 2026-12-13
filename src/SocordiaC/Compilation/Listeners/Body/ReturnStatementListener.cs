@@ -36,6 +36,11 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
         {
             value = WrapRaw(context, value, target);
         }
+        else if (value.ResultType != context.Method.ReturnType)
+        {
+            // A narrower number is widened and a value type is boxed, so a `-> i64` accepts an `i32` result.
+            value = Utils.ConvertTo(value, context.Method.ReturnType, context);
+        }
 
         context.Builder.Emit(new ReturnInst(value));
     }

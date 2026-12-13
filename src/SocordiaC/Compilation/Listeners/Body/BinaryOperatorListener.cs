@@ -46,7 +46,8 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         if (lvalue is FieldScopeItem field)
         {
             context.Builder.CreateFieldStore(field.Field,
-                field.IsStatic ? null! : context.Method.Body!.Args[0], rvalue);
+                field.IsStatic ? null! : context.Method.Body!.Args[0],
+                Utils.ConvertTo(rvalue, field.Field.Type, context));
             return;
         }
 
@@ -59,12 +60,12 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         if (lvalue is VariableScopeItem vsi)
         {
             //Todo: add System.Runtime.CompilerServices.IsConst as modreq if it's available in Cilica
-            context.Builder.CreateStore(vsi.Slot, rvalue);
+            context.Builder.CreateStore(vsi.Slot, Utils.ConvertTo(rvalue, vsi.Slot.Type, context));
         }
 
         if (lvalue is ParameterScopeItem psi)
         {
-            context.Builder.CreateStore(psi.Arg, rvalue);
+            context.Builder.CreateStore(psi.Arg, Utils.ConvertTo(rvalue, psi.Arg.ResultType, context));
         }
     }
 
@@ -90,7 +91,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (field is not null)
         {
-            context.Builder.CreateFieldStore(field, instance, value);
+            context.Builder.CreateFieldStore(field, instance, Utils.ConvertTo(value, field.Type, context));
             return;
         }
 
@@ -99,7 +100,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (setter is not null)
         {
-            context.Builder.CreateCall(setter, instance, value);
+            context.Builder.CreateCall(setter, instance, Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
             return;
         }
 

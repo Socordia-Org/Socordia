@@ -1,0 +1,6 @@
+// A narrowing number loses information, so it is not converted implicitly: `i64` does not fit an `i32`.
+func main()
+{
+    let wide: i64 = 3;
+    let narrow: i32 = wide;
+}

@@ -34,6 +34,67 @@ public partial class Utils
         return listener.CallInstruction ?? new Undef(PrimType.Void);
     }
 
+    // Converts a value to the type the place expects: a widening number, a box into `obj`, a derived reference that
+    // already fits. A value that needs no conversion is returned unchanged, so the caller keeps its own error for
+    // everything else.
+    public static Value ConvertTo(Value value, TypeDesc target, BodyCompilation compilation)
+    {
+        var from = value.ResultType;
+
+        if (from == target || !ImplicitTypeCastTable.CanAssignTo(from, target))
+        {
+            return value;
+        }
+
+        // A constant stays a constant, so a fold and a `$fields`-like compile-time read keep working. The runtime
+        // keeps the value exact either way; only the type on the stack differs.
+        if (target is PrimType targetPrim && ImplicitTypeCastTable.IsNumeric(targetPrim))
+        {
+            if (value is ConstInt integer)
+            {
+                return targetPrim.Kind is TypeKind.Single or TypeKind.Double
+                    ? ConstFloat.Create(targetPrim, integer.IsUnsigned
+                        ? integer.UValue
+                        : integer.Value)
+                    : ConstInt.Create(targetPrim, integer.IsUnsigned ? unchecked((long)integer.UValue) : integer.Value);
+            }
+
+            if (value is ConstFloat real)
+            {
+                return real.IsSingle
+                    ? ConstFloat.CreateS((float)real.Value)
+                    : ConstFloat.CreateD(real.Value);
+            }
+        }
+
+        if (ImplicitTypeCastTable.IsWidening(from, target) && from is PrimType source)
+        {
+            return Emitted(compilation.Builder.CreateConvert(value, target, false,
+                ImplicitTypeCastTable.IsUnsigned(source)), compilation);
+        }
+
+        if (ImplicitTypeCastTable.IsBoxing(from, target))
+        {
+            return Emitted(compilation.Builder.CreateBox(from, value), compilation);
+        }
+
+        // A derived reference already fits the base type, and the IR accepts it without an instruction.
+        return value;
+    }
+
+    // Turns every argument into the type of the parameter it is passed to, once the overload is chosen. The receiver of
+    // an instance method takes the first parameter, so it is skipped.
+    public static Value[] ConvertArguments(MethodDesc method, Value[] args, int receiverCount,
+        BodyCompilation compilation)
+    {
+        var parameters = method.ParamSig;
+
+        return [.. args.Select((argument, index) =>
+            index + receiverCount < parameters.Count
+                ? ConvertTo(argument, parameters[index + receiverCount].Type, compilation)
+                : argument)];
+    }
+
     // `default` without a type takes the type the value is stored in; `default(Type)` names it. A type may overload
     // the operator, so a user definition wins over the default value of the runtime.
     private static Value CreateDefault(DefaultLiteral def, BodyCompilation compilation, TypeDesc? expected)
@@ -256,7 +317,8 @@ public partial class Utils
             return;
         }
 
-        compilation.Builder.CreateArrayStore(array, indices[0], value, arrayType.ElemType, false);
+        compilation.Builder.CreateArrayStore(array, indices[0], ConvertTo(value, arrayType.ElemType, compilation),
+            arrayType.ElemType, false);
     }
 
     // Finds the indexer method on a user type. get_Item takes the indices; set_Item takes the indices and the value.
@@ -865,6 +927,24 @@ public partial class Utils
             return binary.Operator == "=="
                 ? same
                 : compilation.Builder.CreateEq(same, ConstInt.Create(PrimType.Bool, 0));
+        }
+
+        // Numeric operands of different types are widened to a common type, so `i64 + i32` adds two `i64`. Comparison
+        // operators take the same promotion, so `count > 0` works whatever the type of `count` is.
+        if (left.ResultType is PrimType leftNumber && right.ResultType is PrimType rightNumber
+            && leftNumber != rightNumber && ImplicitTypeCastTable.IsNumeric(leftNumber)
+            && ImplicitTypeCastTable.IsNumeric(rightNumber))
+        {
+            if (ImplicitTypeCastTable.CommonNumericType(leftNumber, rightNumber) is not { } common)
+            {
+                binary.AddError($"Cannot apply '{binary.Operator}' to '{leftNumber.Name}' and '{rightNumber.Name}': " +
+                                "they have no common type");
+
+                return left;
+            }
+
+            left = ConvertTo(left, common, compilation);
+            right = ConvertTo(right, common, compilation);
         }
 
         if (left.ResultType.TryGetOperator(binary.Operator, out var method, left.ResultType, right.ResultType))

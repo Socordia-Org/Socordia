@@ -1,0 +1,102 @@
+// A number widens implicitly wherever a wider type is expected: a declared type, an assignment, a parameter, a field, a
+// return type. `obj` takes any value through a box. A narrowing number stays an error, because it loses information.
+
+public class Counter
+{
+    let Count: i64;
+}
+
+implement Counter
+{
+    constructor(start: i64)
+    {
+        Count = start;
+    }
+}
+
+func twice(value: i64) -> i64
+{
+    return value + value;
+}
+
+func describe(value: obj) -> string
+{
+    return value.ToString();
+}
+
+func widenInDeclaration() -> i64
+{
+    let value: i64 = 3;
+    return value;
+}
+
+func widenInAssignment() -> i64
+{
+    let mut value: i64 = 0;
+    value = 7;
+    return value;
+}
+
+func widenInArgument() -> i64
+{
+    return twice(3);
+}
+
+func widenInReturn() -> i64
+{
+    return 3;
+}
+
+func widenInField() -> i64
+{
+    let counter = Counter::new(0);
+    counter.Count = 5;
+    return counter.Count;
+}
+
+func widenInConstructor() -> i64
+{
+    let counter = Counter::new(2);
+    return counter.Count;
+}
+
+func widenInArrayElement() -> i64
+{
+    let values = i64[1];
+    values[0] = 9;
+    return values[0];
+}
+
+func mixedArithmetic() -> i64
+{
+    let base: i64 = 10;
+    return base + 1;
+}
+
+func mixedComparison() -> bool
+{
+    let base: i64 = 5;
+    return base > 1;
+}
+
+func widenToFloat() -> f64
+{
+    let value: f64 = 3;
+    return value;
+}
+
+func boxIntoObject() -> string
+{
+    let boxed: obj = 42;
+    return boxed.ToString();
+}
+
+func boxIntoParameter() -> string
+{
+    return describe(42);
+}
+
+func main()
+{
+    let total = widenInDeclaration() + widenInAssignment() + widenInArgument();
+}
