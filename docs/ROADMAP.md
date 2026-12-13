@@ -314,8 +314,7 @@ Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-P
   - Transport für Bibliotheken: Der Mixin-Quelltext reist wie der Makro-Quelltext im `MacroLibAttribute` (`Driver.AddLibrarySource`), und `MixinExpansionStage` liest die Deklarationen referenzierter Bibliotheken über `ReferencedMacroSources`. `DefaultImportTests.BaseMixin_IsUsableThroughTheReference` prüft, dass ein Programm die Mixins der Basisbibliothek nutzt, ohne deren Quellen erneut zu übersetzen. Ein `import` ist dafür nicht nötig: `Socordia.Base.Mixins` steht wie `Socordia.Base`, `Socordia.Base.Units` und `Socordia.Base.Macros` in `DriverSettings.DefaultImports`, und die Auflösung eines Mixins läuft ohnehin über den einfachen Namen aus allen gesammelten Deklarationen. Ohne Referenz auf die Bibliothek meldet `includes Equality` weiterhin „Mixin 'Equality' is not known.“
 
 Offen aus den abgeschlossenen Schritten:
-- Offen aus Schritt 2: das Entfernen der Mixin-Deklarationen aus dem Baum beim Editor (Parameter `keepDeclarations`).
-- Offen aus Schritt 4: Hover und Definition **auf** einem generierten Mitglied. Der Name des Mixins in `includes` springt bereits zu seiner Deklaration.
+- Offen aus Schritt 4: der Sprung **auf** einem generierten Mitglied, wenn das Mixin aus einer referenzierten Bibliothek kommt. Sein Quelltext reist als Zeichenkette im `MacroLibAttribute` der Assembly; es gibt also keine Datei, in die der Editor springen könnte. Hover zeigt für diesen Fall Signatur und `From mixin 'Name'`. Für ein Mixin, das im Projekt selbst liegt, springen Hover und Definition zur Deklaration, ebenso der Name in `includes`.
 
 Offen (noch nicht entschieden):
 - Ob ein `mixin` generisch werden soll; die Sprache hat derzeit keine Typparameter, also entfällt es vorerst.

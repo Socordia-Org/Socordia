@@ -152,7 +152,7 @@ et11.0.
   - Reihenfolge: Mixins werden in Deklarationsreihenfolge angewandt, verschachtelte `includes` zuerst, Zyklen sind ein Fehler.
   - Konflikte: ein selbst deklariertes Mitglied gewinnt gegen ein generiertes; zwei Mixins mit derselben Signatur sind ein Fehler.
   - Abnahme: `class Point includes Equality` enthält nach der Expansion einen `implement Point`-Block mit den Mitgliedern; `MixinTests` prüft Mitglieder, Schnittstellen, Annotationen, Felder, Argumente und die beiden Fehlerfälle. Die Prüfung in den Metadaten der Ausgabe folgt, sobald Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
-  - Offen aus diesem Schritt: das Entfernen der Mixin-Deklarationen aus dem Baum beim Editor (Parameter `keepDeclarations`). Der `$`-Platzhalter in Namens- und Typposition und `implement … includes …` sind inzwischen umgesetzt (siehe unten).
+  - Offen aus diesem Schritt: nichts mehr. Das Entfernen der Mixin-Deklarationen aus dem Baum beim Editor (`MixinExpander.Expand(unit, keepDeclarations: true)`) ist umgesetzt, ebenso der `$`-Platzhalter in Namens- und Typposition und `implement … includes …` (siehe unten).
 
 - [x] **Schritt 3 – Diagnosen und `requires`**
   - Unbekanntes Mixin, falsche Typart (`for`), nicht erfülltes `requires` (Schnittstelle fehlt oder Mitglied fehlt), Konflikt zwischen zwei Mixins, Zyklus, falscher Argument-Kind.
@@ -162,7 +162,9 @@ et11.0.
 - [x] **Schritt 4 – LSP**
   - `TextDocumentSyncHandler.ParseDocument` um `MixinExpander` erweitern, damit Hover, Completion und Definition generierte Mitglieder sehen (analog zur Makro-Expansion).
   - Nach `includes` nur Mixins vorschlagen, die laut `for` zur Typart passen.
-  - Generierte Mitglieder tragen im `Tag` die Mixin-Deklaration, und der Expander löscht ihre Spans: die Positionen zeigen sonst in den Mixin-Quelltext und damit an eine falsche Stelle im Dokument. Umgesetzt ist `Tag`, offen ist Hover/Definition **auf** einem generierten Mitglied (der Name des Mixins in `includes` springt bereits zur Deklaration).
+  - Generierte Mitglieder tragen im `Tag` die Mixin-Deklaration, und der Expander löscht ihre Spans: die Positionen zeigen sonst in den Mixin-Quelltext und damit an eine falsche Stelle im Dokument.
+  - Hover auf einem generierten Mitglied zeigt die Signatur und `From mixin 'Name'` – für ein Mixin im eigenen Projekt und für eines aus einer referenzierten Bibliothek. `DefinitionHandler` springt für ein Mixin im eigenen Projekt zur Deklaration; für eine Bibliothek bleibt der Sprung leer, weil ihr Quelltext nur in der Assembly reist und es keine Datei zum Öffnen gibt.
+  - Der Editor liest die Mixins einer referenzierten Bibliothek aus deren `MacroLibAttribute` – vorher wurde dort nur nach Makros gesucht, sodass jedes `includes Equality` als `Mixin 'Equality' is not known.` gemeldet wurde, obwohl der Compiler es annahm.
 
 ## Compiler-Fehler, behoben (aus [ROADMAP.md](./ROADMAP.md))
 
