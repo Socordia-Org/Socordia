@@ -33,12 +33,15 @@ public sealed class Lexer : BaseLexer
 
     protected override Token NextToken()
     {
+        SkipWhitespaces();
+
+        // Check for doc comments before SkipComments: "///" also matches "//" and would be
+        // swallowed as a line comment otherwise.
         if (IsMatch("///"))
         {
             return LexDocComment();
         }
 
-        SkipWhitespaces();
         SkipComments();
 
         if (_position >= _document.Text.Length)
@@ -101,10 +104,20 @@ public sealed class Lexer : BaseLexer
         var oldPos = _position;
         var contentBuilder = new StringBuilder();
 
-        do
+        while (true)
         {
-            contentBuilder.AppendLine(ReadLine().TrimStart('/').Trim());
-        } while (IsMatch("///"));
+            var line = ReadLine().TrimStart('/').Trim();
+            if (line.Length > 0)
+            {
+                contentBuilder.AppendLine(line);
+            }
+
+            SkipWhitespaces();
+            if (!IsMatch("///"))
+            {
+                break;
+            }
+        }
 
         return new Token(TokenType.DocComment, contentBuilder.ToString(), oldPos, _position, _line, _column);
     }
@@ -114,8 +127,9 @@ public sealed class Lexer : BaseLexer
     {
         var sb = new StringBuilder();
 
-        while (Current() != '\n')
+        while (Current() != '\n' && Current() != '\0')
         {
+            sb.Append(Current());
             Advance();
             _column++;
         }

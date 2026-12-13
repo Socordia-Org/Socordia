@@ -1,0 +1,15 @@
+mode: ContinuousDeployment
+tag-prefix: v
+branches:
+  main:
+    mode: ContinuousDeployment
+  release:
+    mode: ContinuousDeployment
+  develop:
+    mode: ContinuousDeployment
+  feature:
+    mode: ContinuousDeployment
+    regex: ^features?[/-]
+  hotfix:
+    mode: ContinuousDelivery
+    regex: ^hotfix(es)?[/-]

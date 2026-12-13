@@ -49,6 +49,7 @@ public static class Expression
 
     public static AstNode Parse(Parser parser, ParsePointCollection parsePoints = null, int parentPrecedence = 0)
     {
+        var startToken = parser.Iterator.Current;
         AstNode left = null;
         var preUnaryOperatorPrecedence = GetPreUnaryOperatorPrecedence(parser.Iterator.Current.Type);
 
@@ -101,6 +102,7 @@ public static class Expression
             var right = Parse(parser, parsePoints, precedence);
 
             left = new BinaryOperatorExpression(operatorToken.Text, left, right);
+            left.Span = (startToken.Start, parser.Iterator.Prev.End);
 
             // parsing postunary for: Hello::new()? = false;
             var postUnaryOperatorPrecedence = GetPostUnaryOperatorPrecedence(parser.Iterator.Current.Type);
@@ -114,6 +116,11 @@ public static class Expression
                     left = new UnaryOperatorExpression(unaryOperatorToken.Text, left, UnaryOperatorKind.Suffix);
                 }
             }
+        }
+
+        if (left is not null && left.Span is null)
+        {
+            left.Span = (startToken.Start, parser.Iterator.Prev.End);
         }
 
         return left;

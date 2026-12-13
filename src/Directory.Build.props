@@ -1,7 +1,7 @@
 <Project>
 
     <PropertyGroup>
-        <Version>2.0.0</Version>
+        <GitVersionDisableVersioning>False</GitVersionDisableVersioning>
         <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <LangVersion>preview</LangVersion>
@@ -15,6 +15,21 @@
         <IncludeSymbols>True</IncludeSymbols>
         <Description>The Socordia Compiler Chain</Description>
         <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <!-- GitVersion derives the version from git history/tags at build time. -->
+    <ItemGroup>
+        <PackageReference Include="GitVersion.MsBuild" Version="6.6.0" PrivateAssets="All" Condition="'$(GitVersionDisableVersioning)' != 'true'" />
+    </ItemGroup>
+
+    <PropertyGroup Condition="'$(GitVersionDisableVersioning)' != 'true'">
+        <Version>$(GitVersion_NuGetVersion)</Version>
+        <AssemblyVersion>$(GitVersion_AssemblySemVer)</AssemblyVersion>
+        <FileVersion>$(GitVersion_AssemblySemVer)</FileVersion>
+        <VersionPrefix>$(GitVersion_SemVer)</VersionPrefix>
+        <PackageVersion>$(GitVersion_NuGetVersion)</PackageVersion>
+        <InformationalVersion>$(GitVersion_InformationalVersion)</InformationalVersion>
+        <IncludeSourceRevisionInInformationalVersion>False</IncludeSourceRevisionInInformationalVersion>
     </PropertyGroup>
 
 </Project>
