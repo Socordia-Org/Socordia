@@ -294,20 +294,21 @@ Ausgangslage: `includes` ist seit langem dokumentiert, im Compiler aber unbekann
 
 Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-Parameter nutzen dieselben Kinds (`expr`, `name`, `type`, `block`) wie Makro-Parameter, und Mixin-Quelltext reist wie Makro-Quelltext über `MacroLibAttribute` in referenzierten Bibliotheken.
 
-- [ ] **Schritt 1 – Syntax und AST**
+- [x] **Schritt 1 – Syntax und AST**
   - `TokenType`: `[Keyword("mixin")] Mixin`, `[Keyword("includes")] Includes`.
   - `AST/Declarations/MixinDeclaration.cs` (Signatur, Parameter, `for`-Liste, `requires`-Liste, Mitglieder) und `AST/Expressions/MixinReference.cs` (Name + Argumente).
   - `ParsePoints/Declarations/MixinDeclarationParser.cs`; `includes`-Klausel in `ClassDeclarationParser` und `StructDeclarationParser`.
   - Rollout: zunächst `class` und `struct`; `union`, `enum`, `interface` und `implement … includes …` folgen in Schritt 2, sobald der Expander steht. Der Parser soll die Klausel deshalb von Anfang an für alle Typdeklarationen lesen und nur die Anwendung begrenzen.
   - Abnahme: `CompilerCompatibility.Tests` parst ein Fixture mit `mixin`-Deklaration, `includes A, B(arg: true)` und `implement T includes A`, ohne Parserfehler.
 
-- [ ] **Schritt 2 – Expansion**
-  - Neu `Macros/MixinExpander.cs` (Sammeln, Auflösen, Argumente binden, `SELF` ersetzen, Klonen) und `Stages/MixinExpansionStage.cs`, in `Driver.cs` zwischen `MacroExpansionStage` und `LoweringStage` registriert.
+- [x] **Schritt 2 – Expansion**
+  - `Mixins/MixinExpander.cs` (Sammeln, Auflösen, Argumente binden, `SELF` ersetzen, neu parsen) und `Stages/MixinExpansionStage.cs`, in `Driver.cs` **vor** `MacroExpansionStage` registriert – so können die generierten Mitglieder selbst Makros nutzen.
   - `implement SELF { … }` wird zu `implement <Ziel> { … }`, `implements`-Namen werden an die Schnittstellenliste des Ziels gehängt, Annotationen an das Ziel.
   - Nach der Expansion sind die erzeugten Mitglieder gewöhnliche Deklarationen; `ValidationStage`, `CollectTypesStage`, `ImplementInterfacesStage` und der Emitter bleiben unverändert.
   - Reihenfolge: Mixins werden in Deklarationsreihenfolge angewandt, verschachtelte `includes` zuerst, Zyklen sind ein Fehler.
   - Konflikte: ein selbst deklariertes Mitglied gewinnt gegen ein generiertes; zwei Mixins mit derselben Signatur sind ein Fehler.
-  - Abnahme: `class Point includes Equality` enthält nach der Expansion einen `implement Point`-Block mit `op_Equality`/`op_Inequality`; ein Test prüft den expandierten Baum. Die Prüfung in den Metadaten der Ausgabe folgt, sobald Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
+  - Abnahme: `class Point includes Equality` enthält nach der Expansion einen `implement Point`-Block mit den Mitgliedern; `MixinTests` prüft Mitglieder, Schnittstellen, Annotationen, Felder, Argumente und die beiden Fehlerfälle. Die Prüfung in den Metadaten der Ausgabe folgt, sobald Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
+  - Offen aus diesem Schritt: `$`-Platzhalter in Namens- und Typposition (der Parser kennt `$` nur in Ausdrücken), `implement … includes …`, und das Entfernen der Mixin-Deklarationen aus dem Baum beim Editor (Parameter `keepDeclarations`).
 
 - [ ] **Schritt 3 – Diagnosen und `requires`**
   - Unbekanntes Mixin, falsche Typart (`for`), nicht erfülltes `requires` (Schnittstelle fehlt oder Mitglied fehlt), Konflikt zwischen zwei Mixins, Zyklus, falscher Argument-Kind.
@@ -339,3 +340,4 @@ Offen (noch nicht entschieden):
 
 - [ ] **Klassen erzeugen keine Ausgabe:** `class Point { x: i32; y: i32; }` führt zu keiner DLL (Exit 0, aber keine Datei). Bereits auf `e045dbb1` vorhanden, also nicht durch die Cilica-Umstellung verursacht.
 - [ ] **`unit cm`-Parameter schlägt fehl:** `func unit(x: unit cm): none` führt zu `NullReferenceException`. Bereits auf `e045dbb1` vorhanden.
+- [ ] **`implement` in einer Datei mit `module`:** `module X;` zusammen mit `class Point { … }` und `implement Point { … }` scheitert mit „cannot get type Point from node“. Ohne `module`-Deklaration kompiliert dieselbe Datei. Auf `5b606441` (vor der Mixin-Arbeit) reproduziert, betrifft also nicht nur Mixins, sondern jeden Erweiterungsblock in einem Modul.
