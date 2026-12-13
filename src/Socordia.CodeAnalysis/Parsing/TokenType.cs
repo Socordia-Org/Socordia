@@ -267,6 +267,7 @@ public enum TokenType
     [Keyword("throw")] Throw,
 
     [Keyword("unit")] Unit,
+    [Keyword("unit_group")] UnitGroup,
     [Keyword("to")] To,
     [Keyword("from")] From,
     DocComment

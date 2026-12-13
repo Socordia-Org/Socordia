@@ -38,6 +38,20 @@ public class FeatureTests
         Assert.Equal(310.0, RawOf("offsetPlus"));
     }
 
+    // A unit group declares its base unit, so a value in another unit of the group is converted to that base unit.
+    [Fact]
+    public void UnitGroup_ConvertsToBaseUnit()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit_group.scs")));
+        var globals = FindType(asm, "Globals");
+        var unit = FindType(asm, "G");
+
+        var result = globals.GetMethod("fromKilograms")!.Invoke(null, null)!;
+        var raw = (double)unit.GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result)!;
+
+        Assert.Equal(2000.0, raw, 10);
+    }
+
     // out parameters must write the caller's variable.
     [Fact]
     public void OutParameter_WritesCallerVariable()

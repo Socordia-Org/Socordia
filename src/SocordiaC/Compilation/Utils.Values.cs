@@ -471,6 +471,10 @@ public partial class Utils
         return value;
     }
 
+    // Converts a value between two units of the same group, used when a declared unit type receives another unit.
+    public static Value? ConvertUnitValue(TypeDef from, TypeDef to, Value value, BodyCompilation compilation)
+        => TryConvertUnit(from, to, value, compilation);
+
     // Converts a unit value to another unit by calling the conversion rule ConvertTo<target>, if one exists.
     private static Value? TryConvertUnit(TypeDef from, TypeDef to, Value value, BodyCompilation compilation)
     {

@@ -28,6 +28,14 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
                 : node.Type;
 
             type = Utils.GetTypeFromNode(declaredNode, context.Driver.Compilation.Module)!;
+
+            // A unit group declares its base unit, so a value in another unit of the group is converted to it.
+            if (type is TypeDef declaredUnit && declaredUnit.IsUnitType() && value.ResultType is TypeDef valueUnit
+                && valueUnit.IsUnitType() && valueUnit != declaredUnit)
+            {
+                value = Utils.ConvertUnitValue(valueUnit, declaredUnit, value, context) ?? value;
+            }
+
             if (type != value.ResultType)
             {
                 // Storing a mismatched value would fail IR verification and hide this error, so stop here.

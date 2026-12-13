@@ -18,6 +18,7 @@ public class CollectTypesStage : IHandler<Driver, Driver>
     {
         var prePhase = CompositeListener<Driver, AstNode>.Build()
             .With(new TypeAliasListener())
+            .With(new UnitGroupAliasListener())
             .ToListener();
 
         var firstPhasePipeline = CompositeListener<Driver, AstNode>.Build()

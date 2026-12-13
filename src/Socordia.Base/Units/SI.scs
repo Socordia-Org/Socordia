@@ -1,0 +1,144 @@
+module Socordia.Base.Units;
+
+// SI base units and the derived units that belong to each physical quantity. The first unit of a group is its base
+// unit, and every other unit in the group converts to it through the rules below.
+
+unit_group current of f64 { A; mA; kA; }
+unit_group temperature of f64 { K; mK; degC; F; }
+unit_group amount of f64 { mol; mmol; kmol; }
+unit_group luminosity of f64 { cd; }
+unit_group frequency of f64 { Hz; kHz; MHz; GHz; }
+unit_group force of f64 { N; kN; }
+unit_group energy of f64 { J; kJ; MJ; }
+unit_group power of f64 { W; kW; MW; }
+unit_group pressure of f64 { Pa; kPa; MPa; bar; }
+unit_group voltage of f64 { V; mV; kV; }
+unit_group resistance of f64 { ohm; kohm; Mohm; }
+unit_group charge of f64 { C; mC; }
+
+unit A of f64;
+unit mA of f64;
+unit kA of f64;
+
+rules for A {
+    to mA(x: unit A): unit mA { return x * 1000; }
+    from mA(x: unit mA): unit A { return x / 1000; }
+    to kA(x: unit A): unit kA { return x / 1000; }
+    from kA(x: unit kA): unit A { return x * 1000; }
+}
+
+unit K of f64;
+unit mK of f64;
+unit degC of f64;
+unit F of f64;
+
+// Celsius and Fahrenheit are offset scales, so their conversions add or subtract instead of multiplying.
+rules for K {
+    to mK(x: unit K): unit mK { return x * 1000; }
+    from mK(x: unit mK): unit K { return x / 1000; }
+    to degC(x: unit K): unit degC { return x - 273.15; }
+    from degC(x: unit degC): unit K { return x + 273.15; }
+    to F(x: unit K): unit F { return (x - 273.15) * 9 / 5 + 32; }
+    from F(x: unit F): unit K { return (x - 32) * 5 / 9 + 273.15; }
+}
+
+unit mol of f64;
+unit mmol of f64;
+unit kmol of f64;
+
+rules for mol {
+    to mmol(x: unit mol): unit mmol { return x * 1000; }
+    from mmol(x: unit mmol): unit mol { return x / 1000; }
+    to kmol(x: unit mol): unit kmol { return x / 1000; }
+    from kmol(x: unit kmol): unit mol { return x * 1000; }
+}
+
+unit cd of f64;
+
+unit Hz of f64;
+unit kHz of f64;
+unit MHz of f64;
+unit GHz of f64;
+
+rules for Hz {
+    to kHz(x: unit Hz): unit kHz { return x / 1000; }
+    from kHz(x: unit kHz): unit Hz { return x * 1000; }
+    to MHz(x: unit Hz): unit MHz { return x / 1000000; }
+    from MHz(x: unit MHz): unit Hz { return x * 1000000; }
+    to GHz(x: unit Hz): unit GHz { return x / 1000000000; }
+    from GHz(x: unit GHz): unit Hz { return x * 1000000000; }
+}
+
+unit N of f64;
+unit kN of f64;
+
+rules for N {
+    to kN(x: unit N): unit kN { return x / 1000; }
+    from kN(x: unit kN): unit N { return x * 1000; }
+}
+
+unit J of f64;
+unit kJ of f64;
+unit MJ of f64;
+
+rules for J {
+    to kJ(x: unit J): unit kJ { return x / 1000; }
+    from kJ(x: unit kJ): unit J { return x * 1000; }
+    to MJ(x: unit J): unit MJ { return x / 1000000; }
+    from MJ(x: unit MJ): unit J { return x * 1000000; }
+}
+
+unit W of f64;
+unit kW of f64;
+unit MW of f64;
+
+rules for W {
+    to kW(x: unit W): unit kW { return x / 1000; }
+    from kW(x: unit kW): unit W { return x * 1000; }
+    to MW(x: unit W): unit MW { return x / 1000000; }
+    from MW(x: unit MW): unit W { return x * 1000000; }
+}
+
+unit Pa of f64;
+unit kPa of f64;
+unit MPa of f64;
+unit bar of f64;
+
+rules for Pa {
+    to kPa(x: unit Pa): unit kPa { return x / 1000; }
+    from kPa(x: unit kPa): unit Pa { return x * 1000; }
+    to MPa(x: unit Pa): unit MPa { return x / 1000000; }
+    from MPa(x: unit MPa): unit Pa { return x * 1000000; }
+    to bar(x: unit Pa): unit bar { return x / 100000; }
+    from bar(x: unit bar): unit Pa { return x * 100000; }
+}
+
+unit V of f64;
+unit mV of f64;
+unit kV of f64;
+
+rules for V {
+    to mV(x: unit V): unit mV { return x * 1000; }
+    from mV(x: unit mV): unit V { return x / 1000; }
+    to kV(x: unit V): unit kV { return x / 1000; }
+    from kV(x: unit kV): unit V { return x * 1000; }
+}
+
+unit ohm of f64;
+unit kohm of f64;
+unit Mohm of f64;
+
+rules for ohm {
+    to kohm(x: unit ohm): unit kohm { return x / 1000; }
+    from kohm(x: unit kohm): unit ohm { return x * 1000; }
+    to Mohm(x: unit ohm): unit Mohm { return x / 1000000; }
+    from Mohm(x: unit Mohm): unit ohm { return x * 1000000; }
+}
+
+unit C of f64;
+unit mC of f64;
+
+rules for C {
+    to mC(x: unit C): unit mC { return x * 1000; }
+    from mC(x: unit mC): unit C { return x / 1000; }
+}

@@ -1,0 +1,17 @@
+unit_group mass of f64 { g; kg; }
+
+unit g of f64;
+unit kg of f64;
+
+rules for g {
+    to kg(x: unit g): unit kg { return x / 1000; }
+    from kg(x: unit kg): unit g { return x * 1000; }
+}
+
+/// <summary>
+/// TODO: describe fromKilograms.
+/// </summary>
+func fromKilograms(): unit g {
+    let m: mass = 2<kg>;
+    return m;
+}

@@ -1,16 +1,16 @@
 unit K of f64;
 
-func offsetInt(): K {
-    let a: K = 300<K>;
+func offsetInt(): unit K {
+    let a: unit K = 300<K>;
     return a - 273;
 }
 
-func offsetFloat(): K {
-    let a: K = 300<K>;
+func offsetFloat(): unit K {
+    let a: unit K = 300<K>;
     return a - 273.15;
 }
 
-func offsetPlus(): K {
-    let a: K = 300<K>;
+func offsetPlus(): unit K {
+    let a: unit K = 300<K>;
     return 10 + a;
 }
