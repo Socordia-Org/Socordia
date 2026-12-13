@@ -66,7 +66,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         foreach (var reference in type.Includes.ToList())
         {
-            if (Generate(reference, type.Name, KindOf(type), documentText) is not { } mixins)
+            if (Generate(reference, type.Name, KindOf(type), FieldsOf(type), documentText) is not { } mixins)
                 continue;
 
             var original = mixins.Original;
@@ -126,7 +126,8 @@ public sealed class MixinExpander(List<Message> messages)
 
         foreach (var reference in implementation.Includes.ToList())
         {
-            if (Generate(reference, targetName, type is null ? null : KindOf(type), documentText) is not { } mixins)
+            if (Generate(reference, targetName, type is null ? null : KindOf(type),
+                    type is null ? null : FieldsOf(type), documentText) is not { } mixins)
                 continue;
 
             var original = mixins.Original;
@@ -303,7 +304,7 @@ public sealed class MixinExpander(List<Message> messages)
 
     // The original mixin declaration and the copy generated for one target, or null after reporting an error.
     private (MixinDeclaration Original, MixinDeclaration Generated)? Generate(MixinReference reference,
-        string targetName, string? kind, string documentText)
+        string targetName, string? kind, IReadOnlyList<string>? fields, string documentText)
     {
         if (!_mixins.TryGetValue(reference.Name, out var mixin))
         {
@@ -319,7 +320,7 @@ public sealed class MixinExpander(List<Message> messages)
             return null;
         }
 
-        if (ApplySource(mixin, reference, targetName, documentText) is not { } generated)
+        if (ApplySource(mixin, reference, targetName, fields, documentText) is not { } generated)
             return null;
 
         return (mixin.Declaration, generated);
@@ -328,9 +329,23 @@ public sealed class MixinExpander(List<Message> messages)
     // Parses the mixin declaration with `SELF` and the `$`-placeholders of the parameters replaced, so the result is
     // the code the type asked for.
     private MixinDeclaration? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
-        string documentText)
+        IReadOnlyList<string>? fields, string documentText)
     {
         var source = Regex.Replace(mixin.Source, @"\bSELF\b", targetName);
+
+        // `$fields { … }` stands once per field of the target type. Without the declaration of the type there are no
+        // fields to repeat, so a mixin that needs them is reported instead of generating nothing.
+        if (source.Contains("$fields"))
+        {
+            if (fields is null)
+            {
+                messages.Add(Message.Error($"Mixin '{reference.Name}' reads the fields of '{targetName}', which needs "
+                                           + "the declaration of that type in the same compilation."));
+                return null;
+            }
+
+            source = RepeatPerField(source, fields);
+        }
         var parameters = mixin.Declaration.Parameters.ToList();
 
         for (var index = 0; index < parameters.Count; index++)
@@ -380,6 +395,102 @@ public sealed class MixinExpander(List<Message> messages)
         // A default is written in the mixin's own document, so its span belongs to that text.
         return parameter.DefaultValue is { } fallback ? SourceOf(fallback, mixin.DocumentText) : null;
     }
+
+    // The fields of a type, which a mixin can compare or hash without knowing the type: the targets of `$fields`.
+    private static IReadOnlyList<string> FieldsOf(ClassDeclaration type) =>
+        type.Children.OfType<VariableStatement>().Select(field => field.Name).ToList();
+
+    // Repeats a `$fields { … }` block once per field, with `$field` replaced by the name of the field.
+    private static string RepeatPerField(string source, IReadOnlyList<string> fields)
+    {
+        var result = new System.Text.StringBuilder();
+        var index = 0;
+
+        while (index < source.Length)
+        {
+            var start = source.IndexOf("$fields", index, StringComparison.Ordinal);
+
+            if (start < 0)
+            {
+                result.Append(source, index, source.Length - index);
+                break;
+            }
+
+            // `my$fields` is part of an identifier, not the marker.
+            if (start > 0 && TextPart(source[start - 1]))
+            {
+                result.Append(source, index, start + 1 - index);
+                index = start + 1;
+                continue;
+            }
+
+            var open = source.IndexOf('{', start + "$fields".Length);
+
+            if (open < 0)
+            {
+                result.Append(source, index, start + "$fields".Length - index);
+                index = start + "$fields".Length;
+                continue;
+            }
+
+            var close = MatchingBrace(source, open);
+
+            if (close < 0)
+            {
+                result.Append(source, index, start + "$fields".Length - index);
+                index = start + "$fields".Length;
+                continue;
+            }
+
+            result.Append(source, index, start - index);
+
+            var block = source[(open + 1)..close];
+
+            foreach (var field in fields)
+                result.Append(block.Replace("$field", field));
+
+            index = close + 1;
+        }
+
+        return result.ToString();
+    }
+
+    // The brace that closes the one at `open`, skipping braces inside a string.
+    private static int MatchingBrace(string source, int open)
+    {
+        var depth = 0;
+
+        for (var index = open; index < source.Length; index++)
+        {
+            switch (source[index])
+            {
+                case '{':
+                    depth++;
+                    break;
+                case '}':
+                    depth--;
+
+                    if (depth == 0)
+                        return index;
+
+                    break;
+                case '"' or '\'':
+                    var quote = source[index];
+
+                    for (index++; index < source.Length && source[index] != quote; index++)
+                    {
+                        if (source[index] == '\\')
+                            index++;
+                    }
+
+                    break;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool TextPart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     // The text a node was written as, or null when it carries no position.
     private static string? SourceOf(AstNode node, string documentText)

@@ -62,6 +62,7 @@ public sealed partial class Parser
         AddStatementParsePoint<DoWhileStatementParser>(TokenType.Do);
         AddStatementParsePoint<TryStatementParser>(TokenType.Try);
         AddStatementParsePoint<ForStatement>(TokenType.For);
+        AddStatementParsePoint<PlaceholderStatementParser>(TokenType.Dollar);
         //AddStatementParsePoint<MacroBlockStatement>(TokenType.Identifier);
     }
 

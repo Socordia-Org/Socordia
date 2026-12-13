@@ -15,7 +15,11 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
             {
                 var t = Utils.GetTypeFromNode(impl, type);
 
-                if (t.IsInterface)
+                if (t is null)
+                {
+                    impl.AddError($"The interface '{impl}' was not found");
+                }
+                else if (t.IsInterface)
                 {
                     type.Interfaces.Add(t);
                 }

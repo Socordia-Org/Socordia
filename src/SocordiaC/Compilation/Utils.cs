@@ -72,7 +72,8 @@ public static partial class Utils
                 return prim;
             }
 
-            var type = containingType.Module.FindType(containingType.Namespace, id.Name);
+            var type = containingType.Module.FindType(containingType.Namespace, id.Name)
+                       ?? FindInModuleByName(containingType.Module, id.Name);
             if (type != null)
             {
                 return type;
@@ -140,6 +141,10 @@ public static partial class Utils
     public static IEnumerable<string> ReferenceNamespacesFor(ModuleDef module) => ReferenceNamespaces;
 
 
+    // A type of another namespace of the same compilation, such as an interface of the base library.
+    private static TypeDef? FindInModuleByName(ModuleDef module, string name) =>
+        module.TypeDefs.FirstOrDefault(type => type.Name == name);
+
     // A document that declares a module creates its types in the namespace of the module, not in the root namespace.
     private static TypeDef? FindInModuleNamespace(ModuleDef module, AstNode node, string name)
     {
@@ -165,7 +170,7 @@ public static partial class Utils
         foreach (var ns in ReferenceNamespaces)
         {
             // FindType only searches the module being built; a referenced type is found through the resolver.
-            var type = module.Resolver.FindType($"{ns}.{name}");
+            var type = module.Resolver.FindType($"{ns}.{name}");
             if (type is TypeDef def)
             {
                 return def;
@@ -196,6 +201,7 @@ public static partial class Utils
             var name = ParsingUtils.ToPascalCase(declared.Name);
             var declaredType = module.FindType(RootNamespace, name)
                 ?? FindInModuleNamespace(module, node, name)
+                ?? FindInModuleByName(module, name)
                 ?? FindInReferences(module, name);
             if (declaredType != null)
             {
