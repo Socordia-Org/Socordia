@@ -5,6 +5,7 @@ using Flo;
 using LanguageSdk.Templates.Core;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.Macros;
 using Socordia.CodeAnalysis.Parsing;
 using SocordiaC.Compilation;
 using SocordiaC.Stages;
@@ -27,6 +28,9 @@ public class Driver
     public List<Message> Messages { get; set; } = [];
     public List<CompilationUnit> Trees { get; set; } = [];
     public List<(FieldDef Field, Value Value)> GlobalInitializers { get; } = [];
+
+    // The macro table of this compilation. Typed macros are expanded later, in the body compilation, through it.
+    public MacroExpander? Macros { get; set; }
 
     // Macro source written into this module's MacroLibAttribute, when the compiled library declares macros.
     private string? _macroSource;

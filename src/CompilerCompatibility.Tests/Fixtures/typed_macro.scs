@@ -1,0 +1,8 @@
+@Typed
+macro shout(x: obj) {
+    <[ print("hi"); ]>;
+}
+
+func main() {
+    #shout(1);
+}

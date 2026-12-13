@@ -55,7 +55,7 @@ public partial class Utils
             long l => ConstInt.CreateL(l),
             float f => ConstFloat.CreateD(f),
             double d => ConstFloat.CreateD(d),
-            string str => ConstString.Create(str),
+            string str => CompileTimeString(str),
             char c => ConstInt.CreateI(c),
             null => ConstNull.Create(),
             _ => throw new NotImplementedException()
@@ -77,8 +77,175 @@ public partial class Utils
             NoneLiteral => new Undef(PrimType.Void),
             CastExpression cast => CreateCast(cast, compilation),
             UnitLiteral unitLiteral => CreateUnitLiteral(unitLiteral, compilation),
+            CollectionExpression collection => CreateArrayLiteral(collection, compilation),
+            MacroCallExpression { Callee.Name: "typeof" } typeOfMacro => CreateTypeOfMacro(typeOfMacro, compilation),
+            MacroCallExpression typedMacro => CreateTypedMacroValue(typedMacro, compilation),
+            IndexExpression index => CreateArrayAccess(index, compilation),
             _ => throw new NotImplementedException()
         };
+    }
+
+    // A typed macro in value position: its body runs at compile time with the argument types, and the chosen
+    // expansion is compiled in place of the call.
+    private static Value CreateTypedMacroValue(MacroCallExpression call, BodyCompilation compilation)
+    {
+        var expander = compilation.Driver.Macros;
+        if (expander is null)
+        {
+            call.AddError($"Macro '{call.Callee.Name}' cannot be expanded: no macro table is available");
+            return new Undef(PrimType.Void);
+        }
+
+        // The parameter names come from the macro declaration; each argument's type is read by compiling it once.
+        var argumentTypes = new Dictionary<string, string>();
+        var arguments = call.Arguments.ToList();
+        var names = expander.ParameterNames(call.Callee.Name);
+        for (var i = 0; i < arguments.Count && i < names.Count; i++)
+        {
+            argumentTypes[names[i]] = CreateValue(arguments[i], compilation).ResultType.Name;
+        }
+
+        var expansion = expander.ExpandTypedBody(call, argumentTypes);
+        if (expansion is not { Count: 1 })
+        {
+            call.AddError($"Macro '{call.Callee.Name}' has no expression for these argument types");
+            return new Undef(PrimType.Void);
+        }
+
+        return CreateValue(expansion[0], compilation);
+    }
+
+    // `#typeof(x)`: the type of the argument at compile time, as a string constant. The argument is compiled once,
+    // only to learn its type.
+    private static Value CreateTypeOfMacro(MacroCallExpression call, BodyCompilation compilation)
+    {
+        if (call.ArgumentSources.Count != 1)
+        {
+            call.AddError("typeof expects exactly one argument");
+            return new Undef(PrimType.Void);
+        }
+
+        var argument = CreateValue(call.Arguments.Single(), compilation);
+        return CompileTimeString(argument.ResultType.Name);
+    }
+
+    // `[a, b, c]`: allocates an array of the first element's type and stores every element into it.
+    private static Value CreateArrayLiteral(CollectionExpression collection, BodyCompilation compilation)
+    {
+        var elements = collection.Elements.Select(e => CreateValue(e, compilation)).ToList();
+        if (elements.Count == 0)
+        {
+            collection.AddError("An empty array literal needs a type to be created");
+            return new Undef(PrimType.Void);
+        }
+
+        var elemType = elements[0].ResultType;
+        if (elements.Any(e => e.ResultType != elemType))
+        {
+            collection.AddError("All elements of an array literal must have the same type");
+            return new Undef(PrimType.Void);
+        }
+
+        var array = compilation.Builder.CreateNewArray(elemType, ConstInt.CreateI(elements.Count));
+        for (var i = 0; i < elements.Count; i++)
+        {
+            compilation.Builder.CreateArrayStore(array, ConstInt.CreateI(i), elements[i], elemType, false);
+        }
+
+        return array;
+    }
+
+    // `arr[i] = value` and `arr[i, j] = value` write one element, mirroring the read in CreateArrayAccess.
+    public static void EmitArrayElementStore(IndexExpression index, Value value, BodyCompilation compilation)
+    {
+        var array = CreateValue(index.Array, compilation);
+        var indices = index.Indices.Select(i => CreateValue(i, compilation)).ToList();
+
+        if (array.ResultType is MDArrayType md)
+        {
+            if (indices.Count != md.Rank)
+            {
+                index.AddError($"Expected {md.Rank} indices for this array, got {indices.Count}");
+                return;
+            }
+
+            var setter = md.Methods.Single(m => m.Name == "Set");
+            compilation.Builder.CreateCall(setter, [array, .. indices, value]);
+            return;
+        }
+
+        if (array.ResultType is not ArrayType arrayType)
+        {
+            // A user type may overload the index operator like C#: a set_Item indexer takes the indices and the value.
+            // The receiver and the value are two more parameters than the indices.
+            var indexer = FindIndexer(array.ResultType, "set_Item", indices.Count + 2);
+            if (indexer is null)
+            {
+                index.AddError("Indexing requires an array or a type with an indexer");
+                return;
+            }
+
+            compilation.Builder.CreateCall(indexer, [array, .. indices, value]);
+            return;
+        }
+
+        if (indices.Count != 1)
+        {
+            index.AddError($"Expected 1 index for this array, got {indices.Count}");
+            return;
+        }
+
+        compilation.Builder.CreateArrayStore(array, indices[0], value, arrayType.ElemType, false);
+    }
+
+    // Finds the indexer method on a user type. get_Item takes the indices; set_Item takes the indices and the value.
+    private static MethodDesc? FindIndexer(TypeDesc type, string name, int parameterCount)
+    {
+        // ParamSig counts the receiver of an instance method, so the caller's count includes it.
+        return type.Methods.FirstOrDefault(m => m.Name == name && m.ParamSig.Count == parameterCount);
+    }
+
+    // `arr[i]` reads one element; `arr[i, j]` reads a multi-dimensional element.
+    private static Value CreateArrayAccess(IndexExpression index, BodyCompilation compilation)
+    {
+        var array = CreateValue(index.Array, compilation);
+        var indices = index.Indices.Select(i => CreateValue(i, compilation)).ToList();
+
+        // A user type may overload the index operator like C#: a get_Item indexer takes the indices and returns the element.
+        if (array.ResultType is not ArrayType and not MDArrayType)
+        {
+            // The receiver is one more parameter than the indices.
+            var indexer = FindIndexer(array.ResultType, "get_Item", indices.Count + 1);
+            if (indexer is null)
+            {
+                index.AddError("Indexing requires an array or a type with an indexer");
+                return new Undef(PrimType.Void);
+            }
+
+            return compilation.Builder.CreateCall(indexer, [array, .. indices]);
+        }
+
+        // A multi-dimensional array exposes Get(array, indices...) on its type, so every index is passed to it.
+        if (array.ResultType is MDArrayType md)
+        {
+            if (indices.Count != md.Rank)
+            {
+                index.AddError($"Expected {md.Rank} indices for this array, got {indices.Count}");
+                return new Undef(PrimType.Void);
+            }
+
+            var getter = md.Methods.Single(m => m.Name == "Get");
+            return compilation.Builder.CreateCall(getter, [array, .. indices]);
+        }
+
+        if (indices.Count != 1)
+        {
+            index.AddError($"Expected 1 index for this array, got {indices.Count}");
+            return new Undef(PrimType.Void);
+        }
+
+        var elemType = ((ArrayType)array.ResultType).ElemType;
+        return compilation.Builder.CreateArrayLoad(array, indices[0], elemType, false);
     }
 
     private static Value ConvertIdentifier(Identifier id, BodyCompilation compilation, bool shouldLoad)
@@ -146,10 +313,46 @@ public partial class Utils
         return compilation.Builder.CreateNewObj(unit.FindMethod(".ctor"), raw);
     }
 
+    // The text of each compile-time string constant, keyed by the constant itself, so a comparison can read it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, string> CompileTimeTexts = new();
+
+    private static Value CompileTimeString(string text)
+    {
+        var value = ConstString.Create(text);
+        CompileTimeTexts.Add(value, text);
+        return value;
+    }
+
+    private static bool TryCompileTimeText(Value value, out string text)
+    {
+        return CompileTimeTexts.TryGetValue(value, out text!);
+    }
+
     private static Value CreateBinary(BinaryOperatorExpression binary, BodyCompilation compilation)
     {
+        // `array.Length` reads the length of an array, the IR operation for it.
+        if (binary.Operator == "." && binary.Right is Identifier { Name: "Length" })
+        {
+            var array = CreateValue(binary.Left, compilation);
+            if (array.ResultType is ArrayType)
+            {
+                return compilation.Builder.CreateArrayLen(array);
+            }
+
+            binary.AddError($"'Length' is not a member of type '{array.ResultType.Name}'");
+            return new Undef(PrimType.Void);
+        }
+
         var left = CreateValue(binary.Left, compilation);
         var right = CreateValue(binary.Right, compilation);
+
+        // Two compile-time strings compare at compile time, so the result is a constant that a condition can fold.
+        if ((binary.Operator == "==" || binary.Operator == "!=")
+            && TryCompileTimeText(left, out var leftText) && TryCompileTimeText(right, out var rightText))
+        {
+            var equal = leftText == rightText;
+            return ConstInt.Create(PrimType.Bool, (binary.Operator == "==") == equal ? 1 : 0);
+        }
 
         // Multiplying two units has no defined result unit (m * dm is an area, not m or dm). Reject it instead
         // of guessing; the result type can be named with `as` once a rule exists.
@@ -322,6 +525,18 @@ public partial class Utils
             && left.ResultType is PrimType)
         {
             return CreateUnitScalar("*", scaledRight, right, left, compilation);
+        }
+
+        // Strings compare by content, as in C#. A reference comparison would make equal strings unequal.
+        if ((binary.Operator == "==" || binary.Operator == "!=")
+            && left.ResultType == PrimType.String && right.ResultType == PrimType.String)
+        {
+            var equals = compilation.Driver.Compilation.Module.Resolver.FindMethod("System.String::Equals",
+                [left, right]);
+            var same = compilation.Builder.CreateCall(equals, left, right);
+            return binary.Operator == "=="
+                ? same
+                : compilation.Builder.Emit(new UnaryInst(UnaryOp.Not, same));
         }
 
         if (left.ResultType.TryGetOperator(binary.Operator, out var method, left.ResultType, right.ResultType))

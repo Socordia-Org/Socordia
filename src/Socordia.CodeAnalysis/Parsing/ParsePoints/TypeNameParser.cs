@@ -49,17 +49,10 @@ public sealed class TypeNameParser
                 iterator.NextToken();
                 typeNode = new PointerTypeName(typeNode, PointerKind.Reference);
             }
-            /*
-            else if (iterator.IsMatch(TokenType.Questionmark))
-            {
-                iterator.NextToken();
-
-                typeNode = SyntaxTree.NullableType(typeNode).WithRange(typeToken, iterator.Prev);
-            }
             else if (iterator.IsMatch(TokenType.OpenSquare))
             {
-                typeNode = ParseArrayType(iterator, typeNode, typeToken);
-            }*/
+                typeNode = ParseArrayType(iterator, typeNode);
+            }
             else if (iterator.IsMatch(TokenType.LessThan))
             {
                 typeNode = ParseGenericType(iterator, parser, typename, args);
@@ -162,7 +155,7 @@ public sealed class TypeNameParser
         return typeNode;
     }
 
-    private static LNode ParseArrayType(TokenIterator iterator, LNode typeNode, Token typeToken)
+    private static TypeName ParseArrayType(TokenIterator iterator, TypeName elementType)
     {
         iterator.NextToken();
 
@@ -177,7 +170,6 @@ public sealed class TypeNameParser
 
         iterator.Match(TokenType.CloseSquare);
 
-        typeNode = SyntaxTree.Array(typeNode, dimensions).WithRange(typeToken, iterator.Prev);
-        return typeNode;
+        return new ArrayTypeName(elementType, dimensions);
     }
 }

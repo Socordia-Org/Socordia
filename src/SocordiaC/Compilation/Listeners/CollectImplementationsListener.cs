@@ -1,0 +1,87 @@
+using Cilica.AsmIO;
+using MrKWatkins.Ast.Listening;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using MethodBody = Cilica.IR.MethodBody;
+
+namespace SocordiaC.Compilation.Listeners;
+
+// Compiles the functions of an `implement <Target> { ... }` block onto the target type, so an indexer declared
+// there becomes a method of that type.
+public class CollectImplementationsListener : Listener<Driver, AstNode, ImplementationDeclaration>
+{
+    protected override void ListenToNode(Driver context, ImplementationDeclaration node)
+    {
+        var type = Utils.GetTypeFromNode(node.Target, context.Compilation.Module);
+        if (type is not TypeDef target)
+        {
+            node.Target.AddError($"Type '{node.Target}' not found");
+            return;
+        }
+
+        foreach (var member in node.Members)
+        {
+            if (member is FunctionDefinition function)
+            {
+                CreateMethod(target, function, function.Signature.Name.Name);
+            }
+            else if (member is IndexerDeclaration indexer)
+            {
+                // Accessors are already named get_Item and set_Item and carry their index parameters.
+                if (indexer.Getter is not null)
+                {
+                    CreateMethod(target, indexer.Getter, "get_Item");
+                }
+
+                if (indexer.Setter is not null)
+                {
+                    // The setter takes the element as a trailing `value` parameter, typed like the getter's result.
+                    var elementType = indexer.Getter is not null
+                        ? Utils.GetTypeFromNode(indexer.Getter.Signature.ReturnType, target)
+                        : Utils.GetTypeFromNode(indexer.Setter.Signature.ReturnType, target);
+                    CreateSetter(target, indexer.Setter, indexer.Getter, elementType);
+                }
+            }
+        }
+    }
+
+    // A setter returns void and takes the index parameters followed by `value`.
+    private static void CreateSetter(TypeDef target, FunctionDefinition function, FunctionDefinition? indexSource, TypeDesc elementType)
+    {
+        var parameters = new List<ParamDef> { new(new TypeSig(target), "self") };
+
+        // The index parameters live on the getter when there is one; the setter's own signature is empty then.
+        var indexParams = (indexSource ?? function).Signature.Parameters;
+        foreach (var param in indexParams)
+        {
+            parameters.Add(new ParamDef(new TypeSig(Utils.GetTypeFromNode(param.Type, target)), param.Name));
+        }
+
+        parameters.Add(new ParamDef(new TypeSig(elementType), "value"));
+        var method = target.CreateMethod("set_Item", PrimType.Void, [.. parameters], System.Reflection.MethodAttributes.Public);
+        method.Body = new MethodBody(method);
+
+        Mappings.Functions.Add(function, method);
+    }
+
+    // Declares one instance method on the target. Its receiver is the first parameter, as the unit members do.
+    private static void CreateMethod(TypeDef target, FunctionDefinition function, string name)
+    {
+        var parameters = new List<ParamDef> { new(new TypeSig(target), "self") };
+        foreach (var param in function.Signature.Parameters)
+        {
+            parameters.Add(new ParamDef(new TypeSig(Utils.GetTypeFromNode(param.Type, target)), param.Name));
+        }
+
+        var returnType = Utils.GetTypeFromNode(function.Signature.ReturnType, target);
+        var method = target.CreateMethod(name, returnType, [.. parameters], System.Reflection.MethodAttributes.Public);
+        method.Body = new MethodBody(method);
+
+        Mappings.Functions.Add(function, method);
+    }
+
+    protected override bool ShouldListenToChildren(Driver context, ImplementationDeclaration node)
+    {
+        return false;
+    }
+}

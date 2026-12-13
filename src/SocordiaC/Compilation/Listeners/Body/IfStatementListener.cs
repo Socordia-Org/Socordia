@@ -13,6 +13,19 @@ public class IfStatementListener : Listener<BodyCompilation, AstNode, IfStatemen
         var cond = Utils.CreateValue(node.Condition, context);
         cond.EnsureType<bool>(node.Condition);
 
+        // A condition known at compile time keeps only the branch that runs. The other branch is never compiled.
+        // Bool constants are created at byte width, so the test is on the constant itself, not its bit size.
+        if (cond is ConstInt known)
+        {
+            var taken = known.Value != 0 ? node.Body : node.ElseBlock;
+            if (taken.HasChildren)
+            {
+                BodyCompilation.ListenWithLocation(context, taken);
+            }
+
+            return;
+        }
+
         cond = NegateCondition(cond);
         context.Builder.ForkIf(cond, (builder, block) => {
             BodyCompilation.ListenWithLocation(context with { Builder = builder }, node.Body);

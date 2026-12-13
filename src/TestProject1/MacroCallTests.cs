@@ -17,7 +17,7 @@ public class MacroCallTests : ParserTestBase
     [TestMethod]
     public void MacroCall_WithArguments_ParsesAsMacroCallExpression()
     {
-        var (node, errors) = ParseAndGetNode("func main() { let x = @todo(\"later\"); }");
+        var (node, errors) = ParseAndGetNode("func main() { let x = #todo(\"later\"); }");
 
         Assert.AreEqual(0, errors.Count);
         var call = FindMacroCall(node);
@@ -28,7 +28,7 @@ public class MacroCallTests : ParserTestBase
     [TestMethod]
     public void MacroCall_WithoutArguments_ParsesWithNoArguments()
     {
-        var (node, errors) = ParseAndGetNode("func main() { let x = @now; }");
+        var (node, errors) = ParseAndGetNode("func main() { let x = #now(); }");
 
         Assert.AreEqual(0, errors.Count);
         var call = FindMacroCall(node);
@@ -60,7 +60,7 @@ public class MacroCallTests : ParserTestBase
     public void Expansion_ReplacesCallWithSubstitutedTemplate()
     {
         var unit = CompilationUnit.FromText(
-            "macro twice(x: i32) { <[ $x + $x; ]>; }\nfunc main() { let y = @twice(1); }");
+            "macro twice(x: i32) { <[ $x + $x; ]>; }\nfunc main() { let y = #twice(1); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -75,7 +75,7 @@ public class MacroCallTests : ParserTestBase
     [TestMethod]
     public void Expansion_UnknownMacro_ReportsError()
     {
-        var unit = CompilationUnit.FromText("func main() { let y = @missing(1); }");
+        var unit = CompilationUnit.FromText("func main() { let y = #missing(1); }");
         Expand(unit);
 
         Assert.IsTrue(unit.Messages.Any(m => m.ToString().Contains("Unknown macro 'missing'")));
@@ -85,7 +85,7 @@ public class MacroCallTests : ParserTestBase
     public void Expansion_WrongArgumentCount_ReportsError()
     {
         var unit = CompilationUnit.FromText(
-            "macro twice(x: i32) { <[ $x; ]>; }\nfunc main() { let y = @twice(1, 2); }");
+            "macro twice(x: i32) { <[ $x; ]>; }\nfunc main() { let y = #twice(1, 2); }");
         Expand(unit);
 
         Assert.IsTrue(unit.Messages.Any(m => m.ToString().Contains("expects 1 argument(s) but got 2")));
@@ -95,7 +95,7 @@ public class MacroCallTests : ParserTestBase
     public void Expansion_SelfRecursion_StopsAtDepthLimit()
     {
         var unit = CompilationUnit.FromText(
-            "macro loop(x: i32) { <[ @loop($x); ]>; }\nfunc main() { let y = @loop(1); }");
+            "macro loop(x: i32) { <[ #loop($x); ]>; }\nfunc main() { let y = #loop(1); }");
         Expand(unit);
 
         Assert.IsTrue(unit.Messages.Any(m => m.ToString().Contains("exceeds the maximum depth")));
@@ -105,7 +105,7 @@ public class MacroCallTests : ParserTestBase
     public void SystemMacro_Todo_ExpandsToItsMessage()
     {
         var unit = CompilationUnit.FromText(
-            "macro todo(message: string) { <[ $message; ]>; }\nfunc main() { @todo(\"later\"); }");
+            "macro todo(message: string) { <[ $message; ]>; }\nfunc main() { #todo(\"later\"); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -116,7 +116,7 @@ public class MacroCallTests : ParserTestBase
     public void SystemMacro_Dbg_ReturnsItsArgument()
     {
         var unit = CompilationUnit.FromText(
-            "macro dbg(expr: i32) { <[ $expr; ]>; }\nfunc main() { let v = @dbg(7); }");
+            "macro dbg(expr: i32) { <[ $expr; ]>; }\nfunc main() { let v = #dbg(7); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -130,7 +130,7 @@ public class MacroCallTests : ParserTestBase
     {
         var unit = CompilationUnit.FromText(
             "macro unless(condition: bool, body: block) { <[ if (!$condition) { $body; } ]>; }\n"
-            + "func main() { @unless(false) { let a = 1; } }");
+            + "func main() { #unless(false) { let a = 1; } }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -143,7 +143,7 @@ public class MacroCallTests : ParserTestBase
     {
         var unit = CompilationUnit.FromText(
             "macro debug_only(body: block) { <[ $body; ]>; }\n"
-            + "func main() { @debug_only { let a = 1; } }");
+            + "func main() { #debug_only { let a = 1; } }");
         var expander = new MacroExpander(unit.Messages, isDebug: false);
         expander.Collect(unit.Declarations);
         expander.Expand(unit.Declarations);
@@ -157,7 +157,7 @@ public class MacroCallTests : ParserTestBase
     {
         var unit = CompilationUnit.FromText(
             "macro swap_twice(x: i32) { <[ let __tmp = $x; ]>; }\n"
-            + "func main() { @swap_twice(1); @swap_twice(2); }");
+            + "func main() { #swap_twice(1); #swap_twice(2); }");
         Expand(unit);
 
         var names = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!.Children
@@ -172,7 +172,7 @@ public class MacroCallTests : ParserTestBase
     {
         var unit = CompilationUnit.FromText(
             "macro swap(a: i32, b: i32) { <[ let __tmp = $a; $a = $b; $b = __tmp; ]>; }\n"
-            + "func main() { let x = 1; let y = 2; @swap(x, y); }");
+            + "func main() { let x = 1; let y = 2; #swap(x, y); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -186,7 +186,7 @@ public class MacroCallTests : ParserTestBase
     {
         var unit = CompilationUnit.FromText(
             "macro repeat(count: i32, body: block) { <[ let __i = 0; while (__i < $count) { $body; __i = __i + 1; } ]>; }\n"
-            + "func main() { @repeat(3) { let a = 1; } }");
+            + "func main() { #repeat(3) { let a = 1; } }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -200,8 +200,8 @@ public class MacroCallTests : ParserTestBase
     public void Expansion_NestedCallInExpressionPosition_IsFullyExpanded()
     {
         var unit = CompilationUnit.FromText(
-            "macro inner(x: i32) { <[ $x + 1; ]>; }\nmacro outer(x: i32) { <[ @inner($x); ]>; }\n"
-            + "func main() { let y = @outer(5); }");
+            "macro inner(x: i32) { <[ $x + 1; ]>; }\nmacro outer(x: i32) { <[ #inner($x); ]>; }\n"
+            + "func main() { let y = #outer(5); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -215,7 +215,7 @@ public class MacroCallTests : ParserTestBase
     {
         var unit = CompilationUnit.FromText(
             "macro timeit(body: block) { <[ let __sw = System.Diagnostics.Stopwatch.StartNew(); $body; System.Console.WriteLine(__sw.Elapsed); ]>; }\n"
-            + "func main() { @timeit { let a = 1; } }");
+            + "func main() { #timeit { let a = 1; } }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -229,7 +229,7 @@ public class MacroCallTests : ParserTestBase
     {
         var unit = CompilationUnit.FromText(
             "macro with_lock(target: object, body: block) { <[ System.Threading.Monitor.Enter($target); try { $body; } finally { System.Threading.Monitor.Exit($target); } ]>; }\n"
-            + "func main() { let o = 1; @with_lock(o) { let a = 1; } }");
+            + "func main() { let o = 1; #with_lock(o) { let a = 1; } }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -243,7 +243,7 @@ public class MacroCallTests : ParserTestBase
     {
         var unit = CompilationUnit.FromText(
             "macro defer(body: block) { <[ $body; ]>; }\n"
-            + "func main() { @defer { let a = 1; } let b = 2; }");
+            + "func main() { #defer { let a = 1; } let b = 2; }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -258,7 +258,7 @@ public class MacroCallTests : ParserTestBase
     public void SystemMacro_Using_BindsNameAndDisposesInFinally()
     {
         var unit = CompilationUnit.FromText(
-            "func main() { @use(f = open()) { let a = f; } }");
+            "func main() { #use(f = open()) { let a = f; } }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -272,7 +272,7 @@ public class MacroCallTests : ParserTestBase
     [TestMethod]
     public void SystemMacro_Nameof_ReturnsIdentifierAsString()
     {
-        var unit = CompilationUnit.FromText("func main() { let s = @nameof(total); }");
+        var unit = CompilationUnit.FromText("func main() { let s = #nameof(total); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -284,7 +284,7 @@ public class MacroCallTests : ParserTestBase
     [TestMethod]
     public void SystemMacro_Nameof_QualifiedNameUsesLastSegment()
     {
-        var unit = CompilationUnit.FromText("func main() { let s = @nameof(config.total); }");
+        var unit = CompilationUnit.FromText("func main() { let s = #nameof(config.total); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -295,7 +295,7 @@ public class MacroCallTests : ParserTestBase
     [TestMethod]
     public void SystemMacro_StaticAssert_TrueExpandsToNothing()
     {
-        var unit = CompilationUnit.FromText("func main() { @static_assert(true, \"ok\"); }");
+        var unit = CompilationUnit.FromText("func main() { #static_assert(true, \"ok\"); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -305,7 +305,7 @@ public class MacroCallTests : ParserTestBase
     [TestMethod]
     public void SystemMacro_StaticAssert_FalseReportsCompileError()
     {
-        var unit = CompilationUnit.FromText("func main() { @static_assert(false, \"must hold\"); }");
+        var unit = CompilationUnit.FromText("func main() { #static_assert(false, \"must hold\"); }");
         Expand(unit);
 
         Assert.IsTrue(unit.Messages.Any(m => m.ToString().Contains("Static assertion failed: must hold")));
@@ -315,7 +315,7 @@ public class MacroCallTests : ParserTestBase
     public void SystemMacro_Deprecated_WarnsOnCall()
     {
         var unit = CompilationUnit.FromText(
-            "func old() { @deprecated(\"use new\"); }\nfunc main() { old(); }");
+            "func old() { #deprecated(\"use new\"); }\nfunc main() { old(); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -326,7 +326,7 @@ public class MacroCallTests : ParserTestBase
     public void SystemMacro_EnumToString_GeneratesNameFunction()
     {
         var unit = CompilationUnit.FromText(
-            "enum Color { Red, Green }\nfunc main() { @enum_to_string(Color); }");
+            "enum Color { Red, Green }\nfunc main() { #enum_to_string(Color); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -339,7 +339,7 @@ public class MacroCallTests : ParserTestBase
     public void SystemMacro_Memoize_AddsCacheCheckToFunction()
     {
         var unit = CompilationUnit.FromText(
-            "func square(n: i32): i32 { @memoize(); return n * n; }\nfunc main() { let x = square(3); }");
+            "func square(n: i32): i32 { #memoize(); return n * n; }\nfunc main() { let x = square(3); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
@@ -352,7 +352,7 @@ public class MacroCallTests : ParserTestBase
     public void SystemMacro_Memoize_UsesSignatureTypesForCache()
     {
         var unit = CompilationUnit.FromText(
-            "func known(name: string): bool { @memoize(); return true; }\nfunc main() { let x = known(\"a\"); }");
+            "func known(name: string): bool { #memoize(); return true; }\nfunc main() { let x = known(\"a\"); }");
         Expand(unit);
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));

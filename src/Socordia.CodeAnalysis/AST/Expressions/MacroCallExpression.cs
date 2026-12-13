@@ -1,6 +1,6 @@
 namespace Socordia.CodeAnalysis.AST.Expressions;
 
-// `@name(args)`: a macro invocation, expanded before validation.
+// `#name(args)`: a macro invocation, expanded before validation.
 public class MacroCallExpression : AstNode
 {
     public MacroCallExpression(Identifier callee, List<AstNode> arguments, List<string> sources, string? blockSource)

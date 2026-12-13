@@ -43,7 +43,12 @@ public static partial class Utils
     {
         if (node is UnitTypeName unitTypeName)
         {
-            var unitType = (TypeDef)GetTypeFromNodeImpl(unitTypeName.Unit, containingType);
+            var unitType = GetTypeFromNodeImpl(unitTypeName.Unit, containingType) as TypeDef;
+            if (unitType == null)
+            {
+                return null;
+            }
+
             if (!unitType.IsUnitType())
             {
                 unitTypeName.AddError("Type is not a unit type");
@@ -89,6 +94,22 @@ public static partial class Utils
 
                 return containingType.Module.Resolver.FindType(qname.ToString());
             }
+        }
+        else if (node is ArrayTypeName arr)
+        {
+            var elementType = GetTypeFromNodeImpl(arr.ElementType, containingType);
+            if (elementType == null)
+            {
+                return null;
+            }
+
+            // `T[]` is a single-dimensional array; `T[,]` and higher need an explicit rank.
+            return arr.Dimensions == 1
+                ? elementType.CreateArray()
+                : new MDArrayType(elementType, arr.Dimensions,
+                    System.Collections.Immutable.ImmutableArray<int>.Empty,
+                    System.Collections.Immutable.ImmutableArray<int>.Empty,
+                    System.Collections.Immutable.ImmutableArray<TypeModifier>.Empty);
         }
         else if (node is PointerTypeName ptr)
         {
@@ -175,7 +196,7 @@ public static partial class Utils
                     return type;
                 }
 
-                return (TypeDef)module.Resolver.FindType(qname.ToString());
+                return module.Resolver.FindType(qname.ToString()) as TypeDef;
             }
         }
 
@@ -232,6 +253,12 @@ public static partial class Utils
         AppendAttributeToName();
 
         var type = GetTypeFromNode(annotation.Name, entity.Module);
+        if (type == null)
+        {
+            annotation.Name.AddError($"Attribute type '{annotation.Name}' not found");
+            return;
+        }
+
         var ctor = type.FindMethod(".ctor");
 
         var attrib = new CustomAttrib(ctor);

@@ -10,6 +10,7 @@ public sealed class MacroExpansionStage : IHandler<Driver, Driver>
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
     {
         var expander = new MacroExpander(context.Messages, context.Settings.IsDebug);
+        context.Macros = expander;
 
         // Macros are collected from all files first, so a call can use a macro defined in another file.
         foreach (var tree in context.Trees)

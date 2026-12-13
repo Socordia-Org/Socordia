@@ -4,6 +4,11 @@ public class CollectionExpression : AstNode
 {
     public CollectionExpression(List<AstNode> elements)
     {
-        Children.Add(elements);
+        foreach (var element in elements)
+        {
+            Children.Add(element);
+        }
     }
+
+    public IEnumerable<AstNode> Elements => Children;
 }

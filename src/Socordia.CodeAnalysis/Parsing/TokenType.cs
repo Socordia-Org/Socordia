@@ -136,6 +136,9 @@ public enum TokenType
 
     [Lexeme("@")] At,
 
+    // Starts a macro call: `#name(args)`. `@` is reserved for annotations.
+    [Lexeme("#")] Hash,
+
     [Lexeme("as")] [BinaryOperatorInfo(BinaryOpPrecedences.Casting)]
     As,
 

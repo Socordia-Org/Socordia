@@ -57,6 +57,7 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             .With(new CollectFunctionsListener())
             .With(new CollectGlobalVariablesListener())
             .With(new CollectConversionMethodsListener())
+            .With(new CollectImplementationsListener())
             .ToListener();
 
         foreach (var tree in context.Trees)

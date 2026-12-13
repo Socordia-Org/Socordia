@@ -18,6 +18,12 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
     private void EmitAssignment(BodyCompilation context, BinaryOperatorExpression node)
     {
+        if (node.Left is IndexExpression index)
+        {
+            Utils.EmitArrayElementStore(index, Utils.CreateValue(node.Right, context), context);
+            return;
+        }
+
         var lvalue = context.Scope.GetFromNode(node.Left);
         var rvalue = Utils.CreateValue(node.Right, context);
 

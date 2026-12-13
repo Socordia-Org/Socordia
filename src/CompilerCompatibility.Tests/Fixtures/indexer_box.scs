@@ -1,0 +1,18 @@
+class Box {
+    let x: i32;
+}
+
+implement Box {
+    func this(i: i32) -> i32 {
+        get { return i + 1; }
+        set { let unused: i32 = value; }
+    }
+}
+
+func read(b: Box) -> i32 {
+    return b[4];
+}
+
+func write(b: Box, v: i32) {
+    b[4] = v;
+}

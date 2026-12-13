@@ -60,7 +60,7 @@ public sealed partial class Parser
             TokenType.TrueLiteral => ParseBooleanLiteral(true),
             TokenType.FalseLiteral => ParseBooleanLiteral(false),
             TokenType.OpenSquare => ParseArrayLiteral(),
-            TokenType.At => ParseMacroCall(),
+            TokenType.Hash => ParseMacroCall(),
             TokenType.Dollar => ParsePlaceholder(),
             TokenType.LessThan when Iterator.Peek(1).Type == TokenType.OpenSquare => ParseQuasiQuote(),
             _ => InvokeExpressionParsePoint(parsePoints)
@@ -75,6 +75,24 @@ public sealed partial class Parser
         return new Placeholder(ParseIdentifier());
     }
 
+    // True when the tokens up to the closing `]>` hold no semicolon, so the rest is one expression.
+    private bool IsBareExpressionBeforeClose()
+    {
+        for (var offset = 0; ; offset++)
+        {
+            var token = Iterator.Peek(offset);
+            if (token.Type is TokenType.EOF or TokenType.Semicolon)
+            {
+                return false;
+            }
+
+            if (token.Type == TokenType.CloseSquare && Iterator.Peek(offset + 1).Type == TokenType.GreaterThan)
+            {
+                return true;
+            }
+        }
+    }
+
     // <[ statements ]>: the body ends at a `]` directly followed by `>`.
     private AstNode ParseQuasiQuote()
     {
@@ -85,6 +103,13 @@ public sealed partial class Parser
         while (!(Iterator.IsMatch(TokenType.CloseSquare) && Iterator.Peek(1).Type == TokenType.GreaterThan)
                && !Iterator.IsMatch(TokenType.EOF))
         {
+            // A bare expression right before `]>` needs no semicolon, as in `<[ $x.Length ]>`.
+            if (IsBareExpressionBeforeClose())
+            {
+                body.Add(Expression.Parse(this));
+                continue;
+            }
+
             body.Add(InvokeStatementParsePoint());
         }
 
@@ -97,12 +122,16 @@ public sealed partial class Parser
         return new QuasiQuote(body, source);
     }
 
-    // @name(args): the name is required, the argument list may be empty.
+    // #name(args): the name is required, the argument list may be empty.
     // Each argument's source text is kept, so macro expansion can parse a fresh copy per use of a parameter.
     private AstNode ParseMacroCall()
     {
-        Iterator.Match(TokenType.At);
-        var name = ParseIdentifier();
+        Iterator.Match(TokenType.Hash);
+
+        // The name may be a keyword such as `typeof`, since `#` already marks it as a macro.
+        var nameToken = Iterator.Current;
+        Iterator.NextToken();
+        var name = new Identifier(nameToken.Text);
 
         var arguments = new List<AstNode>();
         var sources = new List<string>();

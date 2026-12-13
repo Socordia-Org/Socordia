@@ -15,6 +15,12 @@ macro dbg(expr: i32) {
     <[ $expr; ]>;
 }
 
+// `len(x)` is the length of an array. The branch is chosen at compile time from the argument's type, so only the
+// matching expression is compiled.
+macro len(x: expr) {
+    <[ if (#typeof($x) == "Int32[]") { $x.Length; } else { 0; } ]>;
+}
+
 // `unless(cond) { ... }` runs the block when the condition is false.
 macro unless(condition: bool, body: block) {
     <[ if (!$condition) { $body; } ]>;

@@ -8,13 +8,16 @@ using Message = Socordia.CodeAnalysis.Parsing.Message;
 
 namespace Socordia.CodeAnalysis.Macros;
 
-// Expands `@name(args)` calls by parsing the macro template for each call and substituting `$param` placeholders.
+// Expands `#name(args)` calls by parsing the macro template for each call and substituting `$param` placeholders.
 // Parsing a fresh template gives every call its own nodes, so no node ends up with two parents.
 public sealed class MacroExpander
 {
     public const int MaxDepth = 64;
 
     private readonly Dictionary<string, MacroDeclaration> _macros = new();
+
+    // Set while a typed call is expanded from the body compilation, so the typed short-circuit does not apply.
+    private bool _expandingTyped;
     private readonly List<Message> _messages;
     private readonly bool _isDebug;
 
@@ -26,6 +29,102 @@ public sealed class MacroExpander
 
     // True when the build is a debug build. Read by macros such as `debug_only` through the `isDebug` parameter.
     public bool IsDebug => _isDebug;
+
+    // A macro is typed when it carries the `Typed` attribute from the base library. The short name is what users
+    // write; the full name is the type it resolves to.
+    private static bool IsTyped(MacroDeclaration macro)
+    {
+        return macro.Annotations.Any(a => a.Name is SimpleTypeName { Name: "Typed" or "TypedAttribute" }
+            || a.Name.ToString() == "Socordia.Core.CompilerService.TypedAttribute");
+    }
+
+    // A parameter's declared type names what its argument must be: `expr` takes any expression, `name` a plain
+    // identifier and `type` a type name. Any other declared type is an ordinary type, checked later by the compiler.
+    private static string? ParameterKind(ParameterDeclaration parameter)
+    {
+        return parameter.Type is SimpleTypeName { Name: "expr" or "name" or "type" } kind ? kind.Name : null;
+    }
+
+    // Reports an argument that does not match its parameter's kind. Returns false when the argument is rejected.
+    private bool CheckParameterKind(ParameterDeclaration parameter, string argument, MacroCallExpression call)
+    {
+        var kind = ParameterKind(parameter);
+        var text = argument.Trim();
+
+        var ok = kind switch
+        {
+            "name" => text.Length > 0 && text.All(c => char.IsLetterOrDigit(c) || c == '_') && !char.IsDigit(text[0]),
+            "type" => text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_'),
+            _ => true
+        };
+
+        if (!ok)
+        {
+            AddError($"Argument '{text}' for parameter '{parameter.Name}' must be a {kind}.", call);
+        }
+
+        return ok;
+    }
+
+    // True when the call names a typed macro that is declared in this compilation. `typeof` is built into the body
+    // compilation, so it is kept in the tree as well.
+    private bool IsTypedCall(MacroCallExpression call)
+    {
+        if (call.Callee.Name == "typeof")
+        {
+            return true;
+        }
+
+        return _macros.TryGetValue(call.Callee.Name, out var macro) && IsTyped(macro);
+    }
+
+    // Expands a typed macro call into statements for the body compilation, which has the argument's type. The
+    // argument text is bound to the macro's single parameter, exactly as an untyped call binds its arguments.
+    // The parameter names of a macro, in order, or none when the macro is unknown.
+    public IReadOnlyList<string> ParameterNames(string name)
+    {
+        return _macros.TryGetValue(name, out var macro)
+            ? macro.Signature.Parameters.Select(p => p.Name).Where(p => p != BlockParameter).ToList()
+            : [];
+    }
+
+    // Expands a typed macro call whose body is compile-time code. The argument types decide which branch runs, and the
+    // chosen quotation is parsed with the argument text substituted, so the result is the code the call stands for.
+    public List<AstNode>? ExpandTypedBody(MacroCallExpression call, IReadOnlyDictionary<string, string> argumentTypes)
+    {
+        if (!_macros.TryGetValue(call.Callee.Name, out var macro))
+        {
+            return null;
+        }
+
+        var parameters = macro.Signature.Parameters.Select(p => p.Name).ToList();
+        var bindings = new Dictionary<string, string>();
+        for (var i = 0; i < parameters.Count && i < call.ArgumentSources.Count; i++)
+        {
+            bindings[parameters[i]] = call.ArgumentSources[i];
+        }
+
+        var source = CompileTimeEvaluator.Expand(macro.Body, argumentTypes);
+        if (source is null)
+        {
+            return null;
+        }
+
+        return ParseTemplate(source, bindings, call.BlockSource).Children.OfType<AstNode>().ToList();
+    }
+
+    public List<AstNode> ExpandTypedCall(MacroCallExpression call)
+    {
+        _expandingTyped = true;
+        try
+        {
+            return ExpandCall(call, 0).ToList();
+        }
+        finally
+        {
+            _expandingTyped = false;
+        }
+    }
 
     public void Collect(RootBlock root)
     {
@@ -72,6 +171,12 @@ public sealed class MacroExpander
         {
             var child = node.Children[i];
             if (child is null)
+            {
+                continue;
+            }
+
+            // A typed call is left as it is: the body compilation expands it once the argument's type is known.
+            if (child is MacroCallExpression typed && IsTypedCall(typed))
             {
                 continue;
             }
@@ -199,6 +304,13 @@ public sealed class MacroExpander
             return [new EmptyNode()];
         }
 
+        // A typed macro needs the argument's type, which only exists after type checking. Its call is kept in the
+        // tree, so the body compilation can expand it once the type is known. ExpandTypedCall does that expansion.
+        if (IsTyped(macro) && !_expandingTyped)
+        {
+            return [call];
+        }
+
         // The block parameter `body` is filled by a trailing block, not by an argument in parentheses.
         var parameters = macro.Signature.Parameters.Select(p => p.Name)
             .Where(p => p != BlockParameter)
@@ -210,6 +322,16 @@ public sealed class MacroExpander
             AddError(
                 $"Macro '{name}' expects {parameters.Count} argument(s) but got {sources.Count}.", call);
             return [new EmptyNode()];
+        }
+
+        // Each argument must match the kind its parameter declares, so a wrong argument is reported at the call.
+        var declared = macro.Signature.Parameters.Where(p => p.Name != BlockParameter).ToList();
+        for (var i = 0; i < declared.Count; i++)
+        {
+            if (!CheckParameterKind(declared[i], sources[i], call))
+            {
+                return [new EmptyNode()];
+            }
         }
 
         // `debug_only` drops its block outside a debug build, so the block is never expanded.

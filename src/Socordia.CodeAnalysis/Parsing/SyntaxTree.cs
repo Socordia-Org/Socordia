@@ -57,7 +57,7 @@ public static class SyntaxTree
 
     public static AstNode ArrayInstantiation(AstNode arr, List<AstNode> indices)
     {
-        return arr; //.WithArgs(indices);
+        return new IndexExpression(arr, indices);
     }
 
     public static LNode Bitfield(Token nameToken, LNodeList members)
