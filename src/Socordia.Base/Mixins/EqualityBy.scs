@@ -1,0 +1,33 @@
+module Socordia.Base.Mixins;
+
+// `includes EqualityBy(Id)` adds `Equals`, `==` and `!=`, which compare one field. Two values of the type are the
+// same when that field is the same, whatever the other fields hold. The field must be comparable, so a whole number
+// or a bool.
+//
+// `Equality` is the mixin that compares every field; a type uses one of the two.
+public mixin EqualityBy(chosen: name) for class, struct
+{
+    implement SELF
+    {
+        func Equals(other: SELF) -> bool
+        {
+            return $chosen == other.$chosen;
+        }
+
+        operator func equality(lhs: SELF, rhs: SELF) -> bool
+        {
+            return lhs.Equals(rhs);
+        }
+
+        // `!` on a bool does not compile yet, so the result is written with two returns.
+        operator func inequality(lhs: SELF, rhs: SELF) -> bool
+        {
+            if (lhs.Equals(rhs))
+            {
+                return false;
+            }
+
+            return true;
+        }
+    }
+}

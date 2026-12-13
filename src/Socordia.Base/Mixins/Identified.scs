@@ -1,0 +1,8 @@
+module Socordia.Base.Mixins;
+
+// `includes Identified` adds the field `Id`, the identity of a type. It is a field like any other, so a type can pair
+// it with `EqualityBy(Id)` or `Ordering(Id)` and be the same or ordered by its identity alone.
+public mixin Identified for class, struct
+{
+    let Id: i32;
+}

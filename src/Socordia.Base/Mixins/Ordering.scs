@@ -1,0 +1,18 @@
+module Socordia.Base.Mixins;
+
+// `includes Ordering(Id)` adds `CompareTo`, which orders the type by one field. The other fields do not matter, which
+// is what an identity or a creation time needs. The field must be ordered, so a whole number.
+//
+// `Comparable` is the mixin that compares every field; a type uses one of the two.
+public mixin Ordering(chosen: name) for class, struct
+{
+    implement SELF
+    {
+        func CompareTo(other: SELF) -> i32
+        {
+            if ($chosen < other.$chosen) { return -1; }
+            if ($chosen > other.$chosen) { return 1; }
+            return 0;
+        }
+    }
+}

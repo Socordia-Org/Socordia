@@ -1,0 +1,22 @@
+module Socordia.Base.Mixins;
+
+// `includes Ranging` keeps the fields inside a range. `Clamp` moves every field into the range, `IsWithin` asks
+// whether all of them are inside it. The bounds must be whole numbers, like the fields.
+public mixin Ranging for class, struct
+{
+    implement SELF
+    {
+        func Clamp(low: i32, high: i32)
+        {
+            $fields { if ($field < low) { $field = low; } }
+            $fields { if ($field > high) { $field = high; } }
+        }
+
+        func IsWithin(low: i32, high: i32) -> bool
+        {
+            $fields { if ($field < low) { return false; } }
+            $fields { if ($field > high) { return false; } }
+            return true;
+        }
+    }
+}

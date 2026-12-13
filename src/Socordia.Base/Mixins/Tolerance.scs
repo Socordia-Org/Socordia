@@ -1,0 +1,16 @@
+module Socordia.Base.Mixins;
+
+// `includes Tolerance(2)` adds `Near(other)`, which is true when every field of the two values differs by at most the
+// tolerance. The bounds are checked in both directions, so a field that is lower than the other one counts as well.
+public mixin Tolerance(epsilon: i32) for class, struct
+{
+    implement SELF
+    {
+        func Near(other: SELF) -> bool
+        {
+            $fields { if (($field - other.$field) > $epsilon) { return false; } }
+            $fields { if ((other.$field - $field) > $epsilon) { return false; } }
+            return true;
+        }
+    }
+}

@@ -1,0 +1,8 @@
+module Socordia.Base.Mixins;
+
+// `includes Versioned` adds the field `Version`, the revision of a value. Fields a mixin declares belong to the type,
+// so a mixin that reads the fields, such as `Hashing` or `Copy`, takes it along.
+public mixin Versioned for class, struct
+{
+    let Version: i32;
+}

@@ -14,16 +14,30 @@ public struct Vec includes Equality, Hashing, Comparable
     let A: i32;
 }
 
-// A field of a mixin is part of the type, so `Copy` has to copy it as well, even though `Versioned` is named after
-// `Copy` in the `includes` clause.
-mixin Versioned for class, struct
-{
-    let Version: i32;
-}
-
+// `Copy` has to copy a field that a later mixin of the clause declares, so the fields of the whole clause are known
+// before a body is generated.
 public class Entry includes Copy, Versioned
 {
     let Value: i32;
+}
+
+// The operations that change the fields in place, the aggregates, the range and the step.
+public class Counter includes Arithmetic, Aggregates, Ranging, Increment
+{
+    let A: i32;
+    let B: i32;
+}
+
+// Ordering, EqualityBy and Tolerance look at the field `Id` only, which the mixin `Identified` brings.
+public class Tagged includes Identified, Versioned, Ordering(Id), EqualityBy(Id), Tolerance(3)
+{
+    let Value: i32;
+}
+
+// A string field compared by content: `Equality` compares every field with `!=`, which works for a string.
+public class Label includes Equality, Copy
+{
+    let Text: string;
 }
 
 implement Point

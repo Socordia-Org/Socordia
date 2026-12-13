@@ -1,0 +1,18 @@
+module Socordia.Base.Mixins;
+
+// `includes Increment` moves every field one step, which makes a counter out of a type of whole numbers.
+public mixin Increment for class, struct
+{
+    implement SELF
+    {
+        func Increment()
+        {
+            $fields { $field = $field + 1; }
+        }
+
+        func Decrement()
+        {
+            $fields { $field = $field - 1; }
+        }
+    }
+}

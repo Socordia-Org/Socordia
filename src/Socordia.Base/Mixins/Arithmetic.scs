@@ -1,0 +1,29 @@
+module Socordia.Base.Mixins;
+
+// `includes Arithmetic` adds the operations that change the type in place. Every field takes part, so the fields must
+// be whole numbers: they are added, subtracted, multiplied and negated.
+public mixin Arithmetic for class, struct
+{
+    implement SELF
+    {
+        func Add(other: SELF)
+        {
+            $fields { $field = $field + other.$field; }
+        }
+
+        func Subtract(other: SELF)
+        {
+            $fields { $field = $field - other.$field; }
+        }
+
+        func Scale(factor: i32)
+        {
+            $fields { $field = $field * factor; }
+        }
+
+        func Negate()
+        {
+            $fields { $field = -$field; }
+        }
+    }
+}

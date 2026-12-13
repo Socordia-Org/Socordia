@@ -118,4 +118,176 @@ public class StandardMixinTests
         Assert.Contains("CompareTo", vec.GetMethods(Declared).Select(method => method.Name));
         Assert.Contains("GetHashCode", vec.GetMethods(Declared).Select(method => method.Name));
     }
+
+    private static Assembly Load() => Assembly.LoadFrom(CompilerRunner.CompileWith([
+        Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "standard-mixins.scs"),
+        .. CompilerRunner.BaseMixinSources
+    ]));
+
+    private static Type LoadedType(string name) => Load().GetTypes().Single(type => type.Name == name);
+
+    private static MethodInfo Named(Type type, string name, int parameters) =>
+        type.GetMethods(Declared).First(method => method.Name == name && method.GetParameters().Length == parameters);
+
+    private static int Field(Type type, object instance, string name) =>
+        (int)type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(instance)!;
+
+    // The operations change the fields of the receiver, so the same instance holds the new values.
+    [Fact]
+    public void Arithmetic_ChangesTheFieldsOfTheReceiver()
+    {
+        var counter = LoadedType("Counter");
+        var value = New(counter, 3, 5);
+
+        Named(counter, "Add", 1).Invoke(value, [New(counter, 10, 20)]);
+        Assert.Equal(13, Field(counter, value, "A"));
+        Assert.Equal(25, Field(counter, value, "B"));
+
+        Named(counter, "Scale", 1).Invoke(value, [2]);
+        Assert.Equal(26, Field(counter, value, "A"));
+        Assert.Equal(50, Field(counter, value, "B"));
+
+        Named(counter, "Negate", 0).Invoke(value, null);
+        Assert.Equal(-26, Field(counter, value, "A"));
+        Assert.Equal(-50, Field(counter, value, "B"));
+
+        Named(counter, "Subtract", 1).Invoke(value, [New(counter, 6, 10)]);
+        Assert.Equal(-32, Field(counter, value, "A"));
+        Assert.Equal(-60, Field(counter, value, "B"));
+    }
+
+    [Fact]
+    public void Aggregates_SumTheFieldsAndClearThem()
+    {
+        var counter = LoadedType("Counter");
+        var value = New(counter, 3, 5);
+
+        Assert.Equal(8, (int)Named(counter, "Sum", 0).Invoke(value, null)!);
+        Assert.Equal(false, Named(counter, "IsZero", 0).Invoke(value, null));
+
+        Named(counter, "Clear", 0).Invoke(value, null);
+
+        Assert.Equal(0, Field(counter, value, "A"));
+        Assert.Equal(0, Field(counter, value, "B"));
+        Assert.Equal(0, (int)Named(counter, "Sum", 0).Invoke(value, null)!);
+        Assert.Equal(true, Named(counter, "IsZero", 0).Invoke(value, null));
+    }
+
+    // A field below the low bound moves up, a field above the high bound moves down.
+    [Fact]
+    public void Ranging_ClampsTheFieldsAndChecksTheRange()
+    {
+        var counter = LoadedType("Counter");
+        var value = New(counter, 1, 9);
+
+        Named(counter, "Clamp", 2).Invoke(value, [4, 6]);
+
+        Assert.Equal(4, Field(counter, value, "A"));
+        Assert.Equal(6, Field(counter, value, "B"));
+        Assert.Equal(true, Named(counter, "IsWithin", 2).Invoke(value, [0, 10]));
+        Assert.Equal(false, Named(counter, "IsWithin", 2).Invoke(value, [5, 10]));
+    }
+
+    [Fact]
+    public void Increment_MovesEveryFieldOneStep()
+    {
+        var counter = LoadedType("Counter");
+        var value = New(counter, 3, 5);
+
+        Named(counter, "Increment", 0).Invoke(value, null);
+        Assert.Equal(4, Field(counter, value, "A"));
+        Assert.Equal(6, Field(counter, value, "B"));
+
+        Named(counter, "Decrement", 0).Invoke(value, null);
+        Assert.Equal(3, Field(counter, value, "A"));
+        Assert.Equal(5, Field(counter, value, "B"));
+    }
+
+    // `Ordering(Id)` orders by the identity alone: the other fields, which differ, do not matter.
+    [Fact]
+    public void Ordering_ComparesTheChosenFieldOnly()
+    {
+        var tagged = LoadedType("Tagged");
+        var compareTo = Named(tagged, "CompareTo", 1);
+
+        var low = New(tagged, 50, 1, 9);
+        var high = New(tagged, 10, 2, 9);
+        var sameId = New(tagged, 99, 1, 3);
+
+        Assert.Equal(-1, (int)compareTo.Invoke(low, [high])!);
+        Assert.Equal(1, (int)compareTo.Invoke(high, [low])!);
+        Assert.Equal(0, (int)compareTo.Invoke(low, [sameId])!);
+    }
+
+    // `EqualityBy(Id)` makes two values the same when the identity is the same, whatever else they hold.
+    [Fact]
+    public void EqualityBy_ComparesTheChosenFieldOnly()
+    {
+        var tagged = LoadedType("Tagged");
+        var equals = Named(tagged, "Equals", 1);
+        var operatorEquality = tagged.GetMethod("op_Equality", BindingFlags.Public | BindingFlags.Static)!;
+        var operatorInequality = tagged.GetMethod("op_Inequality", BindingFlags.Public | BindingFlags.Static)!;
+
+        var low = New(tagged, 50, 1, 9);
+        var high = New(tagged, 10, 2, 9);
+        var sameId = New(tagged, 99, 1, 3);
+
+        Assert.Equal(true, equals.Invoke(low, [sameId]));
+        Assert.Equal(false, equals.Invoke(low, [high]));
+        Assert.Equal(true, operatorEquality.Invoke(null, [low, sameId]));
+        Assert.Equal(false, operatorEquality.Invoke(null, [low, high]));
+        Assert.Equal(true, operatorInequality.Invoke(null, [low, high]));
+    }
+
+    // The tolerance holds in both directions: a field that is below the other one is within it as well.
+    [Fact]
+    public void Tolerance_ComparesEveryFieldWithinTheTolerance()
+    {
+        var tagged = LoadedType("Tagged");
+        var near = Named(tagged, "Near", 1);
+
+        var value = New(tagged, 10, 1, 5);
+        var above = New(tagged, 13, 4, 8);
+        var below = New(tagged, 7, 1, 5);
+        var outside = New(tagged, 14, 1, 5);
+
+        Assert.Equal(true, near.Invoke(value, [above]));
+        Assert.Equal(true, near.Invoke(value, [below]));
+        Assert.Equal(false, near.Invoke(value, [outside]));
+    }
+
+    // The fields a mixin declares belong to the type, so the type has them like its own fields.
+    [Fact]
+    public void FieldsOfAMixin_BelongToTheType()
+    {
+        var tagged = LoadedType("Tagged");
+        var names = tagged.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Select(field => field.Name)
+            .ToList();
+
+        Assert.Contains("Value", names);
+        Assert.Contains("Id", names);
+        Assert.Contains("Version", names);
+    }
+
+    // A string field is compared by content, which is what `Equality` needs for its `!=`.
+    [Fact]
+    public void Equality_ComparesAStringField()
+    {
+        var label = LoadedType("Label");
+        var equals = Named(label, "Equals", 1);
+        var operatorEquality = label.GetMethod("op_Equality", BindingFlags.Public | BindingFlags.Static)!;
+        var operatorInequality = label.GetMethod("op_Inequality", BindingFlags.Public | BindingFlags.Static)!;
+
+        var text = New(label, "text");
+        var sameText = New(label, "text");
+        var otherText = New(label, "other");
+
+        Assert.Equal(true, equals.Invoke(text, [sameText]));
+        Assert.Equal(false, equals.Invoke(text, [otherText]));
+        Assert.Equal(true, operatorEquality.Invoke(null, [text, sameText]));
+        Assert.Equal(true, operatorInequality.Invoke(null, [text, otherText]));
+        Assert.Equal(false, operatorInequality.Invoke(null, [text, sameText]));
+    }
 }

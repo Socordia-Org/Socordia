@@ -1,0 +1,27 @@
+module Socordia.Base.Mixins;
+
+// `includes Aggregates` adds the questions a whole number has about its fields: their sum, whether all of them are
+// zero, and a way to clear them.
+public mixin Aggregates for class, struct
+{
+    implement SELF
+    {
+        func Sum() -> i32
+        {
+            let mut total: i32 = 0;
+            $fields { total = total + $field; }
+            return total;
+        }
+
+        func IsZero() -> bool
+        {
+            $fields { if ($field != 0) { return false; } }
+            return true;
+        }
+
+        func Clear()
+        {
+            $fields { $field = 0; }
+        }
+    }
+}
