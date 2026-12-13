@@ -1,0 +1,45 @@
+// A member of an interface is a signature only. The type that implements the interface supplies the method, the
+// runtime maps the two, and a call through the interface is dispatched on the runtime type.
+
+interface IShape
+{
+    func Area() -> i32;
+}
+
+class Square implements IShape
+{
+    let Size: i32;
+}
+
+implement Square
+{
+    constructor(size: i32)
+    {
+        Size = size;
+    }
+
+    func Area() -> i32
+    {
+        return Size * Size;
+    }
+}
+
+func areaOf(shape: IShape) -> i32
+{
+    return shape.Area();
+}
+
+// An interface of the runtime, with the member it declares. The assembly has to load for this to be a type at all.
+public class Resource implements System.IDisposable
+{
+    let Id: i32;
+}
+
+implement Resource
+{
+    func Dispose()
+    {
+    }
+}
+
+func main() { }

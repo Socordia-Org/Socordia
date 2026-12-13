@@ -44,7 +44,14 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             var (sourceName, sourceText) = DebugLocations.SourceOf(context, node);
             var bodyCompilation = new BodyCompilation(context, def, builder, scope) { SourceName = sourceName, SourceText = sourceText };
 
-            if (!node.Children[1].HasChildren)
+            if (node.Body is null)
+            {
+                // A signature without a body. A member of an interface is declared by CollectInterfacesListener and is
+                // not part of this mapping, so there is nothing to compile.
+                continue;
+            }
+
+            if (!node.Body.HasChildren)
             {
                 // A body-less function must still return a value matching its signature.
                 builder.Emit(def.ReturnType == PrimType.Void

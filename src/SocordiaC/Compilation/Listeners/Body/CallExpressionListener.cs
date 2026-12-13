@@ -4,6 +4,7 @@ using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using System.Reflection;
 
 namespace SocordiaC.Compilation.Listeners.Body;
 
@@ -167,7 +168,16 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             return true;
         }
 
-        CallInstruction = context.Builder.CreateCall(candidates[0], [instance, .. argList]);
+        var target = candidates[0];
+
+        // A member of an interface has no body, so the call is always dispatched on the runtime type and the IR rejects
+        // a direct call to an abstract method. A member of a class or a struct keeps the direct call.
+        var dispatched = type.IsInterface || target.Attribs.HasFlag(MethodAttributes.Abstract);
+
+        CallInstruction = dispatched
+            ? context.Builder.CreateCallVirt(target, [instance, .. argList])
+            : context.Builder.CreateCall(target, [instance, .. argList]);
+
         return true;
     }
 

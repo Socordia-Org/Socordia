@@ -16,6 +16,13 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
 
     protected override void ListenToNode(Driver context, FunctionDefinition node)
     {
+        // A member of an interface is a signature only, and CollectInterfacesListener declares it on the interface
+        // itself. Without this it would become a static method of the globals type, with no body to compile.
+        if (node.Parent is InterfaceDeclaration)
+        {
+            return;
+        }
+
         var attrs = GetModifiers(node);
         var type = context.GetGlobalsType(context.GetNamespaceOf(node));
         var parameters = GetParameters(node, type, context);

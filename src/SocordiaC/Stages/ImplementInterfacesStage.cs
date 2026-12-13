@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using Flo;
 using Socordia.CodeAnalysis.AST.Declarations;
 using SocordiaC.Compilation;
+using System.Reflection;
 
 namespace SocordiaC.Stages;
 
@@ -22,6 +23,12 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
                 else if (t.IsInterface)
                 {
                     type.Interfaces.Add(t);
+
+                    // An interface of this compilation is a TypeDef, so its members are known while the module is built.
+                    if (t is TypeDef contract)
+                    {
+                        ImplementMembers(type, contract);
+                    }
                 }
                 else
                 {
@@ -35,6 +42,33 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
         Mappings.Types.Clear();
 
         return await next.Invoke(context);
+    }
+
+    // The runtime maps a member of an interface to a public virtual method of the class with the same name and
+    // signature, so the implementing method needs a slot of its own and must not be overridable any further. Without
+    // the virtual flag the assembly does not even load ("does not have an implementation").
+    private static void ImplementMembers(TypeDef type, TypeDef contract)
+    {
+        foreach (var member in contract.Methods)
+        {
+            if (member.IsStatic)
+            {
+                continue;
+            }
+
+            var implementing = type.Methods.FirstOrDefault(candidate =>
+                !candidate.IsStatic
+                && candidate.Name == member.Name
+                && candidate.Params.Length == member.Params.Length);
+
+            if (implementing is null)
+            {
+                continue;
+            }
+
+            implementing.Attribs |= MethodAttributes.Virtual | MethodAttributes.Final
+                                    | MethodAttributes.HideBySig | MethodAttributes.NewSlot;
+        }
     }
 
     private static TypeDesc GetBaseType(ClassDeclaration node, Cilica.Compilation compilation)
