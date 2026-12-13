@@ -985,6 +985,12 @@ public partial class Utils
         // `+` on a string concatenates. The runtime method takes two strings, so the other side is turned into its text.
         if (binary.Operator == "+" && (left.ResultType == PrimType.String || right.ResultType == PrimType.String))
         {
+            // A side that is already `none` was reported where it was read, so no second message is added here.
+            if (left is Undef || right is Undef)
+            {
+                return new Undef(PrimType.Void);
+            }
+
             var textLeft = AsText(left, binary.Left, compilation);
             var textRight = AsText(right, binary.Right, compilation);
 

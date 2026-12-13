@@ -124,7 +124,15 @@ public sealed class MixinExpander(List<Message> messages)
             return;
 
         var targetName = implementation.Target.ToString();
-        _types.TryGetValue(targetName, out var type);
+
+        // `implement Point includes X;` names the type plainly, `implement Shop.Point includes X;` qualifies it. The
+        // declaration of the type is known under its own name, so the last segment is used when the whole name misses.
+        // The generated code then names the type by its name, not by the path it was written with.
+        if (!_types.TryGetValue(targetName, out var type)
+            && _types.TryGetValue(targetName[(targetName.LastIndexOf('.') + 1)..], out type))
+        {
+            targetName = type.Name;
+        }
 
         var own = implementation.Members.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
         var generated = new Dictionary<string, string>(StringComparer.Ordinal);

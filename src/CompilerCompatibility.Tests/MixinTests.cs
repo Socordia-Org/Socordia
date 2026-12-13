@@ -1,3 +1,4 @@
+using System.Reflection;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
@@ -612,5 +613,18 @@ public class MixinPlaceholderTests
         expander.Expand(unit);
 
         Assert.Contains(unit.Messages, message => message.Text.Contains("has no 'text' rule for the type 'f64'"));
+    }
+
+    // A `SELF` in the generated code is the name of the type the mixin is applied to, never the placeholder itself. A
+    // qualified `implement Shop.Point includes …;` finds the declaration and names the type by its name.
+    [Fact]
+    public void Self_BecomesTheNameOfTheType()
+    {
+        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins",
+            "qualified-target.scs"));
+        var globals = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+
+        Assert.Equal("Point", globals.GetMethod("labelOf", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null));
     }
 }

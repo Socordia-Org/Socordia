@@ -363,6 +363,23 @@ public class StandardMixinTests
     private static string Serialize(object instance) =>
         (string)Named(instance.GetType(), "Serialize", 0).Invoke(instance, null)!;
 
+    // `DebugPrint` writes the type and every field with its name, in braces, and it recurses into a field of an own
+    // type. A float is printed as well; its text depends on the culture of the machine, so it is not asserted here.
+    [Fact]
+    public void DebugPrint_ShowsTheTypeAndItsFields()
+    {
+        var assembly = Load();
+        var dump = assembly.GetTypes().Single(type => type.Name == "Dump");
+        var vec = assembly.GetTypes().Single(type => type.Name == "Vec2");
+
+        var dumped = (string)Named(dump, "DebugPrint", 0)
+            .Invoke(Create(dump, 7, true, 1.5, Create(vec, 1, 2)), null)!;
+
+        Assert.StartsWith("Dump { Id = 7, Flag = True, Ratio = ", dumped);
+        Assert.Contains("Inner = Vec2 { X = 1, Y = 2 }", dumped);
+        Assert.EndsWith(" }", dumped);
+    }
+
     // `Deserialize` reads the text back, so the fields of the copy hold what the original held.
     [Fact]
     public void Deserialize_ReadsTheTextBack()

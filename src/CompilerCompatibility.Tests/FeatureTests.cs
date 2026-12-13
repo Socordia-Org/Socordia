@@ -216,6 +216,19 @@ public class FeatureTests
         Assert.DoesNotContain("IR verification", ex.Message);
     }
 
+    // The type of a field may be declared further down in the file, because the fields are created once every type
+    // exists.
+    [Fact]
+    public void FieldType_DeclaredLater_IsFound()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "forward-type.scs")));
+        var globals = assembly.GetTypes().Single(type => type.Name == "Globals");
+
+        Assert.Equal(7, globals.GetMethod("innerSum", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null));
+    }
+
     // Two declarations of one name in the same block would silently drop the second one, so the compiler reports it.
     [Fact]
     public void DeclaringANameTwice_ReportsIt()

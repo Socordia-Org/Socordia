@@ -86,8 +86,29 @@ public class Record includes Serialize, Deserialize
     let Title: string;
 }
 
-implement Record
+// `DebugPrint` shows the type and its fields the way a debugger does, and it takes a float along, which `Serialize`
+// leaves out because its text depends on the culture of the machine. A field of an own type prints by its own
+// `DebugPrint`, so the whole tree appears.
+public class Dump includes DebugPrint
 {
+    let Id: i32;
+    let Flag: bool;
+    let Ratio: f64;
+    let Inner: Vec2;
+}
+
+implement Dump
+{
+    constructor(id: i32, flag: bool, ratio: f64, inner: Vec2)
+    {
+        Id = id;
+        Flag = flag;
+        Ratio = ratio;
+        Inner = inner;
+    }
+}
+
+implement Record{
     constructor(id: i32, title: string)
     {
         Id = id;
@@ -95,7 +116,7 @@ implement Record
     }
 }
 
-public struct Vec2 includes Serialize, Deserialize
+public struct Vec2 includes Serialize, Deserialize, DebugPrint
 {
     let X: i32;
     let Y: i32;

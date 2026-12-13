@@ -16,7 +16,6 @@ public class CollectStructsListener : Listener<Driver, AstNode, StructDeclaratio
 
         Mappings.Types[node] = type;
 
-        Utils.CreateInstanceFields(type, node);
         Utils.EmitAnnotations(node, type);
     }
 }

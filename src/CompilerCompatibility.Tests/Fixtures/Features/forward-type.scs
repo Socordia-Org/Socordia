@@ -1,0 +1,23 @@
+// A field may name a type that is declared further down in the file: the fields of a type are created once every type
+// of the compilation exists. Before, `Inner: Vec2` reported "Type 'Vec2' not found" when `Vec2` came later.
+
+public class Dump
+{
+    let Id: i32;
+    let Inner: Vec2;
+}
+
+public struct Vec2
+{
+    let X: i32;
+    let Y: i32;
+}
+
+func innerSum() -> i32
+{
+    let dump = Dump::new(7, Vec2::new(3, 4));
+
+    return dump.Inner.X + dump.Inner.Y;
+}
+
+func main() { }

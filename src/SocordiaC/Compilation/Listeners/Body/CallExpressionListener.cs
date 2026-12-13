@@ -185,6 +185,13 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
         if (type is null)
         {
+            // An array has no members of its own, so a name on it is reported here instead of as an unknown function.
+            if (instance.ResultType is ArrayType or MDArrayType)
+            {
+                node.AddError($"An array has no member '{node.Callee.Name}'");
+                return true;
+            }
+
             return false;
         }
 

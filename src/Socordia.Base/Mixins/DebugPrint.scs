@@ -1,0 +1,50 @@
+module Socordia.Base.Mixins;
+
+// `includes DebugPrint` adds `DebugPrint`, which writes the name of the type and every field with its name, in braces:
+// `Point { X = 1, Y = 2 }`. It is meant for a person reading a dump, not for reading the text back:
+//
+// - `ToString` writes the values only: `Point(1, 2)`.
+// - `Serialize` writes them so `Deserialize` can read them: `Point(X=1, Y=2)`.
+// - `DebugPrint` writes them the way a debugger shows them, and it prints a float as well, although the text of a float
+//   depends on the culture of the machine.
+//
+// A field of an own type is printed by its own `DebugPrint`, so a type that includes this mixin shows its whole tree. A
+// field that has no `DebugPrint` is reported: the text is expression-shaped, so an array cannot be walked here.
+public mixin DebugPrint for class, struct
+{
+    implement SELF
+    {
+        func DebugPrint() -> string
+        {
+            return "SELF { " + $fields(' + ", " + ') { "$field = " + $code(text, $field) } + " }";
+        }
+        
+        $rule(text, bool) { System.Convert::ToString($value) }
+
+        $rule(text, u8) { System.Convert::ToString($value) }
+
+        $rule(text, i8) { System.Convert::ToString($value) }
+
+        $rule(text, i16) { System.Convert::ToString($value) }
+
+        $rule(text, u16) { System.Convert::ToString($value) }
+
+        $rule(text, i32) { System.Convert::ToString($value) }
+
+        $rule(text, u32) { System.Convert::ToString($value) }
+
+        $rule(text, i64) { System.Convert::ToString($value) }
+
+        $rule(text, u64) { System.Convert::ToString($value) }
+
+        $rule(text, f32) { System.Convert::ToString($value) }
+
+        $rule(text, f64) { System.Convert::ToString($value) }
+
+        $rule(text, char) { System.Convert::ToString($value) }
+
+        $rule(text, string) { $value }
+
+        $rule(text, *) { $value.DebugPrint() }
+    }
+}

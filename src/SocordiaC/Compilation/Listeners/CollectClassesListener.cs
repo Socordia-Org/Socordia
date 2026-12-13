@@ -13,7 +13,6 @@ public class CollectClassesListener : Listener<Driver, AstNode, ClassDeclaration
 
         Mappings.Types[node] = type;
 
-        Utils.CreateInstanceFields(type, node);
         Utils.EmitAnnotations(node, type);
     }
 }

@@ -1,0 +1,29 @@
+// `implement Shop.Point includes …;` names the target with its module. The type is known under its own name, so the
+// declaration is found and the generated code names the type plainly.
+
+public mixin Named for class
+{
+    implement SELF
+    {
+        func Label() -> string
+        {
+            return "SELF";
+        }
+    }
+}
+
+module Shop;
+
+public class Point
+{
+    let X: i32;
+}
+
+implement Shop.Point includes Named;
+
+func labelOf() -> string
+{
+    return Point::new(5).Label();
+}
+
+func main() { }
