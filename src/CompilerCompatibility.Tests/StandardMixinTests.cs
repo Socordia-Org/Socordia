@@ -80,6 +80,22 @@ public class StandardMixinTests
         Assert.NotEqual(getHashCode.Invoke(point12, null), getHashCode.Invoke(otherPoint, null));
     }
 
+    // `Hashing` declares the member as an override, so the runtime hashes a point that is only known as an object
+    // with the fields of the type and not with the identity of the runtime's own member.
+    [Fact]
+    public void GetHashCode_OverridesTheRuntimeMember()
+    {
+        var (_, point) = Compile();
+        var getHashCode = point.GetMethod("GetHashCode", Declared, Type.EmptyTypes)!;
+
+        Assert.True(getHashCode.IsVirtual);
+        Assert.Equal(typeof(object), getHashCode.GetBaseDefinition().DeclaringType);
+
+        var point12 = New(point, 1, 2);
+
+        Assert.Equal((int)getHashCode.Invoke(point12, null)!, ((object)point12).GetHashCode());
+    }
+
     // `Copy` builds a new instance from every field, including a field that a later mixin of the clause declares.
     [Fact]
     public void Copy_CreatesANewInstanceWithTheFieldsOfTheMixins()

@@ -194,6 +194,15 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             attributes = System.Reflection.MethodAttributes.Public;
         }
 
+        // An override reuses the slot of the member it replaces, which is what leaving out NewSlot means: the runtime
+        // looks for a virtual member of the base type with the same name and signature and overrides that one. A
+        // static member has no slot to reuse, so `override` only applies to an instance member.
+        if (!isStatic && function.HasModifier(Modifier.Override))
+        {
+            attributes |= System.Reflection.MethodAttributes.Virtual
+                          | System.Reflection.MethodAttributes.HideBySig;
+        }
+
         var method = target.CreateMethod(name, returnType, [.. parameters], attributes);
         method.Body = new MethodBody(method);
 

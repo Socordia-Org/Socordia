@@ -1,0 +1,26 @@
+// `override` makes a member replace the member of the base type instead of declaring one of its own, so a call
+// through a base reference reaches it. `GetHashCode` of the runtime's Object is the member to override here,
+// because it needs no other type.
+
+public class Hashed
+{
+    let Value: i32;
+}
+
+implement Hashed
+{
+    constructor(value: i32)
+    {
+        Value = value;
+    }
+
+    override func GetHashCode() -> i32
+    {
+        return Value * 2;
+    }
+
+    func Plain() -> i32
+    {
+        return 8;
+    }
+}

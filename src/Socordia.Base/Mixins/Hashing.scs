@@ -2,14 +2,15 @@ module Socordia.Base.Mixins;
 
 // `includes Hashing` adds `GetHashCode`, which mixes the fields the way `System.HashCode` does: a prime number
 // multiplied and the field added, for every field. The fields must be numbers, the same restriction `Comparable`
-// has, because a field of any other type cannot be hashed on its own yet.
+// has, because a field of any other type cannot be hashed on its own yet. It is an `override`, so the runtime calls
+// it through a reference of the base type, which is what a hash code is for.
 //
 // `System.HashCode` itself is not usable yet: `HashCode::Add<T>` and `HashCode::Combine` are generic.
 public mixin Hashing for class, struct
 {
     implement SELF
     {
-        func GetHashCode() -> i32
+        override func GetHashCode() -> i32
         {
             let mut hash: i32 = 17;
 $fields { hash = hash * 31 + $field; }
