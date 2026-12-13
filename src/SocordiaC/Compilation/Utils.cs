@@ -138,14 +138,34 @@ public static partial class Utils
     public static TypeDef? FindInReferencesPublic(ModuleDef module, string name) => FindInReferences(module, name);
 
     public static IEnumerable<string> ReferenceNamespacesFor(ModuleDef module) => ReferenceNamespaces;
-
+
+
+    // A document that declares a module creates its types in the namespace of the module, not in the root namespace.
+    private static TypeDef? FindInModuleNamespace(ModuleDef module, AstNode node, string name)
+    {
+        var ns = ModuleNamespaceOf(node);
+
+        return ns is null ? null : module.FindType(ns, name);
+    }
+
+    // The namespace the document of a node declares, or null when it declares none.
+    private static string? ModuleNamespaceOf(AstNode node)
+    {
+        for (var current = node; current is not null; current = current.HasParent ? current.Parent : null)
+        {
+            if (current is RootBlock root)
+                return root.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
+        }
+
+        return null;
+    }
 
     private static TypeDef? FindInReferences(ModuleDef module, string name)
     {
         foreach (var ns in ReferenceNamespaces)
         {
             // FindType only searches the module being built; a referenced type is found through the resolver.
-            var type = module.Resolver.FindType($"{ns}.{name}");
+            var type = module.Resolver.FindType($"{ns}.{name}");
             if (type is TypeDef def)
             {
                 return def;
@@ -175,6 +195,7 @@ public static partial class Utils
             // Units are created with ToPascalCase, so look them up the same way.
             var name = ParsingUtils.ToPascalCase(declared.Name);
             var declaredType = module.FindType(RootNamespace, name)
+                ?? FindInModuleNamespace(module, node, name)
                 ?? FindInReferences(module, name);
             if (declaredType != null)
             {

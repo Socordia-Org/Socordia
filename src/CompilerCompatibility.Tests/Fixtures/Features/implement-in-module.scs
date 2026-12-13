@@ -1,0 +1,18 @@
+// A document with a module creates its types in the namespace of that module. An `implement` block has to find the
+// type there, not only in the root namespace.
+module MixinDemo;
+
+class Point
+{
+    let X: i32;
+}
+
+implement Point
+{
+    func Equals(other: Point) -> bool
+    {
+        return true;
+    }
+}
+
+func main() { }
