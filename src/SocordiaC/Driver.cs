@@ -145,8 +145,12 @@ public class Driver
                 cfg.Add<LoweringStage>();
                 cfg.Add<ValidationStage>();
                 cfg.Add<CollectTypesStage>();
-                cfg.Add<CompileFunctionsStage>();
+
+                // The interfaces are attached before the bodies are compiled, so a body that passes a value to an
+                // interface parameter already sees the interface. Attaching them only sets the list and the method
+                // attributes, which needs no body.
                 cfg.Add<ImplementInterfacesStage>();
+                cfg.Add<CompileFunctionsStage>();
                 cfg.Add<ApplyRulesStage>();
                 cfg.Add<PrintErrorsStage>();
 

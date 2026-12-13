@@ -31,8 +31,25 @@ public static class ImplicitTypeCastTable
             return true;
         }
 
-        // A derived type fits the base it derives from: `MemoryStream` into a `Stream` parameter.
-        return from is TypeDef { IsValueType: false } declared && declared.Inherits(target);
+        // A derived type fits the base it derives from: `MemoryStream` into a `Stream` parameter. An interface is not
+        // part of that chain, so it is looked for in the interface list of the type and of its bases.
+        return from is TypeDef { IsValueType: false } declared
+               && (declared.Inherits(target) || Implements(declared, target));
+    }
+
+    // True when the type or one of its bases declares the interface.
+    public static bool Implements(TypeDef type, TypeDesc target)
+    {
+        for (var current = type; current is not null; current = current.BaseType as TypeDef)
+        {
+            if (current.Interfaces.Any(item => item == target
+                                               || (item.Name == target.Name && item.Namespace == target.Namespace)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A number of one type fits a wider one without losing anything. The table below is the implicit numeric

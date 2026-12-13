@@ -668,9 +668,56 @@ public partial class Utils
             return value;
         }
 
+        // `none` is the missing value: a reference keeps it as its own `none`, a value type has nothing to hold it.
+        if (value is ConstNull || value.ResultType.Kind == PrimType.Void.Kind)
+        {
+            if (!IsReference(target))
+            {
+                cast.AddError($"Cannot cast none to '{target.Name}'");
+                return value;
+            }
+
+            return Emitted(compilation.Builder.CreateDefaultOf(target), compilation);
+        }
+
+        // Two references: the runtime decides, so a value of another type becomes `none` instead of an error.
+        if (IsReference(value.ResultType) && IsReference(target))
+        {
+            return Emitted(compilation.Builder.CreateAsInstance(target, value), compilation);
+        }
+
+        // A value type turns into a reference by being boxed; `as obj` is what the box does anyway.
+        if (!IsReference(value.ResultType) && IsReference(target))
+        {
+            var boxed = ConvertTo(value, target, compilation);
+
+            if (boxed.ResultType == target)
+            {
+                return boxed;
+            }
+
+            cast.AddError($"Cannot cast '{value.ResultType.Name}' to '{target.Name}'");
+            return value;
+        }
+
+        // A value type has no `none` to fall back to, so the box is unpacked and a box of another type throws at run
+        // time, the way an unboxing cast does in C#.
+        if (IsReference(value.ResultType) && !IsReference(target))
+        {
+            return Emitted(compilation.Builder.CreateUnboxObj(target, value), compilation);
+        }
+
         cast.AddError($"Cannot cast '{value.ResultType.Name}' to '{target.Name}'");
         return value;
     }
+
+    // A reference is reached through a pointer, so a value of it can be replaced by `none`. A value type cannot.
+    private static bool IsReference(TypeDesc type) => type switch
+    {
+        PrimType primitive => !primitive.IsValueType,
+        TypeDef declared => !declared.IsValueType,
+        _ => true
+    };
 
     // Converts a value between two units of the same group, used when a declared unit type receives another unit.
     public static Value? ConvertUnitValue(TypeDef from, TypeDef to, Value value, BodyCompilation compilation)

@@ -1,0 +1,80 @@
+// A type that implements an interface is usable as that interface from Socordia code, and `System.IComparable` makes
+// the member reachable that takes an `obj` and unpacks it with `as`.
+
+interface IShape
+{
+    func Area() -> i32;
+}
+
+class Square implements IShape
+{
+    let Size: i32;
+}
+
+implement Square
+{
+    constructor(size: i32)
+    {
+        Size = size;
+    }
+
+    func Area() -> i32
+    {
+        return Size * Size;
+    }
+}
+
+// The value is widened to the interface it implements, so a member call on it is dispatched on the runtime type.
+func areaThroughInterface(square: Square) -> i32
+{
+    let shape: IShape = square;
+
+    return shape.Area();
+}
+
+// The same widening happens for an argument.
+func areaOf(square: Square) -> i32
+{
+    return areaOfShape(square);
+}
+
+func areaOfShape(shape: IShape) -> i32
+{
+    return shape.Area();
+}
+
+// An interface of the runtime, implemented with a member that takes an `obj`.
+public class Sorted implements System.IComparable
+{
+    let Value: i32;
+}
+
+implement Sorted
+{
+    constructor(value: i32)
+    {
+        Value = value;
+    }
+
+    func CompareTo(other: obj) -> i32
+    {
+        let that = other as Sorted;
+
+        return Value - that.Value;
+    }
+}
+
+func compareByInterface(a: Sorted, b: Sorted) -> i32
+{
+    let comparable: System.IComparable = a;
+
+    return comparable.CompareTo(b);
+}
+
+// A reference of another type becomes none when it is asked for an interface it does not implement.
+func shapeOf(value: obj) -> IShape
+{
+    return value as IShape;
+}
+
+func main() { }

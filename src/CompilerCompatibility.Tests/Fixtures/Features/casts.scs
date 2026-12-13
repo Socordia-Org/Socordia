@@ -1,0 +1,80 @@
+// `value as Type` asks the runtime for the type. A reference that does not fit becomes `none`, a boxed value is
+// unpacked, and a value type reaches `obj` by being boxed.
+
+public struct Point
+{
+    let X: i32;
+    let Y: i32;
+}
+
+public class Box
+{
+    let Size: i32;
+}
+
+implement Box
+{
+    constructor(size: i32)
+    {
+        Size = size;
+    }
+}
+
+public class Label
+{
+    let Title: string;
+}
+
+implement Label
+{
+    constructor(title: string)
+    {
+        Title = title;
+    }
+}
+
+// A boxed value is unpacked, so the fields of the box are reachable again.
+func unboxPoint(value: obj) -> i32
+{
+    let point = value as Point;
+
+    return point.X + point.Y;
+}
+
+func unboxToString(value: obj) -> string
+{
+    let box = value as Box;
+
+    return box.Size.ToString();
+}
+
+// A reference of another type becomes none, so the caller can test it.
+func downcastBox(value: obj) -> Box
+{
+    return value as Box;
+}
+
+func downcastLabel(value: obj) -> Label
+{
+    return value as Label;
+}
+
+// A value type has no none, so the box is unpacked directly.
+func boxStruct(value: Point) -> obj
+{
+    return value as obj;
+}
+
+// A value that already has the type stays as it is.
+func sameType(value: Box) -> Box
+{
+    return value as Box;
+}
+
+// `none` stays none where a reference is expected.
+func missingBox() -> Box
+{
+    return none as Box;
+}
+
+func main() { }
