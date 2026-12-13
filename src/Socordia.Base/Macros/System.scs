@@ -51,12 +51,13 @@ macro with_lock(target: object, body: block) {
     <[ System.Threading.Monitor.Enter($target); try { $body; } finally { System.Threading.Monitor.Exit($target); } ]>;
 }
 
-// `defer { ... }` runs the block when the enclosing block ends. The expander moves its statements to that point.
+// `defer { ... }` runs the block when the enclosing block ends, also on return or throw. The expander wraps the rest
+// of the block in `try { … } finally { … }`.
 macro defer(body: block) {
     <[ $body; ]>;
 }
 
 // `repeat(n) { ... }` runs the block n times. The counter is a hygienic local.
 macro repeat(count: i32, body: block) {
-    <[ let __i = 0; while (__i < $count) { $body; __i = __i + 1; } ]>;
+    <[ let mut __i = 0; while (__i < $count) { $body; __i = __i + 1; } ]>;
 }

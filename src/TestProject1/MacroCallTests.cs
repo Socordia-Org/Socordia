@@ -248,10 +248,123 @@ public class MacroCallTests : ParserTestBase
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
         var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
-        var names = body.Children.OfType<VariableStatement>().Select(v => v.Name).ToList();
-        Assert.AreEqual(2, names.Count);
-        Assert.AreEqual("b", names[0]);
-        Assert.AreEqual("a", names[1]);
+        var wrapper = body.Children.OfType<TryStatement>().Single();
+        Assert.AreEqual("b", wrapper.TryBlock.Children.OfType<VariableStatement>().Single().Name);
+        Assert.AreEqual("a", wrapper.FinallyBlock!.Children.OfType<VariableStatement>().Single().Name);
+    }
+
+    [TestMethod]
+    public void SystemMacro_Defer_RunsOnEarlyReturn()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro defer(body: block) { <[ $body; ]>; }\n"
+            + "func main(): i32 { #defer { let a = 1; } if (true) { return 1; } return 2; }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        var wrapper = (TryStatement)body.Children.Single();
+        Assert.AreEqual(2, wrapper.TryBlock.Children.OfType<ReturnStatement>().Count()
+            + wrapper.TryBlock.Children.OfType<IfStatement>().Count());
+        Assert.IsNotNull(FindOrNull<VariableStatement>(wrapper.FinallyBlock!));
+    }
+
+    [TestMethod]
+    public void SystemMacro_Defer_LaterDeferRunsFirst()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro defer(body: block) { <[ $body; ]>; }\n"
+            + "func main() { #defer { let a = 1; } #defer { let b = 2; } let c = 3; }");
+        Expand(unit);
+
+        var outer = (TryStatement)unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!.Children.Single();
+        Assert.AreEqual("a", outer.FinallyBlock!.Children.OfType<VariableStatement>().Single().Name);
+        var inner = (TryStatement)outer.TryBlock.Children.Single();
+        Assert.AreEqual("b", inner.FinallyBlock!.Children.OfType<VariableStatement>().Single().Name);
+        Assert.AreEqual("c", inner.TryBlock.Children.OfType<VariableStatement>().Single().Name);
+    }
+
+    [TestMethod]
+    public void Expansion_BrokenTemplate_ReportsErrorInsteadOfThrowing()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro bad(x: i32) { <[ $x; ]>; }\nfunc main() { #bad(1) { let = ; } }");
+        var expander = new MacroExpander(unit.Messages, isDebug: true);
+        expander.Collect(unit.Declarations);
+        unit.Messages.Clear();
+        expander.Expand(unit.Declarations);
+
+        Assert.IsTrue(unit.Messages.Any(m => m.Severity == MessageSeverity.Error));
+    }
+
+    [TestMethod]
+    public void Expansion_UseWithBrokenBlock_ReportsError()
+    {
+        var unit = CompilationUnit.FromText("func main() { #use(f = open()) { let = ; } }");
+        unit.Messages.Clear();
+        Expand(unit);
+
+        Assert.IsTrue(unit.Messages.Any(m => m.Text.Contains("does not parse")));
+    }
+
+    [TestMethod]
+    public void Expansion_ArgumentUsedInLoop_IsEvaluatedOnce()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro repeat(count: i32, body: block) { <[ let __i = 0; while (__i < $count) { $body; __i = __i + 1; } ]>; }\n"
+            + "func main() { #repeat(next()) { let a = 1; } }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.Severity == MessageSeverity.Error));
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        var loop = FindNode<WhileStatement>(function);
+        Assert.IsNull(FindOrNull<CallExpression>(loop));
+        var first = (VariableStatement)function.Body!.Children[0];
+        Assert.IsInstanceOfType<CallExpression>(first.Initializer);
+    }
+
+    [TestMethod]
+    public void Expansion_ArgumentUsedTwice_IsEvaluatedOnce()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro twice(x: i32) { <[ print($x); print($x); ]>; }\nfunc main() { #twice(next()); }");
+        Expand(unit);
+
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        Assert.AreEqual(3, body.Children.Count);
+        var local = (VariableStatement)body.Children[0];
+        Assert.IsTrue(local.Name.Contains('$'));
+        Assert.AreEqual(1, CountNodes<CallExpression>(body, c => c.Callee.Name == "next"));
+    }
+
+    [TestMethod]
+    public void Expansion_AssignedArgument_IsNotHoisted()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro swap(a: i32, b: i32) { <[ let __tmp = $a; $a = $b; $b = __tmp; ]>; }\n"
+            + "func main() { #swap(xs[f()], y); }");
+        Expand(unit);
+
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        // The target `xs[f()]` stays in place, because a local copy would not be the caller's variable.
+        Assert.AreEqual(3, body.Children.Count);
+        Assert.AreEqual(2, CountNodes<CallExpression>(body, c => c.Callee.Name == "f"));
+    }
+
+    [TestMethod]
+    public void SystemMacro_Memoize_StoresResultBeforeReturn()
+    {
+        var unit = CompilationUnit.FromText(
+            "func square(n: i32): i32 { #memoize(); if (n == 0) { return 0; } return n * n; }\nfunc main() { }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.Severity == MessageSeverity.Error));
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().First();
+        // Two stores, one per return, plus the lookup in the cache check.
+        Assert.AreEqual(2, CountNodes<BinaryOperatorExpression>(function,
+            b => b.Operator == "=" && b.Left is IndexExpression));
+        var cache = unit.Declarations.Children.OfType<VariableStatement>().Single(v => v.Name == "square__cache");
+        Assert.IsNotInstanceOfType<LiteralNode>(cache.Initializer);
     }
 
     [TestMethod]
@@ -367,6 +480,20 @@ public class MacroCallTests : ParserTestBase
         var expander = new MacroExpander(unit.Messages, isDebug: true);
         expander.Collect(unit.Declarations);
         expander.Expand(unit.Declarations);
+    }
+
+    private static int CountNodes<T>(AstNode node, Func<T, bool> predicate) where T : AstNode
+    {
+        var count = node is T match && predicate(match) ? 1 : 0;
+        foreach (var child in node.Children)
+        {
+            if (child is not null)
+            {
+                count += CountNodes(child, predicate);
+            }
+        }
+
+        return count;
     }
 
     private static T? FindOrNull<T>(AstNode node) where T : AstNode

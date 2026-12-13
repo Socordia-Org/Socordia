@@ -3,8 +3,10 @@ using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.Statements.Loops;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Message = Socordia.CodeAnalysis.Parsing.Message;
+using MessageSeverity = Socordia.CodeAnalysis.Parsing.MessageSeverity;
 
 namespace Socordia.CodeAnalysis.Macros;
 
@@ -110,7 +112,8 @@ public sealed class MacroExpander
             return null;
         }
 
-        return ParseTemplate(source, bindings, call.BlockSource).Children.OfType<AstNode>().ToList();
+        var template = ParseTemplate(source, bindings, call.BlockSource, call);
+        return template is null ? null : Detach(template);
     }
 
     public List<AstNode> ExpandTypedCall(MacroCallExpression call)
@@ -145,11 +148,11 @@ public sealed class MacroExpander
 
     // Expands every macro call in the subtree. A call replaced by its expansion is expanded again at the next
     // depth, so recursive macros hit MaxDepth instead of being skipped.
-    // `defer` statements are moved to the end of the block they appear in, so they run when it finishes.
+    // The rest of a block after a `defer` is wrapped, so the deferred statements run when the block is left.
     private void ExpandNode(AstNode node, int depth)
     {
         ExpandChildren(node, depth);
-        MoveDeferredToEnd(node);
+        WrapDeferred(node);
         WarnDeprecatedCalls(node);
     }
 
@@ -210,27 +213,56 @@ public sealed class MacroExpander
         }
     }
 
-    // Statements produced by `defer` are tracked here, so they can be moved to the end of their block afterwards.
-    private readonly HashSet<AstNode> _deferred = new(ReferenceEqualityComparer.Instance);
+    // Statements produced by `defer`, mapped to the expansion they came from, so each `defer` stays one group.
+    private readonly Dictionary<AstNode, int> _deferred = new(ReferenceEqualityComparer.Instance);
 
-    private void MoveDeferredToEnd(AstNode node)
+    // `defer { d } rest` becomes `try { rest } finally { d }`, so `d` also runs when `rest` returns, throws or breaks.
+    // Later defers are wrapped inside earlier ones, so the last one runs first.
+    private void WrapDeferred(AstNode node)
     {
-        var deferred = node.Children.Where(c => c is not null && _deferred.Contains(c)).ToList();
-        if (deferred.Count == 0)
+        if (_deferred.Count == 0 || node is not Block)
         {
             return;
         }
 
+        var children = node.Children.ToList();
+        var start = children.FindIndex(c => c is not null && _deferred.ContainsKey(c));
+        if (start < 0)
+        {
+            return;
+        }
+
+        var group = _deferred[children[start]];
+        var end = start;
+        while (end < children.Count && children[end] is not null
+               && _deferred.TryGetValue(children[end], out var g) && g == group)
+        {
+            end++;
+        }
+
+        var deferred = children.GetRange(start, end - start);
+        var rest = children.Skip(end).ToList();
         foreach (var statement in deferred)
+        {
+            node.Children.Remove(statement);
+            _deferred.Remove(statement);
+        }
+
+        foreach (var statement in rest)
         {
             node.Children.Remove(statement);
         }
 
-        // Last deferred runs first, so they are re-added in reverse order.
-        for (var i = deferred.Count - 1; i >= 0; i--)
+        // A `defer` at the end of its block has nothing to wait for, so its statements run in place.
+        if (rest.Count == 0)
         {
-            node.Children.Add(deferred[i]);
+            node.Children.Add(deferred);
+            return;
         }
+
+        var tryBlock = new Block(rest);
+        WrapDeferred(tryBlock);
+        node.Children.Add(new TryStatement(tryBlock, [], new Block(deferred)));
     }
 
     // Expands a node and returns the node that now stands in its place. A node that is itself a macro call is
@@ -362,21 +394,21 @@ public sealed class MacroExpander
             bindings[parameters[i]] = sources[i];
         }
 
-        var block = ParseTemplate(quote.Source, bindings, call.BlockSource);
-
-        // Detach the statements from the throwaway block so the caller can place them in its own list.
-        var statements = block.Children.ToList();
-        foreach (var statement in statements)
+        var block = ParseTemplate(quote.Source, bindings, call.BlockSource, call, hoist: call is { HasParent: true, Parent: Block });
+        if (block is null)
         {
-            block.Children.Remove(statement);
+            return [new EmptyNode()];
         }
+
+        var statements = Detach(block);
 
         // A `defer` body runs at the end of its block, so its statements are tracked for that move.
         if (name == "defer")
         {
+            var group = ++_expansionCount;
             foreach (var statement in statements)
             {
-                _deferred.Add(statement);
+                _deferred[statement] = group;
             }
         }
 
@@ -405,10 +437,11 @@ public sealed class MacroExpander
             $"if (value == {enumName}.{m}) {{ return \"{m}\"; }} "));
         var source = $"func {enumName}_to_string(value: {enumName}): string {{ {branches}return \"\"; }}";
 
-        var unit = CompilationUnit.FromText(source);
-        var function = unit.Declarations.Children.OfType<FunctionDefinition>().First();
-        function.Parent!.Children.Remove(function);
-        root.Children.Add(function);
+        var function = ParseDeclaration<FunctionDefinition>(source, call);
+        if (function is not null)
+        {
+            root.Children.Add(function);
+        }
 
         return [];
     }
@@ -439,23 +472,73 @@ public sealed class MacroExpander
         var name = function.Signature.Name.Name;
         var parameter = function.Signature.Parameters.Single().Name;
         var cache = $"{name}__cache";
-        var source = $"func __memo__() {{ if ({cache}.ContainsKey({parameter})) {{ return {cache}[{parameter}]; }} }}";
 
-        var unit = CompilationUnit.FromText(source);
-        var check = unit.Declarations.Children.OfType<FunctionDefinition>().First().Body!.Children[0];
-        check.Parent!.Children.Remove(check);
-        function.Body.Children.Insert(0, check);
+        // Every result is stored before it is returned, so the next call with the same argument finds it.
+        StoreResultsInCache(function.Body, cache, parameter, call);
 
-        // The cache is a dictionary of past results, declared beside the function.
+        var check = ParseFragment(
+            $"if ({cache}.ContainsKey({parameter})) {{ return {cache}[{parameter}]; }}", call, "the cache check");
+        if (check is null)
+        {
+            return [new EmptyNode()];
+        }
+
+        function.Body.Children.Insert(0, Detach(check)[0]);
+
+        // The cache is a dictionary of past results, declared beside the function and created empty.
         if (_root is not null)
         {
-            var declaration = CompilationUnit.FromText($"let {cache}: Dictionary<{keyType.Name}, {valueType.Name}> = 0;");
-            var global = declaration.Declarations.Children.First();
-            global.Parent!.Children.Remove(global);
-            _root.Children.Add(global);
+            var global = ParseDeclaration<VariableStatement>(
+                $"let {cache}: Dictionary<{keyType.Name}, {valueType.Name}> = Dictionary::new();", call);
+            if (global is not null)
+            {
+                _root.Children.Add(global);
+            }
         }
 
         return [];
+    }
+
+    // Replaces each `return value;` by `let r = value; cache[p] = r; return r;`. The local's name contains `$`, which
+    // source code cannot use, so it never clashes with the function's own names.
+    private void StoreResultsInCache(AstNode node, string cache, string parameter, MacroCallExpression call)
+    {
+        for (var i = 0; i < node.Children.Count; i++)
+        {
+            var child = node.Children[i];
+            if (child is null)
+            {
+                continue;
+            }
+
+            if (child is ReturnStatement ret && ret.Value is not EmptyNode)
+            {
+                var store = ParseFragment($"let __result = 0; {cache}[{parameter}] = __result; return __result;",
+                    call, "the cache store");
+                if (store is null)
+                {
+                    return;
+                }
+
+                RenameReferences(store, new Dictionary<string, string> { ["__result"] = FreshName("result") });
+                var statements = Detach(store);
+                var value = ret.Value;
+                ret.Children.Remove(value);
+                var local = (VariableStatement)statements[0];
+                local.Children.Replace(local.Initializer, value);
+
+                node.Children.Remove(child);
+                for (var j = 0; j < statements.Count; j++)
+                {
+                    node.Children.Insert(i + j, statements[j]);
+                }
+
+                i += statements.Count - 1;
+                continue;
+            }
+
+            StoreResultsInCache(child, cache, parameter, call);
+        }
     }
 
     // `deprecated("msg")` marks the function it appears in. Each later call to that function gets a warning.
@@ -525,11 +608,7 @@ public sealed class MacroExpander
         var lastDot = text.LastIndexOf('.');
         var name = lastDot >= 0 ? text[(lastDot + 1)..] : text;
 
-        var unit = CompilationUnit.FromText("func __nameof__() { let __value__ = \"" + name + "\"; }");
-        var statement = unit.Declarations.Children.OfType<FunctionDefinition>().First().Body!.Children[0];
-        var literal = statement.Children.Last;
-        statement.Children.Remove(literal);
-        return [literal];
+        return [new LiteralNode(name)];
     }
 
     // Expands `use name = value { body }`. The name is taken from the binding text, so the body can use it.
@@ -553,9 +632,49 @@ public sealed class MacroExpander
         var value = binding[(equals + 1)..].Trim();
 
         var text = $"let {name} = {value}; try {{ {call.BlockSource} }} finally {{ {name}.Dispose(); }}";
-        var unit = CompilationUnit.FromText("func __using__() { " + text + " }");
-        var block = unit.Declarations.Children.OfType<FunctionDefinition>().First().Body!;
+        var block = ParseFragment(text, call, "the binding");
+        return block is null ? [new EmptyNode()] : Detach(block);
+    }
 
+    // Parses statements generated or quoted by a macro as the body of a throwaway function. Parse errors are reported
+    // at the call, so a broken template or argument is an error instead of a silently wrong tree. Null on error.
+    private Block? ParseFragment(string statements, MacroCallExpression call, string what)
+    {
+        var unit = CompilationUnit.FromText("func __fragment__() { " + statements + " }");
+        var errors = unit.Messages.Where(m => m.Severity == MessageSeverity.Error).ToList();
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().FirstOrDefault()?.Body;
+
+        if (errors.Count > 0 || body is null)
+        {
+            var detail = errors.Count > 0 ? errors[0].Text : "no statements";
+            AddError($"Macro '{call.Callee.Name}': {what} does not parse: {detail}", call);
+            return null;
+        }
+
+        return body;
+    }
+
+    // Parses one generated top-level declaration, detached so it can be added to the compilation unit.
+    private T? ParseDeclaration<T>(string source, MacroCallExpression call) where T : AstNode
+    {
+        var unit = CompilationUnit.FromText(source);
+        var errors = unit.Messages.Where(m => m.Severity == MessageSeverity.Error).ToList();
+        var declaration = unit.Declarations.Children.OfType<T>().FirstOrDefault();
+
+        if (errors.Count > 0 || declaration is null)
+        {
+            var detail = errors.Count > 0 ? errors[0].Text : "no declaration";
+            AddError($"Macro '{call.Callee.Name}': the generated declaration does not parse: {detail}", call);
+            return null;
+        }
+
+        unit.Declarations.Children.Remove(declaration);
+        return declaration;
+    }
+
+    // Detaches the statements of a parsed fragment, so the caller can place them in its own list.
+    private static List<AstNode> Detach(Block block)
+    {
         var statements = block.Children.ToList();
         foreach (var statement in statements)
         {
@@ -566,22 +685,141 @@ public sealed class MacroExpander
     }
 
     // Parses the template text as a statement list. Each placeholder is replaced by a fresh parse of the argument
-    // text it names, so the same argument can be used several times.
-    private Block ParseTemplate(string source, Dictionary<string, string> bindings, string? blockSource)
+    // text it names, so the same argument can be used several times. Null when the template or an argument is broken.
+    // `hoist` is set for a call in statement position, where the template can start with locals for its arguments.
+    private Block? ParseTemplate(string source, Dictionary<string, string> bindings, string? blockSource,
+        MacroCallExpression call, bool hoist = false)
     {
-        var unit = CompilationUnit.FromText("func __template__() { " + source + " }");
-        var block = unit.Declarations.Children.OfType<FunctionDefinition>().First().Body!;
+        var block = ParseFragment(source, call, "the template");
+        if (block is null)
+        {
+            return null;
+        }
 
         // Renamed before substitution, so only the template's own locals change, never the arguments.
         RenameTemplateLocals(block);
-        Substitute(block, bindings, blockSource);
+
+        var prelude = new List<AstNode>();
+        if (hoist && !HoistArguments(block, bindings, call, prelude))
+        {
+            return null;
+        }
+
+        if (!Substitute(block, bindings, blockSource, call))
+        {
+            return null;
+        }
+
+        for (var i = prelude.Count - 1; i >= 0; i--)
+        {
+            block.Children.Insert(0, prelude[i]);
+        }
 
         return block;
     }
 
+    // An argument that a template would evaluate more than once, because its placeholder occurs several times or
+    // inside a loop, is evaluated once into a local, and the placeholders read the local. Plain names and literals
+    // have no effects and stay inline, as do `expr`, `name` and `type` parameters, which are meant to be pasted, and
+    // assignment targets such as `$a = …` in `swap`, which must stay the caller's variable.
+    // Returns false when an argument does not parse.
+    private bool HoistArguments(Block template, Dictionary<string, string> bindings, MacroCallExpression call,
+        List<AstNode> prelude)
+    {
+        if (!_macros.TryGetValue(call.Callee.Name, out var macro))
+        {
+            return true;
+        }
+
+        var uses = new Dictionary<string, (int Count, bool InLoop, bool Assigned)>();
+        CountPlaceholders(template, uses, inLoop: false);
+
+        var arguments = call.Arguments.ToList();
+        var parameters = macro.Signature.Parameters.Where(p => p.Name != BlockParameter).ToList();
+        var locals = new Dictionary<string, string>();
+
+        for (var i = 0; i < parameters.Count && i < arguments.Count; i++)
+        {
+            var parameter = parameters[i];
+            if (!uses.TryGetValue(parameter.Name, out var use)
+                || use is { Count: <= 1, InLoop: false }
+                || use.Assigned
+                || ParameterKind(parameter) is not null
+                || arguments[i] is Identifier or LiteralNode)
+            {
+                continue;
+            }
+
+            var value = ParseExpression(bindings[parameter.Name], call);
+            if (value is null)
+            {
+                return false;
+            }
+
+            var local = FreshName(parameter.Name);
+            prelude.Add(new VariableStatement(local, new NoTypeName(), value, false));
+            locals[parameter.Name] = local;
+        }
+
+        if (locals.Count > 0)
+        {
+            ReplacePlaceholders(template, locals);
+        }
+
+        return true;
+    }
+
+    // Replaces the placeholders of hoisted parameters by a reference to the local that holds the argument.
+    private static void ReplacePlaceholders(AstNode node, Dictionary<string, string> locals)
+    {
+        for (var i = 0; i < node.Children.Count; i++)
+        {
+            var child = node.Children[i];
+            if (child is null)
+            {
+                continue;
+            }
+
+            if (child is Placeholder placeholder && locals.TryGetValue(placeholder.Name.Name, out var local))
+            {
+                node.Children.Replace(child, new Identifier(local));
+                continue;
+            }
+
+            ReplacePlaceholders(child, locals);
+        }
+    }
+
+    private static void CountPlaceholders(AstNode node, Dictionary<string, (int Count, bool InLoop, bool Assigned)> uses,
+        bool inLoop)
+    {
+        foreach (var child in node.Children)
+        {
+            if (child is null)
+            {
+                continue;
+            }
+
+            if (child is Placeholder placeholder)
+            {
+                var name = placeholder.Name.Name;
+                var assigned = node is BinaryOperatorExpression { Operator: "=" } assignment
+                    && ReferenceEquals(assignment.Left, child);
+                uses.TryGetValue(name, out var use);
+                uses[name] = (use.Count + 1, use.InLoop || inLoop, use.Assigned || assigned);
+                continue;
+            }
+
+            var loop = child is WhileStatement or DoWhileStatement or ForStatement;
+            CountPlaceholders(child, uses, inLoop || loop);
+        }
+    }
+
     // Replaces every Placeholder whose name is bound with a fresh parse of the bound argument text.
     // A block argument used as a statement is spliced in: its statements take the place of the placeholder.
-    private static void Substitute(AstNode node, Dictionary<string, string> bindings, string? blockSource)
+    // Returns false when an argument does not parse.
+    private bool Substitute(AstNode node, Dictionary<string, string> bindings, string? blockSource,
+        MacroCallExpression call)
     {
         for (var i = 0; i < node.Children.Count; i++)
         {
@@ -597,7 +835,13 @@ public sealed class MacroExpander
 
                 if (name == BlockParameter && blockSource is not null)
                 {
-                    var statements = ParseBlockStatements(blockSource);
+                    var parsed = ParseFragment(blockSource, call, "the block argument");
+                    if (parsed is null)
+                    {
+                        return false;
+                    }
+
+                    var statements = Detach(parsed);
                     node.Children.Remove(child);
                     for (var j = 0; j < statements.Count; j++)
                     {
@@ -610,13 +854,24 @@ public sealed class MacroExpander
 
                 if (bindings.TryGetValue(name, out var source))
                 {
-                    node.Children.Replace(child, ParseExpression(source));
+                    var expression = ParseExpression(source, call);
+                    if (expression is null)
+                    {
+                        return false;
+                    }
+
+                    node.Children.Replace(child, expression);
                     continue;
                 }
             }
 
-            Substitute(child, bindings, blockSource);
+            if (!Substitute(child, bindings, blockSource, call))
+            {
+                return false;
+            }
         }
+
+        return true;
     }
 
     // The reserved name of the parameter that receives a macro's trailing block.
@@ -626,6 +881,13 @@ public sealed class MacroExpander
     // expansions, or a template and the caller's own code, never share a variable.
     private const string HygienePrefix = "__";
     private int _expansionCount;
+
+    // A name for a generated local. It contains `$`, which the lexer does not accept in identifiers, so no source
+    // name, and no other expansion, can use it.
+    private string FreshName(string hint)
+    {
+        return $"{hint.TrimStart('_')}${++_expansionCount}";
+    }
 
     private void RenameTemplateLocals(Block template)
     {
@@ -680,34 +942,27 @@ public sealed class MacroExpander
             {
                 identifier.Name = fresh;
             }
+            else if (child is VariableStatement local && renames.TryGetValue(local.Name, out var freshLocal))
+            {
+                local.Name = freshLocal;
+            }
 
             RenameReferences(child, renames);
         }
     }
 
-    // Parses a block's text into detached statements, ready to be inserted into another block.
-    private static List<AstNode> ParseBlockStatements(string source)
+    // Parses one argument's text as an expression. The text is wrapped in a throwaway statement, and the
+    // resulting expression is detached so it can be placed into the template. Null when it does not parse.
+    private AstNode? ParseExpression(string source, MacroCallExpression call)
     {
-        var unit = CompilationUnit.FromText("func __block__() { " + source + " }");
-        var block = unit.Declarations.Children.OfType<FunctionDefinition>().First().Body!;
-
-        var statements = block.Children.ToList();
-        foreach (var statement in statements)
+        var block = ParseFragment("let __value__ = " + source + ";", call, $"the argument '{source.Trim()}'");
+        if (block?.Children.FirstOrDefault() is not VariableStatement statement)
         {
-            block.Children.Remove(statement);
+            return null;
         }
 
-        return statements;
-    }
-
-    // Parses one argument's text as an expression. The text is wrapped in a throwaway statement, and the
-    // resulting expression is detached so it can be placed into the template.
-    private static AstNode ParseExpression(string source)
-    {
-        var unit = CompilationUnit.FromText("func __argument__() { let __value__ = " + source + "; }");
-        var statement = unit.Declarations.Children.OfType<FunctionDefinition>().First().Body!.Children[0];
-        var expression = statement.Children.Last;
-        expression.Parent!.Children.Remove(expression);
+        var expression = statement.Initializer;
+        statement.Children.Remove(expression);
         return expression;
     }
 
