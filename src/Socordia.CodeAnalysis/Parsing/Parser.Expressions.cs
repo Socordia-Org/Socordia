@@ -1,4 +1,4 @@
-using Cilica.AsmIO;
+﻿using Cilica.AsmIO;
 using Loyc;
 using Loyc.Syntax;
 using MrKWatkins.Ast.Position;
@@ -299,7 +299,10 @@ public sealed partial class Parser
             }
         }
 
-        if (Iterator.Current.Type == TokenType.Identifier)
+        // A suffix belongs to the number only when it is written directly behind it, as in `1024us`. A name after a
+        // space is the next token of the surrounding expression, as in `for x in 1..3 total = total + x`.
+        // The end of a token is the position behind its last character, so a suffix that follows directly starts there.
+        if (Iterator.Current.Type == TokenType.Identifier && Iterator.Prev.End == Iterator.Current.Start)
         {
             if (_literals.TryGetValue(Iterator.Current.Text.ToLower(), out var value))
             {

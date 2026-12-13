@@ -1,0 +1,6 @@
+// A range of units is not supported yet; the bounds have to be integers.
+unit cm of f64;
+
+func main() {
+    for x in 1<cm>..3<cm> { }
+}

@@ -76,7 +76,6 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd).
 
-- [ ] #195 for loop is implemented
 - [ ] #196 extension methods are implemented
 - [ ] #197 unit of measure types are implemented
 - [ ] #198 classes, structs, unions are implemented

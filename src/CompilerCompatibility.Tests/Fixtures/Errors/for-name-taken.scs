@@ -1,0 +1,5 @@
+// The name of the loop variable is already taken by a local, so the loop reports it instead of sharing that variable.
+func main() {
+    let x = 5;
+    for x in 1..2 { }
+}
