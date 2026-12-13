@@ -142,7 +142,7 @@ public class MacroCallTests : ParserTestBase
     public void BlockMacro_DebugOnly_DropsBlockOutsideDebugBuild()
     {
         var unit = CompilationUnit.FromText(
-            "macro debug_only(body: block) { <[ $body; ]>; }\n"
+            "@BuiltIn(\"debug_only\")\nmacro debug_only(body: block) { <[ $body; ]>; }\n"
             + "func main() { #debug_only { let a = 1; } }");
         var expander = new MacroExpander(unit.Messages, isDebug: false);
         expander.Collect(unit.Declarations);
@@ -267,6 +267,91 @@ public class MacroCallTests : ParserTestBase
         Assert.AreEqual("+", FindNode<BinaryOperatorExpression>(local.Declarations).Operator);
     }
 
+    private static string? EvaluateTyped(string body, Dictionary<string, string> types)
+    {
+        var unit = CompilationUnit.FromText("macro m(x: expr, y: expr) { " + body + " }");
+        var macro = unit.Declarations.Children.OfType<MacroDeclaration>().Single();
+        return CompileTimeEvaluator.Expand(macro.Body, types)?.Trim();
+    }
+
+    [TestMethod]
+    public void Evaluator_AcceptsSocordiaAndDotnetTypeNames()
+    {
+        var types = new Dictionary<string, string> { ["x"] = "Int32[]" };
+
+        Assert.AreEqual("1;", EvaluateTyped("if (#typeof($x) == \"i32[]\") { <[ 1; ]>; } else { <[ 2; ]>; }", types));
+        Assert.AreEqual("1;", EvaluateTyped("if (#typeof($x) == \"Int32[]\") { <[ 1; ]>; } else { <[ 2; ]>; }", types));
+    }
+
+    [TestMethod]
+    public void Evaluator_HandlesNotEqualAndLogicalOperators()
+    {
+        var types = new Dictionary<string, string> { ["x"] = "Int32", ["y"] = "String" };
+
+        Assert.AreEqual("1;", EvaluateTyped(
+            "if ((#typeof($x) == \"i32\") && (#typeof($y) != \"i32\")) { <[ 1; ]>; } else { <[ 2; ]>; }", types));
+        Assert.AreEqual("2;", EvaluateTyped(
+            "if (!(#typeof($x) == \"i32\") || (#typeof($y) == \"bool\")) { <[ 1; ]>; } else { <[ 2; ]>; }", types));
+    }
+
+    [TestMethod]
+    public void Evaluator_ElseIfChain_ChoosesMatchingBranch()
+    {
+        var types = new Dictionary<string, string> { ["x"] = "String" };
+
+        Assert.AreEqual("2;", EvaluateTyped(
+            "if (#typeof($x) == \"i32\") { <[ 1; ]>; } else if (#typeof($x) == \"string\") { <[ 2; ]>; } else { <[ 3; ]>; }",
+            types));
+    }
+
+    [TestMethod]
+    public void Evaluator_IsDebug_IsKnownAtCompileTime()
+    {
+        var types = new Dictionary<string, string> { [CompileTimeEvaluator.IsDebugKey] = "false" };
+
+        Assert.AreEqual("2;", EvaluateTyped("if (isDebug) { <[ 1; ]>; } else { <[ 2; ]>; }", types));
+    }
+
+    [TestMethod]
+    public void MacroNamedDefer_WithoutAttribute_IsNotDeferred()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro defer(body: block) { <[ $body; ]>; }\nfunc main() { #defer { let a = 1; } let b = 2; }");
+        Expand(unit);
+
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        Assert.IsNull(FindOrNull<TryStatement>(body));
+        CollectionAssert.AreEqual(new[] { "a", "b" }, body.Children.OfType<VariableStatement>().Select(v => v.Name).ToList());
+    }
+
+    [TestMethod]
+    public void DeferredAttribute_WorksForAnyName()
+    {
+        var unit = CompilationUnit.FromText(
+            "@BuiltIn(\"defer\")\nmacro later(body: block) { <[ $body; ]>; }\nfunc main() { #later { let a = 1; } let b = 2; }");
+        Expand(unit);
+
+        Assert.IsNotNull(FindOrNull<TryStatement>(unit.Declarations.Children.OfType<FunctionDefinition>().Single()));
+    }
+
+    [TestMethod]
+    public void BuiltInAttribute_UnknownName_IsError()
+    {
+        var unit = CompilationUnit.FromText("@BuiltIn(\"defr\")\nmacro later(body: block) { <[ $body; ]>; }");
+        Expand(unit);
+
+        Assert.IsTrue(unit.Messages.Any(m => m.Severity == MessageSeverity.Error && m.Text.Contains("'defr'")));
+    }
+
+    [TestMethod]
+    public void Collect_BuiltinName_IsError()
+    {
+        var unit = CompilationUnit.FromText("macro nameof(x: i32) { <[ $x; ]>; }");
+        Expand(unit);
+
+        Assert.IsTrue(unit.Messages.Any(m => m.Severity == MessageSeverity.Error && m.Text.Contains("built in")));
+    }
+
     [TestMethod]
     public void BlockParameter_IsRecognisedByType()
     {
@@ -366,7 +451,7 @@ public class MacroCallTests : ParserTestBase
     public void SystemMacro_Defer_MovesBodyToEndOfBlock()
     {
         var unit = CompilationUnit.FromText(
-            "macro defer(body: block) { <[ $body; ]>; }\n"
+            "@BuiltIn(\"defer\")\nmacro defer(body: block) { <[ $body; ]>; }\n"
             + "func main() { #defer { let a = 1; } let b = 2; }");
         Expand(unit);
 
@@ -381,7 +466,7 @@ public class MacroCallTests : ParserTestBase
     public void SystemMacro_Defer_RunsOnEarlyReturn()
     {
         var unit = CompilationUnit.FromText(
-            "macro defer(body: block) { <[ $body; ]>; }\n"
+            "@BuiltIn(\"defer\")\nmacro defer(body: block) { <[ $body; ]>; }\n"
             + "func main(): i32 { #defer { let a = 1; } if (true) { return 1; } return 2; }");
         Expand(unit);
 
@@ -397,7 +482,7 @@ public class MacroCallTests : ParserTestBase
     public void SystemMacro_Defer_LaterDeferRunsFirst()
     {
         var unit = CompilationUnit.FromText(
-            "macro defer(body: block) { <[ $body; ]>; }\n"
+            "@BuiltIn(\"defer\")\nmacro defer(body: block) { <[ $body; ]>; }\n"
             + "func main() { #defer { let a = 1; } #defer { let b = 2; } let c = 3; }");
         Expand(unit);
 

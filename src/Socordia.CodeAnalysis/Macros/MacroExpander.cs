@@ -18,7 +18,11 @@ public sealed class MacroExpander
 {
     public const int MaxDepth = 64;
 
-    private readonly Dictionary<string, MacroDeclaration> _macros = new();
+    // The declared macros by name, each with what a call needs to know about it.
+    private readonly Dictionary<string, MacroInfo> _infos = new();
+
+    // Macros implemented here, because they inspect or change the tree around the call instead of pasting a template.
+    private readonly Dictionary<string, Func<MacroCallExpression, List<AstNode>>> _builtins;
 
     private readonly List<Message> _messages;
     private readonly bool _isDebug;
@@ -27,40 +31,28 @@ public sealed class MacroExpander
     {
         _messages = messages;
         _isDebug = isDebug;
+        _builtins = new()
+        {
+            ["use"] = ExpandUse,
+            ["nameof"] = ExpandNameof,
+            ["static_assert"] = ExpandStaticAssert,
+            ["deprecated"] = ExpandDeprecated,
+            ["enum_to_string"] = ExpandEnumToString,
+            ["memoize"] = ExpandMemoize,
+        };
     }
 
-    // True when the build is a debug build. Read by macros such as `debug_only` through the `isDebug` parameter.
+    // True when the build is a debug build. `DebugOnly` macros are dropped otherwise.
     public bool IsDebug => _isDebug;
 
-    // A macro is typed when it carries the `Typed` attribute from the base library. The short name is what users
-    // write; the full name is the type it resolves to.
-    private static bool IsTyped(MacroDeclaration macro)
-    {
-        return macro.Annotations.Any(a => a.Name is SimpleTypeName { Name: "Typed" or "TypedAttribute" }
-            || a.Name.ToString() == "Socordia.Core.CompilerService.TypedAttribute");
-    }
+    // The names of the built-in macros, which a declared macro cannot replace.
+    public IEnumerable<string> BuiltinNames => _builtins.Keys;
 
     // A parameter's declared type names what its argument must be: `expr` takes any expression, `name` a plain
     // identifier and `type` a type name. Any other declared type is an ordinary type, checked later by the compiler.
     private static string? ParameterKind(ParameterDeclaration parameter)
     {
         return parameter.Type is SimpleTypeName { Name: "expr" or "name" or "type" } kind ? kind.Name : null;
-    }
-
-    // The parameter declared with type `block` takes the trailing `{ ... }` of a call, not an argument in parentheses.
-    private static bool IsBlockParameter(ParameterDeclaration parameter)
-    {
-        return parameter.Type is SimpleTypeName { Name: "block" };
-    }
-
-    private static List<ParameterDeclaration> ValueParameters(MacroDeclaration macro)
-    {
-        return macro.Signature.Parameters.Where(p => !IsBlockParameter(p)).ToList();
-    }
-
-    private static string? BlockParameterName(MacroDeclaration macro)
-    {
-        return macro.Signature.Parameters.FirstOrDefault(IsBlockParameter)?.Name;
     }
 
     // Reports an argument that does not match its parameter's kind. Returns false when the argument is rejected.
@@ -93,16 +85,14 @@ public sealed class MacroExpander
             return true;
         }
 
-        return _macros.TryGetValue(call.Callee.Name, out var macro) && IsTyped(macro);
+        return _infos.TryGetValue(call.Callee.Name, out var info) && info.IsTyped;
     }
 
-    // Expands a typed macro call into statements for the body compilation, which has the argument's type. The
-    // argument text is bound to the macro's single parameter, exactly as an untyped call binds its arguments.
     // The parameter names of a macro, in order, or none when the macro is unknown.
     public IReadOnlyList<string> ParameterNames(string name)
     {
-        return _macros.TryGetValue(name, out var macro)
-            ? ValueParameters(macro).Select(p => p.Name).ToList()
+        return _infos.TryGetValue(name, out var info)
+            ? info.ValueParameters.Select(p => p.Name).ToList()
             : [];
     }
 
@@ -110,25 +100,29 @@ public sealed class MacroExpander
     // chosen quotation is parsed with the argument text substituted, so the result is the code the call stands for.
     public List<AstNode>? ExpandTypedBody(MacroCallExpression call, IReadOnlyDictionary<string, string> argumentTypes)
     {
-        if (!_macros.TryGetValue(call.Callee.Name, out var macro))
+        if (!_infos.TryGetValue(call.Callee.Name, out var info))
         {
             return null;
         }
 
-        var parameters = ValueParameters(macro).Select(p => p.Name).ToList();
+        var parameters = info.ValueParameters.Select(p => p.Name).ToList();
         var bindings = new Dictionary<string, string>();
         for (var i = 0; i < parameters.Count && i < call.ArgumentSources.Count; i++)
         {
             bindings[parameters[i]] = call.ArgumentSources[i];
         }
 
-        var source = CompileTimeEvaluator.Expand(macro.Body, argumentTypes);
+        var known = new Dictionary<string, string>(argumentTypes)
+        {
+            [CompileTimeEvaluator.IsDebugKey] = _isDebug ? "true" : "false"
+        };
+        var source = CompileTimeEvaluator.Expand(info.Declaration.Body, known);
         if (source is null)
         {
             return null;
         }
 
-        var template = ParseTemplate(source, bindings, BlockParameterName(macro), call.BlockSource, call);
+        var template = ParseTemplate(source, bindings, info.BlockParameter, call.BlockSource, call);
         return template is null ? null : Detach(template);
     }
 
@@ -146,9 +140,15 @@ public sealed class MacroExpander
         foreach (var macro in root.Children.OfType<MacroDeclaration>())
         {
             var name = macro.Signature.Name.Name;
-            if (_macros.TryGetValue(name, out var existing))
+            if (_builtins.ContainsKey(name))
             {
-                var existingIsReference = _referenced.Contains(existing);
+                AddError($"Macro '{name}' is built in and cannot be declared.", macro);
+                continue;
+            }
+
+            if (_infos.TryGetValue(name, out var existing))
+            {
+                var existingIsReference = _referenced.Contains(existing.Declaration);
                 if (fromReference && !existingIsReference)
                 {
                     _messages.Add(Message.Warning(
@@ -169,7 +169,14 @@ public sealed class MacroExpander
                 }
             }
 
-            _macros[name] = macro;
+            var info = MacroInfo.For(macro);
+            foreach (var unknown in info.BuiltIns.Where(b => !MacroInfo.KnownBuiltIns.Contains(b)))
+            {
+                AddError($"Macro '{name}' requests the unknown built-in behaviour '{unknown}'. Known: "
+                         + string.Join(", ", MacroInfo.KnownBuiltIns) + ".", macro);
+            }
+
+            _infos[name] = info;
             if (fromReference)
             {
                 _referenced.Add(macro);
@@ -388,52 +395,29 @@ public sealed class MacroExpander
             return [new EmptyNode()];
         }
 
-        // `using` is built in, so it is handled before the lookup of user-declared macros.
-        if (name == "use")
+        // Built-in macros are written in C#, because they inspect or change the tree around the call.
+        if (_builtins.TryGetValue(name, out var builtin))
         {
-            return ExpandUse(call, call.ArgumentSources);
+            return builtin(call);
         }
 
-        if (name == "nameof")
-        {
-            return ExpandNameof(call);
-        }
-
-        if (name == "static_assert")
-        {
-            return ExpandStaticAssert(call);
-        }
-
-        if (name == "deprecated")
-        {
-            return ExpandDeprecated(call);
-        }
-
-        if (name == "enum_to_string")
-        {
-            return ExpandEnumToString(call, _root);
-        }
-
-        if (name == "memoize")
-        {
-            return ExpandMemoize(call);
-        }
-
-        if (!_macros.TryGetValue(name, out var macro))
+        if (!_infos.TryGetValue(name, out var info))
         {
             AddError($"Unknown macro '{name}'.", call);
             return [new EmptyNode()];
         }
 
+        var macro = info.Declaration;
+
         // A typed macro needs the argument's type, which only exists after type checking. Its call is kept in the
         // tree, so the body compilation can expand it once the type is known. ExpandTypedCall does that expansion.
-        if (IsTyped(macro) && !expandTyped)
+        if (info.IsTyped && !expandTyped)
         {
             return [call];
         }
 
         // The `block` parameter is filled by a trailing block, not by an argument in parentheses.
-        var declared = ValueParameters(macro);
+        var declared = info.ValueParameters;
         var parameters = declared.Select(p => p.Name).ToList();
         var sources = call.ArgumentSources;
 
@@ -453,13 +437,13 @@ public sealed class MacroExpander
             }
         }
 
-        // `debug_only` drops its block outside a debug build, so the block is never expanded.
-        if (name == "debug_only" && !_isDebug)
+        // A `DebugOnly` macro, such as `debug_only`, drops its expansion outside a debug build.
+        if (info.IsDebugOnly && !_isDebug)
         {
             return [new EmptyNode()];
         }
 
-        var blockName = BlockParameterName(macro);
+        var blockName = info.BlockParameter;
         var expectsBlock = blockName is not null;
         if (expectsBlock != (call.BlockSource is not null))
         {
@@ -469,7 +453,7 @@ public sealed class MacroExpander
             return [new EmptyNode()];
         }
 
-        var quote = macro.Body.Children.OfType<QuasiQuote>().FirstOrDefault();
+        var quote = info.Quote;
         if (quote is null)
         {
             AddError($"Macro '{name}' has no quoted body.", call);
@@ -491,8 +475,8 @@ public sealed class MacroExpander
 
         var statements = Detach(block);
 
-        // A `defer` body runs at the end of its block, so its statements are tracked for that move.
-        if (name == "defer")
+        // A `Deferred` macro, such as `defer`, runs its statements when the enclosing block is left.
+        if (info.IsDeferred)
         {
             var group = ++_expansionCount;
             foreach (var statement in statements)
@@ -505,8 +489,9 @@ public sealed class MacroExpander
     }
 
     // `enum_to_string(E)` adds a function `E_to_string(value: E): string` next to the enum. It returns the member's name.
-    private List<AstNode> ExpandEnumToString(MacroCallExpression call, RootBlock? root)
+    private List<AstNode> ExpandEnumToString(MacroCallExpression call)
     {
+        var root = _root;
         if (call.ArgumentSources.Count != 1 || root is null)
         {
             AddError("Macro 'enum_to_string' expects one enum name.", call);
@@ -690,8 +675,9 @@ public sealed class MacroExpander
     }
 
     // Expands `use name = value { body }`. The name is taken from the binding text, so the body can use it.
-    private List<AstNode> ExpandUse(MacroCallExpression call, IReadOnlyList<string> sources)
+    private List<AstNode> ExpandUse(MacroCallExpression call)
     {
+        var sources = call.ArgumentSources;
         if (sources.Count != 1 || call.BlockSource is null)
         {
             AddError("Macro 'use' expects one binding `name = value` and a block.", call);
@@ -804,7 +790,7 @@ public sealed class MacroExpander
     private bool HoistArguments(Block template, Dictionary<string, string> bindings, MacroCallExpression call,
         List<AstNode> prelude)
     {
-        if (!_macros.TryGetValue(call.Callee.Name, out var macro))
+        if (!_infos.TryGetValue(call.Callee.Name, out var info))
         {
             return true;
         }
@@ -813,7 +799,7 @@ public sealed class MacroExpander
         CountPlaceholders(template, uses, inLoop: false);
 
         var arguments = call.Arguments.ToList();
-        var parameters = ValueParameters(macro);
+        var parameters = info.ValueParameters;
         var locals = new Dictionary<string, string>();
 
         for (var i = 0; i < parameters.Count && i < arguments.Count; i++)

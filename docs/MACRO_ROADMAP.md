@@ -47,10 +47,10 @@ Die Phasen bauen aufeinander auf. Innerhalb einer Phase ist die Reihenfolge die 
 
 ## Phase M3 – Struktur (P2)
 
-- [ ] **M3.1 Eingebaute Makros als Tabelle.** Die `if (name == …)`-Kette in `ExpandCall` durch ein `Dictionary<string, BuiltinMacro>` ersetzen. Jedes eingebaute Makro wird damit testbar und lässt sich einzeln dokumentieren.
-- [ ] **M3.2 Sonderfälle über Attribute statt über Namen.** `debug_only` und `defer` sind über ihren Namen hart verdrahtet. Ein Nutzermakro mit diesem Namen erbt ihre Semantik.
-  - Umsetzung: Attribute wie `[DebugOnly]` und `[Deferred]` in `Socordia.Runtime/CompilerService`, gesetzt in `System.scs`.
-- [ ] **M3.3 `CompileTimeEvaluator` erweitern.** Heute geht nur `#typeof(p) == "X"`.
+- [x] **M3.1 Eingebaute Makros als Tabelle.** Die `if (name == …)`-Kette in `ExpandCall` durch ein `Dictionary<string, BuiltinMacro>` ersetzen. Jedes eingebaute Makro wird damit testbar und lässt sich einzeln dokumentieren.
+- [x] **M3.2 Sonderfälle über Attribute statt über Namen.** `debug_only` und `defer` sind über ihren Namen hart verdrahtet. Ein Nutzermakro mit diesem Namen erbt ihre Semantik.
+  - Umsetzung: Ein einziges `BuiltInAttribute(string)` in `Socordia.Runtime/CompilerService`, gesetzt in `System.scs` als `@BuiltIn("defer")` bzw. `@BuiltIn("debug_only")`. Neue Sonderverhalten brauchen nur einen neuen Namen, kein neues Attribut; unbekannte Namen sind ein Fehler.
+- [x] **M3.3 `CompileTimeEvaluator` erweitern.** Heute geht nur `#typeof(p) == "X"`.
   - Umsetzung: `!=`, `&&`, `||`, `!`, `else if`-Ketten, mehrere Parameter und Konstanten wie `isDebug`.
   - Typnamen in Socordia-Schreibweise (`i32[]`) statt in .NET-Schreibweise (`Int32[]`). Dafür `len` in `System.scs` anpassen.
 - [ ] **M3.4 Deklarierte Parametertypen prüfen.** `assert(condition: bool, …)` und `dbg(expr: i32)` suggerieren eine Typprüfung, die nicht stattfindet.

@@ -18,7 +18,7 @@ macro dbg(expr: i32) {
 // `len(x)` is the length of an array. The branch is chosen at compile time from the argument's type, so only the
 // matching expression is compiled.
 macro len(x: expr) {
-    <[ if (#typeof($x) == "Int32[]") { $x.Length; } else { 0; } ]>;
+    <[ if (#typeof($x) == "i32[]") { $x.Length; } else { 0; } ]>;
 }
 
 // `unless(cond) { ... }` runs the block when the condition is false.
@@ -32,6 +32,7 @@ macro guard(condition: bool, body: block) {
 }
 
 // `debug_only { ... }` keeps the block in debug builds. Outside them the block is dropped by the expander.
+@BuiltIn("debug_only")
 macro debug_only(body: block) {
     <[ $body; ]>;
 }
@@ -53,6 +54,7 @@ macro with_lock(target: object, body: block) {
 
 // `defer { ... }` runs the block when the enclosing block ends, also on return or throw. The expander wraps the rest
 // of the block in `try { … } finally { … }`.
+@BuiltIn("defer")
 macro defer(body: block) {
     <[ $body; ]>;
 }

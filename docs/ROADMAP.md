@@ -318,6 +318,12 @@ Offen (noch nicht entschieden):
 
 ## Bekannte Fehler (Compiler)
 
+- [ ] **Präzedenz von `&&` und `||`:** `&&` hat dieselbe Präzedenz wie `==` und `+`, `||` eine höhere als `<`. `a == b && c != d` wird als `((a == b) && c) != d` gelesen. Bis zur Korrektur in `BinaryOpPrecedences` müssen Teilbedingungen geklammert werden.
+- [ ] **`!` auf `bool`:** `if (!false)` meldet „Expected value of type System.Boolean, but got int“. Betrifft die Makros `assert` und `unless`.
+- [ ] **`return` in `try`:** `try { return 1; } finally { … }` scheitert an der IR-Prüfung („Terminator must be last in its block“). Betrifft `defer` mit vorzeitigem `return`.
+- [ ] **Untypisierte lokale Variable aus Aufruf:** `let x = f(); while (i < x) …` scheitert in Kombination mit Schleifen an der IR-Prüfung („Stored value must match the element stack type“). Betrifft `repeat` mit Aufruf-Argument.
+- [ ] **Member-Zugriff und Instanzmethoden:** `a.b`, `x.Dispose()`, `Dictionary::new()` werden nicht kompiliert („Unsupported binary operator '.'“). Betrifft `use`, `with_lock`, `timeit` und `memoize` zur Laufzeit; die Expansion selbst ist korrekt.
+
 - [ ] **Klassen erzeugen keine Ausgabe:** `class Point { x: i32; y: i32; }` führt zu keiner DLL (Exit 0, aber keine Datei). Bereits auf `e045dbb1` vorhanden, also nicht durch die Cilica-Umstellung verursacht.
 - [ ] **`unit cm`-Parameter schlägt fehl:** `func unit(x: unit cm): none` führt zu `NullReferenceException`. Bereits auf `e045dbb1` vorhanden.
 - [x] **Globale Variable wird nicht initialisiert (behoben):** Initialisierte Felder bekommen ihren Wert jetzt über einen statischen Konstruktor (`.cctor`) pro `Globals`-Typ. Vorher wurde nur ein Metadaten-Standardwert gesetzt.
