@@ -2,7 +2,7 @@
 
 Die Punkte aus den Roadmaps, die umgesetzt sind. Sie stehen hier, damit die Roadmaps nur noch offene Arbeit zeigen.
 
-## Makrosystem (aus [MACRO_ROADMAP.md](./MACRO_ROADMAP.md))
+## Makrosystem
 
 ## Phase M1 – Falscher Code und verschluckte Fehler (P0)
 
