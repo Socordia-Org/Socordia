@@ -37,7 +37,7 @@ Die Phasen bauen aufeinander auf. Innerhalb einer Phase ist die Reihenfolge die 
 - [x] **M2.3 Diagnosen mit Position.** `AddError` nutzt `Message.Error(message)` ohne `TextFilePosition`.
   - Umsetzung: Die Position des Aufrufs mitgeben. Bei Fehlern in einer Expansion einen Hinweis „expandiert aus `#name` in Zeile …“ anhängen.
 - [x] **M2.4 Doppelte Makronamen melden.** `Collect` überschreibt still. Lokale Makros und Makros aus Bibliotheken verdrängen sich gegenseitig.
-  - Umsetzung: Ein doppelter Name in derselben Kompilation ist ein Fehler. Ein lokales Makro hat Vorrang vor einem aus einer Bibliothek, mit Warnung.
+  - Umsetzung: Ein doppelter Name in derselben Kompilation ist ein Fehler. Ein gleichnamiges Makro aus einer Bibliothek ist ein Fehler, egal auf welcher Seite; der Name ist belegt.
 - [x] **M2.5 Block-Parameter über den Typ erkennen.** Heute ist nur der Name `body` ein Block. `macro foo(b: block)` funktioniert nicht, und ein normaler Parameter `body` wird falsch behandelt.
   - Umsetzung: `ParameterKind` um `block` erweitern und `BlockParameter` überall durch die Art ersetzen.
 - [x] **M2.6 Globales Flag `_expandingTyped` entfernen.** Während `ExpandTypedCall` werden auch verschachtelte typisierte Aufrufe sofort expandiert.

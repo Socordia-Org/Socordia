@@ -253,7 +253,7 @@ public class MacroCallTests : ParserTestBase
     }
 
     [TestMethod]
-    public void Collect_LocalMacroHidesReferencedOne()
+    public void Collect_LocalMacroWithReferencedName_IsError()
     {
         var local = CompilationUnit.FromText("macro m(x: i32) { <[ $x + 1; ]>; }\nfunc main() { let y = #m(1); }");
         var library = CompilationUnit.FromText("macro m(x: i32) { <[ $x * 2; ]>; }");
@@ -263,7 +263,20 @@ public class MacroCallTests : ParserTestBase
         expander.Collect(library.Declarations, fromReference: true);
         expander.Expand(local.Declarations);
 
-        Assert.IsTrue(messages.Any(m => m.Severity == MessageSeverity.Warning && m.Text.Contains("hidden")));
+        Assert.IsTrue(messages.Any(m => m.Severity == MessageSeverity.Error && m.Text.Contains("already declared in this compilation")));
+    }
+
+    [TestMethod]
+    public void Collect_LocalMacroWithReferencedName_IsNotExpandedWithLocalBody()
+    {
+        var local = CompilationUnit.FromText("macro m(x: i32) { <[ $x + 1; ]>; }\nfunc main() { let y = #m(1); }");
+        var library = CompilationUnit.FromText("macro m(x: i32) { <[ $x * 2; ]>; }");
+        var expander = new MacroExpander(local.Messages, isDebug: true);
+        expander.Collect(local.Declarations);
+        expander.Collect(library.Declarations, fromReference: true);
+        expander.Expand(local.Declarations);
+
+        Assert.IsNotNull(FindOrNull<BinaryOperatorExpression>(local.Declarations));
         Assert.AreEqual("+", FindNode<BinaryOperatorExpression>(local.Declarations).Operator);
     }
 

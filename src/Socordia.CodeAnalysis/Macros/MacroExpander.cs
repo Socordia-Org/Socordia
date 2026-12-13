@@ -187,10 +187,11 @@ public sealed class MacroExpander
             if (_infos.TryGetValue(name, out var existing))
             {
                 var existingIsReference = _referenced.Contains(existing.Declaration);
+                // A library macro may not be replaced by a local one, and a local one may not be replaced by a library
+                // one. Either way the name is taken, so the conflict is an error at the library's declaration.
                 if (fromReference && !existingIsReference)
                 {
-                    _messages.Add(Message.Warning(
-                        $"Macro '{name}' from a referenced library is hidden by the macro declared in this compilation."));
+                    AddError($"Macro '{name}' is already declared in this compilation. Rename the macro in the referenced library.", macro);
                     continue;
                 }
 
@@ -200,10 +201,12 @@ public sealed class MacroExpander
                     continue;
                 }
 
+                // A local macro may not replace one from a referenced library. The conflict is reported at the local
+                // declaration, and the library's macro is kept.
                 if (!fromReference)
                 {
-                    _messages.Add(Message.Warning(
-                        $"Macro '{name}' declared in this compilation hides the one from a referenced library."));
+                    AddError($"Macro '{name}' is already declared in a referenced library. Rename this macro.", macro);
+                    continue;
                 }
             }
 
