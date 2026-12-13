@@ -69,6 +69,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     private static void CreateMethod(TypeDef target, FunctionDefinition function, string name)
     {
         var isOperator = function.HasModifier(Modifier.Operator);
+        var isStatic = function.HasModifier(Modifier.Static);
         string? cilName = null;
 
         if (isOperator)
@@ -78,7 +79,8 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         var parameters = new List<ParamDef>();
 
-        if (!isOperator)
+        // A static member has no receiver, so its declared parameters are the whole signature.
+        if (!isOperator && !isStatic)
         {
             parameters.Add(new ParamDef(new TypeSig(target), "self"));
         }
@@ -90,6 +92,11 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         var returnType = Utils.GetTypeFromNode(function.Signature.ReturnType, target);
         var attributes = System.Reflection.MethodAttributes.Public;
+
+        if (isStatic)
+        {
+            attributes |= System.Reflection.MethodAttributes.Static;
+        }
 
         if (isOperator)
         {

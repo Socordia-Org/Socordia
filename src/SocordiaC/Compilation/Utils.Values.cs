@@ -390,6 +390,12 @@ public partial class Utils
 
     private static Value CreateBinary(BinaryOperatorExpression binary, BodyCompilation compilation)
     {
+        // `Type::member`: the call on the right already resolved against the type on the left.
+        if (binary.Operator == "::")
+        {
+            return CreateValue(binary.Right, compilation);
+        }
+
         // `array.Length` reads the length of an array, the IR operation for it.
         if (binary.Operator == "." && binary.Right is Identifier { Name: "Length" })
         {

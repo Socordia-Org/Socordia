@@ -1,0 +1,31 @@
+// `Type::new(...)` constructs an instance through the constructor, and `Type::Name(...)` calls a static member.
+public class Box
+{
+}
+
+implement Box
+{
+    constructor(value: i32)
+    {
+    }
+
+    public static func Double(number: i32) -> i32
+    {
+        return number * 2;
+    }
+}
+
+func make() -> Box
+{
+    return Box::new(5);
+}
+
+func run() -> i32
+{
+    return Box::Double(21);
+}
+
+func main()
+{
+    let box = Box::new(7);
+}

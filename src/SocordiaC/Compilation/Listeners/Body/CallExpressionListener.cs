@@ -87,30 +87,77 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
     private bool CreateStaticExternalCall(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
     {
-        if (node.Parent is BinaryOperatorExpression { Operator: "'::", Left: BinaryOperatorExpression typeNode })
+        // `Type::new(...)` and `Type::Function(...)`: the call happens on the type on the left of `::`.
+        if (node.Parent is not BinaryOperatorExpression { Operator: "::" } access)
         {
-            var typename = new QualifiedTypeName(typeNode);
-            var type = context.Driver.Compilation.Module.Resolver.FindType(typename.FullName);
+            return false;
+        }
 
-            if (type == null)
-            {
-                typename.AddError("Type not found");
-                return true;
-            }
+        var type = ResolveType(access.Left, context);
 
-            var candidates = GetStaticMethodCandidates(node, args, type);
-
-            if (candidates.Length == 0)
-            {
-                node.AddError("No matching function found");
-            }
-
-            var method = candidates[0];
-            CallInstruction = new CallInst(method, [.. args]);
+        if (type is null)
+        {
+            access.AddError($"'{access.Left}' is not a type");
             return true;
         }
 
-        return false;
+        var argList = args.ToArray();
+
+        if (node.Callee.Name == "new")
+        {
+            var ctor = FindConstructor(type, argList);
+
+            if (ctor is null)
+            {
+                node.AddError($"No constructor of '{type}' matches the given arguments");
+                return true;
+            }
+
+            CallInstruction = context.Builder.CreateNewObj(ctor, argList);
+            return true;
+        }
+
+        var candidates = GetStaticMethodCandidates(node, argList, type);
+
+        if (candidates.Length == 0)
+        {
+            node.AddError($"No matching static function '{node.Callee.Name}' on '{type}'");
+            return true;
+        }
+
+        // Emitted right away, so the value belongs to the calling method.
+        CallInstruction = context.Builder.CreateCall(candidates[0], argList);
+        return true;
+    }
+
+    // The left side of `::` names a type, either plainly (`Box`) or qualified (`Lib.Box`).
+    private static TypeDef? ResolveType(AstNode left, BodyCompilation context)
+    {
+        TypeName? name = left switch
+        {
+            Identifier identifier => new SimpleTypeName(identifier.Name),
+            BinaryOperatorExpression { Operator: "." } qualified => new QualifiedTypeName(qualified),
+            _ => null
+        };
+
+        if (name is null)
+        {
+            return null;
+        }
+
+        var containing = context.Builder.Method.Definition.DeclaringType;
+        return Utils.GetTypeFromNode(name, containing) as TypeDef;
+    }
+
+    // A constructor's signature carries the receiver first, so one more parameter than arguments is expected.
+    private static MethodDesc? FindConstructor(TypeDesc type, Value[] args)
+    {
+        return type.Methods
+            .Where(m => m.IsConstructor && m.ParamSig.Count == args.Length + 1)
+            .FirstOrDefault(m => m.ParamSig
+                .Skip(1)
+                .Zip(args, (parameter, argument) => parameter.Type.IsAssignableTo(argument.ResultType))
+                .All(matches => matches));
     }
 
     private static MethodDesc[] GetStaticMethodCandidates(CallExpression node, IEnumerable<Value> args, TypeDesc type)
