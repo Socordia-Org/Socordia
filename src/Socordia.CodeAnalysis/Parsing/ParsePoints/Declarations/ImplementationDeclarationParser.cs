@@ -1,5 +1,6 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Core;
 using Socordia.CodeAnalysis.Parsing;
@@ -27,8 +28,17 @@ public sealed class ImplementationDeclarationParser : IParsePoint
             }
         }
 
+        var includes = new List<MixinReference>();
+
+        while (iterator.ConsumeIfMatch(TokenType.Includes))
+            includes.AddRange(MixinReferenceParser.ParseList(parser));
+
+        // `implement Point includes Equality;` names mixins and adds no members of its own.
+        if (iterator.ConsumeIfMatch(TokenType.Semicolon))
+            return new ImplementationDeclaration(target, [], includes);
+
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
 
-        return new ImplementationDeclaration(target, members);
+        return new ImplementationDeclaration(target, members, includes);
     }
 }

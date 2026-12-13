@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Parsing;
 
 namespace Socordia.CodeAnalysis.Mixins;
@@ -12,10 +13,17 @@ public sealed class MixinExpander(List<Message> messages)
 {
     private readonly Dictionary<string, MixinSource> _mixins = new(StringComparer.Ordinal);
 
+    // The type declarations of the compilation, so `implement Point includes Equality` can check which kind of type
+    // Point is and can reach it for the interfaces and annotations of a mixin.
+    private readonly Dictionary<string, ClassDeclaration> _types = new(StringComparer.Ordinal);
+
     // The mixins a unit declares, each with the text this expander needs to reuse it.
     public void Collect(CompilationUnit unit)
     {
         var documentText = unit.Document.Text.ToString();
+
+        foreach (var type in unit.Declarations.Children.OfType<ClassDeclaration>())
+            _types[type.Name] = type;
 
         foreach (var mixin in unit.Declarations.Children.OfType<MixinDeclaration>())
         {
@@ -34,10 +42,10 @@ public sealed class MixinExpander(List<Message> messages)
         var documentText = unit.Document.Text.ToString();
 
         foreach (var type in unit.Declarations.Children.OfType<ClassDeclaration>().ToList())
-        {
-            foreach (var reference in type.Includes.ToList())
-                Apply(unit, type, reference, documentText);
-        }
+            ExpandType(unit, type, documentText);
+
+        foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>().ToList())
+            ExpandImplementation(implementation, documentText);
 
         if (keepDeclarations)
             return;
@@ -46,50 +54,223 @@ public sealed class MixinExpander(List<Message> messages)
             unit.Declarations.Children.Remove(mixin);
     }
 
-    private void Apply(CompilationUnit unit, ClassDeclaration type, MixinReference reference, string documentText)
+    private void ExpandType(CompilationUnit unit, ClassDeclaration type, string documentText)
+    {
+        if (type.Includes.Count == 0)
+            return;
+
+        // A member the type declares itself wins over a generated one, so its signatures are collected first.
+        var own = type.Children.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
+        var generated = new Dictionary<string, string>(StringComparer.Ordinal);
+        var applied = new List<MixinDeclaration>();
+
+        foreach (var reference in type.Includes.ToList())
+        {
+            if (Generate(reference, type.Name, KindOf(type), documentText) is not { } mixins)
+                continue;
+
+            var original = mixins.Original;
+            applied.Add(original);
+
+            type.Annotations.AddRange(original.Annotations);
+            type.Implementations.AddRange(mixins.Generated.Implementations);
+
+            foreach (var member in mixins.Generated.Members.ToList())
+            {
+                // A node can only belong to one parent, so it is released from the mixin declaration first.
+                mixins.Generated.Children.Remove(member);
+
+                if (member is ImplementationDeclaration block)
+                {
+                    KeepMembers(block, original.Name, own, generated);
+
+                    if (block.Members.Any())
+                        unit.Declarations.Children.Add(block);
+
+                    continue;
+                }
+
+                if (Suits(member, original.Name, own, generated))
+                    type.Children.Add(member);
+            }
+        }
+
+        CheckRequirements(type, applied);
+    }
+
+    // `implement Point includes Equality;` adds the mixin to a type that is declared elsewhere. Its members join this
+    // block; interfaces and annotations need the declaration of the type.
+    private void ExpandImplementation(ImplementationDeclaration implementation, string documentText)
+    {
+        if (implementation.Includes.Count == 0)
+            return;
+
+        var targetName = implementation.Target.ToString();
+        _types.TryGetValue(targetName, out var type);
+
+        var own = implementation.Members.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
+        var generated = new Dictionary<string, string>(StringComparer.Ordinal);
+        var applied = new List<MixinDeclaration>();
+
+        foreach (var reference in implementation.Includes.ToList())
+        {
+            if (Generate(reference, targetName, type is null ? null : KindOf(type), documentText) is not { } mixins)
+                continue;
+
+            var original = mixins.Original;
+            applied.Add(original);
+
+            if (mixins.Generated.Implementations.Count > 0 || original.Annotations.Count > 0)
+            {
+                if (type is null)
+                {
+                    messages.Add(Message.Error($"Mixin '{original.Name}' adds interfaces or annotations, which need "
+                                               + $"the declaration of '{targetName}'."));
+                }
+                else
+                {
+                    type.Annotations.AddRange(original.Annotations);
+                    type.Implementations.AddRange(mixins.Generated.Implementations);
+                }
+            }
+
+            foreach (var member in mixins.Generated.Members.ToList())
+            {
+                mixins.Generated.Children.Remove(member);
+
+                if (member is ImplementationDeclaration block)
+                {
+                    foreach (var inner in block.Members.ToList())
+                    {
+                        block.Children.Remove(inner);
+
+                        if (Suits(inner, original.Name, own, generated))
+                            implementation.Children.Add(inner);
+                    }
+
+                    continue;
+                }
+
+                if (Suits(member, original.Name, own, generated))
+                    implementation.Children.Add(member);
+            }
+        }
+
+        if (type is not null)
+            CheckRequirements(type, applied);
+    }
+
+    // Reports every requirement of the applied mixins the type does not fulfil. The type's own interfaces and the
+    // ones a mixin added are both considered, so the order of the `includes` clause does not matter.
+    private void CheckRequirements(ClassDeclaration type, List<MixinDeclaration> applied)
+    {
+        var provided = type.Implementations.Select(name => name.ToString()).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var mixin in applied)
+        {
+            foreach (var requirement in mixin.Requirements)
+            {
+                var name = requirement.ToString();
+
+                if (provided.Contains(name) || name == type.Name)
+                    continue;
+
+                messages.Add(Message.Error(
+                    $"Mixin '{mixin.Name}' requires '{name}', which '{type.Name}' does not implement."));
+            }
+        }
+    }
+
+    // Removes the members the type declares itself and the ones another mixin already generated.
+    private void KeepMembers(ImplementationDeclaration block, string mixinName, HashSet<string> own,
+        Dictionary<string, string> generated)
+    {
+        foreach (var member in block.Members.ToList())
+        {
+            if (Suits(member, mixinName, own, generated))
+                continue;
+
+            block.Children.Remove(member);
+        }
+    }
+
+    // True when a generated member belongs to the type: not declared by the type itself and not generated before.
+    private bool Suits(AstNode member, string mixinName, HashSet<string> own, Dictionary<string, string> generated)
+    {
+        var key = KeyOf(member);
+
+        if (own.Contains(key))
+            return false;
+
+        if (generated.TryGetValue(key, out var other))
+        {
+            messages.Add(Message.Error(
+                $"Mixin '{mixinName}' and mixin '{other}' both declare {Describe(member)}."));
+            return false;
+        }
+
+        generated[key] = mixinName;
+        return true;
+    }
+
+    // What a member is called, so two members with the same signature are recognised.
+    private static string KeyOf(AstNode member) => member switch
+    {
+        FunctionDefinition function => "func " + function.Signature.Name.Name + "("
+                                       + string.Join(", ", function.Signature.Parameters.Select(p => p.Type.ToString()))
+                                       + ")",
+        IndexerDeclaration => "indexer",
+        VariableStatement field => "field " + field.Name,
+        EnumMemberDeclaration enumMember => "enum " + enumMember.Name,
+        _ => member.GetType().Name
+    };
+
+    private static string Describe(AstNode member) => member switch
+    {
+        FunctionDefinition function => $"'{function.Signature.Name.Name}'",
+        VariableStatement field => $"the field '{field.Name}'",
+        IndexerDeclaration => "an indexer",
+        _ => "a member"
+    };
+
+    // The kind of type a mixin's `for` clause names.
+    private static string KindOf(ClassDeclaration type) => type switch
+    {
+        InterfaceDeclaration => "interface",
+        StructDeclaration => "struct",
+        _ => "class"
+    };
+
+    // The original mixin declaration and the copy generated for one target, or null after reporting an error.
+    private (MixinDeclaration Original, MixinDeclaration Generated)? Generate(MixinReference reference,
+        string targetName, string? kind, string documentText)
     {
         if (!_mixins.TryGetValue(reference.Name, out var mixin))
         {
             messages.Add(Message.Error($"Mixin '{reference.Name}' is not known."));
-            return;
+            return null;
         }
 
-        var kind = type is StructDeclaration ? "struct" : "class";
-
-        if (mixin.Declaration.TargetKinds.Count > 0 && !mixin.Declaration.TargetKinds.Contains(kind))
+        if (kind is not null && mixin.Declaration.TargetKinds.Count > 0
+                              && !mixin.Declaration.TargetKinds.Contains(kind))
         {
-            messages.Add(Message.Error($"Mixin '{reference.Name}' cannot be used on {kind} '{type.Name}', "
+            messages.Add(Message.Error($"Mixin '{reference.Name}' cannot be used on {kind} '{targetName}', "
                                        + $"it fits {string.Join(" and ", mixin.Declaration.TargetKinds)}."));
-            return;
+            return null;
         }
 
-        if (ApplySource(mixin, reference, type, documentText) is not { } generated)
-            return;
+        if (ApplySource(mixin, reference, targetName, documentText) is not { } generated)
+            return null;
 
-        // An annotation written before the `mixin` keyword is not part of the declaration's source text, so it is
-        // taken from the original declaration. Annotations in the body are part of the parsed result below.
-        type.Annotations.AddRange(mixin.Declaration.Annotations);
-        type.Implementations.AddRange(generated.Implementations);
-
-        foreach (var member in generated.Members.ToList())
-        {
-            // A node can only belong to one parent, so it is released from the mixin declaration first.
-            generated.Children.Remove(member);
-
-            // `implement SELF` names the target, so the block already belongs to the type.
-            if (member is ImplementationDeclaration implementation)
-                unit.Declarations.Children.Add(implementation);
-            else
-                type.Children.Add(member);
-        }
+        return (mixin.Declaration, generated);
     }
 
     // Parses the mixin declaration with `SELF` and the `$`-placeholders of the parameters replaced, so the result is
     // the code the type asked for.
-    private MixinDeclaration? ApplySource(MixinSource mixin, MixinReference reference, ClassDeclaration type,
+    private MixinDeclaration? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
         string documentText)
     {
-        var source = Regex.Replace(mixin.Source, @"\bSELF\b", type.Name);
+        var source = Regex.Replace(mixin.Source, @"\bSELF\b", targetName);
         var parameters = mixin.Declaration.Parameters.ToList();
 
         for (var index = 0; index < parameters.Count; index++)
@@ -108,10 +289,11 @@ public sealed class MixinExpander(List<Message> messages)
         }
 
         var unit = CompilationUnit.FromText("mixin.scs", source);
-        var declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
 
         if (unit.Messages.Count > 0)
             messages.AddRange(unit.Messages);
+
+        var declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
 
         if (declaration is not null)
             return declaration;

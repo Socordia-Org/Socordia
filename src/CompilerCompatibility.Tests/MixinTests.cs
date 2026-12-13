@@ -163,6 +163,204 @@ public class MixinTests
         Assert.Contains(Descendants(function.Body!), node => node is LiteralNode { Value: 2 });
     }
 
+    // `implement Point includes Equality;` adds the mixin to a type declared elsewhere in the same compilation.
+    [Fact]
+    public void ImplementBlock_CanIncludeAMixin()
+    {
+        var unit = Expand("""
+            mixin Equality
+            {
+                implement SELF
+                {
+                    func Equals(other: SELF) -> bool
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            class Point
+            {
+                let X: i32;
+            }
+
+            implement Point includes Equality;
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
+
+        Assert.Equal("Equals", function.Signature.Name.Name);
+        Assert.Equal("Point", function.Signature.Parameters.Single().Type.ToString());
+    }
+
+    // The interface of the mixin belongs to the declared type, even when the mixin is included by an implement block.
+    [Fact]
+    public void ImplementBlock_AddsInterfacesToTheDeclaredType()
+    {
+        var unit = Expand("""
+            mixin Equality
+            {
+                implements IEquatable;
+
+                implement SELF
+                {
+                    func Equals(other: SELF) -> bool
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            class Point
+            {
+                let X: i32;
+            }
+
+            implement Point includes Equality;
+            """);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        Assert.Equal(["IEquatable"], point.Implementations.Select(name => name.ToString()));
+    }
+
+    [Fact]
+    public void Interface_ReadsIncludes()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            mixin Marker
+            {
+                let Field: i32;
+            }
+
+            interface IShape includes Marker
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var shape = Assert.Single(unit.Declarations.Children.OfType<InterfaceDeclaration>());
+        Assert.Equal(["Marker"], shape.Includes.Select(mixin => mixin.Name));
+    }
+
+    // Two mixins that generate the same signature are an error instead of silently picking one.
+    [Fact]
+    public void TwoMixins_WithTheSameSignature_AreAnError()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            mixin First
+            {
+                implement SELF
+                {
+                    func Value() -> i32
+                    {
+                        return 1;
+                    }
+                }
+            }
+
+            mixin Second
+            {
+                implement SELF
+                {
+                    func Value() -> i32
+                    {
+                        return 2;
+                    }
+                }
+            }
+
+            class Point includes First, Second
+            {
+                let X: i32;
+            }
+            """);
+        Assert.Empty(unit.Messages);
+
+        var expander = new MixinExpander(unit.Messages);
+        expander.Collect(unit);
+        expander.Expand(unit);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("both declare 'Value'"));
+    }
+
+    // A member the type declares itself wins, so a mixin can complete a type without replacing its own code.
+    [Fact]
+    public void DeclaredMember_WinsOverTheGeneratedOne()
+    {
+        var unit = Expand("""
+            mixin Versioned
+            {
+                let Version: i32;
+            }
+
+            class Point includes Versioned
+            {
+                let Version: i32;
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var versions = point.Children.OfType<VariableStatement>().Where(field => field.Name == "Version");
+
+        Assert.Single(versions);
+    }
+
+    [Fact]
+    public void UnfulfilledRequirement_IsAnError()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            mixin Equality
+            {
+                requires IComparable;
+
+                let Field: i32;
+            }
+
+            interface IComparable
+            {
+            }
+
+            class Point includes Equality
+            {
+                let X: i32;
+            }
+            """);
+        Assert.Empty(unit.Messages);
+
+        var expander = new MixinExpander(unit.Messages);
+        expander.Collect(unit);
+        expander.Expand(unit);
+
+        Assert.Contains(unit.Messages,
+            message => message.Text.Contains("requires 'IComparable', which 'Point' does not implement"));
+    }
+
+    [Fact]
+    public void FulfilledRequirement_IsNoError()
+    {
+        var unit = Expand("""
+            mixin Equality
+            {
+                requires IComparable;
+
+                let Field: i32;
+            }
+
+            class Point implements IComparable includes Equality
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+    }
     [Fact]
     public void MixinOfAnotherKind_IsAnError()
     {

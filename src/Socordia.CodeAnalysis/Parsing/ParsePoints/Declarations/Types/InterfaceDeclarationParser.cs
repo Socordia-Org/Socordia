@@ -1,5 +1,6 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Core;
 
@@ -20,8 +21,13 @@ public sealed class InterfaceDeclarationParser : IParsePoint
                 TokenType.Comma, false);
         }
 
+        var includes = new List<MixinReference>();
+
+        while (iterator.ConsumeIfMatch(TokenType.Includes))
+            includes.AddRange(MixinReferenceParser.ParseList(parser));
+
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
 
-        return new InterfaceDeclaration(nameToken.Text, inheritances, members);
+        return new InterfaceDeclaration(nameToken.Text, inheritances, members, includes);
     }
 }

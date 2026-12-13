@@ -34,7 +34,8 @@ public sealed class MixinDeclarationParser : IParsePoint
         var implementations = new List<TypeName>();
         var members = new List<AstNode>();
 
-        var annotations = ParseBody(parser, implementations, members);
+        // `requires` is written in the header or as the first line of the body; both end up in the same list.
+        var annotations = ParseBody(parser, requirements, implementations, members);
 
         var signature = new Signature(new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) },
             new SimpleTypeName("none"), parameters, []);
@@ -47,7 +48,8 @@ public sealed class MixinDeclarationParser : IParsePoint
 
     // The body holds the annotations for the target, the interfaces the target gains, and the declarations to
     // generate. An annotation that starts the body belongs to the target; later ones belong to the member below it.
-    private static List<Annotation> ParseBody(Parser parser, List<TypeName> implementations, List<AstNode> members)
+    private static List<Annotation> ParseBody(Parser parser, List<TypeName> requirements,
+        List<TypeName> implementations, List<AstNode> members)
     {
         parser.Iterator.Match(TokenType.OpenCurly);
 
@@ -56,7 +58,13 @@ public sealed class MixinDeclarationParser : IParsePoint
 
         while (!parser.Iterator.IsMatch(TokenType.CloseCurly) && !parser.Iterator.IsMatch(TokenType.EOF))
         {
-            if (parser.Iterator.IsMatch(TokenType.Implements))
+            if (parser.Iterator.IsMatch(TokenType.Requires))
+            {
+                parser.Iterator.NextToken();
+                requirements.AddRange(ParsingHelpers.ParseSeperated(parser, TokenType.Semicolon,
+                    TypeNameParser.Parse));
+            }
+            else if (parser.Iterator.IsMatch(TokenType.Implements))
             {
                 parser.Iterator.NextToken();
                 implementations.AddRange(ParsingHelpers.ParseSeperated(parser, TokenType.Semicolon,
