@@ -113,8 +113,14 @@ public static class CompileTimeEvaluator
         ["Double"] = "f64", ["Char"] = "char", ["String"] = "string", ["Object"] = "obj", ["Void"] = "none",
     };
 
+    // True when two type names, in Socordia or .NET spelling, name the same type.
+    public static bool SameType(string a, string b)
+    {
+        return Normalize(a) == Normalize(b);
+    }
+
     // A type name in Socordia spelling, with array brackets kept: `Int32[]` and `System.Int32[]` become `i32[]`.
-    private static string Normalize(string type)
+    public static string Normalize(string type)
     {
         var name = type.Trim();
         var suffixStart = name.IndexOf('[');

@@ -43,6 +43,32 @@ public class DefaultImportTests
     }
 
     [Fact]
+    public void BaseLibrary_StoresOnlyMacroDeclarations()
+    {
+        var source = SocordiaC.MacroLibReader.Read(BaseLibrary.Value);
+
+        Assert.NotNull(source);
+        Assert.Contains("macro unless", source);
+        Assert.Contains("@BuiltIn(\"defer\")", source);
+        Assert.DoesNotContain("unit km", source);
+        Assert.DoesNotContain("rules for", source);
+    }
+
+    [Fact]
+    public void ReferencedLibrary_IsNotLockedAfterReadingMacros()
+    {
+        var copy = Path.Combine(Path.GetTempPath(), $"base_{Guid.NewGuid():N}.dll");
+        File.Copy(BaseLibrary.Value, copy);
+        var program = Source("func main() { #guard(true) { println(\"ok\"); } }");
+
+        CompilerRunner.CompileWith([program], "--reference", copy);
+        _ = SocordiaC.MacroLibReader.Read(copy);
+
+        File.Delete(copy);
+        Assert.False(File.Exists(copy));
+    }
+
+    [Fact]
     public void NoDefaultImports_HidesBaseUnits()
     {
         var program = Source("func main() { let d = 12<km>; }");

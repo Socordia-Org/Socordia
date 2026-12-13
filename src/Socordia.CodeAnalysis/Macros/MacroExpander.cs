@@ -112,6 +112,20 @@ public sealed class MacroExpander
             bindings[parameters[i]] = call.ArgumentSources[i];
         }
 
+        // The argument types are known here, so a parameter declared with an ordinary type (not `expr`, `name`,
+        // `type` or `block`) is checked against its argument.
+        foreach (var parameter in info.ValueParameters)
+        {
+            if (ParameterKind(parameter) is null && parameter.Type is SimpleTypeName { Name: not "obj" } declared
+                && argumentTypes.TryGetValue(parameter.Name, out var actual)
+                && !CompileTimeEvaluator.SameType(declared.Name, actual))
+            {
+                AddError($"Argument for parameter '{parameter.Name}' of macro '{call.Callee.Name}' must be "
+                         + $"'{declared.Name}', but is '{CompileTimeEvaluator.Normalize(actual)}'.", call);
+                return null;
+            }
+        }
+
         var known = new Dictionary<string, string>(argumentTypes)
         {
             [CompileTimeEvaluator.IsDebugKey] = _isDebug ? "true" : "false"

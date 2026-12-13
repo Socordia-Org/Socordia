@@ -31,15 +31,39 @@ public sealed class MacroExpansionStage : IHandler<Driver, Driver>
             expander.Expand(tree.Declarations, tree.Document);
         }
 
-        // A library that declares macros carries their source, so a program referencing it can use them.
-        var macroSource = string.Join(Environment.NewLine, context.Trees
-            .Where(tree => tree.Declarations.Children.OfType<MacroDeclaration>().Any())
-            .Select(tree => tree.Document.Text));
+        // A library that declares macros carries their source, so a program referencing it can use them. Only the
+        // macro declarations are stored, so the library's other code is not compiled again by the program.
+        var macroSource = string.Join(Environment.NewLine, context.Trees.SelectMany(MacroSources));
         if (macroSource.Length > 0)
         {
             context.SetMacroSource(macroSource);
         }
 
         return await next.Invoke(context);
+    }
+
+    // The source text of each macro declaration in a unit, with its annotations, which precede the declaration's span.
+    private static IEnumerable<string> MacroSources(Socordia.CodeAnalysis.AST.CompilationUnit tree)
+    {
+        var text = tree.Document.Text.ToString();
+        foreach (var macro in tree.Declarations.Children.OfType<MacroDeclaration>())
+        {
+            if (macro.Span is not { } span || span.Start < 0 || span.End > text.Length)
+            {
+                continue;
+            }
+
+            var annotations = string.Concat(macro.Annotations.Select(a => AnnotationSource(a) + Environment.NewLine));
+            yield return annotations + text[span.Start..span.End];
+        }
+    }
+
+    private static string AnnotationSource(Socordia.CodeAnalysis.AST.Annotation annotation)
+    {
+        var arguments = annotation.Children
+            .OfType<Socordia.CodeAnalysis.AST.Literals.LiteralNode>()
+            .Select(l => l.Value is string s ? $"\"{s}\"" : l.Value?.ToString())
+            .ToList();
+        return "@" + annotation.Name + (arguments.Count > 0 ? "(" + string.Join(", ", arguments) + ")" : string.Empty);
     }
 }

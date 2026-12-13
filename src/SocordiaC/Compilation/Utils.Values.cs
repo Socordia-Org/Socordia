@@ -106,10 +106,16 @@ public partial class Utils
             argumentTypes[names[i]] = TypeOf(arguments[i], compilation).Name;
         }
 
+        var errorsBefore = compilation.Driver.Messages.Count;
         var expansion = expander.ExpandTypedBody(call, argumentTypes);
         if (expansion is not { Count: 1 })
         {
-            call.AddError($"Macro '{call.Callee.Name}' has no expression for these argument types");
+            // The expander already reported a rejected argument; otherwise no branch matched these types.
+            if (compilation.Driver.Messages.Count == errorsBefore)
+            {
+                call.AddError($"Macro '{call.Callee.Name}' has no expression for these argument types");
+            }
+
             return new Undef(PrimType.Void);
         }
 

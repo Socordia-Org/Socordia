@@ -40,18 +40,16 @@ public class Driver
         _macroSource = source;
     }
 
-    // Reads the macro source stored by MacroLibAttribute in each referenced assembly. The reference is only read
-    // through reflection, so nothing from it runs.
+    // Reads the macro source stored by MacroLibAttribute in each referenced assembly. The metadata is read directly
+    // from the file, so the assembly is neither loaded into the compiler nor locked after the read.
     public IEnumerable<string> ReferencedMacroSources()
     {
         foreach (var reference in Settings.References ?? [])
         {
-            var assembly = System.Reflection.Assembly.LoadFrom(reference);
-            var attribute = assembly.GetCustomAttributesData()
-                .FirstOrDefault(a => a.AttributeType.FullName == "Socordia.Core.CompilerService.MacroLibAttribute");
-            if (attribute is not null && attribute.ConstructorArguments.Count == 1)
+            var source = MacroLibReader.Read(reference);
+            if (source is not null)
             {
-                yield return (string)attribute.ConstructorArguments[0].Value!;
+                yield return source;
             }
         }
     }

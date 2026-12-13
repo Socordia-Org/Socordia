@@ -313,6 +313,37 @@ public class MacroCallTests : ParserTestBase
     }
 
     [TestMethod]
+    public void TypedMacro_ArgumentOfWrongDeclaredType_IsError()
+    {
+        var unit = CompilationUnit.FromText(
+            "@Typed\nmacro twice(n: i32) { <[ $n + $n; ]>; }\nfunc main() { let s = #twice(\"a\"); }");
+        var expander = new MacroExpander(unit.Messages, isDebug: true);
+        expander.Collect(unit.Declarations);
+        expander.Expand(unit.Declarations);
+        var call = FindNode<MacroCallExpression>(unit.Declarations.Children.OfType<FunctionDefinition>().Single());
+
+        var result = expander.ExpandTypedBody(call, new Dictionary<string, string> { ["n"] = "String" });
+
+        Assert.IsNull(result);
+        Assert.IsTrue(unit.Messages.Any(m => m.Text.Contains("must be 'i32', but is 'string'")));
+    }
+
+    [TestMethod]
+    public void TypedMacro_ArgumentOfDeclaredType_Expands()
+    {
+        var unit = CompilationUnit.FromText(
+            "@Typed\nmacro twice(n: i32) { <[ $n + $n; ]>; }\nfunc main() { let s = #twice(2); }");
+        var expander = new MacroExpander(unit.Messages, isDebug: true);
+        expander.Collect(unit.Declarations);
+        expander.Expand(unit.Declarations);
+        var call = FindNode<MacroCallExpression>(unit.Declarations.Children.OfType<FunctionDefinition>().Single());
+
+        var result = expander.ExpandTypedBody(call, new Dictionary<string, string> { ["n"] = "Int32" });
+
+        Assert.AreEqual(1, result!.Count);
+    }
+
+    [TestMethod]
     public void MacroNamedDefer_WithoutAttribute_IsNotDeferred()
     {
         var unit = CompilationUnit.FromText(
