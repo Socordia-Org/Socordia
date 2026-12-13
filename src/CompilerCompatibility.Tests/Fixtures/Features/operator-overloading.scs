@@ -1,0 +1,17 @@
+// An operator is declared with a readable name and the `operator` modifier. The runtime only finds the CIL
+// name, so the compiler has to emit it as a static special-name method.
+public struct Point
+{
+}
+
+implement Point
+{
+    operator func add(lhs: Point, rhs: Point) -> i32
+    {
+        return 1;
+    }
+}
+
+func main()
+{
+}

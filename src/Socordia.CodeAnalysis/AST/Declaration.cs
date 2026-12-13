@@ -14,6 +14,10 @@ public class Declaration : AstNode
         set => Properties.Set(nameof(Modifiers), value);
     }
 
+    // Declarations that tools build outside the parser have no modifiers yet, so this does not throw for them.
+    public bool HasModifier(Modifier modifier) =>
+        Properties.GetOrDefault<List<Modifier>>(nameof(Modifiers)) is { } modifiers && modifiers.Contains(modifier);
+
     public AstNode WithAnnotations(List<Annotation> annotations)
     {
         Annotations.AddRange(annotations);

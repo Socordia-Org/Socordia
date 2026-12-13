@@ -1,0 +1,17 @@
+// `plus` is not one of the documented operator names, so it must not become a real operator. It stays a static
+// method with its declared name instead of disappearing into an operator the runtime cannot call.
+public struct Amount
+{
+}
+
+implement Amount
+{
+    operator func plus(lhs: Amount, rhs: Amount) -> i32
+    {
+        return 1;
+    }
+}
+
+func main()
+{
+}

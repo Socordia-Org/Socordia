@@ -12,7 +12,7 @@ public sealed class ReturnStatementParser : IParsePoint
             return new ReturnStatement(new EmptyNode());
         }
 
-        AstNode node = new ReturnStatement(Expression.Parse(parser));
+        AstNode node = new ReturnStatement(Expression.Parse(parser) ?? new EmptyNode());
         iterator.Match(TokenType.Semicolon);
 
         return node;

@@ -33,7 +33,8 @@ public class VariableStatementParser : IParsePoint
         {
             iterator.NextToken();
 
-            initializer = Expression.Parse(parser);
+            // Incomplete input such as `let x = ;` has no expression, so the placeholder stays.
+            initializer = Expression.Parse(parser) ?? new EmptyNode();
         }
 
         iterator.Match(TokenType.Semicolon);

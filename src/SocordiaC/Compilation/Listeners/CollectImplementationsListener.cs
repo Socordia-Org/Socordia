@@ -65,16 +65,43 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     }
 
     // Declares one instance method on the target. Its receiver is the first parameter, as the unit members do.
+    // An operator is static and takes its operands as parameters, so the runtime finds it by its CIL name.
     private static void CreateMethod(TypeDef target, FunctionDefinition function, string name)
     {
-        var parameters = new List<ParamDef> { new(new TypeSig(target), "self") };
+        var isOperator = function.HasModifier(Modifier.Operator);
+        string? cilName = null;
+
+        if (isOperator)
+        {
+            OperatorNames.TryGetCilName(name, out cilName);
+        }
+
+        var parameters = new List<ParamDef>();
+
+        if (!isOperator)
+        {
+            parameters.Add(new ParamDef(new TypeSig(target), "self"));
+        }
+
         foreach (var param in function.Signature.Parameters)
         {
             parameters.Add(new ParamDef(new TypeSig(Utils.GetTypeFromNode(param.Type, target)), param.Name));
         }
 
         var returnType = Utils.GetTypeFromNode(function.Signature.ReturnType, target);
-        var method = target.CreateMethod(name, returnType, [.. parameters], System.Reflection.MethodAttributes.Public);
+        var attributes = System.Reflection.MethodAttributes.Public;
+
+        if (isOperator)
+        {
+            name = cilName ?? name;
+            attributes |= System.Reflection.MethodAttributes.Static;
+
+            // Only a name from the table is a real operator; an unknown name stays an ordinary static method.
+            if (cilName is not null)
+                attributes |= System.Reflection.MethodAttributes.SpecialName;
+        }
+
+        var method = target.CreateMethod(name, returnType, [.. parameters], attributes);
         method.Body = new MethodBody(method);
 
         Mappings.Functions.Add(function, method);

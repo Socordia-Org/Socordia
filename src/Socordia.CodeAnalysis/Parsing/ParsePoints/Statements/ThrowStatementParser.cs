@@ -10,7 +10,7 @@ public class ThrowStatementParser : IParsePoint
 
         if (!iterator.IsMatch(TokenType.Semicolon))
         {
-            var arg = Expression.Parse(parser);
+            var arg = Expression.Parse(parser) ?? new EmptyNode();
             iterator.Match(TokenType.Semicolon);
 
             return SyntaxTree.Throw(arg);

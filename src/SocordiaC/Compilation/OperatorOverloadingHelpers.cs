@@ -17,7 +17,16 @@ public static class OperatorOverloadingHelpers
         ["|"] = "op_BitwiseOr",
         ["^"] = "op_ExclusiveOr",
         ["=="] = "op_Equality",
-        ["!="] = "op_Inequality"
+        ["!="] = "op_Inequality",
+        ["<"] = "op_LessThan",
+        [">"] = "op_GreaterThan",
+        ["<="] = "op_LessThanOrEqual",
+        [">="] = "op_GreaterThanOrEqual",
+        // `and`/`or` are written either as words or as `&&`/`||`, and both must find the same overloads.
+        ["and"] = "op_BitwiseAnd",
+        ["&&"] = "op_BitwiseAnd",
+        ["or"] = "op_BitwiseOr",
+        ["||"] = "op_BitwiseOr"
     }.ToImmutableDictionary();
 
     private static readonly ImmutableDictionary<string, string> unMap = new Dictionary<string, string>
@@ -54,9 +63,14 @@ public static class OperatorOverloadingHelpers
             _ => throw new Exception("Invalid number of arguments for operator")
         };
 
-        possibleMethods =
-            possibleMethods.Where(m => nameMap.ContainsValue(m.Name.ToString()) &&
-                                       nameMap[op] == m.Name.ToString());
+        // An operator the language does not overload keeps its built-in behaviour instead of throwing.
+        if (!nameMap.TryGetValue(op, out var cilName))
+        {
+            opMethod = null;
+            return false;
+        }
+
+        possibleMethods = possibleMethods.Where(m => m.Name.ToString() == cilName);
 
         foreach (var method in possibleMethods)
         {

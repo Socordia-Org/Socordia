@@ -618,7 +618,7 @@ public partial class Utils
 
         if (left.ResultType.TryGetOperator(binary.Operator, out var method, left.ResultType, right.ResultType))
         {
-            return compilation.Builder.CreateCall(method!);
+            return compilation.Builder.CreateCall(method!, left, right);
         }
 
         return binary.Operator switch
@@ -642,7 +642,7 @@ public partial class Utils
         var left = CreateValue(unary.Operand, compilation);
         if (left.ResultType.TryGetOperator(unary.Operator, out var method, left.ResultType))
         {
-            return compilation.Builder.CreateCall(method!);
+            return compilation.Builder.CreateCall(method!, left);
         }
 
         return unary.Operator switch

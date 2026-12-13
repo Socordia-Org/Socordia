@@ -61,6 +61,12 @@ public static class Expression
 
                 var operand = Parse(parser, parsePoints, preUnaryOperatorPrecedence + 1);
 
+                // Incomplete input such as `!` has no operand, so there is no expression to build.
+                if (operand is null)
+                {
+                    return null;
+                }
+
                 left = new UnaryOperatorExpression(operatorToken.Text, operand, UnaryOperatorKind.Prefix);
             }
         }
@@ -73,7 +79,7 @@ public static class Expression
 
             if (postUnaryOperatorPrecedence != 0 && postUnaryOperatorPrecedence >= parentPrecedence)
             {
-                if (IsPostUnary(parser.Iterator.Current.Type))
+                if (IsPostUnary(parser.Iterator.Current.Type) && left is not null)
                 {
                     var unaryOperatorToken = parser.Iterator.NextToken();
 
@@ -95,11 +101,23 @@ public static class Expression
             // The right side of `as` is a type, not an expression.
             if (operatorToken.Type == TokenType.As)
             {
-                left = new CastExpression(left, TypeNameParser.Parse(parser));
+                var castType = TypeNameParser.Parse(parser);
+
+                if (left is not null && castType is not null)
+                {
+                    left = new CastExpression(left, castType);
+                }
+
                 continue;
             }
 
             var right = Parse(parser, parsePoints, precedence);
+
+            // Incomplete input such as `a +` or `A::` has no right operand; keep what was parsed so far.
+            if (right is null || left is null)
+            {
+                break;
+            }
 
             left = new BinaryOperatorExpression(operatorToken.Text, left, right);
             left.Span = (startToken.Start, parser.Iterator.Prev.End);

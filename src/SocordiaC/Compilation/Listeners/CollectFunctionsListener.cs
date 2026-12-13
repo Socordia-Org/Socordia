@@ -20,8 +20,17 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
         var type = context.GetGlobalsType(context.GetNamespaceOf(node));
         var parameters = GetParameters(node, type, context);
 
+        var name = node.Signature.Name.Name;
+
+        // An operator is declared by a readable name but emitted under its CIL name, so the lookup finds it.
+        if (node.HasModifier(Modifier.Operator) && OperatorNames.TryGetCilName(name, out var cilName))
+        {
+            name = cilName;
+            attrs |= MethodAttributes.SpecialName;
+        }
+
         var returnType = GetReturnType(node, type);
-        var method = type.CreateMethod(node.Signature.Name.Name,
+        var method = type.CreateMethod(name,
             returnType, [.. parameters], attrs);
 
         if (!node.Modifiers.Contains(Modifier.Extern))

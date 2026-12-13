@@ -90,6 +90,8 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [ ] #205 interfaces are implemented
 - [ ] #206 Ctor and dtor are implemented
 - [ ] #209 operator overloading is implemented
+  - Teil 1 steht: `operator func <name>` in `implement <Typ>` wird als statische `op_*`-Methode mit `SpecialName` emittiert (`OperatorNames`, Test `Operator_IsEmittedUnderItsCilName`), und der Lookup `TryGetOperator` übergibt die Operanden.
+  - Offen und blockierend: Typ-Member (Felder), Konstruktion (`Typ::new`) und Member-Zugriff (`a.X`) aus #204/#206. Ohne sie lässt sich kein Operand erzeugen, also auch kein Operator aufrufen.
 
 ### 4.3 Infrastruktur und Tooling
 
@@ -273,7 +275,7 @@ Neue Features:
 - Default-Methoden in Interfaces.
 - `ref struct`, `Span<T>`, `ref`-Locals.
 - `readonly struct` und `readonly`-Member.
-- Operatorüberladung allgemein. Teilweise vorhanden: Unit-Arithmetik. Fehlt: `operator`-Deklaration für eigene Typen.
+- Operatorüberladung allgemein. Teilweise vorhanden: Unit-Arithmetik und die Operator-Deklaration (`operator func add` in `implement` wird zu `op_Addition`). Fehlt: Felder, Konstruktion und Member-Zugriff an eigenen Typen, sodass ein Operator noch nicht aufgerufen werden kann.
 - Attribute mit Parametern und Laufzeit-Zugriff (Reflection).
 - `catch` mit `when`-Filter.
 - Benannte Tuple-Elemente (`(x: 1, y: 2)`).

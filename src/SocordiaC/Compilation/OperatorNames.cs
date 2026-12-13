@@ -1,0 +1,43 @@
+namespace SocordiaC.Compilation;
+
+// An operator is declared with a readable name (`operator func add(...)`), while the runtime looks for the
+// CIL name (`op_Addition`). This table bridges both and matches learn/extended/operator-overloading.md.
+public static class OperatorNames
+{
+    private static readonly Dictionary<string, string> CilNames = new(StringComparer.Ordinal)
+    {
+        // Arithmetic
+        ["add"] = "op_Addition",
+        ["sub"] = "op_Subtraction",
+        ["mul"] = "op_Multiply",
+        ["div"] = "op_Division",
+        ["mod"] = "op_Modulus",
+        ["neg"] = "op_UnaryNegation",
+        ["percentage"] = "op_Percentage",
+
+        // Bitwise and logical
+        ["exclusive_or"] = "op_ExclusiveOr",
+        ["bitwise_and"] = "op_BitwiseAnd",
+        ["bitwise_or"] = "op_BitwiseOr",
+        ["bitwise_not"] = "op_OnesComplement",
+        ["logical_not"] = "op_LogicalNot",
+
+        // Comparisons
+        ["equality"] = "op_Equality",
+        ["inequality"] = "op_Inequality",
+
+        // Memory and other
+        ["deref"] = "op_Deref",
+        ["addrof"] = "op_AddressOf",
+        ["unpacking"] = "op_Unpacking",
+        ["default"] = "op_Default",
+
+        // Casts
+        ["implicit"] = "op_Implicit",
+        ["explicit"] = "op_Explicit"
+    };
+
+    public static bool TryGetCilName(string name, out string cilName) => CilNames.TryGetValue(name, out cilName!);
+
+    public static bool IsOperatorName(string name) => CilNames.ContainsKey(name);
+}
