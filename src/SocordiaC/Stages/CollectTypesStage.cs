@@ -80,7 +80,8 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             if (type.Methods.Any(method => method.IsConstructor))
                 continue;
 
-            if (type.Fields.Any(field => !field.IsStatic))
+            // A field the compiler created for an auto property does not make the type constructible with values.
+            if (type.Fields.Any(field => !field.IsStatic && !CommonIR.IsGeneratedBackingField(field.Name)))
             {
                 CommonIR.GenerateCtor(type);
             }

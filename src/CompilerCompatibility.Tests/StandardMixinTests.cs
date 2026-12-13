@@ -270,6 +270,28 @@ public class StandardMixinTests
         Assert.Equal(false, near.Invoke(value, [outside]));
     }
 
+    // A mixin can bring properties, including an expression body and an auto property, and the backing field of the
+    // auto property stays out of the generated constructor.
+    [Fact]
+    public void PropertiesOfAMixin_BecomeMembersOfTheType()
+    {
+        var assembly = Load();
+        var plain = assembly.GetTypes().Single(type => type.Name == "Plain");
+
+        Assert.Equal(42, (int)Named(plain, "get_Answer", 0).Invoke(New(plain, 5), null)!);
+
+        var instance = New(plain, 5);
+        Assert.Equal(0, (int)Named(plain, "get_Stored", 0).Invoke(instance, null)!);
+
+        Named(plain, "set_Stored", 1).Invoke(instance, [77]);
+        Assert.Equal(77, (int)Named(plain, "get_Stored", 0).Invoke(instance, null)!);
+
+        // The constructor takes the field of the type only, not the field behind the auto property.
+        var constructor = plain.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Single();
+        Assert.Equal(["Raw"], constructor.GetParameters().Select(parameter => parameter.Name));
+    }
+
     // The fields a mixin declares belong to the type, so the type has them like its own fields.
     [Fact]
     public void FieldsOfAMixin_BelongToTheType()

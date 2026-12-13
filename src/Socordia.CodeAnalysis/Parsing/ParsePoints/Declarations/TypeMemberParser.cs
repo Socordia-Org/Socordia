@@ -75,31 +75,62 @@ public sealed class TypeMemberParser : IParsePoint
 
         var type = TypeNameParser.Parse(parser);
 
+        var signature = new Signature(new Identifier(name), type, [], []);
+
+        // `prop X: i32 => 1;` is a getter whose body is the expression, like a function written with an arrow. The
+        // function form uses `->`, so both arrows are accepted here.
+        if (iterator.IsMatch(TokenType.GoesTo, TokenType.Arrow))
+        {
+            iterator.NextToken();
+
+            var expression = Expression.Parse(parser);
+            iterator.Match(TokenType.Semicolon);
+
+            var body = new Block([new ReturnStatement(expression)]);
+
+            return new PropertyDeclaration(name, new FunctionDefinition(signature, true, body), null);
+        }
+
         iterator.Match(TokenType.OpenCurly);
 
         Block? getterBody = null;
         Block? setterBody = null;
+
+        // An accessor without a body (`get;`) reads or writes a field the property owns.
+        var getterWritten = false;
+        var setterWritten = false;
 
         while (iterator.IsMatch(TokenType.Get, TokenType.Set))
         {
             var isGet = iterator.Current.Type == TokenType.Get;
             iterator.NextToken();
 
-            var block = Statement.ParseBlock(parser);
+            Block? block = null;
+
+            if (iterator.IsMatch(TokenType.OpenCurly))
+            {
+                block = Statement.ParseBlock(parser);
+            }
+            else
+            {
+                iterator.Match(TokenType.Semicolon);
+            }
 
             if (isGet)
             {
                 getterBody = block;
+                getterWritten = true;
             }
             else
             {
                 setterBody = block;
+                setterWritten = true;
             }
         }
 
         iterator.Match(TokenType.CloseCurly);
 
-        if (getterBody is null && setterBody is null)
+        if (!getterWritten && !setterWritten)
         {
             parser.AddError($"Property '{name}' needs a get or set accessor");
         }
@@ -109,14 +140,14 @@ public sealed class TypeMemberParser : IParsePoint
         FunctionDefinition? getter = null;
         FunctionDefinition? setter = null;
 
-        var signature = new Signature(new Identifier(name), type, [], []);
-
-        if (getterBody is not null)
+        if (getterWritten)
         {
             getter = new FunctionDefinition(signature, false, getterBody);
-            setter = setterBody is null ? null : new FunctionDefinition(EmptySignature("set_" + name), false, setterBody);
+            setter = setterWritten
+                ? new FunctionDefinition(EmptySignature("set_" + name), false, setterBody)
+                : null;
         }
-        else if (setterBody is not null)
+        else if (setterWritten)
         {
             setter = new FunctionDefinition(signature, false, setterBody);
         }

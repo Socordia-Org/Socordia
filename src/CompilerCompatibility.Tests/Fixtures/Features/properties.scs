@@ -34,6 +34,51 @@ implement Box
             Raw = value;
         }
     }
+
+    // Getter only, the body is an expression.
+    prop Answer: i32 => 42;
+
+    // An auto property: the value lives in a field of its own behind the property.
+    prop Stored: i32
+    {
+        get;
+        set;
+    }
+
+    // An auto setter next to a written getter: the getter computes, the setter stores into the backing field.
+    prop Half: i32
+    {
+        get
+        {
+            return Raw / 2;
+        }
+        set;
+    }
+}
+
+func readAnswer(box: Box) -> i32
+{
+    return box.Answer;
+}
+
+func readStored(box: Box) -> i32
+{
+    return box.Stored;
+}
+
+func writeStored(box: Box, value: i32)
+{
+    box.Stored = value;
+}
+
+func readHalf(box: Box) -> i32
+{
+    return box.Half;
+}
+
+func writeHalf(box: Box, value: i32)
+{
+    box.Half = value;
 }
 
 func readDoubled(box: Box) -> i32

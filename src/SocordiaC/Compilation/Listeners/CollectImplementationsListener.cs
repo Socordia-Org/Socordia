@@ -2,6 +2,8 @@ using Cilica.AsmIO;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Statements;
 using MethodBody = Cilica.IR.MethodBody;
 
 namespace SocordiaC.Compilation.Listeners;
@@ -49,12 +51,14 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
                 if (property.Getter is not null)
                 {
-                    CreateAccessor(target, property.Getter, "get_" + property.Name, propertyType, isGetter: true);
+                    CreateAccessor(target, property, property.Getter, "get_" + property.Name, propertyType,
+                        isGetter: true);
                 }
 
                 if (property.Setter is not null)
                 {
-                    CreateAccessor(target, property.Setter, "set_" + property.Name, propertyType, isGetter: false);
+                    CreateAccessor(target, property, property.Setter, "set_" + property.Name, propertyType,
+                        isGetter: false);
                 }
             }
         }
@@ -62,8 +66,12 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
     // A property accessor carries no parameters of its own: the getter takes the receiver and returns the value, the
     // setter takes the receiver and the value. Both are special names, as the runtime expects for an accessor.
-    private static void CreateAccessor(TypeDef target, FunctionDefinition function, string name, TypeDesc propertyType,
-        bool isGetter)
+    //
+    // An accessor without a body (`get;` or `set;`) owns a field the property stores its value in. The field is
+    // created on the type and the accessor gets a body that reads or writes it, so an auto-property is compiled like
+    // a property written out by hand.
+    private static void CreateAccessor(TypeDef target, PropertyDeclaration property, FunctionDefinition function,
+        string name, TypeDesc propertyType, bool isGetter)
     {
         var parameters = new List<ParamDef> { new(new TypeSig(target), "self") };
 
@@ -79,7 +87,27 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         var method = target.CreateMethod(name, isGetter ? propertyType : PrimType.Void, [.. parameters], attributes);
         method.Body = new MethodBody(method);
 
+        if (function.Body is null)
+        {
+            var field = BackingFieldOf(target, property.Name, propertyType);
+            var access = new Identifier(field.Name);
+
+            function.Children.Add(new Block([isGetter
+                ? new ReturnStatement(access)
+                : new BinaryOperatorExpression("=", access, new Identifier("value"))]));
+        }
+
         Mappings.Functions.Add(function, method);
+    }
+
+    // The field behind an auto-property, named the way the runtime names one, so it cannot clash with a field the
+    // type declares. It is private, because the property is how the value is read and written.
+    private static FieldDef BackingFieldOf(TypeDef target, string propertyName, TypeDesc propertyType)
+    {
+        var name = "<" + propertyName + ">k__BackingField";
+
+        return target.Fields.FirstOrDefault(field => field.Name == name)
+               ?? target.CreateField(name, new TypeSig(propertyType), System.Reflection.FieldAttributes.Private);
     }
 
     // A setter returns void and takes the index parameters followed by `value`.

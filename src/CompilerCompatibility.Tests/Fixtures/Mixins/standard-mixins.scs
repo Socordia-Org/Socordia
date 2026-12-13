@@ -40,6 +40,41 @@ public class Tagged includes Identified, Versioned, Ordering(Id), EqualityBy(Id)
     let Value: i32;
 }
 
+// A mixin can bring properties as well, including an auto property that keeps its value behind the property.
+mixin Facts for class, struct
+{
+    implement SELF
+    {
+        prop Answer: i32 => 42;
+
+        prop Stored: i32
+        {
+            get;
+            set;
+        }
+    }
+}
+
+public class Plain includes Facts
+{
+    let Raw: i32;
+}
+
+func answer(plain: Plain) -> i32
+{
+    return plain.Answer;
+}
+
+func readStored(plain: Plain) -> i32
+{
+    return plain.Stored;
+}
+
+func writeStored(plain: Plain, value: i32)
+{
+    plain.Stored = value;
+}
+
 // A string field compared by content: `Equality` compares every field with `!=`, which works for a string.
 public class Label includes Equality, Copy
 {
