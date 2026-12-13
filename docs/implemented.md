@@ -63,3 +63,44 @@ Die Punkte aus den Roadmaps, die umgesetzt sind. Sie stehen hier, damit die Road
 
 - [x] Alle 7 Repos der Organisation geklont (in diesen Ordner)
 - [x] Issues des Haupt-Repos gesichtet
+
+## Compiler-Roadmap (aus ROADMAP.md)
+
+### Phase 1 – „Distil“ identifiziert (Basis für Phase 3)
+
+- [x] Der neueste Compiler liegt im Branch `feature/new-backend-sdk` (nicht `new-backend`) unter `src/`. `main` ist veraltet.
+- [x] „Distil“ ist **DistIL** (dubiousconst282/DistIL). Die Abhängigkeit `DistIL.Core 0.13.0-preview` ist direkt eingebunden in:
+  - `src/Socordia.Build.Tasks/Socordia.Sdk.csproj`
+  - `src/Socordia.CodeAnalysis/Socordia.CodeAnalysis.csproj`
+  - `src/SocordiaC/SocordiaC.csproj`
+- [x] Im Code werden DistIL-Typen in der Compiler-Pipeline verwendet (u. a. `SocordiaC/Compilation/*`, `SocordiaC/Stages/*`, `SocordiaC/Driver.cs`). Der genaue Umfang muss beim Ersetzen per Build-Fehlerliste ermittelt werden.
+- [x] Zielframework auf **net11.0** umgestellt (Socordia und Templates-Fork).
+- [x] Cilica ist API-kompatibel zu DistIL (nur Namespace-Umbenennung). Siehe ADR 0001.
+- [x] Verifiziert (Branch `feature/new-backend-sdk` ausgecheckt, .NET-11-SDK vorhanden): `dotnet build src/Socordia.sln` läuft erfolgreich durch (Exit 0, nur Warnungen).
+- [x] **Bekannter Fehler (behoben):** `src/TestProject1` referenziert jetzt `Socordia.CodeAnalysis` statt des Backlang-Stands in `Source/`. Das Projekt ist noch nicht in `Socordia.sln` eingebunden, die Tests sind daher noch nicht ausgeführt.
+
+### Phase 3 – Distil durch Cilica ersetzen (nach Phase 1 und 2)
+
+- [x] Abhängigkeit identifiziert (DistIL.Core, direkt und transitiv über LanguageSdk.Templates.Core)
+- [x] `Cilica.Core` 0.20.8-preview eingebunden (fest gepinnt). `Cilica.OptimizerTask` nicht genutzt.
+
+- [x] Skill `cilica-optimizer` angewendet
+
+### Phase 4 – Offene Issues (Socordia-Org/Socordia)
+
+- [x] **Socordia-DU in .NET-11-Union-Form ausgegeben** (`sealed` Struct mit `UnionAttribute`, ein verschachteltes Struct pro Fall mit Feldern). Geprüft durch `CompilerCompatibility.Tests`. Siehe ADR 0001.
+
+### Phase 5 – Compiler-Kompatibilitätstests (in Arbeit)
+
+- [x] Testprojekt src/CompilerCompatibility.Tests (net10.0). Startet SocordiaC als Prozess und prüft die erzeugte Assembly.
+- [x] Defekt behoben: Die Ausgabe war nicht ladbar. Ursachen: (1) Main war sync void und kehrte vor dem Schreiben zurück, (2) die Assembly hatte einen leeren Namen, (3) DefineDefaults() fehlte, sodass die Optimierungsstufe O0 nicht existierte.
+- [x] hello.scs wird kompiliert, lädt und main läuft (beide Tests grün).
+- [x] Assembly-Version: Platzhalter 1.0.65535.65535 behoben. Ursache: Version.Parse setzt Build/Revision auf -1, beim Schreiben wird das zu 65535. Jetzt auf vier Komponenten normalisiert (1.0.0.0).
+
+- [x] Testgruppe DU-Form: Struct, UnionAttribute, Feld pro Fall (DiscriminatedUnionTests).
+- [x] Jede Kompilation erhält einen eigenen Root-Namespace, damit mehrere Assemblies in einem Prozess laden.
+
+### Bekannte Fehler (Compiler)
+
+- [x] **Globale Variable wird nicht initialisiert (behoben):** Initialisierte Felder bekommen ihren Wert jetzt über einen statischen Konstruktor (`.cctor`) pro `Globals`-Typ. Vorher wurde nur ein Metadaten-Standardwert gesetzt.
+- [x] **Enum-Werte beginnen bei 1 (behoben):** Nicht angegebene Werte werden ab 0 vergeben. Ursache: der Index zählte alle Kinder des Enums, nicht nur die Member.

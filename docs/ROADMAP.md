@@ -8,16 +8,6 @@ Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, so
 
 ## Phase 1 – „Distil“ identifiziert (Basis für Phase 3)
 
-- [x] Der neueste Compiler liegt im Branch `feature/new-backend-sdk` (nicht `new-backend`) unter `src/`. `main` ist veraltet.
-- [x] „Distil“ ist **DistIL** (dubiousconst282/DistIL). Die Abhängigkeit `DistIL.Core 0.13.0-preview` ist direkt eingebunden in:
-  - `src/Socordia.Build.Tasks/Socordia.Sdk.csproj`
-  - `src/Socordia.CodeAnalysis/Socordia.CodeAnalysis.csproj`
-  - `src/SocordiaC/SocordiaC.csproj`
-- [x] Im Code werden DistIL-Typen in der Compiler-Pipeline verwendet (u. a. `SocordiaC/Compilation/*`, `SocordiaC/Stages/*`, `SocordiaC/Driver.cs`). Der genaue Umfang muss beim Ersetzen per Build-Fehlerliste ermittelt werden.
-- [x] Zielframework auf **net11.0** umgestellt (Socordia und Templates-Fork).
-- [x] Cilica ist API-kompatibel zu DistIL (nur Namespace-Umbenennung). Siehe ADR 0001.
-- [x] Verifiziert (Branch `feature/new-backend-sdk` ausgecheckt, .NET-11-SDK vorhanden): `dotnet build src/Socordia.sln` läuft erfolgreich durch (Exit 0, nur Warnungen).
-- [x] **Bekannter Fehler (behoben):** `src/TestProject1` referenziert jetzt `Socordia.CodeAnalysis` statt des Backlang-Stands in `Source/`. Das Projekt ist noch nicht in `Socordia.sln` eingebunden, die Tests sind daher noch nicht ausgeführt.
 - [ ] Sicherheitswarnungen NU1903 für `Microsoft.Build.Tasks.Core` und `Microsoft.Build.Utilities.Core` 17.12.6 (High). Upgrade auf neuere Version einplanen.
 
 **Hinweis zu `main`:** Die Phasen 2 und 4 unten beziehen sich auf den Stand von `main`. Auf `feature/new-backend-sdk` sind unter anderem Out-Parameter, Type-Aliase und globale Variablen bereits umgesetzt (Commits „Add out parameters“, „type aliases“, „global variables“). Einige offene Issues (#222, #200, #223) könnten dort erledigt sein und sollten gegen den neuen Branch geprüft werden.
@@ -68,11 +58,8 @@ Tipp: die Skill `dotnet-net11-upgrade` und `dependency-update` beschreiben diese
 
 Entscheidung siehe [ADR 0001](adr/0001-replace-distil-with-cilica.md).
 
-- [x] Abhängigkeit identifiziert (DistIL.Core, direkt und transitiv über LanguageSdk.Templates.Core)
-- [x] `Cilica.Core` 0.20.8-preview eingebunden (fest gepinnt). `Cilica.OptimizerTask` nicht genutzt.
 - [ ] Optimierung auf betroffene Methoden beschränken (offen: Optimierungsstufen werden derzeit für die gesamte Ausgabe angewendet)
 - [ ] Build in Release-Modus prüfen und Laufzeitverhalten der optimierten Ausgabe mit Tests validieren (offen)
-- [x] Skill `cilica-optimizer` angewendet
 
 ## Phase 4 – Offene Issues (Socordia-Org/Socordia)
 
@@ -104,7 +91,6 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [ ] #199 free functions are implemented
 - [ ] #200 global variables are implemented
 - [ ] #201 discriminated union is implemented
-- [x] **Socordia-DU in .NET-11-Union-Form ausgegeben** (`sealed` Struct mit `UnionAttribute`, ein verschachteltes Struct pro Fall mit Feldern). Geprüft durch `CompilerCompatibility.Tests`. Siehe ADR 0001.
   - [ ] Gleichheit (`Equals`/`GetHashCode`) für Socordia-DUs implementieren
   - [ ] Mustervergleich (`switch`) über Socordia-DUs
   - [ ] Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe
@@ -128,15 +114,9 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 ## Phase 5 – Compiler-Kompatibilitätstests (in Arbeit)
 
-- [x] Testprojekt src/CompilerCompatibility.Tests (net10.0). Startet SocordiaC als Prozess und prüft die erzeugte Assembly.
-- [x] Defekt behoben: Die Ausgabe war nicht ladbar. Ursachen: (1) Main war sync void und kehrte vor dem Schreiben zurück, (2) die Assembly hatte einen leeren Namen, (3) DefineDefaults() fehlte, sodass die Optimierungsstufe O0 nicht existierte.
-- [x] hello.scs wird kompiliert, lädt und main läuft (beide Tests grün).
-- [x] Assembly-Version: Platzhalter 1.0.65535.65535 behoben. Ursache: Version.Parse setzt Build/Revision auf -1, beim Schreiben wird das zu 65535. Jetzt auf vier Komponenten normalisiert (1.0.0.0).
 - [ ] **Offen:** src/SocordiaC und Socordia.Build.Tasks referenzieren LanguageSdk.Templates.Core über einen relativen Pfad außerhalb des Repos (..\..\..\LanguageSdk.Templates). Das ist nicht portabel. Der Fork muss als Paket veröffentlicht oder per Submodule eingebunden werden.
 - [ ] Metadaten-Vergleich mit einer C#-Referenz (Typen, Methoden, Signaturen) als zweite Testgruppe.
 - [ ] IL-Vergleich mit einem Disassembler (z. B. ICSharpCode.Decompiler) als dritte Testgruppe.
-- [x] Testgruppe DU-Form: Struct, UnionAttribute, Feld pro Fall (DiscriminatedUnionTests).
-- [x] Jede Kompilation erhält einen eigenen Root-Namespace, damit mehrere Assemblies in einem Prozess laden.
 - [ ] Regressionstests für out-Parameter, globale Variablen, Klassen und SdkSample/program.scs (offen, siehe Priorität 1).
 
 ## Phase 6 – Unit-of-Measure-Konvertierungsregeln (geplant)
@@ -321,5 +301,3 @@ Offen (noch nicht entschieden):
 
 - [ ] **Klassen erzeugen keine Ausgabe:** `class Point { x: i32; y: i32; }` führt zu keiner DLL (Exit 0, aber keine Datei). Bereits auf `e045dbb1` vorhanden, also nicht durch die Cilica-Umstellung verursacht.
 - [ ] **`unit cm`-Parameter schlägt fehl:** `func unit(x: unit cm): none` führt zu `NullReferenceException`. Bereits auf `e045dbb1` vorhanden.
-- [x] **Globale Variable wird nicht initialisiert (behoben):** Initialisierte Felder bekommen ihren Wert jetzt über einen statischen Konstruktor (`.cctor`) pro `Globals`-Typ. Vorher wurde nur ein Metadaten-Standardwert gesetzt.
-- [x] **Enum-Werte beginnen bei 1 (behoben):** Nicht angegebene Werte werden ab 0 vergeben. Ursache: der Index zählte alle Kinder des Enums, nicht nur die Member.
