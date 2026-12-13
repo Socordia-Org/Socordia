@@ -1,3 +1,4 @@
+using Cilica.AsmIO;
 using Cilica.IR;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
@@ -32,14 +33,65 @@ public class IfStatementListener : Listener<BodyCompilation, AstNode, IfStatemen
             cond = context.Builder.Emit(condition);
         }
 
-        context.Builder.ForkIf(cond, (builder, block) => {
-            BodyCompilation.ListenWithLocation(context with { Builder = builder }, node.Body);
-        });
+        var entry = context.Builder.Block;
+        var thenBlock = context.Builder.Method.CreateBlock();
+        var afterBlock = context.Builder.Method.CreateBlock();
+        thenBlock.SetName("then");
+        afterBlock.SetName("after");
 
-        if (node.ElseBlock.HasChildren)
+        // The else gets a block of its own. Sharing the block after the if with the else body would let a then branch
+        // that falls through run the else body before reaching the code after the if.
+        var elseBlock = node.ElseBlock.HasChildren ? context.Builder.Method.CreateBlock() : null;
+        elseBlock?.SetName("else");
+
+        entry.SetBranch(new BranchInst(cond, thenBlock, elseBlock ?? afterBlock));
+
+        context.Builder.SetPosition(thenBlock);
+        BodyCompilation.ListenWithLocation(context, node.Body);
+
+        // A branch that already ended its block must not get a second branch. A nested if leaves the builder in the
+        // block that follows it, so the check is on the block the builder is in, not on the one it started in.
+        var thenEnd = context.Builder.Block;
+        var thenTerminated = BodyCompilation.IsTerminated(thenEnd);
+        if (!thenTerminated)
         {
-            BodyCompilation.ListenWithLocation(context, node.ElseBlock);
+            thenEnd.SetBranch(afterBlock);
         }
+
+        if (elseBlock is null)
+        {
+            context.Builder.SetPosition(afterBlock);
+
+            return;
+        }
+
+        context.Builder.SetPosition(elseBlock);
+        BodyCompilation.ListenWithLocation(context, node.ElseBlock);
+
+        var elseEnd = context.Builder.Block;
+        var elseTerminated = BodyCompilation.IsTerminated(elseEnd);
+        if (!elseTerminated)
+        {
+            elseEnd.SetBranch(afterBlock);
+        }
+
+        context.Builder.SetPosition(afterBlock);
+
+        // Neither branch reaches the code after the if, so no branch points at that block. It still needs a terminator,
+        // and a return of the default value is the one that can never run.
+        if (thenTerminated && elseTerminated)
+        {
+            context.Builder.Emit(UnreachableReturn(context));
+        }
+    }
+
+    private static ReturnInst UnreachableReturn(BodyCompilation context)
+    {
+        var returnType = context.Method.ReturnType;
+
+        return returnType == PrimType.Void
+            ? new ReturnInst()
+            : new ReturnInst(context.Builder.CreateDefaultOf(returnType));
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, IfStatement node)

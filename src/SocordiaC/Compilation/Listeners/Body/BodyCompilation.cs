@@ -3,6 +3,7 @@ using Cilica.IR;
 using Cilica.IR.Utils;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Statements;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Scoping;
 
@@ -17,6 +18,7 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     public static readonly CompositeListener<BodyCompilation, AstNode> Listener =
         CompositeListener<BodyCompilation, AstNode>.Build()
             .With(new VariableDeclarationListener())
+            .With(new BlockStatementListener())
             .With(new CallExpressionListener(true))
             .With(new TypedMacroListener())
             .With(new BinaryOperatorListener())
@@ -31,13 +33,27 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
 
     // Compiles a body node. Its source location becomes the location of the instructions it emits, so every
     // statement gets a sequence point. Only done when debug symbols are requested, so release builds are unchanged.
-    public static void ListenWithLocation(BodyCompilation context, AstNode node)
+    public static void ListenWithLocation(BodyCompilation context, AstNode node, bool evenWhenTerminated = false)
     {
+        // A statement behind the terminator of its block never runs: a constant condition kept a branch that returns,
+        // or an if with a returning else ended the block. Emitting it would put instructions behind the terminator,
+        // which the IR rejects, so it is dropped the way the untaken branch of a constant condition is.
+        if (!evenWhenTerminated && context.Builder.Block is { } block && IsTerminated(block))
+            return;
+
         if (context.Driver.Settings.DebugSymbols && context.SourceText.Length > 0)
             context.Builder.SetNextDebugLocation(DebugLocations.For(node, context.SourceName, context.SourceText));
 
         Listener.Listen(context, node);
     }
+
+    // The block a try statement runs on the way out. Its code has to run even when the block already ended, so it is
+    // never dropped; the ordering of a return and a finally block is not implemented, and the IR check reports it
+    // instead of the code disappearing.
+    public static bool RunsOnTheWayOut(AstNode node) =>
+        node is Block
+        && node.Parent is TryStatement { Children.Count: > 1 } tryStatement
+        && ReferenceEquals(tryStatement.Children[1], node);
 
     public object? Tag { get; set; }
 

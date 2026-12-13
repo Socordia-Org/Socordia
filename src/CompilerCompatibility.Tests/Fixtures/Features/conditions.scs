@@ -125,3 +125,89 @@ func unbox(box!: Box) -> i32
 {
     return box.Value;
 }
+
+// A condition that is already known keeps the branch that runs. The return behind it never runs, so it must not be
+// emitted after the terminator of the same block.
+func constCondReturn() -> i32
+{
+    if (!false)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+// The else body belongs to the false path only, so the then branch must not fall into it.
+func branchPicked(takeFirst: bool) -> i32
+{
+    let mut x: i32 = 0;
+
+    if (takeFirst)
+    {
+        x = 1;
+    }
+    else
+    {
+        x = 2;
+    }
+
+    return x;
+}
+
+// Both branches return, so the code after the if is unreachable and the block after the if still needs a terminator.
+func bothBranchesReturn(value: i32) -> i32
+{
+    if (value > 0)
+    {
+        return 1;
+    }
+    else
+    {
+        return -1;
+    }
+
+    return 0;
+}
+
+// Only the else returns, so the then branch has to reach the code after the if.
+func onlyElseReturns(value: bool) -> i32
+{
+    if (value)
+    {
+        let reached: i32 = 1;
+    }
+    else
+    {
+        return -1;
+    }
+
+    return 7;
+}
+
+// Only the then returns, so the else branch has to reach the code after the if.
+func onlyThenReturns(value: bool) -> i32
+{
+    if (value)
+    {
+        return 1;
+    }
+    else
+    {
+        let reached: i32 = 2;
+    }
+
+    return 7;
+}
+
+// A statement behind a return inside a block is unreachable as well.
+func deadInsideBlock(value: bool) -> i32
+{
+    if (value)
+    {
+        return 1;
+        let reached: i32 = 2;
+    }
+
+    return 0;
+}

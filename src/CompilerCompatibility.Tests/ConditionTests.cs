@@ -93,6 +93,60 @@ public class ConditionTests
         Assert.Equal(1, other.Invoke(null, ["a", "b"]));
     }
 
+    // A condition that is already known keeps the branch that runs, and the return behind it does not reach the block
+    // that the terminator already closed.
+    [Fact]
+    public void ConstantCondition_KeepsTheBranchThatRuns()
+    {
+        var (globals, _) = Compile();
+
+        Assert.Equal(1, Call(globals, "constCondReturn"));
+    }
+
+    // The else body belongs to the false path, so the then branch never runs it.
+    [Fact]
+    public void Else_RunsOnTheFalsePathOnly()
+    {
+        var (globals, _) = Compile();
+
+        Assert.Equal(1, Call(globals, "branchPicked", true));
+        Assert.Equal(2, Call(globals, "branchPicked", false));
+    }
+
+    // A returning else ends the block after the if, and a default return keeps it valid without making it reachable.
+    [Fact]
+    public void BothBranchesReturn_LeaveTheCodeAfterTheIfUnreachable()
+    {
+        var (globals, _) = Compile();
+
+        Assert.Equal(1, Call(globals, "bothBranchesReturn", 5));
+        Assert.Equal(-1, Call(globals, "bothBranchesReturn", -5));
+        Assert.Equal(-1, Call(globals, "bothBranchesReturn", 0));
+    }
+
+    // The branch that does not end still reaches the code after the if, whichever side it is.
+    [Fact]
+    public void BranchThatFallsThrough_ReachesTheCodeAfterTheIf()
+    {
+        var (globals, _) = Compile();
+
+        Assert.Equal(7, Call(globals, "onlyElseReturns", true));
+        Assert.Equal(-1, Call(globals, "onlyElseReturns", false));
+
+        Assert.Equal(1, Call(globals, "onlyThenReturns", true));
+        Assert.Equal(7, Call(globals, "onlyThenReturns", false));
+    }
+
+    // A statement behind a return inside a block is unreachable and is not emitted behind the terminator.
+    [Fact]
+    public void StatementBehindAReturn_InABlock_IsDropped()
+    {
+        var (globals, _) = Compile();
+
+        Assert.Equal(1, Call(globals, "deadInsideBlock", true));
+        Assert.Equal(0, Call(globals, "deadInsideBlock", false));
+    }
+
     // A `!` parameter is checked against none, so the call throws for none and passes every instance.
     [Fact]
     public void NotNullParameter_ThrowsForNoneOnly()
