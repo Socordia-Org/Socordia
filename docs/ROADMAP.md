@@ -64,6 +64,7 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [ ] #182 Define multiple variables with one single line (Feature)
 - [ ] #183 Is Pattern for ranges (Feature)
 - [ ] #218 working unit of measure types
+  - Geprüft (Stand dieses Commits): Ein Literal `11<kg>` bricht in der IR-Prüfung ab (`Argument 0 must match the parameter type`). `Measurement::Parse` und ein Module-Initializer existieren nicht. Offen.
 - [ ] #220 implement decimal type use (Feature)
 - [ ] #219 add module initializer (Feature)
 - [ ] #217 add metrices
