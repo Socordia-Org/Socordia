@@ -2,22 +2,24 @@ using System.Text.RegularExpressions;
 
 namespace Socordia.LSP.Analysis;
 
-// The naming rule of one kind of name: the prefix it starts with and the casing of the rest. The casings are `pascal`,
+// The naming rule of one kind of name: the prefix it starts with, the suffix it ends with and the casing of the part between. The casings are `pascal`,
 // `camel`, `snake` (lower_case) and `upper_snake` (UPPER_CASE). Any other value leaves the casing alone.
 public static class NamingRules
 {
     // A boundary between words: `myName` splits before `N`, and `HTTPServer` splits before `S`.
     private static readonly Regex WordBoundary = new(@"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", RegexOptions.Compiled);
 
-    // The name corrected to the rule, or null when the name already follows it. The prefix is kept as it is; the casing
-    // applies to the rest.
-    public static string? Correct(string name, string prefix, string casing)
+    // The name corrected to the rule, or null when the name already follows it. The prefix and the suffix are kept as
+    // they are; the casing applies to the part between them.
+    public static string? Correct(string name, string prefix, string suffix, string casing)
     {
-        var rest = name.StartsWith(prefix, StringComparison.Ordinal) ? name[prefix.Length..] : name;
-        if (rest.Length == 0)
+        var start = name.StartsWith(prefix, StringComparison.Ordinal) ? prefix.Length : 0;
+        var end = name.Length - (name.EndsWith(suffix, StringComparison.Ordinal) && name.Length - suffix.Length >= start ? suffix.Length : 0);
+        var middle = name[start..end];
+        if (middle.Length == 0)
             return null;
 
-        var corrected = prefix + ApplyCasing(rest, casing);
+        var corrected = prefix + ApplyCasing(middle, casing) + suffix;
         return corrected == name ? null : corrected;
     }
 

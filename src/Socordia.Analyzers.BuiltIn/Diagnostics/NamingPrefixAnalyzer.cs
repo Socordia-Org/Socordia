@@ -25,10 +25,11 @@ public sealed class NamingPrefixAnalyzer : IDiagnosticAnalyzer
                 continue;
 
             var prefix = Setting(context, named.Kind, "prefix");
+            var suffix = Setting(context, named.Kind, "suffix");
             var casing = Setting(context, named.Kind, "casing");
 
             // The corrected name is the data of the finding, so the code fix renames to exactly this name.
-            if (NamingRules.Correct(named.Name, prefix, casing) is not { } corrected)
+            if (NamingRules.Correct(named.Name, prefix, suffix, casing) is not { } corrected)
                 continue;
 
             context.Report(Descriptor,
