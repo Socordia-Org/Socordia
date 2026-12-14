@@ -168,15 +168,14 @@ Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzt
     (`OperatorOverloadingTests`). Ein unbekannter Name bleibt eine gewöhnliche statische Methode.
   - Offen: Der Operator ist aus dem Quelltext nicht aufrufbar. `a + b` auf zwei Werten eines eigenen Typs bricht mit
     „Invalid operand types in BinaryInst" ab.
-- [ ] #214 All nodes have their source location saved
-  - Deklarationen aus dem Quelltext tragen ihren Span: Parameter, Typ-Mitglieder, Enum- und Bitfeld-Mitglieder
-    (gesetzt in `TypeMemberParser.Parse` und in beiden Formen von `ParsingHelpers.ParseSeperated`, Test
-    `SourceLocationTests.EveryDeclarationKnowsWhereItStands`).
-  - Der Sprachserver sucht den Namen eines Parameters jetzt in dessen eigenem Text statt durch die Signatur; vorher
-    hielt die Suche am Typnamen eines anderen Parameters (`ParameterNavigationTests`).
-  - Offen: Ausdrücke, Blöcke, Anweisungen und die meisten Typnamen haben weiterhin keinen Span. Synthetisierte
-    Knoten (Platzhalter für einen fehlenden Initialisierer, Accessoren einer Property) haben keinen Quelltext und
-    bleiben ohne Span.
+- [x] #214 All nodes have their source location saved
+  - Jeder Knoten trägt seine Stelle im Text: `ParsePrimary` und `TypeNameParser` nehmen die Token vom ersten bis zum
+    letzten gelesenen, ein Identifier sein eigenes Token, eine Signatur ihren Namen bis zur schließenden Klammer, ein
+    Block seine geschweiften Klammern; zusammengesetzte Knoten ohne eigenen Text erben die Stelle ihres Konstrukts.
+  - Nachweis: `SourceLocationTests` prüft Deklarationen, Anweisungen, Parameter und Ausdrücke (Aufruf, Memberzugriff,
+    Cast, Array, Zerlegung) — je Knoten ein Span, keine Parsefehler (`EveryNodeKnowsWhereItStands`,
+    `EveryNodeOfAnExpressionKnowsWhereItStands`).
+  - Ausgenommen bleiben die Platzhalter `EmptyNode` und `NoTypeName`, die für nichts im Text stehen.
 - [ ] #215 Compiler debugging options
 
 ## Hinweise
