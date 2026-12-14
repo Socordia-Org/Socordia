@@ -639,8 +639,8 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   (`UnitPrefixes.All`). Der Typ heißt ausgeschrieben `<Präfix><Unit>`, also `KiloWatt`, `CentiMetre`, `MilliWatt`; die
   Unit-Wörter stehen in `UnitPrefixes.Words`. Deshalb bleiben `mW`/`MW` und `mN`/`MN` getrennt, was mit
   `ToPascalCase` auf dem Rohstring nicht möglich war.
-- **Vor-Durchgang:** `CollectPrefixedUnitsStage` sammelt die Unit-Namen vor `CollectTypesStage` (Literal über
-  `UnitLiteral.WrittenUnit`, Typ über `UnitTypeName.WrittenUnit`), zerlegt sie, legt die Typen mit
+- **Vor-Durchgang:** `CollectUnitGroupsStage` sammelt die Unit-Gruppen und die Unit-Namen vor `CollectTypesStage`
+  (Literal über `UnitLiteral.WrittenUnit`, Typ über `UnitTypeName.WrittenUnit`), zerlegt sie, legt die Typen mit
   `UnitTypeFactory` an und meldet zwei Familien, die denselben Typ bauen würden, mit Position. Die Regeln folgen in
   `EmitPrefixedUnitConversionsStage` nach dem Einsammeln der deklarierten Typen und vor jeder Body-Kompilierung.
 - **Regeln:** eine synthetisierte Unit konvertiert gegen ihre Rest-Unit (`kW ↔ W`, Faktor 1000) und erreicht die Basis
@@ -709,3 +709,20 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   `Socordia.Base.scsproj` nennt nur noch `MeasureAttribute`.
 - **Tests:** `DefaultImportTests` (2). Suiten 406 + 163 + 121 grün.
 - **Doku:** `learn/the-basics/data-1/unit-types.md` (Absatz zu `px`).
+## Unit-Gruppen als Typnamen in importierenden Modulen (#233, aus [ROADMAP.md](./ROADMAP.md))
+
+- **Verhalten:** `let m: mass`, `func f(x: length): length` und `unit pixel` funktionieren in jedem Modul, das die
+  Bibliothek referenziert — nicht mehr nur in dem Dokument, das die Gruppe deklariert.
+- **Umsetzung:** `CollectUnitsListener` schreibt `@UnitGroup("<name>")` auf die Basiseinheit jeder Gruppe
+  (`Socordia.Runtime/CompilerService/UnitGroupAttribute.cs`, neu). `Utils.FindUnitGroup` fällt bei einem Namen, der
+  weder Typ noch Präfix-Unit ist, auf diese Annotation zurück: erst die Typen der eigenen Kompilation, dann die der
+  Referenzen, gefiltert auf die sichtbaren Namensräume (`VisibleNamespaces`). `Utils.UnitGroupsOfReferences` liest die
+  Referenz-Gruppen einmal pro Kompilation; `Utils.ForgetUnitGroups` verwirft sie in `Driver.Create`.
+- **Vor-Durchgang:** `CollectPrefixedUnitsStage` heißt jetzt `CollectUnitGroupsStage` und merkt sich jede Gruppe mit
+  ihrer Basiseinheit, bevor die Typen entstehen. Der lokale Alias in `UnitGroupAliasListener` bleibt für das
+  deklarierende Dokument.
+- **Grenzen:** `--no-default-imports` verbirgt die Gruppen wie die Einheiten. Zwei Gruppen mit demselben Namen in
+  verschiedenen Modulen sind nicht unterschieden.
+- **Tests:** `DefaultImportTests.BaseUnitGroupNames_AreUsableInAConsumer` (`mass`, `length`, `pixel` als Rückgabetypen
+  der geladenen Assembly), `NoDefaultImports_HidesBaseUnitGroupNames`. Suiten 408 + 163 + 121 grün.
+- **Doku:** `docs/adr/0006-unit-group-names-in-importing-modules.md` (neu).

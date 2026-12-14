@@ -89,7 +89,8 @@ public static partial class Utils
                            ?? FindPrefixedUnit(unitTypeName, unitTypeName.WrittenUnit,
                                name => containingType.Module.FindType(containingType.Namespace, name)
                                        ?? FindInModuleByName(containingType.Module, name)
-                                       ?? FindInReferences(containingType.Module, unitTypeName, name));
+                                       ?? FindInReferences(containingType.Module, unitTypeName, name))
+                           ?? FindUnitGroup(containingType.Module, unitTypeName, unitTypeName.WrittenUnit);
             if (unitType == null)
             {
                 return null;
@@ -130,6 +131,12 @@ public static partial class Utils
             if (type != null)
             {
                 return type;
+            }
+
+            // A unit group name is a type of its own: `let m: mass` is the base unit of the group.
+            if (FindUnitGroup(containingType.Module, node, id.Name) is { } group)
+            {
+                return group;
             }
 
             if (containingType.Name == id.Name)
@@ -194,6 +201,7 @@ public static partial class Utils
     public static List<string> ReferenceAssemblies { get; } = [];
 
     private static List<string>? _namespacesOfReferences;
+    private static List<(string Group, string Namespace, string Name)>? _unitGroupsOfReferences;
     private static readonly Dictionary<string, string[]> _wildcardNamespaces = new(StringComparer.Ordinal);
     private static readonly object ReferenceLock = new();
 
@@ -204,6 +212,55 @@ public static partial class Utils
         {
             _namespacesOfReferences = null;
             _wildcardNamespaces.Clear();
+        }
+    }
+
+    // A unit group is read from the types of the references, so its list belongs to the compilation as well.
+    public static void ForgetUnitGroups()
+    {
+        lock (ReferenceLock)
+        {
+            _unitGroupsOfReferences = null;
+        }
+    }
+
+    // The unit groups the referenced assemblies declare, read once per compilation: the group name and the type its base
+    // unit stands for. The registration is the annotation that `CollectUnitsListener` writes onto that unit.
+    private static List<(string Group, string Namespace, string Name)> UnitGroupsOfReferences()
+    {
+        lock (ReferenceLock)
+        {
+            if (_unitGroupsOfReferences is not null)
+                return _unitGroupsOfReferences;
+
+            List<(string, string, string)> groups = [];
+
+            foreach (var assembly in ReferenceAssemblies)
+            {
+                try
+                {
+                    foreach (var type in Assembly.LoadFrom(assembly).GetExportedTypes())
+                    {
+                        if (type.Namespace is not { Length: > 0 } ns)
+                            continue;
+
+                        foreach (var attrib in type.GetCustomAttributesData())
+                        {
+                            if (attrib.AttributeType is { Namespace: "Socordia.Core.CompilerService", Name: "UnitGroupAttribute" }
+                                && attrib.ConstructorArguments is [{ Value: string group }])
+                            {
+                                groups.Add((group, ns, type.Name));
+                            }
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // A library that does not load contributes no groups, but must not stop the compilation.
+                }
+            }
+
+            return _unitGroupsOfReferences = groups;
         }
     }
 
@@ -349,11 +406,38 @@ public static partial class Utils
         return findType(UnitPrefixes.PrefixedTypeName(prefix, rest)) is { } type && type.IsUnitType() ? type : null;
     }
 
-    // The type a unit type name stands for: the canonical name a written composite already built (`Cm2`), or a unit the
-    // prefix pass built from the written name (`KiloWatt` for `kW`).
+    // The type a unit group name stands for: the unit its declaration list starts with. The group is recorded on that
+    // unit, so the name works in every module that imports the declaring one.
+    private static TypeDef? FindUnitGroup(ModuleDef module, AstNode node, string groupName)
+    {
+        // A group of this compilation, declared in another document.
+        foreach (var type in module.TypeDefs)
+        {
+            if (type.IsUnitType() && type.StandsForUnitGroup(groupName))
+            {
+                return type;
+            }
+        }
+
+        // A group of a referenced library, in a namespace the node can reach.
+        foreach (var (group, ns, name) in UnitGroupsOfReferences())
+        {
+            if (group == groupName && VisibleNamespaces(node).Contains(ns)
+                && module.Resolver.FindType($"{ns}.{name}") is TypeDef type)
+            {
+                return type;
+            }
+        }
+
+        return null;
+    }
+
+    // The type a unit type name stands for: the canonical name a written composite already built (`Cm2`), a unit the
+    // prefix pass built from the written name (`KiloWatt` for `kW`), or the base unit a group name stands for.
     private static TypeDef? FindUnitType(ModuleDef module, AstNode node, string name, string writtenName) =>
         FindSimpleType(module, node, name)
-        ?? FindPrefixedUnit(node, writtenName, candidate => FindSimpleType(module, node, candidate));
+        ?? FindPrefixedUnit(node, writtenName, candidate => FindSimpleType(module, node, candidate))
+        ?? FindUnitGroup(module, node, writtenName);
 
     // A type of the module or of a reference, looked up the way a type name is looked up at this point: in the root
     // namespace, in the namespace of the document, anywhere in the module, then in the imported references.
@@ -409,6 +493,12 @@ public static partial class Utils
             if (FindSimpleType(module, node, declared.Name) is { } declaredType)
             {
                 return declaredType;
+            }
+
+            // A unit group name is a type of its own: `let m: mass` is the base unit of the group.
+            if (FindUnitGroup(module, node, declared.Name) is { } group)
+            {
+                return group;
             }
         }
 
@@ -509,6 +599,12 @@ public static partial class Utils
     // the answer also holds for a unit of a referenced library.
     public static bool AcceptsUnitPrefixes(this TypeDef type) =>
         type.GetCustomAttribs().Any(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "PrefixedAttribute" });
+
+    // Whether the type is the base unit of a unit group with this name. The name travels as an annotation, so the group
+    // name is a type name in any module that imports the one that declared it.
+    public static bool StandsForUnitGroup(this TypeDef type, string groupName) =>
+        type.GetCustomAttribs().Any(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "UnitGroupAttribute" }
+                                           && a.Args is [string name] && name == groupName);
 
     public static FieldAttributes GetFieldModifiers(ParameterDeclaration parameter)
     {

@@ -10,15 +10,16 @@ using SocordiaC.Compilation;
 
 namespace SocordiaC.Stages;
 
-// Resolves the unit names that carry a prefix before any type of the module is collected, so a signature may name
-// `kW` and a body may write `12<kW>` without a declaration.
+// Collects the unit groups of the module and resolves the unit names that carry a prefix, before any type of the module
+// is collected. A signature may therefore name `kW` and a body may write `12<kW>` without a declaration, and the group
+// names are known already when the units are created.
 //
-// The name is split only inside a `prefixed` unit group: the rest of the name has to be a member of one. That keeps
+// The prefix is split only inside a `prefixed` unit group: the rest of the name has to be a member of one. That keeps
 // `min` (Milli + `in`) a unit of its own, and a declared unit always wins over the synthesized one.
 //
 // The pass creates the types. The conversion rules follow in EmitPrefixedUnitConversionsStage, because a rule has to
 // name the unit the prefix is put on, and that type does not exist yet.
-public class CollectPrefixedUnitsStage : IHandler<Driver, Driver>
+public class CollectUnitGroupsStage : IHandler<Driver, Driver>
 {
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
     {
@@ -33,7 +34,16 @@ public class CollectPrefixedUnitsStage : IHandler<Driver, Driver>
             {
                 switch (node)
                 {
-                    case UnitGroupDeclaration { Prefixed: true } group:
+                    // The base unit carries the group name into the assembly, so `let m: mass` works wherever the module
+                    // is imported. The members of a `prefixed` group accept a prefix in front of their name.
+                    case UnitGroupDeclaration group:
+                        context.UnitGroups.Add((group.Name, group.BaseUnit));
+
+                        if (!group.Prefixed)
+                        {
+                            break;
+                        }
+
                         foreach (var unit in group.Units)
                         {
                             context.PrefixedUnits.MarkMember(context.GetNamespaceOf(group), unit);

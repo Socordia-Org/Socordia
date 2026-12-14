@@ -37,7 +37,7 @@ ausgeschriebenen Namen (`milliwatt`, `millinewton`, `MW`) umgangen, was den eige
    bleibt die Automatik bei einer Ebene und kennt keine Fachfaktoren.
 8. **`prefixed` ist ein kontextuelles Wort**, kein reserviertes Schlüsselwort: es steht hinter der Mitgliederliste
    (`unit_group power of f64 { W; } prefixed`) und bleibt sonst als Name verwendbar.
-9. **Vor-Durchgang statt lazy.** Die Typen entstehen in `CollectPrefixedUnitsStage` vor `CollectTypesStage`, die Regeln
+9. **Vor-Durchgang statt lazy.** Die Typen entstehen in `CollectUnitGroupsStage` vor `CollectTypesStage`, die Regeln
    in `EmitPrefixedUnitConversionsStage` nach dem Einsammeln der deklarierten Typen und vor jeder Body-Kompilierung.
    Damit hängt kein Ergebnis von der Reihenfolge der Body-Kompilierung ab.
 10. **Die Präfix-Erlaubnis reist ins Assembly.** `CollectUnitsListener` versieht jede Unit einer `prefixed`-Gruppe mit

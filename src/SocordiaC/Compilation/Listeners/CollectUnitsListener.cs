@@ -2,6 +2,7 @@ using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.Core.CompilerService;
 
 namespace SocordiaC.Compilation.Listeners;
 
@@ -18,7 +19,13 @@ public class CollectUnitsListener : Listener<Driver, AstNode, UnitDeclaration>
         // so a program that references the library resolves its own `kW` from this `W`.
         if (context.PrefixedUnits.IsMember(node.Name))
         {
-            type.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<Socordia.Core.CompilerService.PrefixedAttribute>());
+            type.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<PrefixedAttribute>());
+        }
+
+        // The base unit of a group carries the group name, so `let m: mass` works in any module that imports this one.
+        foreach (var (groupName, _) in context.UnitGroups.Where(declared => declared.BaseUnit == node.Name))
+        {
+            type.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<UnitGroupAttribute>(groupName));
         }
 
         Utils.EmitAnnotations(node, type);

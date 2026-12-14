@@ -131,9 +131,10 @@ und der Compiler baut Typ und Regeln aus Präfix und Rest-Einheit. Details, Ents
 Die Familien: Länge (`m`, imperial, astronomisch), Fläche, Volumen, Masse, Zeit, Stromstärke, Spannung, Leistung,
 Energie (`J`, `Wh`, `cal`), Kraft, Druck, Widerstand, Frequenz, Temperatur, Stoffmenge, Lichtstärke, Ladung (`C`,
 `Ah`), Datengröße (`bit`, `B`, `KiB`…`TiB`), Winkel und Pixel (`px`, ohne Regel zur Länge). Tests:
-`UnitGroup_ConvertsToBaseUnit`, `PrefixedUnit_NeedsNoDeclaration`, `BasePrefixedUnit_IsUsableAndConverts`.
-Das Pixel und der Unit-Marker sind in
-[implemented.md](./implemented.md#pixel-als-einheit-und-ein-marker-für-units-232-aus-roadmapmd) abgehakt.
+`UnitGroup_ConvertsToBaseUnit`, `PrefixedUnit_NeedsNoDeclaration`, `BasePrefixedUnit_IsUsableAndConverts`,
+`BaseUnitGroupNames_AreUsableInAConsumer`.
+Das Pixel, der Unit-Marker und die Gruppennamen in importierenden Modulen sind in
+[implemented.md](./implemented.md#unit-gruppen-als-typnamen-in-importierenden-modulen-233-aus-roadmapmd) abgehakt.
 
 **Offen:**
 

@@ -122,6 +122,43 @@ public class DefaultImportTests
             .GetValue(result)!, 10);
     }
 
+    // A unit group is a type name that stands for its base unit, and it travels with the library: a consumer can write
+    // `mass`, `length` or `pixel` wherever it references the module that declared the group.
+    [Fact]
+    public void BaseUnitGroupNames_AreUsableInAConsumer()
+    {
+        var program = Source("""
+            func weigh(): mass { let two: mass = 2<kg>; return two; }
+            func measure(): length { let twelve: length = 12<m>; return twelve; }
+            func scale(): pixel { let size: pixel = 16<px>; return size; }
+            func main() { let w = weigh(); let d = measure(); let s = scale(); }
+            """);
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        // A group name is the type of its base unit, not a type of its own.
+        var context = new System.Runtime.Loader.AssemblyLoadContext($"groups-{Guid.NewGuid():N}", isCollectible: true);
+        var library = context.LoadFromAssemblyPath(BaseLibrary.Value);
+        context.Resolving += (_, name) => name.Name == "Socordia.Base" ? library : null;
+        var globals = context.LoadFromAssemblyPath(dll).GetTypes().Single(type => type.Name == "Globals");
+
+        Type LibraryType(string name) => library.GetTypes().Single(type => type.Name == name);
+
+        Assert.Equal(LibraryType("Kg"), globals.GetMethod("weigh")!.ReturnType);
+        Assert.Equal(LibraryType("M"), globals.GetMethod("measure")!.ReturnType);
+        Assert.Equal(LibraryType("Px"), globals.GetMethod("scale")!.ReturnType);
+    }
+
+    // Without the default imports the library is out of reach, so its group names are not types either.
+    [Fact]
+    public void NoDefaultImports_HidesBaseUnitGroupNames()
+    {
+        var program = Source("func weigh(): mass { let two: mass = 2<kg>; return two; }");
+
+        Assert.ThrowsAny<Exception>(() =>
+            CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value, "--no-default-imports"));
+    }
+
     // The pixel is a unit of the library, but it has no fixed length: no rule ties it to `cm` or `m`, because that
     // would need a pixel density the library does not assume.
     [Fact]

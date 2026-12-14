@@ -33,6 +33,10 @@ public class Driver
     // a prefix. A compilation owns its own units, so two programs never see each other's.
     public PrefixedUnits PrefixedUnits { get; } = new();
 
+    // The unit groups the module declares, as (group name, base unit). The base unit carries the group name into the
+    // assembly, so the group name is usable as a type wherever the module is imported.
+    public List<(string Name, string BaseUnit)> UnitGroups { get; } = [];
+
     // The methods annotated `@ModuleInitializer`, in the order they are declared. The module's initializer calls
     // them in that order; a module without any gets no initializer at all.
     public List<MethodDef> ModuleInitializers { get; } = [];
@@ -81,8 +85,10 @@ public class Driver
         Utils.ReferenceAssemblies.Clear();
         Utils.ReferenceAssemblies.AddRange(settings.References ?? []);
 
-        // A wildcard import expands over the namespaces of these assemblies, so the cache belongs to this compilation.
+        // A wildcard import expands over the namespaces of these assemblies, and a unit group of a reference is read
+        // from its types, so both caches belong to this compilation.
         Utils.ForgetReferenceNamespaces();
+        Utils.ForgetUnitGroups();
 
         var version = ToFullVersion(settings.Version);
         Utils.RootNamespace = settings.RootNamespace ?? string.Empty;
@@ -160,9 +166,10 @@ public class Driver
                 cfg.Add<LoweringStage>();
                 cfg.Add<ValidationStage>();
 
-                // The units a prefixed name stands for are known before the types are collected, so a signature may
-                // name one. Their rules follow once the declared units exist, and before any body is compiled.
-                cfg.Add<CollectPrefixedUnitsStage>();
+                // The unit groups are known before the types are collected, so a signature may name one; the units a
+                // prefixed name stands for are created too. Their rules follow once the declared units exist, and before
+                // any body is compiled.
+                cfg.Add<CollectUnitGroupsStage>();
                 cfg.Add<CollectTypesStage>();
                 cfg.Add<EmitPrefixedUnitConversionsStage>();
 
