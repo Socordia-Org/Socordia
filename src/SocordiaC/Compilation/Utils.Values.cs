@@ -1229,6 +1229,24 @@ public partial class Utils
             return compilation.Builder.CreateCall(method!, left, right);
         }
 
+        // A value of a declared type reaches the IR only through an operator of that type. Without one, `+` and its
+        // siblings have no meaning here, so the expression is reported instead of failing the IR verification later.
+        // Two reference types still compare by reference, which the IR can do.
+        if (left.ResultType is TypeDef || right.ResultType is TypeDef)
+        {
+            var byReference = binary.Operator is "==" or "!="
+                              && left.ResultType is TypeDef { IsValueType: false }
+                              && right.ResultType is TypeDef { IsValueType: false };
+
+            if (!byReference)
+            {
+                binary.AddError(
+                    $"No operator '{binary.Operator}' for '{left.ResultType.Name}' and '{right.ResultType.Name}'");
+
+                return new Undef(PrimType.Void);
+            }
+        }
+
         return binary.Operator switch
         {
             "+" => compilation.Builder.CreateAdd(left, right),

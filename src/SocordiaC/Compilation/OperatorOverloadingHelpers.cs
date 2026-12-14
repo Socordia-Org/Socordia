@@ -74,6 +74,11 @@ public static class OperatorOverloadingHelpers
 
         foreach (var method in possibleMethods)
         {
+            // An operator takes exactly the operands it is applied to. A declaration with another count is not a
+            // candidate at all - reading its parameters would leave the bounds of the signature.
+            if (method.ParamSig.Count != args.Length)
+                continue;
+
             for (var i = 0; i < args.Length; i++)
             {
                 var arg = args[i];

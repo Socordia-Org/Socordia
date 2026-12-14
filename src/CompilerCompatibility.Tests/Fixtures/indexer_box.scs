@@ -9,6 +9,11 @@ implement Box {
     }
 }
 
+/// <summary>
+/// TODO: describe read.
+/// </summary>
+/// <param name="b">TODO: describe b.</param>
+/// <returns>TODO: describe the returned i32.</returns>
 func read(b: Box) -> i32 {
     return b[4];
 }

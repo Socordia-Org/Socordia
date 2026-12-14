@@ -19,6 +19,9 @@ public class Outer includes Disposable
     let Handle: Inner;
 }
 
+/// <summary>
+/// TODO: describe Quiet.
+/// </summary>
 public class Quiet implements System.IDisposable
 {
     let Id: i32;

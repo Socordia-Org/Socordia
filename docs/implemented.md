@@ -132,9 +132,10 @@ et11.0.
 
 ## Phase 4 – Umgesetzte Sprachkonstrukte (aus [ROADMAP.md](./ROADMAP.md))
 
-- [ ] #209 operator overloading is implemented
+- [x] #209 operator overloading is implemented
   - `operator func <name>` in `implement <Typ>` wird als statische `op_*`-Methode mit `SpecialName` emittiert (`OperatorNames`, Test `Operator_IsEmittedUnderItsCilName`), und der Lookup `TryGetOperator` übergibt die Operanden. Ein unbekannter Name bleibt eine gewöhnliche statische Methode (`UnknownOperatorName_StaysAPlainStaticMethod`).
-  - **Offen (geprüft 2026-12-14):** Der Operator ist aus dem Quelltext nicht aufrufbar. `let c = a + b;` mit zwei Werten eines eigenen Typs bricht mit „Invalid operand types in BinaryInst" ab — der Emitter bekommt die beiden Operanden als `BinaryInst` statt über `op_Addition`. Die frühere Notiz hier, `a + b` sei end-to-end geprüft, war falsch.
+  - Aus dem Quelltext aufrufbar: wie in C# stehen beide Operanden in der Deklaration (`operator func add(lhs: Box, rhs: Box)`), und `a + b` ruft `op_Addition` auf (`Addition_CallsTheOperatorOfTheDeclaringType`); `==` und `!=` sind zwei Deklarationen (`Equality_CallsTheOperatorOfTheDeclaringType`).
+  - Eine frühere Notiz behauptete hier, `a + b` sei end-to-end geprüft; das war falsch und ist korrigiert. Zwei Fehler dabei behoben: eine Deklaration mit falscher Stelligkeit ließ den Compiler mit „Index was outside the bounds of the array" abstürzen (jetzt `No operator '+' for 'Box' and 'Box'`, `OperatorWithTheWrongNumberOfOperands_IsReported`), und ein Ausdruck ohne passenden Operator landete als ungültiges `BinaryInst` in der IR-Prüfung.
 
 ## Mixins – Phase 13, Schritte 1 bis 4 (aus [ROADMAP.md](./ROADMAP.md))
 

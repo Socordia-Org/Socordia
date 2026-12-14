@@ -163,11 +163,15 @@ Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzt
   - Beim Abhaken gefunden und behoben: Die Vorlage für `tasks.json`/`launch.json` suchte `*.scproj` und fand damit
     nie eine Projektdatei - es wurde also nichts erzeugt -, und sie nannte als Debugger-Typ `dotnetdbg` statt
     `socordia`.
-- [ ] #209 operator overloading is implemented
-  - `operator func add` in einem `implement`-Block wird als statische `op_Addition` mit `SpecialName` emittiert
-    (`OperatorOverloadingTests`). Ein unbekannter Name bleibt eine gewöhnliche statische Methode.
-  - Offen: Der Operator ist aus dem Quelltext nicht aufrufbar. `a + b` auf zwei Werten eines eigenen Typs bricht mit
-    „Invalid operand types in BinaryInst" ab.
+- [x] #209 operator overloading is implemented
+  - `operator func add(lhs: T, rhs: T)` in einem `implement`-Block wird als statische `op_Addition` mit `SpecialName`
+    emittiert (`OperatorOverloadingTests`). Wie in C# stehen **beide** Operanden in der Deklaration; ein unbekannter
+    Name bleibt eine gewöhnliche statische Methode.
+  - Aus dem Quelltext aufrufbar: `a + b` ruft `op_Addition` auf, `==`/`!=` je ihre eigene Deklaration
+    (`Addition_CallsTheOperatorOfTheDeclaringType`, `Equality_CallsTheOperatorOfTheDeclaringType`).
+  - Eine Deklaration mit falscher Stelligkeit ist kein Operator für den Ausdruck: statt eines Absturzes
+    („Index was outside the bounds of the array") meldet der Compiler `No operator '+' for 'Box' and 'Box'`
+    (`OperatorWithTheWrongNumberOfOperands_IsReported`). Zwei Referenztypen vergleichen weiterhin über `==`/`!=`.
 - [x] #214 All nodes have their source location saved
   - Jeder Knoten trägt seine Stelle im Text: `ParsePrimary` und `TypeNameParser` nehmen die Token vom ersten bis zum
     letzten gelesenen, ein Identifier sein eigenes Token, eine Signatur ihren Namen bis zur schließenden Klammer, ein
@@ -359,7 +363,7 @@ Neue Features:
 - Default-Methoden in Interfaces.
 - `ref struct`, `Span<T>`, `ref`-Locals.
 - `readonly struct` und `readonly`-Member.
-- Operatorüberladung allgemein. Teilweise vorhanden: Unit-Arithmetik und die Operator-Deklaration (`operator func add` in `implement` wird zu `op_Addition`). Felder, Konstruktion und Member-Zugriff an eigenen Typen stehen inzwischen; was fehlt, ist der Aufruf: `a + b` bricht mit „Invalid operand types in BinaryInst" ab (siehe #209).
+- Operatorüberladung allgemein. Vorhanden sind Unit-Arithmetik und die Operator-Deklaration (`operator func add(lhs, rhs)` in `implement` wird zu `op_Addition`), und ein Operator ist aus dem Quelltext aufrufbar (siehe #209).
 - Attribute mit Parametern und Laufzeit-Zugriff (Reflection).
 - `catch` mit `when`-Filter.
 - Benannte Tuple-Elemente (`(x: 1, y: 2)`).

@@ -1,0 +1,44 @@
+// An operator of a declared type is called from source as the language writes it: both operands are the parameters
+// of the declaration, and `+` finds the operator through the CIL name the runtime uses.
+public class Box
+{
+    let Value: i32;
+}
+
+implement Box
+{
+    operator func add(lhs: Box, rhs: Box) -> Box
+    {
+        return Box::new(lhs.Value + rhs.Value);
+    }
+
+    operator func equality(lhs: Box, rhs: Box) -> bool
+    {
+        return lhs.Value == rhs.Value;
+    }
+
+    operator func inequality(lhs: Box, rhs: Box) -> bool
+    {
+        return lhs.Value != rhs.Value;
+    }
+}
+
+func total() -> i32
+{
+    let c = Box::new(1) + Box::new(2);
+    return c.Value;
+}
+
+func same() -> bool
+{
+    return Box::new(3) == Box::new(3);
+}
+
+func different() -> bool
+{
+    let a = Box::new(3);
+    let b = Box::new(4);
+    return a != b;
+}
+
+func main() { }

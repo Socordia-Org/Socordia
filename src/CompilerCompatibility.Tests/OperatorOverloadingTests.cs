@@ -37,4 +37,61 @@ public class OperatorOverloadingTests
         Assert.False(plus!.IsSpecialName);
         Assert.Equal(2, plus.GetParameters().Length);
     }
+
+    // The operator is reachable from source: `a + b` on two values of the declaring type calls the emitted method.
+    [Fact]
+    public void Addition_CallsTheOperatorOfTheDeclaringType()
+    {
+        var globals = GlobalsOf("operator-call.scs");
+
+        Assert.Equal(3, globals.GetMethod("total")!.Invoke(null, null));
+    }
+
+    // `==` and `!=` are two declarations, as in C#: each one is called through its own operator.
+    [Fact]
+    public void Equality_CallsTheOperatorOfTheDeclaringType()
+    {
+        var globals = GlobalsOf("operator-call.scs");
+
+        Assert.Equal(true, globals.GetMethod("same")!.Invoke(null, null));
+        Assert.Equal(true, globals.GetMethod("different")!.Invoke(null, null));
+    }
+
+    private static Type GlobalsOf(string fixture) =>
+        Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
+                fixture)))
+            .GetTypes().Single(type => type.Name == "Globals");
+
+    // A declaration with the wrong number of operands is not an operator for `+`: the compiler says so instead of
+    // reading past the signature of the method (it used to fail with "Index was outside the bounds of the array").
+    [Fact]
+    public void OperatorWithTheWrongNumberOfOperands_IsReported()
+    {
+        var source = Path.Combine(Path.GetTempPath(), $"op_arity_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(source, """
+            class Box
+            {
+                let Value: i32;
+            }
+
+            implement Box
+            {
+                operator func add(other: Box) -> Box
+                {
+                    return other;
+                }
+            }
+
+            func total() -> i32
+            {
+                let c = Box::new(1) + Box::new(2);
+                return c.Value;
+            }
+            """);
+
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([source]));
+
+        Assert.Contains("No operator '+' for 'Box' and 'Box'", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("outside the bounds", error.Message, StringComparison.Ordinal);
+    }
 }
