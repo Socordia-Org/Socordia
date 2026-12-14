@@ -14,9 +14,11 @@ public sealed class ClassDeclarationParser : IParsePoint
 
         var nameToken = iterator.Match(TokenType.Identifier);
 
+        // A primary constructor looks like C#'s: the parameters follow the type's name.
+        var primaryParameters = new List<ParameterDeclaration>();
         if (iterator.ConsumeIfMatch(TokenType.OpenParen))
         {
-            //todo: Parse Primary Ctor
+            primaryParameters = ParameterDeclarationParser.ParseList(parser);
         }
 
         var inheritances = new List<TypeName>();
@@ -56,6 +58,6 @@ public sealed class ClassDeclarationParser : IParsePoint
         }
 
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
-        return new ClassDeclaration(nameToken.Text, baseType, inheritances, members, includes);
+        return new ClassDeclaration(nameToken.Text, baseType, inheritances, members, includes, primaryParameters);
     }
 }

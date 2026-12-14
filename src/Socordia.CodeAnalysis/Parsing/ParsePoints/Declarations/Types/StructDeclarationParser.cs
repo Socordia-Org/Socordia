@@ -14,11 +14,18 @@ public sealed class StructDeclarationParser : IParsePoint
         var nameToken = iterator.Match(TokenType.Identifier);
         var includes = new List<MixinReference>();
 
+        // A primary constructor looks like C#'s: the parameters follow the type's name.
+        var primaryParameters = new List<ParameterDeclaration>();
+        if (iterator.ConsumeIfMatch(TokenType.OpenParen))
+        {
+            primaryParameters = ParameterDeclarationParser.ParseList(parser);
+        }
+
         while (iterator.ConsumeIfMatch(TokenType.Includes))
             includes.AddRange(MixinReferenceParser.ParseList(parser));
 
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
 
-        return new StructDeclaration(nameToken.Text, null, [], members, includes);
+        return new StructDeclaration(nameToken.Text, null, [], members, includes, primaryParameters);
     }
 }

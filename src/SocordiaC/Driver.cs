@@ -141,6 +141,7 @@ public class Driver
             cfg => {
                 cfg.Add<ParsingStage>();
                 cfg.Add<MixinExpansionStage>();
+                cfg.Add<PrimaryConstructorStage>();
                 cfg.Add<MacroExpansionStage>();
                 cfg.Add<LoweringStage>();
                 cfg.Add<ValidationStage>();

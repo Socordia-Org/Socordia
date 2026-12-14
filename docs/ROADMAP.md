@@ -59,7 +59,10 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
   - Plan (noch nicht umgesetzt): (1) Lexer: Token `...` (`Ellipsis`), damit `..`-Ranges unberührt bleiben. (2) Parser: `...T` ohne Namen als params-Parameter, Flag `IsParams` in `ParameterDeclaration`. (3) Deklaration: Der Parameter wird als `T[]` deklariert und die Funktion in einer Liste `ParamsFunctions` vermerkt. (4) Aufruf: Vor der Kandidatensuche die überzähligen Argumente in ein Array packen (Muster wie `CreateArrayLiteral`), und die Argumentanzahl gegen die festen Parameter prüfen.
   - Offene Entscheidung: `ParamArrayAttribute` statt eigener Liste, damit auch Aufrufe aus einer anderen Kompilation funktionieren. Vorerst nur innerhalb einer Kompilation.
 - [ ] #222 Add out parameter to functions
-- [ ] #207 Make primary ctor working
+- [x] #207 Make primary ctor working
+  - Syntax wie in C#: `class Person(name: string, age: i32)`, auch an einem `struct`. Erzeugt werden die Property je
+    Parameter (privat befüllt, `mut` macht sie schreibbar) und der passende `.ctor`; Details und Grenzen stehen in
+    [implemented.md](./implemented.md#primary-constructor-207-aus-roadmapmd).
 - [ ] #208 generate a copy ctor like C# records does
 - [ ] #210 generate Deconstruct for classes/structs
 - [ ] #182 Define multiple variables with one single line (Feature)

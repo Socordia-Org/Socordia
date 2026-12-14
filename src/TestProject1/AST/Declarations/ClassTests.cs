@@ -1,4 +1,6 @@
-﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using System.Linq;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Socordia.CodeAnalysis.AST.Declarations;
 
 namespace TestProject1.AST.Declarations;
 
@@ -21,5 +23,32 @@ public class ClassTests : ParserTestBase
         var result = ParseAndGetNodes(src);
 
         Assert.AreEqual(0, result.errors.Count);
+    }
+
+    // A primary constructor is written after the type's name, like C#'s. `mut` marks the parameter whose property is
+    // writable.
+    [TestMethod]
+    public void Class_With_Primary_Constructor_Should_Pass()
+    {
+        var src = "class Point(x : i32, mut y : i32) { }";
+        var result = ParseAndGetNodes(src);
+        var declaration = (ClassDeclaration)result.nodes.First();
+
+        Assert.AreEqual(0, result.errors.Count);
+        Assert.AreEqual(2, declaration.PrimaryParameters.Count);
+        Assert.AreEqual("x", declaration.PrimaryParameters[0].Name);
+        Assert.IsFalse(declaration.PrimaryParameters[0].IsMutable);
+        Assert.IsTrue(declaration.PrimaryParameters[1].IsMutable);
+    }
+
+    [TestMethod]
+    public void Struct_With_Primary_Constructor_Should_Pass()
+    {
+        var src = "struct Point(x : i32) { }";
+        var result = ParseAndGetNodes(src);
+        var declaration = (StructDeclaration)result.nodes.First();
+
+        Assert.AreEqual(0, result.errors.Count);
+        Assert.AreEqual("x", declaration.PrimaryParameters.Single().Name);
     }
 }

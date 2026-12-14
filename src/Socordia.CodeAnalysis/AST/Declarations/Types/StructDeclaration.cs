@@ -8,5 +8,6 @@ public class StructDeclaration(
     TypeName? baseType,
     List<TypeName> inheritances,
     List<AstNode> members,
-    List<MixinReference>? includes = null)
-    : ClassDeclaration(name, baseType, inheritances, members, includes);
+    List<MixinReference>? includes = null,
+    List<ParameterDeclaration>? primaryParameters = null)
+    : ClassDeclaration(name, baseType, inheritances, members, includes, primaryParameters);

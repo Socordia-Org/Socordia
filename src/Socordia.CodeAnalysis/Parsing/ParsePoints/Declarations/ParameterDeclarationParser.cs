@@ -11,6 +11,7 @@ public sealed class ParameterDeclarationParser : IParsePoint
         _ = AnnotationParser.TryParse(parser, out var annotations);
 
         var isOut = iterator.ConsumeIfMatch(TokenType.Out);
+        var isMutable = iterator.ConsumeIfMatch(TokenType.Mutable);
 
         var name = ParsingHelpers.Name(iterator);
 
@@ -29,7 +30,7 @@ public sealed class ParameterDeclarationParser : IParsePoint
             defaultValue = Expression.Parse(parser);
         }
 
-        return new ParameterDeclaration(type, name.Text, defaultValue, assertNotNull, annotations, isOut);
+        return new ParameterDeclaration(type, name.Text, defaultValue, assertNotNull, annotations, isOut, isMutable);
     }
 
     public static List<ParameterDeclaration> ParseList(Parser parser)

@@ -1,0 +1,59 @@
+// A primary constructor is written after the type's name, like C#'s. Each parameter becomes a read-only property
+// whose value the generated constructor stores; `mut` makes the property writable.
+
+public class Person(name: string, age: i32)
+{
+}
+
+public class Counter(mut count: i32)
+{
+}
+
+// A struct takes the same shape; it keeps its parameterless constructor as well.
+public struct Point(x: i32, y: i32)
+{
+}
+
+// A parameter that names a field of the type is an error; see Fixtures/Errors/primary-constructor-clash.scs.
+
+func buildPoint() -> Point
+{
+    return Point::new(3, 4);
+}
+
+func sumOf(p: Point) -> i32
+{
+    return p.x + p.y;
+}
+
+func nameOf(p: Person) -> string
+{
+    return p.name;
+}
+
+func ageOf(p: Person) -> i32
+{
+    return p.age;
+}
+
+func buildPerson() -> Person
+{
+    return Person::new("Ada", 36);
+}
+
+func countOf(c: Counter) -> i32
+{
+    return c.count;
+}
+
+func bump(c: Counter)
+{
+    c.count = c.count + 1;
+}
+
+func buildCounter() -> Counter
+{
+    return Counter::new(5);
+}
+
+func main() { }
