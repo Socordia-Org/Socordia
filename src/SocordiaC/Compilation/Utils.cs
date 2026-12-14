@@ -157,6 +157,10 @@ public static partial class Utils
                 return containingType.Module.Resolver.FindType(qname.ToString());
             }
         }
+        else if (node is DisjunctionTypeName disjunction)
+        {
+            return DisjunctionTypes.GetOrCreate(disjunction, containingType);
+        }
         else if (node is ArrayTypeName arr)
         {
             var elementType = GetTypeFromNodeImpl(arr.ElementType, containingType);

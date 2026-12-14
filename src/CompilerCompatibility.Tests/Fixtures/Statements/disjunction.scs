@@ -1,0 +1,6 @@
+func make() -> string | i32
+{
+    return 7;
+}
+
+func main() { }

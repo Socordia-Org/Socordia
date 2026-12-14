@@ -1,0 +1,31 @@
+using System.Reflection;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+// A value of a member type returned from a function that declares a disjunction is wrapped in the anonymous union, and
+// its `Value` holds the member again.
+public class DisjunctionTypeTests
+{
+    private static readonly string Mixin =
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Mixins", "Deconstruct.scs");
+
+    private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(
+        CompilerRunner.CompileWith([
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "disjunction.scs"),
+            Mixin
+        ], "--root-namespace", "DisjunctionTestOut")));
+
+    [Fact]
+    public void MemberValue_IsWrappedInTheUnion_AndHoldsTheMember()
+    {
+        var union = Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+            .GetMethod("make", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null)!;
+
+        var content = union.GetType().GetProperty("Value")?.GetValue(union)
+            ?? union.GetType().GetMethod("get_Value")!.Invoke(union, null);
+
+        Assert.Equal(7, content);
+    }
+}

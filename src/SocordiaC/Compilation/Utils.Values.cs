@@ -48,6 +48,11 @@ public partial class Utils
             return compilation.Builder.CreateLoad(value, target, PointerFlags.None);
         }
 
+        // A member of a disjunction becomes the union by calling the constructor of its own case.
+        if (target is TypeDef union && DisjunctionTypes.IsUnion(union) && DisjunctionTypes.Accepts(union, from))
+        {
+            return DisjunctionTypes.Wrap(union, value, compilation);
+        }
         if (from == target || !ImplicitTypeCastTable.CanAssignTo(from, target))
         {
             return value;
