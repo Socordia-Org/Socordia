@@ -106,6 +106,9 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd).
 
+- [x] #195 for loop is implemented
+  - `for x in a..b` und `for x in a..b { … }` laufen über eine Range; `break`, `continue`, Sprungmarken, verschachtelte
+    Schleifen, typisierte Laufvariable und ein Rumpf ohne Klammern sind abgedeckt (`ForLoopTests`, 14 Fälle).
 - [x] #196 extension methods are implemented
   - Eine Erweiterung ist ein `implement`-Block: die Mitglieder darin werden zu Methoden des Ziels, und ein Aufruf über
     eine Instanz erreicht sie (`InstanceMethodTests`). Das gilt auch für einen Typ, den das Programm nicht selbst
@@ -160,6 +163,11 @@ Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzt
   - Beim Abhaken gefunden und behoben: Die Vorlage für `tasks.json`/`launch.json` suchte `*.scproj` und fand damit
     nie eine Projektdatei - es wurde also nichts erzeugt -, und sie nannte als Debugger-Typ `dotnetdbg` statt
     `socordia`.
+- [ ] #209 operator overloading is implemented
+  - `operator func add` in einem `implement`-Block wird als statische `op_Addition` mit `SpecialName` emittiert
+    (`OperatorOverloadingTests`). Ein unbekannter Name bleibt eine gewöhnliche statische Methode.
+  - Offen: Der Operator ist aus dem Quelltext nicht aufrufbar. `a + b` auf zwei Werten eines eigenen Typs bricht mit
+    „Invalid operand types in BinaryInst" ab.
 - [ ] #214 All nodes have their source location saved
   - Deklarationen aus dem Quelltext tragen ihren Span: Parameter, Typ-Mitglieder, Enum- und Bitfeld-Mitglieder
     (gesetzt in `TypeMemberParser.Parse` und in beiden Formen von `ParsingHelpers.ParseSeperated`, Test
@@ -352,7 +360,7 @@ Neue Features:
 - Default-Methoden in Interfaces.
 - `ref struct`, `Span<T>`, `ref`-Locals.
 - `readonly struct` und `readonly`-Member.
-- Operatorüberladung allgemein. Teilweise vorhanden: Unit-Arithmetik und die Operator-Deklaration (`operator func add` in `implement` wird zu `op_Addition`). Fehlt: Felder, Konstruktion und Member-Zugriff an eigenen Typen, sodass ein Operator noch nicht aufgerufen werden kann.
+- Operatorüberladung allgemein. Teilweise vorhanden: Unit-Arithmetik und die Operator-Deklaration (`operator func add` in `implement` wird zu `op_Addition`). Felder, Konstruktion und Member-Zugriff an eigenen Typen stehen inzwischen; was fehlt, ist der Aufruf: `a + b` bricht mit „Invalid operand types in BinaryInst" ab (siehe #209).
 - Attribute mit Parametern und Laufzeit-Zugriff (Reflection).
 - `catch` mit `when`-Filter.
 - Benannte Tuple-Elemente (`(x: 1, y: 2)`).

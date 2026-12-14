@@ -132,9 +132,9 @@ et11.0.
 
 ## Phase 4 – Umgesetzte Sprachkonstrukte (aus [ROADMAP.md](./ROADMAP.md))
 
-- [x] #209 operator overloading is implemented
-  - `operator func <name>` in `implement <Typ>` wird als statische `op_*`-Methode mit `SpecialName` emittiert (`OperatorNames`, Test `Operator_IsEmittedUnderItsCilName`), und der Lookup `TryGetOperator` übergibt die Operanden.
-  - Typ-Member (Felder), Member-Zugriff (`a.X`) und generierte Konstruktoren (`Typ::new(...)`) stehen; damit lässt sich ein Operatorwert aufbauen. End-to-End geprüft: `a + b` ruft `op_Addition` auf, `FieldAccessTests` und `InstanceMethodTests` sind grün.
+- [ ] #209 operator overloading is implemented
+  - `operator func <name>` in `implement <Typ>` wird als statische `op_*`-Methode mit `SpecialName` emittiert (`OperatorNames`, Test `Operator_IsEmittedUnderItsCilName`), und der Lookup `TryGetOperator` übergibt die Operanden. Ein unbekannter Name bleibt eine gewöhnliche statische Methode (`UnknownOperatorName_StaysAPlainStaticMethod`).
+  - **Offen (geprüft 2026-12-14):** Der Operator ist aus dem Quelltext nicht aufrufbar. `let c = a + b;` mit zwei Werten eines eigenen Typs bricht mit „Invalid operand types in BinaryInst" ab — der Emitter bekommt die beiden Operanden als `BinaryInst` statt über `op_Addition`. Die frühere Notiz hier, `a + b` sei end-to-end geprüft, war falsch.
 
 ## Mixins – Phase 13, Schritte 1 bis 4 (aus [ROADMAP.md](./ROADMAP.md))
 
