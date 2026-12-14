@@ -68,6 +68,14 @@ public class PrimaryConstructorTests
         Assert.Contains(Named("Point").GetConstructors(), ctor => ctor.GetParameters().Length == 0);
     }
 
+    // A type written without braces gets an empty constructor, so it can be built.
+    [Fact]
+    public void BodilessClass_CanBeBuilt()
+    {
+        Assert.NotNull(Call("newMarker"));
+        Assert.Contains(Named("Marker").GetConstructors(), ctor => ctor.GetParameters().Length == 0);
+    }
+
     // A parameter that names a field cannot store into it, because inside the constructor the parameter hides the
     // field. That is reported instead of emitting a store into the argument.
     [Fact]

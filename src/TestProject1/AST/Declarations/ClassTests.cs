@@ -41,14 +41,25 @@ public class ClassTests : ParserTestBase
         Assert.IsTrue(declaration.PrimaryParameters[1].IsMutable);
     }
 
+    // A type without members needs no braces: a semicolon ends it.
     [TestMethod]
-    public void Struct_With_Primary_Constructor_Should_Pass()
+    public void Class_Without_Body_May_End_With_Semicolon()
     {
-        var src = "struct Point(x : i32) { }";
-        var result = ParseAndGetNodes(src);
-        var declaration = (StructDeclaration)result.nodes.First();
+        var result = ParseAndGetNodes("class Point(x : i32);");
+        var declaration = (ClassDeclaration)result.nodes.First();
 
         Assert.AreEqual(0, result.errors.Count);
-        Assert.AreEqual("x", declaration.PrimaryParameters.Single().Name);
+        Assert.AreEqual("Point", declaration.Name);
+        Assert.AreEqual(1, declaration.PrimaryParameters.Count);
+        Assert.AreEqual(0, declaration.Children.Count);
+    }
+
+    // Without either, the declaration is broken - the semicolon is not optional for a type without members.
+    [TestMethod]
+    public void Class_Without_Body_Needs_A_Terminator()
+    {
+        var result = ParseAndGetNodes("class Point");
+
+        Assert.AreNotEqual(0, result.errors.Count);
     }
 }

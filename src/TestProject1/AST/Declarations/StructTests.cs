@@ -1,4 +1,6 @@
-﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using System.Linq;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Socordia.CodeAnalysis.AST.Declarations;
 
 namespace TestProject1.AST.Declarations;
 
@@ -39,5 +41,28 @@ public class StructTests : ParserTestBase
         var result = ParseAndGetNodes(src);
 
         Assert.AreEqual(0, result.errors.Count);
+    }
+
+    [TestMethod]
+    public void Struct_With_Primary_Constructor_Should_Pass()
+    {
+        var src = "struct Point(x : i32) { }";
+        var result = ParseAndGetNodes(src);
+        var declaration = (StructDeclaration)result.nodes.First();
+
+        Assert.AreEqual(0, result.errors.Count);
+        Assert.AreEqual("x", declaration.PrimaryParameters.Single().Name);
+    }
+
+    // A type without members needs no braces: a semicolon ends it.
+    [TestMethod]
+    public void Struct_Without_Body_May_End_With_Semicolon()
+    {
+        var result = ParseAndGetNodes("struct Vec(x : i32);");
+        var declaration = (StructDeclaration)result.nodes.First();
+
+        Assert.AreEqual(0, result.errors.Count);
+        Assert.AreEqual("Vec", declaration.Name);
+        Assert.AreEqual(0, declaration.Children.Count);
     }
 }
