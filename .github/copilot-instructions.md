@@ -24,6 +24,13 @@ widersprüchlich.
 
 ## Sprache Socordia
 
+- **Begriff: .NET/C# *Attribute* heißen in Socordia *Annotations*.** In Code, Tests, AST und Doku immer
+  „Annotation" schreiben, nie „Attribut" — auch wenn damit `System.Attribute` gemeint ist.
+  - Syntax: `@Name` bzw. `@Name(argumente)`, zum Beispiel `@Serializable`. **Nicht** die C#-Form `[Name]`.
+  - AST-Knoten: `Annotation` (`Socordia.CodeAnalysis/AST/Annotation.cs`), gesammelt in
+    `Declaration.Annotations`; die Parser-Regel ist `AnnotationParser`.
+  - In den Metadaten der Ausgabe landet daraus das .NET-Attribut `<Name>Attribute` (`@Serializable` →
+    `SerializableAttribute`).
 - Lokale Variablen beginnen mit `let`, nicht mit `var`.
 - Es gibt kein `this.`; ein Parameter verdeckt ein gleichnamiges Feld des Typs.
 - Ein Programm nutzt die freien Funktionen einer Bibliothek über `--reference-namespace <NS>`; der
