@@ -120,7 +120,7 @@ Abweichend vom ursprünglichen Plan heißt der Namespace `Socordia.Base`, nicht 
 
 | Familie | Einheiten |
 |---|---|
-| Länge | mm, cm, m, km |
+| Länge | mm, cm, m, km, ly, pc |
 | Fläche | mm², cm², m², km² |
 | Volumen | mm³, cm³, dm³, m³, km³ |
 | Masse | g, kg |

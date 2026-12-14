@@ -5,6 +5,12 @@ unit cm of f64;
 unit m of f64;
 unit km of f64;
 
+// Astronomical lengths. One light year is the distance light travels in a Julian year (365.25 days), one parsec is
+// the distance at which one astronomical unit spans one arcsecond. Both hang off `m`, so the transitive search reaches
+// `km` and the rest of the family without rules of their own.
+unit ly of f64;
+unit pc of f64;
+
 rules for m {
     to cm(x: unit m): unit cm { return x * 100; }
     from cm(x: unit cm): unit m { return x / 100; }
@@ -12,4 +18,8 @@ rules for m {
     from mm(x: unit mm): unit m { return x / 1000; }
     to km(x: unit m): unit km { return x / 1000; }
     from km(x: unit km): unit m { return x * 1000; }
+    to ly(x: unit m): unit ly { return x / 9460730472580800.0; }
+    from ly(x: unit ly): unit m { return x * 9460730472580800.0; }
+    to pc(x: unit m): unit pc { return x / 30856775814913673.0; }
+    from pc(x: unit pc): unit m { return x * 30856775814913673.0; }
 }

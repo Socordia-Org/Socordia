@@ -68,6 +68,29 @@ public class DefaultImportTests
         Assert.True(File.Exists(dll));
     }
 
+    // The astronomical lengths are length units, so they are usable like the others.
+    [Fact]
+    public void BaseLightYear_IsUsableWithoutImport()
+    {
+        var program = Source("func main() { let d = 2<ly>; let e = 3<pc>; }");
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        Assert.True(File.Exists(dll));
+    }
+
+    // Parsec and kilometre have no rule of their own: the conversion runs parsec -> metre -> kilometre, which is the
+    // transitive search over the rules of the base library.
+    [Fact]
+    public void BaseParsec_ConvertsTransitivelyToKilometres()
+    {
+        var program = Source("func main() { let near = 1<pc>; let close = 1<km>; let sum = near + close; }");
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        Assert.True(File.Exists(dll));
+    }
+
     [Fact]
     public void BaseMacro_IsUsableWithoutImport()
     {
