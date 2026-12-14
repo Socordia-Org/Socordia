@@ -1,2 +1,4 @@
-﻿unit cm;
+// A unit is declared with the type of its raw value.
+unit cm of f64;
+
 func main() { }

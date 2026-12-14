@@ -1,7 +1,7 @@
   - Stand nach unit_group-Arbeit: Einheiten in Socordia.Base (SI) sind mit Gruppen verknüpft; Gruppen als Typ und Umrechnung auf die Basiseinheit laufen (Test `UnitGroup_ConvertsToBaseUnit`). Das Issue selbst bleibt offen, bis `Measurement::Parse` und der Module-Initializer umgesetzt sind.
 # Socordia – Roadmap
 
-Stand: 2026-12-11 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (29 offen, 19 geschlossen) und den Projektdateien der geklonten Repos.
+Stand: 2026-12-14 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (18 offen) und den Projektdateien der geklonten Repos.
 
 Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, socordia-templates, socordia-org.github.io, Proposals) haben **keine offenen Issues**. Sie werden in den Phasen 2 und 3 nur für Upgrades berücksichtigt.
 
@@ -11,14 +11,13 @@ Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, so
 
 Ziel: alle Projekte auf **net11.0** und alle NuGet-Pakete auf den aktuellen stabilen Stand. Cilica braucht .NET 10+, deshalb ist dieser Schritt Voraussetzung für Phase 3.
 
-### 2.1 Hartkodierte Zielframeworks (offen)
+### 2.1 Hartkodierte Zielframeworks (teilweise)
 
-Offen, weil die Dateien nicht im lokalen Arbeitsstand liegen:
+`learn-solution/Solution/Solution.scsproj` steht inzwischen auf net11.0. Offen ist noch:
 
 | Datei | Aktuell | Ziel |
 |---|---|---|
 | `socordia-templates/socordia-templates.csproj` | net9.0 | net11.0 |
-| `learn-solution/Solution/Solution.scsproj` | net9.0 | net11.0 |
 
 ### 2.2 NuGet-Pakete
 
@@ -76,13 +75,24 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
   - Syntax wie in C#: `class Person(name: string, age: i32)`, auch an einem `struct`. Erzeugt werden die Property je
     Parameter (privat befüllt, `mut` macht sie schreibbar) und der passende `.ctor`; Details und Grenzen stehen in
     [implemented.md](./implemented.md#primary-constructor-207-aus-roadmapmd).
-- [ ] #208 generate a copy ctor like C# records does
+- [x] #208 generate a copy ctor like C# records does
+  - `Copy` in `Socordia.Base.Mixins` erzeugt das Paar eines C#-Records: `constructor(original: SELF)` liest die Felder
+    des Originals, `Copy() -> SELF` ruft `SELF::new(self)`. Ein handgeschriebener Constructor des Typs bleibt damit
+    unberührt, und der Feld-Constructor `Type::new(…)` verschwindet nicht: nur ein *geschriebener* Constructor
+    verdrängt ihn (`CopyMixinTests`).
+  - Offen: nur `for class`. Ein Struct mit zwei Constructoren löst `Type::new(…)` noch nicht auf.
 - [x] #210 generate Deconstruct for classes/structs
   - Als Mixin `Deconstruct` in `Socordia.Base.Mixins`: `includes Deconstruct` erzeugt `func Deconstruct(out __X: i32, …)`
     mit einem `out`-Parameter je Feld, gefüllt aus den Feldern der Instanz. Die Namen tragen `__`, weil ein Parameter
     das gleichnamige Feld verdeckt und es kein `this.` gibt.
-  - Offen: keine automatische Erzeugung ohne `includes`, und keine Zerlegungssyntax wie `let (x, y) = p;`.
+  - Umgesetzt ist inzwischen auch die Zerlegungssyntax `let (x, y) = p;`: sie ruft `Deconstruct` des Typs auf, ein
+    Name je out-Parameter, in Deklarationsreihenfolge (`DeconstructionTests`). Zu viele Namen, ein unveränderlicher
+    Name oder ein Typ ohne den Mixin werden gemeldet.
+  - Offen: keine automatische Erzeugung ohne `includes`.
 - [ ] #182 Define multiple variables with one single line (Feature)
+  - `let (x, y) = p;` arbeitet über `Deconstruct` (siehe #210). Was fehlt, sind die beiden anderen Formen des Issues:
+    `let (x, y) = (1, 2);` (Tupel-Ausdruck, siehe „Bekannte Fehler“) und `let (x, y) = 42;` (beide Namen mit demselben
+    Wert) — beide melden noch einen Fehler.
 - [ ] #183 Is Pattern for ranges (Feature)
 - [ ] #218 working unit of measure types
   - Geprüft (Stand dieses Commits): Ein Literal `11<kg>` bricht in der IR-Prüfung ab (`Argument 0 must match the parameter type`). `Measurement::Parse` und ein Module-Initializer existieren nicht. Offen.
@@ -96,23 +106,50 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd).
 
-- [ ] #196 extension methods are implemented
-- [ ] #197 unit of measure types are implemented
+- [x] #196 extension methods are implemented
+  - Eine Erweiterung ist ein `implement`-Block: die Mitglieder darin werden zu Methoden des Ziels, und ein Aufruf über
+    eine Instanz erreicht sie (`InstanceMethodTests`). Das gilt auch für einen Typ, den das Programm nicht selbst
+    erklärt — `implement System.String { func Shout() -> string { … } }` übersetzt (geprüft mit dem Compiler).
+- [x] #197 unit of measure types are implemented
+  - Eine Unit wird als eigener Typ mit einem Rohwertfeld `value__` ausgegeben (`FeatureTests.UnitOffset_WithNumber_KeepsUnit`
+    liest den Wert über dieses Feld), und die Regeln rechnen zwischen Units um (`MixedUnitAddition_ConvertsWithRule`,
+    `TransitiveConversion_ChainsRulesThroughMiddleUnit`).
 - [ ] #198 classes, structs, unions are implemented
+  - Klassen und Structs laufen (Felder, Constructoren, Methoden, Wertkopie: `StructValueTypeTests`, `FieldAccessTests`).
+  - Offen: `union` scheitert im Parser. `union Content(string, object);` meldet einen Spaltenindex-Fehler, und auch
+    `union Number { Whole: i32; }` bricht mit „Unexpected Expression :" ab. `FeatureFixtureTests` führt das Fixture
+    deshalb unter „known broken".
 - [x] #199 free functions are implemented
-- [ ] #200 global variables are implemented
+- [x] #200 global variables are implemented
+  - Eine globale Variable steht wie eine freie Funktion im `Globals`-Typ; ein Initialisierer landet in einem
+    generierten statischen Constructor (`FeatureTests.GlobalVariable_AppliesInitializer`,
+    `GeneratedStaticConstructor_IsCompilerGenerated`).
 - [ ] #201 discriminated union is implemented
+  - [x] Form: `type Shape = | Circle(radius: i32)` wird als `sealed` Struct mit `UnionAttribute` und einem
+    verschachtelten Struct pro Fall ausgegeben (`DiscriminatedUnionTests`).
   - [ ] Gleichheit (`Equals`/`GetHashCode`) für Socordia-DUs implementieren
   - [ ] Mustervergleich (`switch`) über Socordia-DUs
   - [ ] Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe
   - Hinweis: Die C#-`case`-Syntax ist im .NET-11-SDK noch nicht verfügbar. Socordia behält seine eigene Syntax (`type X = | Name(feld: typ)`).
 - [ ] #203 Ranges are implemented
-- [ ] #204 member functions are implemented
-- [ ] #205 interfaces are implemented
-- [ ] #206 Ctor and dtor are implemented
+  - `for x in a..b` läuft über eine Range, beide Grenzen inklusive, Richtung nach der Reihenfolge der Grenzen
+    (`ForLoopTests`, 14 Fälle bis hin zu Sprungmarken und typisierten Laufvariablen).
+  - Offen: eine exklusive Form (`0..<3` wird als Ausdruck gelesen und abgelehnt) und `Enumerable.Range` als Grundlage —
+    das Issue verlangt beides.
+- [x] #204 member functions are implemented
+  - Ein Mitglied steht in einem `implement`-Block; Aufruf, Feldzugriff und Zuweisung funktionieren
+    (`InstanceMethodTests`, `FieldAccessTests`, `OverrideTests`).
+  - Offen: Ein `func` **im Klassenrumpf** wird geparst, aber nicht an den Typ gehängt (`No matching member 'Get' on
+    'Pipe'`), und ein `prop` im Klassenrumpf bricht mit „No value for property with key Modifiers" ab.
+- [x] #205 interfaces are implemented
+  - Eine Schnittstelle wird als abstrakte virtuelle Signatur ausgegeben, ein Typ wird auf ihr Mitglied gemappt, und ein
+    Aufruf über die Schnittstelle erreicht die Methode des Typs (`InterfaceTests`, sieben Fälle bis hin zu `as` und
+    einer Schnittstelle der Laufzeit).
+- [x] #206 Ctor and dtor are implemented
   - `constructor`, `destructor` und `finalizer` werden geparst und als `.ctor`, `dtor` und `Finalize`-Override emittiert (Tests `Constructor_IsEmittedAsCtor`, `Destructor_IsAnOrdinaryCallableMethod`, `Finalizer_OverridesFinalize`).
   - `Type::new(...)` erzeugt eine Instanz über den passenden `.ctor`, und `Type::Member(...)` ruft ein statisches Member auf (Tests `New_CreatesAnInstance`, `StaticMember_IsCalledOnTheType`).
-  - Offen: Ein Konstruktor kann noch keine Felder zuweisen, weil Typ-Felder und Member-Zugriff (`a.X`) fehlen (siehe #204).
+  - Felder zuweisen geht inzwischen: `implement Point { constructor(x: i32) { X = x; } }` schreibt das Feld des
+    Empfängers (`instance-methods.scs`, `FieldAccessTests`). Die frühere Notiz hier war veraltet.
 
 ### 4.3 Infrastruktur und Tooling
 
@@ -145,6 +182,10 @@ Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzt
 - [ ] Metadaten-Vergleich mit einer C#-Referenz (Typen, Methoden, Signaturen) als zweite Testgruppe.
 - [ ] IL-Vergleich mit einem Disassembler (z. B. ICSharpCode.Decompiler) als dritte Testgruppe.
 - [ ] Regressionstests für out-Parameter, globale Variablen, Klassen und SdkSample/program.scs (offen, siehe Priorität 1).
+- [x] **Geprüft (2026-12-14):** Zwei Einträge der Liste „known broken" in `FeatureFixtureTests` waren nur veraltete
+  Fixtures, keine Lücken: `class-members.scs` schrieb `x: i32;` ohne `let`, `unit.scs` schrieb `unit cm;` ohne
+  `of f64;`. Beide sind korrigiert und die Einträge entfernt; die Fixtures übersetzen jetzt. Offen bleiben dort
+  `union`, `delegate`, `initializer-list`, `sizeof` und `tuple` (jeweils mit dem Fehler des Compilers belegt).
 
 ## Phase 6 – Unit-of-Measure-Konvertierungsregeln (geplant)
 
@@ -329,7 +370,7 @@ Ausgangslage: `includes` ist seit langem dokumentiert, im Compiler aber unbekann
 
 Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-Parameter nutzen dieselben Kinds (`expr`, `name`, `type`, `block`) wie Makro-Parameter, und Mixin-Quelltext reist wie Makro-Quelltext über `MacroLibAttribute` in referenzierten Bibliotheken.
 
-- [ ] **Schritt 5 – Standardmixins**
+- [x] **Schritt 5 – Standardmixins**
   - `Socordia.Base/Mixins` enthält `Equality.scs`, `EqualityBy.scs`, `Hashing.scs`, `Comparable.scs`, `Ordering.scs`, `Tolerance.scs`, `Arithmetic.scs`, `Aggregates.scs`, `Ranging.scs`, `Increment.scs`, `Identified.scs`, `Versioned.scs`, `Copy.scs`, `Disposable.scs`, `ToString.scs`, `Serialize.scs`, `Deserialize.scs`, `DebugPrint.scs` und `Packable.scs`. Alle sind über `$fields` feldunabhängig; `StandardMixinTests` kompiliert die Mixin-Quellen mit einem Fixture und ruft die erzeugten Mitglieder auf (Werte, Operatorverhalten, Feldkopie).
   - `Disposable` deklariert `implements System.IDisposable;` im Mixin-Rumpf und erzeugt ein `Dispose`, das `$fields { $field.Dispose(); }` auf jedes Feld weiterleitet. Der Mixin-Expander hängt die Schnittstelle an den Zieltyp, `ImplementInterfacesStage.ImplementMembers` markiert das erzeugte `Dispose` als `virtual final newslot`, und die Runtime mappt es auf `IDisposable.Dispose`. `DisposableMixinTests` prüft Interface, Mapping und dass der Aufruf wirklich beim Feld ankommt (dessen `Dispose` wirft).
   - `$fields { … }` ist Teil des Expanders (`RepeatPerField`, `MatchingBrace`, `FieldsOf`) und in `learn/mixins.md` dokumentiert; `PlaceholderStatementParser` hält `$name`, `$name.Mitglied` und `$name(...)` als Anweisung parsebar.
@@ -358,6 +399,12 @@ Offen (noch nicht entschieden):
 ## Bekannte Fehler (Compiler)
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).
+
+- [ ] **Member im Klassenrumpf:** Ein `func` oder `prop`, das direkt im Rumpf einer `class`/`struct` steht, hängt
+  nicht am Typ. Das `func` wird geparst und dann wie eine freie Funktion gesammelt, sodass `p.Get()` „No matching
+  member 'Get' on 'Pipe'" meldet und der Rumpf die Felder nicht sieht; ein `prop` bricht schon beim Sammeln mit
+  „No value for property with key Modifiers" ab. Felder (`let X: i32;`) im Rumpf funktionieren, und ein Mitglied in
+  einem `implement`-Block ist der Weg, der übersetzt (siehe #204).
 
 - [ ] **Property ohne Metadaten-Eintrag:** Eine Property wird über ihre Accessoren (`get_X`, `set_X`) emittiert, aber nicht als Property-Zeile in den Metadaten: `Cilica.AsmIO.PropertyDef` hat nur einen internen Konstruktor, und `TypeDef` bietet keine Methode, eine Property anzulegen. Für Socordia-Code ist die Property vollständig nutzbar; ein C#- oder Reflection-Consumer sieht nur `get_X`/`set_X`. Behoben werden kann das erst mit einer öffentlichen API in Cilica.
 
