@@ -98,6 +98,14 @@ Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzt
 
 - [ ] #202 vs code extension is ported to new ast (betrifft VSCode-Extension)
 - [ ] #214 All nodes have their source location saved
+  - Deklarationen aus dem Quelltext tragen ihren Span: Parameter, Typ-Mitglieder, Enum- und Bitfeld-Mitglieder
+    (gesetzt in `TypeMemberParser.Parse` und in beiden Formen von `ParsingHelpers.ParseSeperated`, Test
+    `SourceLocationTests.EveryDeclarationKnowsWhereItStands`).
+  - Der Sprachserver sucht den Namen eines Parameters jetzt in dessen eigenem Text statt durch die Signatur; vorher
+    hielt die Suche am Typnamen eines anderen Parameters (`ParameterNavigationTests`).
+  - Offen: Ausdrücke, Blöcke, Anweisungen und die meisten Typnamen haben weiterhin keinen Span. Synthetisierte
+    Knoten (Platzhalter für einen fehlenden Initialisierer, Accessoren einer Property) haben keinen Quelltext und
+    bleiben ohne Span.
 - [ ] #215 Compiler debugging options
 
 ## Hinweise

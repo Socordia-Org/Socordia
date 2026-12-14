@@ -68,7 +68,11 @@ internal static class ParsingHelpers
         var list = new List<TNode>();
         do
         {
-            list.Add((TNode)T.Parse(parser.Iterator, parser));
+            var startToken = parser.Iterator.Current;
+            var item = (TNode)T.Parse(parser.Iterator, parser);
+            parser.RecordSpan(item, startToken);
+
+            list.Add(item);
 
             if (parser.Iterator.IsMatch(seperator) && parser.Iterator.Peek(1).Type == terminator)
             {
@@ -101,7 +105,11 @@ internal static class ParsingHelpers
         var list = new List<TResult>();
         do
         {
-            list.Add(builder(parser));
+            var startToken = parser.Iterator.Current;
+            var item = builder(parser);
+            parser.RecordSpan(item, startToken);
+
+            list.Add(item);
 
             if (parser.Iterator.IsMatch(seperator) && parser.Iterator.Peek(1).Type == terminator)
             {

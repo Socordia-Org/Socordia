@@ -177,7 +177,7 @@ public sealed partial class Parser
 
     // Sets the node's span from its first token to the last consumed token. A node that already has a span keeps it.
     // Incomplete input can produce no node, so a null node is accepted and left alone.
-    private void RecordSpan(AstNode? node, Token startToken)
+    internal void RecordSpan(AstNode? node, Token startToken)
     {
         if (node is null || node.Span is not null || Iterator.Position == 0)
         {

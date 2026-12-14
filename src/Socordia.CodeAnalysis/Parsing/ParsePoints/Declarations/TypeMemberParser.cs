@@ -11,6 +11,8 @@ public sealed class TypeMemberParser : IParsePoint
 {
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
+        var startToken = iterator.Current;
+
         _ = AnnotationParser.TryParse(parser, out var annotations);
         _ = ModifierParser.TryParse(parser, out var modifiers);
 
@@ -65,6 +67,8 @@ public sealed class TypeMemberParser : IParsePoint
             member.Annotations.AddRange(annotations);
             member.Modifiers = modifiers;
         }
+
+        parser.RecordSpan(declaration, startToken);
 
         return declaration;
     }
