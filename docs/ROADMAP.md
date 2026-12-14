@@ -1,42 +1,10 @@
-  - Stand nach unit_group-Arbeit: Einheiten in Socordia.Base (SI) sind mit Gruppen verknüpft; Gruppen als Typ und Umrechnung auf die Basiseinheit laufen (Test `UnitGroup_ConvertsToBaseUnit`). Das Issue selbst bleibt offen, bis `Measurement::Parse` und der Module-Initializer umgesetzt sind.
 # Socordia – Roadmap
 
-Stand: 2026-12-14 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (18 offen) und den Projektdateien der geklonten Repos.
+Stand: 2026-12-14 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (8 offen) und den Projektdateien der geklonten Repos.
 
-Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, socordia-templates, socordia-org.github.io, Proposals) haben **keine offenen Issues**. Sie werden in den Phasen 2 und 3 nur für Upgrades berücksichtigt.
+Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, socordia-templates, socordia-org.github.io, Proposals) haben **keine offenen Issues**. Die Upgrades dieser Repos (Zielframework, NuGet-Pakete) sind abgeschlossen und in [implemented.md](./implemented.md) dokumentiert.
 
 ---
-
-## Phase 2 – Dependency-Update und Upgrade auf .NET 11 (abgeschlossen)
-
-Ziel: alle Projekte auf **net11.0** und alle NuGet-Pakete auf den aktuellen stabilen Stand. Cilica braucht .NET 10+, deshalb ist dieser Schritt Voraussetzung für Phase 3.
-
-### 2.1 Hartkodierte Zielframeworks (abgeschlossen)
-
-Alle Projekte der Organisation stehen auf net11.0, auch `socordia-templates`; die Liste steht in
-[implemented.md](./implemented.md#21-hartkodierte-zielframeworks-aus-roadmapmd-abgeschlossen).
-
-### 2.2 NuGet-Pakete (abgeschlossen)
-
-Zentrales Package-Management, entfernte Legacy-Pakete, gepinnte Versionen und Dependabot stehen in
-[implemented.md](./implemented.md#22-nuget-pakete-aus-roadmapmd-abgeschlossen).
-
-### 2.3 Vorgehen
-
-1. Zielframework der Projekte auf net11.0 setzen (`Directory.Build.props` oder `Version.props` als zentrale Stelle nutzen, falls möglich).
-2. Pakete aktualisieren, Legacy-Pakete entfernen.
-3. `dotnet build` für Socordia (`Source\Backlang-Compiler.sln`), VSCode-Extension (`LSP\LSP-Server.sln`) und socordia-templates.
-4. `dotnet test` für `TestProject1`.
-5. Tests grün, dann Phase 3.
-
-Tipp: die Skill `dotnet-net11-upgrade` und `dependency-update` beschreiben diese Schritte im Detail (siehe `.github/skills/`).
-
-## Phase 3 – Distil durch Cilica ersetzen (nach Phase 1 und 2)
-
-Entscheidung siehe [ADR 0001](adr/0001-replace-distil-with-cilica.md).
-
-- [ ] Optimierung auf betroffene Methoden beschränken (offen: Optimierungsstufen werden derzeit für die gesamte Ausgabe angewendet)
-- [ ] Build in Release-Modus prüfen und Laufzeitverhalten der optimierten Ausgabe mit Tests validieren (offen)
 
 ## Phase 4 – Offene Issues (Socordia-Org/Socordia)
 
@@ -50,6 +18,7 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
     Wert) — beide melden noch einen Fehler.
 - [ ] #183 Is Pattern for ranges (Feature)
 - [ ] #218 working unit of measure types
+  - Stand nach unit_group-Arbeit: Einheiten in Socordia.Base (SI) sind mit Gruppen verknüpft; Gruppen als Typ und Umrechnung auf die Basiseinheit laufen (Test `UnitGroup_ConvertsToBaseUnit`). Das Issue selbst bleibt offen, bis `Measurement::Parse` und der Module-Initializer umgesetzt sind.
   - Geprüft (Stand dieses Commits): Ein Literal `11<kg>` bricht in der IR-Prüfung ab (`Argument 0 must match the parameter type`). `Measurement::Parse` und ein Module-Initializer existieren nicht. Offen.
   - Ursachenanalyse: Der Typ der Einheit (CollectUnitsListener) und der .ctor(this, value) sind konsistent (beide valueType aus node.Type). CreateUnitLiteral ruft unit.FindMethod(".ctor") ohne Überladungsprüfung auf und konvertiert den Wert mit ConvertInst nach valueField.Type. Der fehlschlagende Aufruf ist noch nicht im IR isoliert; das ist der nächste Schritt.
   - Noch offen: Parse-Symbol pro Einheit, Registrierung im Module-Initializer, Measurement::Parse.

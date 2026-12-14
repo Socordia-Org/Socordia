@@ -79,12 +79,14 @@ Die Punkte aus den Roadmaps, die umgesetzt sind. Sie stehen hier, damit die Road
 - [x] Verifiziert (Branch `feature/new-backend-sdk` ausgecheckt, .NET-11-SDK vorhanden): `dotnet build src/Socordia.sln` läuft erfolgreich durch (Exit 0, nur Warnungen).
 - [x] **Bekannter Fehler (behoben):** `src/TestProject1` referenziert jetzt `Socordia.CodeAnalysis` statt des Backlang-Stands in `Source/`. Das Projekt ist noch nicht in `Socordia.sln` eingebunden, die Tests sind daher noch nicht ausgeführt.
 
-### Phase 3 – Distil durch Cilica ersetzen (nach Phase 1 und 2)
+### Phase 3 – Distil durch Cilica ersetzen (abgeschlossen, aus ROADMAP.md)
 
 - [x] Abhängigkeit identifiziert (DistIL.Core, direkt und transitiv über LanguageSdk.Templates.Core)
 - [x] `Cilica.Core` 0.20.8-preview eingebunden (fest gepinnt). `Cilica.OptimizerTask` nicht genutzt.
-
 - [x] Skill `cilica-optimizer` angewendet
+- [x] Alle Paketverweise stehen auf `Cilica.Core`: `SocordiaC`, `Socordia.CodeAnalysis`, `Socordia.Build.Tasks`;
+  DistIL ist nirgends mehr referenziert. Entscheidung siehe [ADR 0001](./adr/0001-replace-distil-with-cilica.md).
+
 
 ### Phase 4 – Offene Issues (Socordia-Org/Socordia)
 
@@ -113,6 +115,12 @@ Die Punkte aus den Roadmaps, die umgesetzt sind. Sie stehen hier, damit die Road
 
 - [x] Sicherheitswarnungen NU1903 für Microsoft.Build.Tasks.Core und Microsoft.Build.Utilities.Core behoben. Eingebunden ist 18.13.1, dotnet list package --vulnerable meldet für Socordia.Sdk keine verwundbaren Pakete mehr.
 - Ziel-Frameworks: src/Directory.Build.props und TestProject1 setzen net11.0.
+
+## Phase 2 – Dependency-Update und Upgrade auf .NET 11 (abgeschlossen)
+
+Alle Projekte der Organisation stehen auf net11.0, alle NuGet-Pakete werden zentral verwaltet,
+Legacy-Pakete sind entfernt und Dependabot ist eingerichtet. Vorgehen wie in der Roadmap beschrieben:
+Zielframework setzen, Pakete aktualisieren, bauen, testen — alles erledigt.
 
 ### 2.1 Hartkodierte Zielframeworks (abgeschlossen)
 
