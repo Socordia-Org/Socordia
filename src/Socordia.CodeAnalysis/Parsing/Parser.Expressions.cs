@@ -405,7 +405,10 @@ public sealed partial class Parser
 
             var (units, operators) = UnitExpressionParser.Parse(Iterator);
 
-            result = SyntaxTree.Unit(result, ParsingUtils.CompositeUnitName(units, operators));
+            // The canonical name is what the type lookup uses; the written name keeps the case of a prefix for the
+            // prefix automation (`kW` would otherwise read as `KW`, the same as `kW` and `MW`).
+            result = SyntaxTree.Unit(result, ParsingUtils.CompositeUnitName(units, operators),
+                ParsingUtils.WrittenUnitName(units, operators));
 
             Iterator.Match(TokenType.GreaterThan);
         }

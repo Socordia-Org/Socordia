@@ -1,0 +1,9 @@
+// `kW` and `kwatt` would both be the type `KiloWatt`, because the written-out unit of `watt` is `Watt`. Two families
+// that build one name are a conflict, not a merge.
+unit_group power of f64 { W; } prefixed
+unit_group watts of f64 { watt; } prefixed
+
+unit W of f64;
+unit watt of f64;
+
+func main() { let a = 1<kW>; let b = 1<kwatt>; }

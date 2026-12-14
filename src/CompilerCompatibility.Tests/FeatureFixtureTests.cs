@@ -66,6 +66,7 @@ public class FeatureFixtureTests
         ["DelegateDeclarationParser"] = "delegate",
         ["UnionDeclarationParser"] = "union",
         ["UnitDeclarationParser"] = "unit",
+        ["UnitGroupDeclarationParser"] = "unit-prefix",
         ["FunctionDefinitionParser"] = "func-params-default",
         ["RulesForDeclarationParser"] = "rules-for",
         ["VariableStatementParser"] = "global-let",

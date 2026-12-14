@@ -34,4 +34,41 @@ public class UnitTests : ParserTestBase
         var literal = (UnitLiteral)variable.Initializer;
         Assert.AreEqual("Km_Per_H", literal.Unit);
     }
+
+    // `prefixed` switches the prefix automation on for the group. It is a contextual word after the list, so it can
+    // still be used as an ordinary name elsewhere.
+    [TestMethod]
+    public void Group_WithPrefixed_IsMarked()
+    {
+        var (node, errors) = ParseAndGetNode("unit_group power of f64 { W; kW; } prefixed");
+
+        Assert.AreEqual(0, errors.Count);
+        var group = (UnitGroupDeclaration)node;
+        Assert.IsTrue(group.Prefixed);
+        CollectionAssert.AreEqual(new List<string> { "W", "kW" }, group.Units);
+    }
+
+    [TestMethod]
+    public void Group_WithoutPrefixed_IsNotPrefixed()
+    {
+        var (node, errors) = ParseAndGetNode("unit_group luminosity of f64 { cd; }");
+
+        Assert.AreEqual(0, errors.Count);
+        Assert.IsFalse(((UnitGroupDeclaration)node).Prefixed);
+    }
+
+    // The written unit keeps the case of its prefix: the canonical name Pascal-cases it, so `mW` and `MW` would be one
+    // name, and the prefix automation needs the written form.
+    [TestMethod]
+    public void UnitLiteral_KeepsTheWrittenName()
+    {
+        var (node, errors) = ParseAndGetNodesInFunction("func test() { let x = 1<mW>; }");
+
+        Assert.AreEqual(0, errors.Count);
+        var variable = (VariableStatement)((FunctionDefinition)node).Body!.Children.First;
+        var literal = (UnitLiteral)variable.Initializer;
+
+        Assert.AreEqual("MW", literal.Unit);
+        Assert.AreEqual("mW", literal.WrittenUnit);
+    }
 }

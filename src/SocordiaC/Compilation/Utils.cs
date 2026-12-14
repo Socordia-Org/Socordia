@@ -84,7 +84,12 @@ public static partial class Utils
     {
         if (node is UnitTypeName unitTypeName)
         {
-            var unitType = GetTypeFromNodeImpl(unitTypeName.Unit, containingType) as TypeDef;
+            // The declared unit (`unit cm` is `Cm`) or the one the prefix pass built (`unit kW` is `KiloWatt`).
+            var unitType = GetTypeFromNodeImpl(unitTypeName.Unit, containingType) as TypeDef
+                           ?? FindPrefixedUnit(unitTypeName, unitTypeName.WrittenUnit,
+                               name => containingType.Module.FindType(containingType.Namespace, name)
+                                       ?? FindInModuleByName(containingType.Module, name)
+                                       ?? FindInReferences(containingType.Module, unitTypeName, name));
             if (unitType == null)
             {
                 return null;
@@ -300,6 +305,11 @@ public static partial class Utils
     public static IEnumerable<string> ReferenceNamespacesFor(ModuleDef module) => ReferenceNamespaces;
 
 
+    // The namespace the document of a node declares, or the root namespace when it declares none. A type a pass
+    // creates for a name of the document belongs there, so every use of the name in the document finds it.
+    public static string DocumentNamespaceOf(Driver driver, AstNode node) =>
+        ModuleNamespaceOf(node) ?? driver.Settings.RootNamespace;
+
     // A type of another namespace of the same compilation, such as an interface of the base library.
     private static TypeDef? FindInModuleByName(ModuleDef module, string name) =>
         module.TypeDefs.FirstOrDefault(type => type.Name == name);
@@ -326,6 +336,35 @@ public static partial class Utils
 
     public static TypeDef? FindInReferencesPublic(ModuleDef module, AstNode node, string name) =>
         FindInReferences(module, node, name);
+
+    // A name that carries a prefix: `kW` is the unit `KiloWatt` the prefix pass built. The caller looks the written
+    // name up plainly first, so a declared unit always wins over the one the prefix builds.
+    private static TypeDef? FindPrefixedUnit(AstNode node, string unitName, Func<string, TypeDef?> findType)
+    {
+        if (!UnitPrefixes.TryDecompose(unitName, out var prefix, out var rest))
+        {
+            return null;
+        }
+
+        return findType(UnitPrefixes.PrefixedTypeName(prefix, rest)) is { } type && type.IsUnitType() ? type : null;
+    }
+
+    // The type a unit type name stands for, in a module whose types are collected from declarations.
+    private static TypeDef? FindUnitType(ModuleDef module, AstNode node, string writtenName) =>
+        FindSimpleType(module, node, writtenName)
+        ?? FindPrefixedUnit(node, writtenName, candidate => FindSimpleType(module, node, candidate));
+
+    // A type of the module or of a reference, looked up the way a type name is looked up at this point: in the root
+    // namespace, in the namespace of the document, anywhere in the module, then in the imported references.
+    private static TypeDef? FindSimpleType(ModuleDef module, AstNode node, string name)
+    {
+        name = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(name));
+
+        return module.FindType(RootNamespace, name)
+               ?? FindInModuleNamespace(module, node, name)
+               ?? FindInModuleByName(module, name)
+               ?? FindInReferences(module, node, name);
+    }
 
     private static TypeDef? FindInReferences(ModuleDef module, AstNode node, string name)
     {
@@ -365,13 +404,8 @@ public static partial class Utils
 
         if (node is SimpleTypeName declared)
         {
-            // Units are created with ToPascalCase, so look them up the same way.
-            var name = ParsingUtils.ToPascalCase(declared.Name);
-            var declaredType = module.FindType(RootNamespace, name)
-                ?? FindInModuleNamespace(module, node, name)
-                ?? FindInModuleByName(module, name)
-                ?? FindInReferences(module, node, name);
-            if (declaredType != null)
+            // Units are created with ToPascalCase, so the name is looked up the same way.
+            if (FindSimpleType(module, node, declared.Name) is { } declaredType)
             {
                 return declaredType;
             }
@@ -379,7 +413,9 @@ public static partial class Utils
 
         if (node is UnitTypeName unitTypeName)
         {
-            return GetTypeFromNode(unitTypeName.Unit, module);
+            // The declared unit (`unit cm` is `Cm`) or the one the prefix pass built (`unit kW` is `KiloWatt`).
+            return FindUnitType(module, unitTypeName, unitTypeName.WrittenUnit)
+                   ?? throw new Exception($"cannot get type {node} from node");
         }
 
         if (node is QualifiedTypeName qname)
@@ -466,6 +502,11 @@ public static partial class Utils
 
         return attribs.Any(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "MeasureAttribute" });
     }
+
+    // Whether a prefix may be put on this unit: its group is `prefixed`, which the listener emits as an annotation, so
+    // the answer also holds for a unit of a referenced library.
+    public static bool AcceptsUnitPrefixes(this TypeDef type) =>
+        type.GetCustomAttribs().Any(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "PrefixedAttribute" });
 
     public static FieldAttributes GetFieldModifiers(ParameterDeclaration parameter)
     {

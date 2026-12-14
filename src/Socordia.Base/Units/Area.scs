@@ -2,6 +2,11 @@ module Socordia.Base.Units;
 
 // Area units. The superscript is only how the name is read: `m²` and `m2` are the same unit, and the type that
 // carries it is named `M2`.
+//
+// The group is deliberately not `prefixed`: a prefix on a square would scale the square, not the side, so `cm²` is
+// 10^-4 m² and not 10^-2 m². The squared units keep their own declarations.
+unit_group area of f64 { m²; mm²; cm²; dm²; km²; ha; acre; inch²; ft²; yd²; }
+
 unit mm² of f64;
 unit cm² of f64;
 unit m² of f64;
@@ -15,6 +20,7 @@ rules for m² {
     to km²(x: unit m²): unit km² { return x / 1000000; }
     from km²(x: unit km²): unit m² { return x * 1000000; }
 }
+
 // Square decimetre, hectare, acre and the imperial squares. The base of the family stays `m²`.
 unit dm² of f64;
 unit ha of f64;

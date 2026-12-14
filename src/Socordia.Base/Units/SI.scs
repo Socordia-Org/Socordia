@@ -1,41 +1,34 @@
 module Socordia.Base.Units;
 
-// SI base units and the derived units that belong to each physical quantity. The first unit of a group is its base
+// The SI units and the derived units that belong to each physical quantity. The first unit of a group is its base
 // unit, and every other unit in the group converts to it through the rules below.
+//
+// A group is `prefixed`: a name that starts with one of the prefixes (k, M, G, T, m, c, d, n) and continues with a
+// member of the group needs no declaration. `kW` is `KiloWatt`, `mA` is `MilliAmpere`, and the compiler builds the
+// type and both conversion rules from the factor of the prefix. The type name is written out, so `mW` and `MW` stay
+// apart: they are `MilliWatt` and `MegaWatt`.
 
-unit_group current of f64 { A; mA; kA; }
-unit_group temperature of f64 { K; mK; degC; F; }
-unit_group amount of f64 { mol; mmol; kmol; }
+unit_group current of f64 { A; } prefixed
+unit_group temperature of f64 { K; degC; F; } prefixed
+unit_group amount of f64 { mol; } prefixed
 unit_group luminosity of f64 { cd; }
-unit_group frequency of f64 { Hz; kHz; MHz; GHz; }
-unit_group force of f64 { N; kN; }
-unit_group energy of f64 { J; kJ; MJ; }
-unit_group power of f64 { W; kW; MW; }
-unit_group pressure of f64 { Pa; kPa; MPa; bar; }
-unit_group voltage of f64 { V; mV; kV; }
-unit_group resistance of f64 { ohm; kohm; Mohm; }
-unit_group charge of f64 { C; mC; }
+unit_group frequency of f64 { Hz; } prefixed
+unit_group force of f64 { N; } prefixed
+unit_group energy of f64 { J; Wh; cal; } prefixed
+unit_group power of f64 { W; } prefixed
+unit_group pressure of f64 { Pa; bar; hPa; atm; psi; torr; } prefixed
+unit_group voltage of f64 { V; } prefixed
+unit_group resistance of f64 { ohm; } prefixed
+unit_group charge of f64 { C; Ah; } prefixed
 
 unit A of f64;
-unit mA of f64;
-unit kA of f64;
-
-rules for A {
-    to mA(x: unit A): unit mA { return x * 1000; }
-    from mA(x: unit mA): unit A { return x / 1000; }
-    to kA(x: unit A): unit kA { return x / 1000; }
-    from kA(x: unit kA): unit A { return x * 1000; }
-}
 
 unit K of f64;
-unit mK of f64;
 unit degC of f64;
 unit F of f64;
 
 // Celsius and Fahrenheit are offset scales, so their conversions add or subtract instead of multiplying.
 rules for K {
-    to mK(x: unit K): unit mK { return x * 1000; }
-    from mK(x: unit mK): unit K { return x / 1000; }
     to degC(x: unit K): unit degC { return x - 273.15; }
     from degC(x: unit degC): unit K { return x + 273.15; }
     to F(x: unit K): unit F { return (x - 273.15) * 9 / 5 + 32; }
@@ -43,145 +36,39 @@ rules for K {
 }
 
 unit mol of f64;
-unit mmol of f64;
-unit kmol of f64;
-
-rules for mol {
-    to mmol(x: unit mol): unit mmol { return x * 1000; }
-    from mmol(x: unit mmol): unit mol { return x / 1000; }
-    to kmol(x: unit mol): unit kmol { return x / 1000; }
-    from kmol(x: unit kmol): unit mol { return x * 1000; }
-}
 
 unit cd of f64;
 
 unit Hz of f64;
-unit kHz of f64;
-unit MHz of f64;
-unit GHz of f64;
-
-rules for Hz {
-    to kHz(x: unit Hz): unit kHz { return x / 1000; }
-    from kHz(x: unit kHz): unit Hz { return x * 1000; }
-    to MHz(x: unit Hz): unit MHz { return x / 1000000; }
-    from MHz(x: unit MHz): unit Hz { return x * 1000000; }
-    to GHz(x: unit Hz): unit GHz { return x / 1000000000; }
-    from GHz(x: unit GHz): unit Hz { return x * 1000000000; }
-}
 
 unit N of f64;
-unit kN of f64;
-
-rules for N {
-    to kN(x: unit N): unit kN { return x / 1000; }
-    from kN(x: unit kN): unit N { return x * 1000; }
-}
 
 unit J of f64;
-unit kJ of f64;
-unit MJ of f64;
-
-rules for J {
-    to kJ(x: unit J): unit kJ { return x / 1000; }
-    from kJ(x: unit kJ): unit J { return x * 1000; }
-    to MJ(x: unit J): unit MJ { return x / 1000000; }
-    from MJ(x: unit MJ): unit J { return x * 1000000; }
-}
 
 unit W of f64;
-unit kW of f64;
-unit MW of f64;
-
-rules for W {
-    to kW(x: unit W): unit kW { return x / 1000; }
-    from kW(x: unit kW): unit W { return x * 1000; }
-    to MW(x: unit W): unit MW { return x / 1000000; }
-    from MW(x: unit MW): unit W { return x * 1000000; }
-}
 
 unit Pa of f64;
-unit kPa of f64;
-unit MPa of f64;
 unit bar of f64;
 
-rules for Pa {
-    to kPa(x: unit Pa): unit kPa { return x / 1000; }
-    from kPa(x: unit kPa): unit Pa { return x * 1000; }
-    to MPa(x: unit Pa): unit MPa { return x / 1000000; }
-    from MPa(x: unit MPa): unit Pa { return x * 1000000; }
-    to bar(x: unit Pa): unit bar { return x / 100000; }
-    from bar(x: unit bar): unit Pa { return x * 100000; }
-}
-
 unit V of f64;
-unit mV of f64;
-unit kV of f64;
-
-rules for V {
-    to mV(x: unit V): unit mV { return x * 1000; }
-    from mV(x: unit mV): unit V { return x / 1000; }
-    to kV(x: unit V): unit kV { return x / 1000; }
-    from kV(x: unit kV): unit V { return x * 1000; }
-}
 
 unit ohm of f64;
-unit kohm of f64;
-unit Mohm of f64;
-
-rules for ohm {
-    to kohm(x: unit ohm): unit kohm { return x / 1000; }
-    from kohm(x: unit kohm): unit ohm { return x * 1000; }
-    to Mohm(x: unit ohm): unit Mohm { return x / 1000000; }
-    from Mohm(x: unit Mohm): unit ohm { return x * 1000000; }
-}
 
 unit C of f64;
-unit mC of f64;
 
-rules for C {
-    to mC(x: unit C): unit mC { return x * 1000; }
-    from mC(x: unit mC): unit C { return x / 1000; }
-}
-
-
-func main() {
-    let x: unit A = 1.0<A>;
-    let y: unit mA = 1000.0<mA>;
-    let z: unit kA = 0.001<kA>;
-
-    #assert(x == y);
-    #assert(x == z);
-    #todo("Add more unit tests for the other units.");
-}
-// Further units of the families above. Each block adds the units of one family to its base unit.
-unit nA of f64;
-unit degR of f64;
-unit rpm of f64;
-unit millinewton of f64;
-unit meganewton of f64;
-unit dyn of f64;
-unit lbf of f64;
+// Further units of the families above. `Ah` and `Wh` are members of their group, so a prefix reaches them as well:
+// `mAh` is `MilliAmpereHour` and `kWh` is `KiloWattHour`, and their own rule carries the step to the base unit.
 unit Wh of f64;
-unit kWh of f64;
 unit cal of f64;
-unit kcal of f64;
-unit GJ of f64;
-unit milliwatt of f64;
-unit GW of f64;
 unit hPa of f64;
-unit mbar of f64;
 unit atm of f64;
 unit psi of f64;
 unit torr of f64;
-unit nV of f64;
-unit milliohm of f64;
+unit degR of f64;
+unit rpm of f64;
+unit dyn of f64;
+unit lbf of f64;
 unit Ah of f64;
-unit mAh of f64;
-
-rules for A {
-    to nA(x: unit A): unit nA { return x * 1000000000; }
-    from nA(x: unit nA): unit A { return x / 1000000000; }
-}
 
 // Rankine has no offset: 1 K is 1.8 °R.
 rules for K {
@@ -195,10 +82,6 @@ rules for Hz {
 }
 
 rules for N {
-    to millinewton(x: unit N): unit millinewton { return x * 1000; }
-    from millinewton(x: unit millinewton): unit N { return x / 1000; }
-    to meganewton(x: unit N): unit meganewton { return x / 1000000; }
-    from meganewton(x: unit meganewton): unit N { return x * 1000000; }
     to dyn(x: unit N): unit dyn { return x * 100000; }
     from dyn(x: unit dyn): unit N { return x / 100000; }
     to lbf(x: unit N): unit lbf { return x / 4.4482216152605; }
@@ -208,28 +91,16 @@ rules for N {
 rules for J {
     to Wh(x: unit J): unit Wh { return x / 3600; }
     from Wh(x: unit Wh): unit J { return x * 3600; }
-    to kWh(x: unit J): unit kWh { return x / 3600000; }
-    from kWh(x: unit kWh): unit J { return x * 3600000; }
     to cal(x: unit J): unit cal { return x / 4.184; }
     from cal(x: unit cal): unit J { return x * 4.184; }
-    to kcal(x: unit J): unit kcal { return x / 4184; }
-    from kcal(x: unit kcal): unit J { return x * 4184; }
-    to GJ(x: unit J): unit GJ { return x / 1000000000; }
-    from GJ(x: unit GJ): unit J { return x * 1000000000; }
-}
-
-rules for W {
-    to milliwatt(x: unit W): unit milliwatt { return x * 1000; }
-    from milliwatt(x: unit milliwatt): unit W { return x / 1000; }
-    to GW(x: unit W): unit GW { return x / 1000000000; }
-    from GW(x: unit GW): unit W { return x * 1000000000; }
 }
 
 rules for Pa {
+    // `h` is no prefix of the automation, so the hectopascal keeps its own declaration.
     to hPa(x: unit Pa): unit hPa { return x / 100; }
     from hPa(x: unit hPa): unit Pa { return x * 100; }
-    to mbar(x: unit Pa): unit mbar { return x / 100; }
-    from mbar(x: unit mbar): unit Pa { return x * 100; }
+    to bar(x: unit Pa): unit bar { return x / 100000; }
+    from bar(x: unit bar): unit Pa { return x * 100000; }
     to atm(x: unit Pa): unit atm { return x / 101325; }
     from atm(x: unit atm): unit Pa { return x * 101325; }
     to psi(x: unit Pa): unit psi { return x / 6894.757293168361; }
@@ -238,19 +109,7 @@ rules for Pa {
     from torr(x: unit torr): unit Pa { return x * 133.32236842105263; }
 }
 
-rules for V {
-    to nV(x: unit V): unit nV { return x * 1000000000; }
-    from nV(x: unit nV): unit V { return x / 1000000000; }
-}
-
-rules for ohm {
-    to milliohm(x: unit ohm): unit milliohm { return x * 1000; }
-    from milliohm(x: unit milliohm): unit ohm { return x / 1000; }
-}
-
 rules for C {
     to Ah(x: unit C): unit Ah { return x / 3600; }
     from Ah(x: unit Ah): unit C { return x * 3600; }
-    to mAh(x: unit C): unit mAh { return x / 3.6; }
-    from mAh(x: unit mAh): unit C { return x * 3.6; }
 }

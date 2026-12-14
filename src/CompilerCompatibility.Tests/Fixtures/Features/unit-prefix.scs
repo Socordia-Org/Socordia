@@ -1,0 +1,23 @@
+// A prefixed unit needs no declaration of its own: `kW` is the prefix `k` and the unit `W`, and the compiler builds
+// the type `KiloWatt` and its rules from them. The type name is written out, so `mW` (MilliWatt) and `MW` (MegaWatt)
+// stay two units although a Pascal-cased raw name would make both `MW`.
+unit_group power of f64 { W; } prefixed
+
+unit W of f64;
+
+func kiloWattsInWatts(): unit W
+{
+    let kilowatts: unit kW = 2<kW>;
+    let watts: unit W = kilowatts;
+    return watts;
+}
+
+func wattsInKiloWatts(watts: unit W): unit kW
+{
+    let kilowatts: unit kW = watts;
+    return kilowatts;
+}
+
+func milliWatt(): unit mW { return 5<mW>; }
+
+func megaWatt(): unit MW { return 5<MW>; }

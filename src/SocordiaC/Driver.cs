@@ -29,6 +29,10 @@ public class Driver
     public List<CompilationUnit> Trees { get; set; } = [];
     public List<(FieldDef Field, Value Value)> GlobalInitializers { get; } = [];
 
+    // The units this compilation synthesized from prefixed names (`kW` as `KiloWatt`), and the ones whose group accepts
+    // a prefix. A compilation owns its own units, so two programs never see each other's.
+    public PrefixedUnits PrefixedUnits { get; } = new();
+
     // The methods annotated `@ModuleInitializer`, in the order they are declared. The module's initializer calls
     // them in that order; a module without any gets no initializer at all.
     public List<MethodDef> ModuleInitializers { get; } = [];
@@ -155,7 +159,12 @@ public class Driver
                 cfg.Add<MacroExpansionStage>();
                 cfg.Add<LoweringStage>();
                 cfg.Add<ValidationStage>();
+
+                // The units a prefixed name stands for are known before the types are collected, so a signature may
+                // name one. Their rules follow once the declared units exist, and before any body is compiled.
+                cfg.Add<CollectPrefixedUnitsStage>();
                 cfg.Add<CollectTypesStage>();
+                cfg.Add<EmitPrefixedUnitConversionsStage>();
 
                 // The interfaces are attached before the bodies are compiled, so a body that passes a value to an
                 // interface parameter already sees the interface. Attaching them only sets the list and the method

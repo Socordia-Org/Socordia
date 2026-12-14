@@ -1,30 +1,19 @@
 module Socordia.Base.Units;
 
-unit mm of f64;
-unit cm of f64;
+// The metre is the base of the length family. `mm`, `cm`, `dm` and `km` need no declaration: the group is `prefixed`,
+// so the compiler reads the prefix off the name and builds `MilliMetre`, `CentiMetre`, `DeciMetre` and `KiloMetre` with
+// their rules.
+unit_group length of f64 { m; inch; ft; yd; mi; nmi; AU; ly; pc; } prefixed
+
 unit m of f64;
-unit km of f64;
 
 // Astronomical lengths. One light year is the distance light travels in a Julian year (365.25 days), one parsec is
 // the distance at which one astronomical unit spans one arcsecond. Both hang off `m`, so the transitive search reaches
-// `km` and the rest of the family without rules of their own.
+// the rest of the family without rules of their own.
 unit ly of f64;
 unit pc of f64;
 
-rules for m {
-    to cm(x: unit m): unit cm { return x * 100; }
-    from cm(x: unit cm): unit m { return x / 100; }
-    to mm(x: unit m): unit mm { return x * 1000; }
-    from mm(x: unit mm): unit m { return x / 1000; }
-    to km(x: unit m): unit km { return x / 1000; }
-    from km(x: unit km): unit m { return x * 1000; }
-    to ly(x: unit m): unit ly { return x / 9460730472580800.0; }
-    from ly(x: unit ly): unit m { return x * 9460730472580800.0; }
-    to pc(x: unit m): unit pc { return x / 30856775814913673.0; }
-    from pc(x: unit pc): unit m { return x * 30856775814913673.0; }
-}
 // Everyday and imperial lengths, plus the astronomical unit. The base of the family stays `m`.
-unit dm of f64;
 unit inch of f64;
 unit ft of f64;
 unit yd of f64;
@@ -33,8 +22,6 @@ unit nmi of f64;
 unit AU of f64;
 
 rules for m {
-    to dm(x: unit m): unit dm { return x * 10; }
-    from dm(x: unit dm): unit m { return x / 10; }
     to inch(x: unit m): unit inch { return x / 0.0254; }
     from inch(x: unit inch): unit m { return x * 0.0254; }
     to ft(x: unit m): unit ft { return x / 0.3048; }
@@ -47,4 +34,8 @@ rules for m {
     from nmi(x: unit nmi): unit m { return x * 1852; }
     to AU(x: unit m): unit AU { return x / 149597870700.0; }
     from AU(x: unit AU): unit m { return x * 149597870700.0; }
+    to ly(x: unit m): unit ly { return x / 9460730472580800.0; }
+    from ly(x: unit ly): unit m { return x * 9460730472580800.0; }
+    to pc(x: unit m): unit pc { return x / 30856775814913673.0; }
+    from pc(x: unit pc): unit m { return x * 30856775814913673.0; }
 }

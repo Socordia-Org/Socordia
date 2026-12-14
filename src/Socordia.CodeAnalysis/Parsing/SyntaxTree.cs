@@ -158,9 +158,9 @@ public static class SyntaxTree
         return new WhileStatement(cond, body);
     }
 
-    public static AstNode Unit(AstNode value, string unit)
+    public static AstNode Unit(AstNode value, string unit, string? writtenUnit = null)
     {
-        return new UnitLiteral(value, unit);
+        return new UnitLiteral(value, unit, writtenUnit);
     }
 
     public static AstNode DoWhile(Block body, AstNode cond)

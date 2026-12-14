@@ -1,6 +1,11 @@
 module Socordia.Base.Units;
 
 // Volume units. Like the area units, they follow the length units: 1 m³ is 1000 dm³, 10^6 cm³ and 10^9 mm³.
+//
+// The group is `prefixed` for the litre, so `ml`, `cl` and `dl` need no declaration. The cubed units stay written out:
+// a prefix on a cube would scale the cube, not the side, so `cm³` is 10^-6 m³ and not 10^-2 m³.
+unit_group volume of f64 { m³; l; } prefixed
+
 unit mm³ of f64;
 unit cm³ of f64;
 unit dm³ of f64;
@@ -17,11 +22,9 @@ rules for m³ {
     to km³(x: unit m³): unit km³ { return x / 1000000000; }
     from km³(x: unit km³): unit m³ { return x * 1000000000; }
 }
-// Litre family and the imperial volumes. The base of the family stays `m³`.
+
+// The litre and the imperial volumes. The base of the family stays `m³`; the litre is a member, so a prefix reaches it.
 unit l of f64;
-unit ml of f64;
-unit cl of f64;
-unit dl of f64;
 unit hl of f64;
 unit inch³ of f64;
 unit ft³ of f64;
@@ -30,12 +33,7 @@ unit gallon of f64;
 rules for m³ {
     to l(x: unit m³): unit l { return x * 1000; }
     from l(x: unit l): unit m³ { return x / 1000; }
-    to ml(x: unit m³): unit ml { return x * 1000000; }
-    from ml(x: unit ml): unit m³ { return x / 1000000; }
-    to cl(x: unit m³): unit cl { return x * 100000; }
-    from cl(x: unit cl): unit m³ { return x / 100000; }
-    to dl(x: unit m³): unit dl { return x * 10000; }
-    from dl(x: unit dl): unit m³ { return x / 10000; }
+    // `h` is no prefix of the automation, so the hectolitre keeps its own declaration.
     to hl(x: unit m³): unit hl { return x * 10; }
     from hl(x: unit hl): unit m³ { return x / 10; }
     to inch³(x: unit m³): unit inch³ { return x / 0.000016387064; }

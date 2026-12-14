@@ -28,8 +28,11 @@ public sealed class TypeNameParser
         {
             var (units, operators) = UnitExpressionParser.Parse(iterator);
 
+            // The canonical name is what the type lookup uses; the written name keeps the case of a prefix for the
+            // prefix automation (`kW` would otherwise read as `KW`).
             // The span starts at `unit`, so tools can tell a unit type from the `unit` declaration keyword.
-            return new UnitTypeName(new SimpleTypeName(ParsingUtils.CompositeUnitName(units, operators)))
+            return new UnitTypeName(new SimpleTypeName(ParsingUtils.CompositeUnitName(units, operators)),
+                ParsingUtils.WrittenUnitName(units, operators))
             {
                 Span = (typeToken.Start, iterator.Prev.End)
             };

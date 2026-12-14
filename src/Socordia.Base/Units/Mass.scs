@@ -1,22 +1,24 @@
 module Socordia.Base.Units;
 
-unit g of f64;
+// The kilogram is the base of the mass family. `mg` needs no declaration: the group is `prefixed`, so the compiler
+// builds `MilliGram` and its rule from the name.
+unit_group mass of f64 { kg; g; lb; oz; } prefixed
+
 unit kg of f64;
+unit g of f64;
 
 rules for kg {
     to g(x: unit kg): unit g { return x * 1000; }
     from g(x: unit g): unit kg { return x / 1000; }
 }
 
-// Milligram, tonne and the imperial masses. The base of the family stays `kg`.
-unit mg of f64;
+// The tonne and the imperial masses. The base of the family stays `kg`. `t` is no prefix of the automation and `T` is
+// the tera prefix, so the tonne keeps its written-out name instead of a short `t`.
 unit tonne of f64;
 unit lb of f64;
 unit oz of f64;
 
 rules for kg {
-    to mg(x: unit kg): unit mg { return x * 1000000; }
-    from mg(x: unit mg): unit kg { return x / 1000000; }
     to tonne(x: unit kg): unit tonne { return x / 1000; }
     from tonne(x: unit tonne): unit kg { return x * 1000; }
     to lb(x: unit kg): unit lb { return x / 0.45359237; }

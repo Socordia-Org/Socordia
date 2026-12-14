@@ -1,15 +1,12 @@
 module Socordia.Base.Units;
 
-// Data sizes. The bit is the base of the family; `B` is the byte. The decimal and the binary prefixes stay apart, so
-// `kB` and `KiB` are never equal.
-unit_group data of f64 { bit; B; kB; MB; GB; TB; KiB; MiB; GiB; TiB; }
+// Data sizes. The bit is the base of the family; `B` is the byte. The decimal prefixes come from the prefix automation
+// (`kB` is `KiloByte`, `MB` is `MegaByte`), so the group is `prefixed`. The binary prefixes stay written out and are
+// never equal to the decimal ones: `KiB` is 1024 B, `kB` is 1000 B.
+unit_group data of f64 { bit; B; KiB; MiB; GiB; TiB; } prefixed
 
 unit bit of f64;
 unit B of f64;
-unit kB of f64;
-unit MB of f64;
-unit GB of f64;
-unit TB of f64;
 unit KiB of f64;
 unit MiB of f64;
 unit GiB of f64;
@@ -21,14 +18,6 @@ rules for bit {
 }
 
 rules for B {
-    to kB(x: unit B): unit kB { return x / 1000; }
-    from kB(x: unit kB): unit B { return x * 1000; }
-    to MB(x: unit B): unit MB { return x / 1000000; }
-    from MB(x: unit MB): unit B { return x * 1000000; }
-    to GB(x: unit B): unit GB { return x / 1000000000; }
-    from GB(x: unit GB): unit B { return x * 1000000000; }
-    to TB(x: unit B): unit TB { return x / 1000000000000.0; }
-    from TB(x: unit TB): unit B { return x * 1000000000000.0; }
     to KiB(x: unit B): unit KiB { return x / 1024; }
     from KiB(x: unit KiB): unit B { return x * 1024; }
     to MiB(x: unit B): unit MiB { return x / 1048576; }

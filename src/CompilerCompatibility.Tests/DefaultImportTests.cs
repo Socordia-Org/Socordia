@@ -91,6 +91,45 @@ public class DefaultImportTests
         Assert.True(File.Exists(dll));
     }
 
+    // A prefixed unit of the base library needs no declaration either. The prefixed unit is built in the consumer, and
+    // both of its rules reach the unit the library provides: `kW` converts to `W`, `kWh` through `Wh` to `J`.
+    [Fact]
+    public void BasePrefixedUnit_IsUsableAndConverts()
+    {
+        var program = Source("""
+            func twoKilowattsInWatts(): unit W { let kilowatts: unit kW = 2<kW>; let watts: unit W = kilowatts; return watts; }
+            func kilowattsInWatts(a: unit W): unit kW { let kilowatts: unit kW = a; return kilowatts; }
+            func oneKilowattHourInJoules(): unit J { let hours: unit kWh = 1<kWh>; let joules: unit J = hours; return joules; }
+            func main() { let w = twoKilowattsInWatts(); let k = kilowattsInWatts(2000<W>); let j = oneKilowattHourInJoules(); }
+            """);
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        // A separate load context that also finds the library, so the units of the two assemblies meet at run time.
+        var context = new System.Runtime.Loader.AssemblyLoadContext($"prefix-{Guid.NewGuid():N}", isCollectible: true);
+        var library = context.LoadFromAssemblyPath(BaseLibrary.Value);
+        context.Resolving += (_, name) => name.Name == "Socordia.Base" ? library : null;
+
+        var assembly = context.LoadFromAssemblyPath(dll);
+        var globals = assembly.GetTypes().Single(type => type.Name == "Globals");
+
+        double RawOf(string method, object? argument = null)
+        {
+            var result = globals.GetMethod(method)!.Invoke(null, argument is null ? null : [argument])!;
+
+            return (double)result.GetType()
+                .GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
+                .GetValue(result)!;
+        }
+
+        Assert.Equal(2000.0, RawOf("twoKilowattsInWatts"), 10);
+        Assert.Equal(3600000.0, RawOf("oneKilowattHourInJoules"), 10);
+
+        // The library's `W` reaches the consumer's `kW` through the rule the prefix pass built there.
+        var watt = library.GetTypes().Single(type => type.Name == "W");
+        Assert.Equal(2.0, RawOf("kilowattsInWatts", Activator.CreateInstance(watt, [2000.0])), 10);
+    }
+
     [Fact]
     public void BaseMacro_IsUsableWithoutImport()
     {

@@ -1,5 +1,9 @@
 module Socordia.Base.Units;
 
+// The second is the base of the time family. `ms` needs no declaration: the group is `prefixed`, so the compiler builds
+// `MilliSecond` and its rule from the name.
+unit_group time of f64 { s; min; h; day; week; year; } prefixed
+
 unit s of f64;
 unit min of f64;
 unit h of f64;
@@ -11,15 +15,12 @@ rules for s {
     from h(x: unit h): unit s { return x * 3600; }
 }
 
-// Millisecond and the calendar spans a program usually deals with. The base of the family stays `s`.
-unit ms of f64;
+// The calendar spans a program usually deals with. The base of the family stays `s`.
 unit day of f64;
 unit week of f64;
 unit year of f64;
 
 rules for s {
-    to ms(x: unit s): unit ms { return x * 1000; }
-    from ms(x: unit ms): unit s { return x / 1000; }
     to day(x: unit s): unit day { return x / 86400; }
     from day(x: unit day): unit s { return x * 86400; }
     to week(x: unit s): unit week { return x / 604800; }

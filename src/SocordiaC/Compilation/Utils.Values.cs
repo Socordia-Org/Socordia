@@ -669,10 +669,19 @@ public partial class Utils
     private static Value CreateUnitLiteral(UnitLiteral literal, BodyCompilation compilation)
     {
         var module = compilation.Driver.Compilation.Module;
-        // Units are created with ToPascalCase, so the literal's name is converted the same way.
+        // A unit literal resolves in the namespace of the driver, but a type may be declared in the module namespace of
+        // its document, so the whole module is searched, as a type position does.
         var name = ParsingUtils.ToPascalCase(literal.Unit);
-        var unit = module.FindType(compilation.Driver.GetNamespaceOf(literal), name)
+        var ns = compilation.Driver.GetNamespaceOf(literal);
+        var unit = module.FindType(ns, name)
+            ?? FindInModuleByName(module, name)
             ?? FindInReferencesPublic(module, literal, name);
+
+        // A prefixed name has no declaration of its own: `kW` is the unit the prefix pass built as `KiloWatt`. The
+        // written name is used, because the canonical name of `kW` and `MW` would both be `MW`.
+        unit ??= FindPrefixedUnit(literal, literal.WrittenUnit, candidate => module.FindType(ns, candidate)
+                                                                           ?? FindInModuleByName(module, candidate)
+                                                                           ?? FindInReferencesPublic(module, literal, candidate));
         if (unit is null)
         {
             literal.AddError("Unit not found");
@@ -920,21 +929,24 @@ public partial class Utils
     // Converts a unit value to another unit by calling the conversion rule ConvertTo<target>, if one exists.
     private static Value? TryConvertUnit(TypeDef from, TypeDef to, Value value, BodyCompilation compilation)
     {
-        // The rules of a referenced library live on that library's Globals, not on the target unit's namespace.
         var module = compilation.Driver.Compilation.Module;
+
+        // The rules of a referenced library live on that library's Globals. A prefix unit builds its rules in the
+        // compilation that uses it, next to the base unit's Globals, so the search covers the whole module as well.
         // FindType only searches this module; the resolver also finds types in referenced assemblies.
-        var globalsCandidates = new[] { to.Namespace }.Concat(ReferenceNamespacesFor(module)).Distinct().ToList();
-        var globals = globalsCandidates
-            .Select(ns => module.Resolver.FindType($"{ns}.Globals") as TypeDef)
-            .FirstOrDefault(g => g is not null && FindConversionPath(g, from.Name, to.Name) is not null);
-        if (globals is null)
+        var globalsNamespaces = new[] { to.Namespace, from.Namespace }.Concat(ReferenceNamespacesFor(module)).Distinct();
+        List<TypeDef> globalsCandidates = [.. module.TypeDefs.Where(type => type.Name == "Globals")];
+        foreach (var ns in globalsNamespaces)
         {
-            return null;
+            if (module.Resolver.FindType($"{ns}.Globals") is TypeDef globals && !globalsCandidates.Contains(globals))
+            {
+                globalsCandidates.Add(globals);
+            }
         }
 
         // Every ConvertTo<unit> method is one edge from its parameter unit to its return unit. A missing
         // path yields null instead of an exception.
-        var path = FindConversionPath(globals, from.Name, to.Name);
+        var path = FindConversionPath(globalsCandidates, from.Name, to.Name);
         if (path is null)
         {
             return null;
@@ -968,10 +980,14 @@ public partial class Utils
 
     // Breadth-first search over the rule edges. Returns the rule methods to call in order, or null when
     // the target is unreachable. Shortest path first, so the chain is the shortest one.
-    private static List<MethodDef>? FindConversionPath(TypeDef globals, string from, string to)
+    private static List<MethodDef>? FindConversionPath(IEnumerable<TypeDef> globals, string from, string to)
     {
-        var edges = globals.Methods
+        // A rule may live in the module being built and another in a referenced library, so the edges of every
+        // reachable Globals form one graph.
+        var edges = globals
+            .SelectMany(type => type.Methods)
             .Where(m => m.Name.ToString().StartsWith("ConvertTo") && m.Params.Count() == 1)
+            .Distinct()
             .ToList();
 
         var previous = new Dictionary<string, (string Unit, MethodDef Rule)>();

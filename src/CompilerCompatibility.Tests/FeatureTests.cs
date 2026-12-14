@@ -429,4 +429,63 @@ public class FeatureTests
 
         Assert.Contains("a superscript belongs to a unit name", ex.Message);
     }
+
+    // A prefixed unit needs no declaration: `kW` is the prefix `k` and the unit `W`, and the type is named with the
+    // written-out prefix. `mW` and `MW` stay two units although a Pascal-cased raw name would make both `MW`.
+    [Fact]
+    public void PrefixedUnit_NeedsNoDeclaration()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-prefix.scs")));
+
+        Assert.NotNull(FindType(asm, "KiloWatt"));
+        Assert.NotEqual(FindType(asm, "MilliWatt"), FindType(asm, "MegaWatt"));
+    }
+
+    // The prefix is the factor of its conversion: 2 kW are 2000 W, and 2000 W are 2 kW.
+    [Fact]
+    public void PrefixedUnit_ConvertsThroughItsFactor()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-prefix.scs")));
+        var globals = FindType(asm, "Globals");
+        var watt = FindType(asm, "W");
+
+        double RawOf(object unit) => (double)unit.GetType()
+            .GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(unit)!;
+
+        var kilowatts = globals.GetMethod("kiloWattsInWatts")!.Invoke(null, null)!;
+        Assert.IsType(watt, kilowatts);
+        Assert.Equal(2000.0, RawOf(kilowatts), 10);
+
+        var watts = Activator.CreateInstance(watt, [2000.0])!;
+        var converted = globals.GetMethod("wattsInKiloWatts")!.Invoke(null, [watts])!;
+        Assert.Equal(2.0, RawOf(converted), 10);
+    }
+
+    // A declared unit wins over the one the prefix would build: `km` stays the type `Km`, not `KiloMetre`.
+    [Fact]
+    public void PrefixedUnit_DeclaredUnitWins()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-prefix-declared.scs")));
+
+        Assert.NotNull(FindType(asm, "Km"));
+        Assert.DoesNotContain(asm.GetTypes(), type => type.Name == "KiloMetre");
+
+        // `mm` is not declared, so the same family builds it.
+        Assert.NotNull(FindType(asm, "MilliMetre"));
+    }
+
+    // Two families that would build the same prefixed type are a conflict, so the second use is reported with its
+    // position instead of quietly becoming the first unit.
+    [Fact]
+    public void PrefixedUnit_ConflictingFamilies_IsCompilerError()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unit-prefix-conflict.scs")));
+
+        Assert.Contains("KiloWatt", ex.Message);
+        Assert.Contains("kwatt", ex.Message);
+    }
 }

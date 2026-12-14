@@ -1,0 +1,8 @@
+// A unit that is declared keeps its own type: `km` is the declared unit here, so the compiler does not build
+// `KiloMetre` for it.
+unit_group length of f64 { m; } prefixed
+
+unit m of f64;
+unit km of f64;
+
+func main() { let d = 12<km>; let e = 1<mm>; }

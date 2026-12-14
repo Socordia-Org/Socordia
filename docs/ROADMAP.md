@@ -103,7 +103,7 @@ Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)): Regeln sind
 nicht nur Faktoren; eine Umkehrung gilt nur, wenn sie mit `from` angegeben ist; eine fehlende Regel und ein
 mehrdeutiger Pfad sind Fehler.
 
-## Phase 7 – Vordefinierte Einheiten in der Standardbibliothek (teilweise umgesetzt)
+## Phase 7 – Vordefinierte Einheiten in der Standardbibliothek (umgesetzt, `px` offen)
 
 Ziel: Einheiten, die ohne eigene Deklaration nutzbar sind.
 
@@ -115,41 +115,28 @@ deren Einheiten, Regeln, Makros und Mixins ohne `import` und ohne `--reference-n
 
 Abweichend vom ursprünglichen Plan heißt der Namespace `Socordia.Base`, nicht `std`.
 
-**Umgesetzt — Einheiten und Regeln.** In `Socordia.Base/Units` (`Length`, `Mass`, `Time`, `SI`) deklariert, jeweils mit
-`rules for`-Block (auch in der Richtung `from`, siehe `Time.scs`):
+**Umgesetzt — Einheiten, Regeln und Präfix-Automatik.** In `Socordia.Base/Units` deklariert, in Familien
+(`unit_group`) organisiert und mit `rules for`-Blöcken (auch in der Richtung `from`, siehe `Time.scs`). Vielfache
+Einheiten (`kW`, `cm`, `mg`, `GHz`, `kWh`, `mAh`, …) brauchen keine Deklaration mehr: eine Familie trägt `prefixed`,
+und der Compiler baut Typ und Regeln aus Präfix und Rest-Einheit. Details, Entscheidungen und Grenzen stehen in
+[implemented.md](./implemented.md#präfix-automatik-für-unit-namen-230-aus-roadmapmd) und
+[ADR 0004](./adr/0004-prefixed-unit-names.md).
 
-| Familie | Einheiten |
-|---|---|
-| Länge | mm, cm, m, km, ly, pc |
-| Fläche | mm², cm², m², km² |
-| Volumen | mm³, cm³, dm³, m³, km³ |
-| Masse | g, kg |
-| Zeit | s, min, h |
-| Stromstärke | A, mA, kA |
-| Spannung | V, mV, kV |
-| Leistung | W, kW, MW |
-| Energie | J, kJ, MJ |
-| Kraft | N, kN |
-| Druck | Pa, kPa, MPa, bar |
-| Widerstand | ohm, kohm, Mohm |
-| Frequenz | Hz, kHz, MHz, GHz |
-| Temperatur | K, mK, degC, F |
-| Stoffmenge | mol, mmol, kmol |
-| Lichtstärke | cd |
-| Ladung | C, mC |
-
-Die Einheiten sind in Gruppen organisiert und rechnen auf ihre Basiseinheit um (`UnitGroup_ConvertsToBaseUnit`).
+Die Familien: Länge (`m`, imperial, astronomisch), Fläche, Volumen, Masse, Zeit, Stromstärke, Spannung, Leistung,
+Energie (`J`, `Wh`, `cal`), Kraft, Druck, Widerstand, Frequenz, Temperatur, Stoffmenge, Lichtstärke, Ladung (`C`,
+`Ah`), Datengröße (`bit`, `B`, `KiB`…`TiB`) und Winkel. Tests: `UnitGroup_ConvertsToBaseUnit`,
+`PrefixedUnit_NeedsNoDeclaration`, `BasePrefixedUnit_IsUsableAndConverts`.
 
 **Offen:**
 
-- **Computer-Einheiten fehlen** (keine Treffer im Repo): Datengröße binär (B, KiB, MiB, GiB, TiB — 1 KiB = 1024 B) und
-  dezimal (B, kB, MB, GB, TB — 1 kB = 1000 B) als getrennte Familien, dazu Bit ↔ Byte (8 Bit = 1 B). Ein Test muss
-  belegen, dass `KiB` und `kB` nicht implizit gleichgesetzt werden.
 - **Pixel `px` fehlt.** `px` ist keine feste physikalische Länge; die Umrechnung `px` ↔ `cm` braucht die Pixeldichte
   als Regelparameter. Entschieden bleibt: keinen Standardwert annehmen (keine 96 dpi).
 - **`UnitAttribute` ist toter Code.** Es steht in `Socordia.Runtime/CompilerService/UnitAttribute.cs`, wird aber
   nirgends benutzt; der Compiler emittiert und prüft `MeasureAttribute` (`CollectUnitsListener`, `Utils.IsUnitType`).
   Entweder entfernen oder auf `MeasureAttribute` vereinheitlichen.
+- **Paket-Build der Basisbibliothek.** `Socordia.Base.scsproj` baut gegen das veröffentlichte `Socordia.Sdk/0.2.0`,
+  dessen Compiler `prefixed` noch nicht kennt. Bis ein neues SDK-Paket erscheint, bauen nur die Tests die Bibliothek
+  mit dem lokalen Compiler (`CompilerRunner.BaseLibrarySources`).
 - Die Regeln selbst hängen an Phase 6 und deren vier offenen Punkten.
 
 ## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (geplant)

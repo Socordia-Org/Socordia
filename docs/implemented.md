@@ -628,3 +628,44 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - **LSP:** die vier Stellen, die `DiscriminatedUnionDeclaration` nannten, sind bereinigt; `MissingDocCommentTests`
   erwartet für `union` die Meldung `Union 'Shape'`.
 - **Doku:** `learn/extended/unions.md` neu geschrieben.
+## Präfix-Automatik für Unit-Namen (#230, aus [ROADMAP.md](./ROADMAP.md))
+
+- **Name:** `kW`, `cm`, `mg`, `GHz` funktionieren ohne eigene Deklaration. Ein Unit-Name, der keinem deklarierten Typ
+  entspricht, wird in Präfix und Rest-Unit zerlegt; der Compiler baut den Typ und beide Konvertierungsregeln.
+- **Freischaltung:** `unit_group power of f64 { W; } prefixed`. `prefixed` ist ein kontextuelles Wort nach der
+  Mitgliederliste (`UnitGroupDeclaration.Prefixed`, `UnitGroupDeclarationParser`), kein reserviertes Schlüsselwort.
+  Ohne die Markierung bleibt jeder Name unverändert; ein Präfix greift also nur in einer Familie.
+- **Präfixe und Typnamen:** `k` Kilo, `M` Mega, `G` Giga, `T` Tera, `m` Milli, `c` Centi, `d` Deci, `n` Nano
+  (`UnitPrefixes.All`). Der Typ heißt ausgeschrieben `<Präfix><Unit>`, also `KiloWatt`, `CentiMetre`, `MilliWatt`; die
+  Unit-Wörter stehen in `UnitPrefixes.Words`. Deshalb bleiben `mW`/`MW` und `mN`/`MN` getrennt, was mit
+  `ToPascalCase` auf dem Rohstring nicht möglich war.
+- **Vor-Durchgang:** `CollectPrefixedUnitsStage` sammelt die Unit-Namen vor `CollectTypesStage` (Literal über
+  `UnitLiteral.WrittenUnit`, Typ über `UnitTypeName.WrittenUnit`), zerlegt sie, legt die Typen mit
+  `UnitTypeFactory` an und meldet zwei Familien, die denselben Typ bauen würden, mit Position. Die Regeln folgen in
+  `EmitPrefixedUnitConversionsStage` nach dem Einsammeln der deklarierten Typen und vor jeder Body-Kompilierung.
+- **Regeln:** eine synthetisierte Unit konvertiert gegen ihre Rest-Unit (`kW ↔ W`, Faktor 1000) und erreicht die Basis
+  transitiv; `1<kWh>` in `J` sind 3 600 000 J über `kWh → Wh → J`
+  (`DefaultImportTests.BasePrefixedUnit_IsUsableAndConverts`).
+- **Auflösung:** `Utils.GetTypeFromNode` (beide Varianten) und `Utils.CreateUnitLiteral` suchen den geschriebenen Namen
+  zuerst, dann die synthetische Form; die Regelsuche (`Utils.TryConvertUnit`) bildet aus den `Globals` des Moduls und
+  der Referenzen einen Graphen, damit die lokale Präfix-Unit die Regeln der Bibliothek erreicht.
+- **Bibliothek:** `SI.scs`, `Length.scs`, `Mass.scs`, `Time.scs`, `Volume.scs` und `Data.scs` tragen `prefixed`; die
+  handgeschriebenen Präfix-Einheiten und ihre Regeln (`mA`, `kA`, `mK`, `mmol`, `kHz`, `MHz`, `GHz`, `kN`, `kJ`, `MJ`,
+  `kW`, `MW`, `kPa`, `MPa`, `mV`, `kV`, `kohm`, `Mohm`, `mC`, `nA`, `mg`, `ms`, `ml`, `cl`, `dl`, `kB`, `MB`, `GB`,
+  `TB`, `milliwatt`, `millinewton`, `meganewton`, `GW`, `GJ`, `kWh`, `kcal`, `mbar`, `nV`, `milliohm`, `mAh`) sind
+  gelöscht. `Length.scs` besteht nur noch aus `m`, `inch`, `ft`, `yd`, `mi`, `nmi`, `AU`, `ly`, `pc`. `hPa`, `hl`
+  bleiben deklariert (`h` ist kein Präfix), und `Area.scs` bekommt eine Gruppe **ohne** `prefixed`: ein Präfix auf
+  `m²` skaliert das Quadrat, nicht die Seite.
+- **`kWh` (offene Kante, entschieden):** Die Energie-Familie hat zwei Ebenen, `J` als Basis und `Wh`/`cal` als
+  Mitglieder mit eigener Präfix-Erlaubnis. Ihre Regeln `Wh ↔ J`, `cal ↔ J` bleiben von Hand, die Automatik ergänzt
+  `kWh ↔ Wh`. Dasselbe Muster trägt `mAh` (`C` Basis, `Ah` Mitglied).
+- **Grenzen:** Ein Präfix auf eine Kubik-Einheit skaliert den Kubus (`NanoM3` = 10⁻⁹ m³, nicht (nm)³); die
+  konventionellen Kubik-Einheiten bleiben deshalb deklariert. `t`/`T`, `s`/`S`, `h`/`H` bleiben ausgeschrieben, weil sie
+  keine Präfix-Fälle sind. Jede Kompilation, die eine Präfix-Unit benutzt, definiert sie selbst.
+- **Tests:** `FeatureTests` (4) — ohne Deklaration, Faktor in beide Richtungen, deklarierte Unit gewinnt, Konflikt
+  zweier Familien ist ein Fehler; `DefaultImportTests` (1) über die geladene Basisbibliothek; Fixtures
+  `Fixtures/Features/unit-prefix.scs`, `Fixtures/Features/unit-prefix-declared.scs`,
+  `Fixtures/Errors/unit-prefix-conflict.scs`; `TestProject1` (3) für `prefixed` und `UnitLiteral.WrittenUnit`. Suiten
+  402 + 162 + 121 grün.
+- **Doku:** `docs/adr/0004-prefixed-unit-names.md` (neu), `learn/the-basics/data-1/unit-types.md` (Abschnitt
+  „Prefix units“).
