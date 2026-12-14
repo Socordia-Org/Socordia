@@ -15,7 +15,8 @@ public static class AnalyzerRunner
 {
     public static IReadOnlyList<Message> Run(IEnumerable<CompilationUnit> units, IEnumerable<string> assemblyPaths)
     {
-        var analyzers = Load(assemblyPaths);
+        // The built-in rules run on every build, as they do in the editor; the project's own analyzers come after them.
+        var analyzers = BuiltInAnalyzers().Concat(Load(assemblyPaths)).ToList();
         var severities = new DiagnosticSeverityResolver(new EditorConfigOptionsProvider(new EditorConfigReader()));
         var messages = new List<Message>();
 
@@ -23,7 +24,9 @@ public static class AnalyzerRunner
         {
             foreach (var analyzer in analyzers)
             {
-                var context = new AnalysisContext(unit, _ => []);
+                // The editor's options of the file reach the rules. The namespace lookup is not known to the compiler yet, so a
+                // rule that needs it (missing import) is left out of the build rather than report every library type.
+                var context = new AnalysisContext(unit, _ => [], options: severities.OptionsOf(unit.Document.Name));
 
                 try
                 {
@@ -62,6 +65,11 @@ public static class AnalyzerRunner
             _ => null
         };
     }
+
+    // The built-in rules, which the editor runs too. Rules that need a namespace lookup the compiler does not have are
+    // left out here, so a build never reports a library type as missing an import.
+    private static IEnumerable<IDiagnosticAnalyzer> BuiltInAnalyzers() =>
+        Socordia.LSP.Analysis.BuiltIn.All.Where(analyzer => analyzer is not Socordia.LSP.Analysis.MissingImportAnalyzer);
 
     private static List<IDiagnosticAnalyzer> Load(IEnumerable<string> assemblyPaths)
     {

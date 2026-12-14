@@ -1,0 +1,27 @@
+namespace Socordia.LSP.Analysis;
+
+// The built-in analyzers. The editor and the compiler both run this list, so a rule reports the same in both.
+public static class BuiltIn
+{
+    public static IReadOnlyList<IDiagnosticAnalyzer> All { get; } =
+    [
+        new MissingImportAnalyzer(),
+        new DuplicateImportAnalyzer(),
+        new UnusedImportAnalyzer(),
+        new MissingReturnTypeAnalyzer(),
+        new UnusedLocalAnalyzer(),
+        new UnreachableCodeAnalyzer(),
+        new MissingDocCommentAnalyzer(),
+        new MixedOperatorsAnalyzer(),
+        new UnusedParameterAnalyzer(),
+        new EmptyBlockAnalyzer(),
+        new ShadowedLocalAnalyzer(),
+        new MagicNumberAnalyzer(),
+        new ModuleNameAnalyzer(),
+        new UnusedFunctionAnalyzer(),
+        new UnsortedImportsAnalyzer(),
+        new ExtraBlankLinesAnalyzer(),
+        new TrailingWhitespaceAnalyzer(),
+        new NamingPrefixAnalyzer(),
+    ];
+}

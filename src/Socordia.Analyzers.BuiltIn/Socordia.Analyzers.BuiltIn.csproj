@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The built-in diagnostics. The language server and the compiler both run them, so a rule reports the same
+         finding in the editor and in the build. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <LangVersion>preview</LangVersion>
+        <RootNamespace>Socordia.LSP.Analysis</RootNamespace>
+        <Description>The built-in diagnostics of Socordia.</Description>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Socordia.CodeAnalysis\Socordia.CodeAnalysis.csproj"/>
+        <ProjectReference Include="..\Socordia.Analyzers.Api\Socordia.Analyzers.Api.csproj"/>
+    </ItemGroup>
+
+</Project>
