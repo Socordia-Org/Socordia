@@ -53,44 +53,8 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 ### 4.1 Sprachfeatures (Compiler)
 
-- [x] #223 Add params parameter
-  - Syntax: `func hello(x: i32, ...values: f32) {}` — der Name ist Pflicht, weil der Rumpf das Array lesen können
-    muss; die Form `...f32` aus dem alten Plan wird ebenfalls gelesen und lässt den Parameter unbenannt. Ein Aufruf
-    `hello(1, 2.0f, 3.0f)` sammelt die überzähligen Argumente in einem `f32[]`.
-  - Der Parameter wird als `T[]` deklariert und trägt `System.ParamArrayAttribute` — die Laufzeitkonvention, damit
-    ein Aufruf den Parameter erkennt. Die geplante eigene Liste `ParamsFunctions` entfällt damit. Aufrufe aus einer
-    anderen Kompilation finden den Parameter noch nicht: dort meldet ein importiertes `MethodDesc` seine `ParamDef`s
-    nicht.
-  - Details und die offene Grenze (Array-Literale) stehen in
-    [implemented.md](./implemented.md#params-parameter-223-aus-roadmapmd).
-- [x] #222 Add out parameter to functions
-  - `out`-Parameter gehen jetzt auch an einem Mitglied und an einer Schnittstelle als Zeiger (`T&`) mit
-    `ParameterAttributes.Out`; vorher tat das nur eine freie Funktion.
-  - Ein Aufrufer kann sie füllen: die Kandidatensuche vergleicht den Wert mit dem Typ hinter dem Zeiger, und
-    `Utils.ConvertArguments` gibt dem Aufruf die Adresse der Variablen statt ihres Werts
-    (`ConvertParameter`). Vorher war ein `out`-Aufruf aus Socordia-Quelltext unmöglich
-    („No matching overload").
-  - Offen: Ein Ausdruck, der keine Variable ist, kann nicht als `out`-Argument dienen; das meldet die IR-Prüfung.
-- [x] #207 Make primary ctor working
-  - Syntax wie in C#: `class Person(name: string, age: i32)`, auch an einem `struct`. Erzeugt werden die Property je
-    Parameter (privat befüllt, `mut` macht sie schreibbar) und der passende `.ctor`; Details und Grenzen stehen in
-    [implemented.md](./implemented.md#primary-constructor-207-aus-roadmapmd).
-- [x] #208 generate a copy ctor like C# records does
-  - `Copy` in `Socordia.Base.Mixins` erzeugt das Paar eines C#-Records: `constructor(original: SELF)` liest die Felder
-    des Originals, `Copy() -> SELF` ruft `SELF::new(self)`. Ein handgeschriebener Constructor des Typs bleibt damit
-    unberührt, und der Feld-Constructor `Type::new(…)` verschwindet nicht: nur ein *geschriebener* Constructor
-    verdrängt ihn (`CopyMixinTests`).
-  - Offen: nur `for class`. Ein Struct mit zwei Constructoren löst `Type::new(…)` noch nicht auf.
-- [x] #210 generate Deconstruct for classes/structs
-  - Als Mixin `Deconstruct` in `Socordia.Base.Mixins`: `includes Deconstruct` erzeugt `func Deconstruct(out __X: i32, …)`
-    mit einem `out`-Parameter je Feld, gefüllt aus den Feldern der Instanz. Die Namen tragen `__`, weil ein Parameter
-    das gleichnamige Feld verdeckt und es kein `this.` gibt.
-  - Umgesetzt ist inzwischen auch die Zerlegungssyntax `let (x, y) = p;`: sie ruft `Deconstruct` des Typs auf, ein
-    Name je out-Parameter, in Deklarationsreihenfolge (`DeconstructionTests`). Zu viele Namen, ein unveränderlicher
-    Name oder ein Typ ohne den Mixin werden gemeldet.
-  - Offen: keine automatische Erzeugung ohne `includes`.
 - [ ] #182 Define multiple variables with one single line (Feature)
-  - `let (x, y) = p;` arbeitet über `Deconstruct` (siehe #210). Was fehlt, sind die beiden anderen Formen des Issues:
+  - `let (x, y) = p;` arbeitet über `Deconstruct` (siehe [implemented.md](./implemented.md#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd)). Was fehlt, sind die beiden anderen Formen des Issues:
     `let (x, y) = (1, 2);` (Tupel-Ausdruck, siehe „Bekannte Fehler“) und `let (x, y) = 42;` (beide Namen mit demselben
     Wert) — beide melden noch einen Fehler.
 - [ ] #183 Is Pattern for ranges (Feature)
@@ -102,34 +66,18 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [ ] #219 add module initializer (Feature)
 - [ ] #217 add metrices
 
-### 4.2 Umgesetzte Sprachkonstrukte (prüfen und ggf. schließen)
+### 4.2 Sprachkonstrukte (offen)
 
-Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd).
+Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd).
 
-- [x] #195 for loop is implemented
-  - `for x in a..b` und `for x in a..b { … }` laufen über eine Range; `break`, `continue`, Sprungmarken, verschachtelte
-    Schleifen, typisierte Laufvariable und ein Rumpf ohne Klammern sind abgedeckt (`ForLoopTests`, 14 Fälle).
-- [x] #196 extension methods are implemented
-  - Eine Erweiterung ist ein `implement`-Block: die Mitglieder darin werden zu Methoden des Ziels, und ein Aufruf über
-    eine Instanz erreicht sie (`InstanceMethodTests`). Das gilt auch für einen Typ, den das Programm nicht selbst
-    erklärt — `implement System.String { func Shout() -> string { … } }` übersetzt (geprüft mit dem Compiler).
-- [x] #197 unit of measure types are implemented
-  - Eine Unit wird als eigener Typ mit einem Rohwertfeld `value__` ausgegeben (`FeatureTests.UnitOffset_WithNumber_KeepsUnit`
-    liest den Wert über dieses Feld), und die Regeln rechnen zwischen Units um (`MixedUnitAddition_ConvertsWithRule`,
-    `TransitiveConversion_ChainsRulesThroughMiddleUnit`).
 - [ ] #198 classes, structs, unions are implemented
   - Klassen und Structs laufen (Felder, Constructoren, Methoden, Wertkopie: `StructValueTypeTests`, `FieldAccessTests`).
   - Offen: `union` scheitert im Parser. `union Content(string, object);` meldet einen Spaltenindex-Fehler, und auch
     `union Number { Whole: i32; }` bricht mit „Unexpected Expression :" ab. `FeatureFixtureTests` führt das Fixture
     deshalb unter „known broken".
-- [x] #199 free functions are implemented
-- [x] #200 global variables are implemented
-  - Eine globale Variable steht wie eine freie Funktion im `Globals`-Typ; ein Initialisierer landet in einem
-    generierten statischen Constructor (`FeatureTests.GlobalVariable_AppliesInitializer`,
-    `GeneratedStaticConstructor_IsCompilerGenerated`).
 - [ ] #201 discriminated union is implemented
-  - [x] Form: `type Shape = | Circle(radius: i32)` wird als `sealed` Struct mit `UnionAttribute` und einem
-    verschachtelten Struct pro Fall ausgegeben (`DiscriminatedUnionTests`).
+  - Umgesetzt ist die Form: `type Shape = | Circle(radius: i32)` wird als `sealed` Struct mit `UnionAttribute` und
+    einem verschachtelten Struct pro Fall ausgegeben (`DiscriminatedUnionTests`).
   - [ ] Gleichheit (`Equals`/`GetHashCode`) für Socordia-DUs implementieren
   - [ ] Mustervergleich (`switch`) über Socordia-DUs
   - [ ] Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe
@@ -139,52 +87,14 @@ Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzt
     (`ForLoopTests`, 14 Fälle bis hin zu Sprungmarken und typisierten Laufvariablen).
   - Offen: eine exklusive Form (`0..<3` wird als Ausdruck gelesen und abgelehnt) und `Enumerable.Range` als Grundlage —
     das Issue verlangt beides.
-- [x] #204 member functions are implemented
-  - Ein Mitglied steht in einem `implement`-Block; Aufruf, Feldzugriff und Zuweisung funktionieren
-    (`InstanceMethodTests`, `FieldAccessTests`, `OverrideTests`).
-  - Offen: Ein `func` **im Klassenrumpf** wird geparst, aber nicht an den Typ gehängt (`No matching member 'Get' on
-    'Pipe'`), und ein `prop` im Klassenrumpf bricht mit „No value for property with key Modifiers" ab.
-- [x] #205 interfaces are implemented
-  - Eine Schnittstelle wird als abstrakte virtuelle Signatur ausgegeben, ein Typ wird auf ihr Mitglied gemappt, und ein
-    Aufruf über die Schnittstelle erreicht die Methode des Typs (`InterfaceTests`, sieben Fälle bis hin zu `as` und
-    einer Schnittstelle der Laufzeit).
-- [x] #206 Ctor and dtor are implemented
-  - `constructor`, `destructor` und `finalizer` werden geparst und als `.ctor`, `dtor` und `Finalize`-Override emittiert (Tests `Constructor_IsEmittedAsCtor`, `Destructor_IsAnOrdinaryCallableMethod`, `Finalizer_OverridesFinalize`).
-  - `Type::new(...)` erzeugt eine Instanz über den passenden `.ctor`, und `Type::Member(...)` ruft ein statisches Member auf (Tests `New_CreatesAnInstance`, `StaticMember_IsCalledOnTheType`).
-  - Felder zuweisen geht inzwischen: `implement Point { constructor(x: i32) { X = x; } }` schreibt das Feld des
-    Empfängers (`instance-methods.scs`, `FieldAccessTests`). Die frühere Notiz hier war veraltet.
 
 ### 4.3 Infrastruktur und Tooling
 
-- [x] #202 vs code extension is ported to new ast (betrifft VSCode-Extension)
-  - Der Sprachserver arbeitet auf `Socordia.CodeAnalysis.AST` (Projektverweis), Loyc- oder Backlang-Reste gibt es
-    nicht mehr; Dokumentfilter und Dateiendungen sind `.scs` und `.scsproj`, der registrierte Debugger heißt
-    `socordia`. Der Debug-Adapter hängt an keiner AST.
-  - Beim Abhaken gefunden und behoben: Die Vorlage für `tasks.json`/`launch.json` suchte `*.scproj` und fand damit
-    nie eine Projektdatei - es wurde also nichts erzeugt -, und sie nannte als Debugger-Typ `dotnetdbg` statt
-    `socordia`.
-- [x] #209 operator overloading is implemented
-  - `operator func add(lhs: T, rhs: T)` in einem `implement`-Block wird als statische `op_Addition` mit `SpecialName`
-    emittiert (`OperatorOverloadingTests`). Wie in C# stehen **beide** Operanden in der Deklaration; ein unbekannter
-    Name bleibt eine gewöhnliche statische Methode.
-  - Aus dem Quelltext aufrufbar: `a + b` ruft `op_Addition` auf, `==`/`!=` je ihre eigene Deklaration
-    (`Addition_CallsTheOperatorOfTheDeclaringType`, `Equality_CallsTheOperatorOfTheDeclaringType`).
-  - Eine Deklaration mit falscher Stelligkeit ist kein Operator für den Ausdruck: statt eines Absturzes
-    („Index was outside the bounds of the array") meldet der Compiler `No operator '+' for 'Box' and 'Box'`
-    (`OperatorWithTheWrongNumberOfOperands_IsReported`). Zwei Referenztypen vergleichen weiterhin über `==`/`!=`.
-- [x] #214 All nodes have their source location saved
-  - Jeder Knoten trägt seine Stelle im Text: `ParsePrimary` und `TypeNameParser` nehmen die Token vom ersten bis zum
-    letzten gelesenen, ein Identifier sein eigenes Token, eine Signatur ihren Namen bis zur schließenden Klammer, ein
-    Block seine geschweiften Klammern; zusammengesetzte Knoten ohne eigenen Text erben die Stelle ihres Konstrukts.
-  - Nachweis: `SourceLocationTests` prüft Deklarationen, Anweisungen, Parameter und Ausdrücke (Aufruf, Memberzugriff,
-    Cast, Array, Zerlegung) — je Knoten ein Span, keine Parsefehler (`EveryNodeKnowsWhereItStands`,
-    `EveryNodeOfAnExpressionKnowsWhereItStands`).
-  - Ausgenommen bleiben die Platzhalter `EmptyNode` und `NoTypeName`, die für nichts im Text stehen.
 - [ ] #215 Compiler debugging options
 
 ## Hinweise
 
-- Die 19 geschlossenen Issues sind nicht aufgeführt. Die Liste oben enthält nur offene Punkte.
+- Abgehakte Punkte stehen in [implemented.md](./implemented.md); diese Datei führt nur noch die offenen.
 - Die Issue-Zusammenfassung stammt von den Titeln. Die Beschreibungen wurden nicht einzeln gelesen.
 
 ## Phase 5 – Compiler-Kompatibilitätstests (in Arbeit)
@@ -193,10 +103,6 @@ Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzt
 - [ ] Metadaten-Vergleich mit einer C#-Referenz (Typen, Methoden, Signaturen) als zweite Testgruppe.
 - [ ] IL-Vergleich mit einem Disassembler (z. B. ICSharpCode.Decompiler) als dritte Testgruppe.
 - [ ] Regressionstests für out-Parameter, globale Variablen, Klassen und SdkSample/program.scs (offen, siehe Priorität 1).
-- [x] **Geprüft (2026-12-14):** Zwei Einträge der Liste „known broken" in `FeatureFixtureTests` waren nur veraltete
-  Fixtures, keine Lücken: `class-members.scs` schrieb `x: i32;` ohne `let`, `unit.scs` schrieb `unit cm;` ohne
-  `of f64;`. Beide sind korrigiert und die Einträge entfernt; die Fixtures übersetzen jetzt. Offen bleiben dort
-  `union`, `delegate`, `initializer-list`, `sizeof` und `tuple` (jeweils mit dem Fehler des Compilers belegt).
 
 ## Phase 6 – Unit-of-Measure-Konvertierungsregeln (geplant)
 
@@ -371,9 +277,9 @@ Neue Features:
 Offen (noch nicht entschieden):
 - Reihenfolge. Die Wiederherstellungen sollten vor den Neuerungen stehen, weil die Tests darauf aufbauen.
 
-## Phase 13 – Mixins (geplant)
+## Phase 13 – Mixins (Schritte 1 bis 5 umgesetzt, Rest offen)
 
-Die Schritte 1 bis 4 sind umgesetzt und in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-4-aus-roadmapmd) beschrieben; offen ist Schritt 5.
+Die Schritte 1 bis 5 sind umgesetzt und in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd) beschrieben.
 
 Ziel: Ein Typ bindet Mixins mit `includes` ein, und Nutzer deklarieren eigene Mixins mit `mixin`. Die Sprache selbst ist in `learn/mixins.md` dokumentiert (Syntax, Grammatik, Expansionsschritte, Diagnosen, Standardmixins); hier steht die Umsetzung.
 
@@ -381,23 +287,9 @@ Ausgangslage: `includes` ist seit langem dokumentiert, im Compiler aber unbekann
 
 Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-Parameter nutzen dieselben Kinds (`expr`, `name`, `type`, `block`) wie Makro-Parameter, und Mixin-Quelltext reist wie Makro-Quelltext über `MacroLibAttribute` in referenzierten Bibliotheken.
 
-- [x] **Schritt 5 – Standardmixins**
-  - `Socordia.Base/Mixins` enthält `Equality.scs`, `EqualityBy.scs`, `Hashing.scs`, `Comparable.scs`, `Ordering.scs`, `Tolerance.scs`, `Arithmetic.scs`, `Aggregates.scs`, `Ranging.scs`, `Increment.scs`, `Identified.scs`, `Versioned.scs`, `Copy.scs`, `Disposable.scs`, `ToString.scs`, `Serialize.scs`, `Deserialize.scs`, `DebugPrint.scs` und `Packable.scs`. Alle sind über `$fields` feldunabhängig; `StandardMixinTests` kompiliert die Mixin-Quellen mit einem Fixture und ruft die erzeugten Mitglieder auf (Werte, Operatorverhalten, Feldkopie).
-  - `Disposable` deklariert `implements System.IDisposable;` im Mixin-Rumpf und erzeugt ein `Dispose`, das `$fields { $field.Dispose(); }` auf jedes Feld weiterleitet. Der Mixin-Expander hängt die Schnittstelle an den Zieltyp, `ImplementInterfacesStage.ImplementMembers` markiert das erzeugte `Dispose` als `virtual final newslot`, und die Runtime mappt es auf `IDisposable.Dispose`. `DisposableMixinTests` prüft Interface, Mapping und dass der Aufruf wirklich beim Feld ankommt (dessen `Dispose` wirft).
-  - `$fields { … }` ist Teil des Expanders (`RepeatPerField`, `MatchingBrace`, `FieldsOf`) und in `learn/mixins.md` dokumentiert; `PlaceholderStatementParser` hält `$name`, `$name.Mitglied` und `$name(...)` als Anweisung parsebar.
-  - `$fields(", ") { … }` setzt zwischen die Wiederholungen ein Trennzeichen, sodass daraus eine Liste für einen Aufruf oder ein Array wird; `Copy` baut damit `SELF::new(X, Y, …)`. Der Parser überspringt den Block roh (`Parser.SkipPlaceholderArguments`), weil sein Inhalt keine Anweisung des Dokuments ist.
-  - `PlannedFields` sammelt die Felder aller Mixins der Klausel vor der Expansion, damit ein Rumpf mit `$fields` auch die Felder sieht, die ein anderer Mixin erst hinzufügt – die Reihenfolge in `includes` spielt damit keine Rolle.
-  - Ein Mixin kann Properties einführen: `prop IsZero: bool { get { … } }` im `implement SELF`-Block wird zu `get_IsZero` am Ziel, und `Aggregates` nutzt das für `IsZero`. Der Expander behandelt die Property wie jedes andere Mitglied (`KeyOf`/`Describe` kennen sie), der Emitter legt die Accessoren an, und `instance.Prop` sowie `instance.Prop = value` laufen über Getter und Setter.
-  - Drei Kurzformen gehören dazu: `prop X: T => ausdruck;` (nur Getter, Rumpf ist der Ausdruck; `->` wird ebenso akzeptiert), `prop X: T { get; set; }` (Auto-Property) und gemischte Accessoren wie `{ get { … } set; }`. Ein Accessor ohne Rumpf bekommt ein privates Feld `<X>k__BackingField`, das der Collector anlegt und in dessen Rumpf er liest bzw. schreibt – die Property wird damit wie eine von Hand geschriebene übersetzt.
-  - `ToString` deklariert `override func ToString() -> string` und baut den Text aus dem Typnamen und den Feldern: `"SELF(" + $fields(' + ", " + ') { $field } + ")"`. Als `override` ersetzt es `System.Object.ToString`, sodass auch der Aufruf über `object` ankommt (`ToStringMixinTests`).
-  - `Packable` erzeugt `Pack() -> u8[]` und `Unpack(data: u8[])`. Beide laufen über `$fields`: `Pack` schreibt jedes Feld mit einem `System.IO.BinaryWriter` über einen `System.IO.MemoryStream` und gibt die Bytes zurück, `Unpack` liest sie mit einem `System.IO.BinaryReader` zurück in die Felder. Welcher Code zu einem Feld gehört, deklariert der Mixin selbst mit `$rule(side, Typ) { … }`; `$code(side, $field)` wird durch den Regelkörper ersetzt, der zum deklarierten Feldtyp passt (exakter Name, dann `*[]`, dann `*`). Der Expander wählt nur aus und kennt weder `BinaryReader` noch `BinaryWriter`: ein Typ, den der Writer selbst schreibt, geht direkt durch, jeder andere wird über sein eigenes `Pack`/`Unpack` gepackt und bekommt die Anzahl seiner Bytes vorangestellt, und ein Array schreibt zuerst seine Elementanzahl und dann jedes Element. `PackableMixinTests` prüft das Byte-Layout, den Rundlauf für Klasse und Struct sowie für ein verschachteltes und ein Array-Feld.
-  - `DebugPrint` schreibt Typname und Felder wie ein Debugger: `Point { X = 1, Y = 2 }`, verschachtelt `Box { Size = Size { W = 3, H = 4 }, Label = x }`. Anders als `Serialize` ist der Text nicht zum Zurücklesen gedacht, deshalb nimmt er eine Fließkommazahl mit (deren Text von der Kultur abhängt) und druckt ein Feld eines eigenen Typs über dessen eigenes `DebugPrint`. Der Text eines Feldes ist ein Ausdruck, deshalb ist ein Array-Feld nicht abgedeckt; ein Feldtyp ohne `DebugPrint` wird gemeldet (`StandardMixinTests.DebugPrint_ShowsTheTypeAndItsFields`).
-  - `Deserialize` liest den Text von `Serialize` zurück: `Deserialize(text: string)` überspringt den Typnamen und die Klammern, läuft die Felder in Deklarationsreihenfolge ab und wandelt jeden Wert über die Regel seines Typs (`$code(read, $field)`). Beide Mixins müssen gemeinsam eingebunden werden, weil die Reihenfolge der Felder die Reihenfolge der Werte ist. Ein Wert endet am nächsten `, `, ein String-Feld darf deshalb weder `, ` noch `)` enthalten. Fließkommazahlen sind ausgelassen, weil ihre Textform von der Kultur der Maschine abhängt (`1,5` im Deutschen); für sie bleibt `Packable`. `StandardMixinTests.Deserialize_ReadsTheTextBack` prüft den Rundlauf für Klasse und Struct.
-  - `Serialize` erzeugt `Serialize() -> string` und schreibt Typname und Felder mit ihren Namen: `Point(X=1, Y=2)`, also mehr als `ToString`, das nur die Werte schreibt. Offen bleibt der Parameter `ignore_fields: bool`, der statt der Felder die Properties nehmen soll — dafür fehlt ein `$properties`-Platzhalter im Expander (`StandardMixinTests.Serialize_WritesTheFieldNames`).
-  - Nicht möglich, solange die Sprache sie nicht hergibt (siehe „Bekannte Fehler“, in `learn/mixins.md` tabelliert): die generischen BCL-Schnittstellen `IEquatable<T>` und `IComparable<T>` (Generics). `System.IComparable` ist möglich, weil `as` von `obj` jetzt entpackt. `ToString` ist nicht mehr blockiert, weil Text jetzt zur Verfügung steht.
-  - `System.HashCode` ist als Bauplatz für `GetHashCode` vorgesehen, aber `HashCode::Add<T>` und `HashCode::Combine` sind generisch und damit nicht aufrufbar; `Hashing` mischt die Felder deshalb selbst (`17`, `* 31`, `+`).
-  - `Hashing` deklariert `GetHashCode` als `override`, sodass die Methode `System.Object.GetHashCode` ersetzt und eine Hashtabelle sie aufruft (`StandardMixinTests.GetHashCode_OverridesTheRuntimeMember`). Der ungenutzte Bauplatz `CommonIR.GenerateGetHashCode` ist damit entfernt.
-  - Transport für Bibliotheken: Der Mixin-Quelltext reist wie der Makro-Quelltext im `MacroLibAttribute` (`Driver.AddLibrarySource`), und `MixinExpansionStage` liest die Deklarationen referenzierter Bibliotheken über `ReferencedMacroSources`. `DefaultImportTests.BaseMixin_IsUsableThroughTheReference` prüft, dass ein Programm die Mixins der Basisbibliothek nutzt, ohne deren Quellen erneut zu übersetzen. Ein `import` ist dafür nicht nötig: `Socordia.Base.Mixins` steht wie `Socordia.Base`, `Socordia.Base.Units` und `Socordia.Base.Macros` in `DriverSettings.DefaultImports`, und die Auflösung eines Mixins läuft ohnehin über den einfachen Namen aus allen gesammelten Deklarationen. Ohne Referenz auf die Bibliothek meldet `includes Equality` weiterhin „Mixin 'Equality' is not known.“
+- **Schritt 5 – Standardmixins** ist umgesetzt; was die Mixins erzeugen, welche Platzhalter der Expander dafür kennt
+  und wie der Transport in eine referenzierte Bibliothek läuft, steht in
+  [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
 
 Offen aus den abgeschlossenen Schritten:
 - Offen aus Schritt 4: der Sprung **auf** einem generierten Mitglied, wenn das Mixin aus einer referenzierten Bibliothek kommt. Sein Quelltext reist als Zeichenkette im `MacroLibAttribute` der Assembly; es gibt also keine Datei, in die der Editor springen könnte. Hover zeigt für diesen Fall Signatur und `From mixin 'Name'`. Für ein Mixin, das im Projekt selbst liegt, springen Hover und Definition zur Deklaration, ebenso der Name in `includes`.
