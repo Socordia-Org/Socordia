@@ -1,0 +1,30 @@
+// A mixin declaration becomes a type of its own in the assembly, so a tool finds the mixin without its source: the
+// expansion removes the declaration, and what the mixin contributes is written into every type that includes it.
+
+mixin Shout for class, struct
+{
+    implement SELF
+    {
+        func Shout() -> string
+        {
+            return "hi";
+        }
+    }
+}
+
+// Without a `for` clause a mixin fits every kind of type.
+mixin Tagged
+{
+    implement SELF
+    {
+        func Tag() -> string
+        {
+            return "tagged";
+        }
+    }
+}
+
+public class Pipe includes Shout, Tagged
+{
+    let X: i32;
+}
