@@ -130,16 +130,13 @@ und der Compiler baut Typ und Regeln aus Präfix und Rest-Einheit. Details, Ents
 
 Die Familien: Länge (`m`, imperial, astronomisch), Fläche, Volumen, Masse, Zeit, Stromstärke, Spannung, Leistung,
 Energie (`J`, `Wh`, `cal`), Kraft, Druck, Widerstand, Frequenz, Temperatur, Stoffmenge, Lichtstärke, Ladung (`C`,
-`Ah`), Datengröße (`bit`, `B`, `KiB`…`TiB`) und Winkel. Tests: `UnitGroup_ConvertsToBaseUnit`,
-`PrefixedUnit_NeedsNoDeclaration`, `BasePrefixedUnit_IsUsableAndConverts`.
+`Ah`), Datengröße (`bit`, `B`, `KiB`…`TiB`), Winkel und Pixel (`px`, ohne Regel zur Länge). Tests:
+`UnitGroup_ConvertsToBaseUnit`, `PrefixedUnit_NeedsNoDeclaration`, `BasePrefixedUnit_IsUsableAndConverts`.
+Das Pixel und der Unit-Marker sind in
+[implemented.md](./implemented.md#pixel-als-einheit-und-ein-marker-für-units-232-aus-roadmapmd) abgehakt.
 
 **Offen:**
 
-- **Pixel `px` fehlt.** `px` ist keine feste physikalische Länge; die Umrechnung `px` ↔ `cm` braucht die Pixeldichte
-  als Regelparameter. Entschieden bleibt: keinen Standardwert annehmen (keine 96 dpi).
-- **`UnitAttribute` ist toter Code.** Es steht in `Socordia.Runtime/CompilerService/UnitAttribute.cs`, wird aber
-  nirgends benutzt; der Compiler emittiert und prüft `MeasureAttribute` (`CollectUnitsListener`, `Utils.IsUnitType`).
-  Entweder entfernen oder auf `MeasureAttribute` vereinheitlichen.
 - **Paket-Build der Basisbibliothek.** `Socordia.Base.scsproj` baut gegen das veröffentlichte `Socordia.Sdk/0.2.0`,
   dessen Compiler `prefixed` noch nicht kennt. Bis ein neues SDK-Paket erscheint, bauen nur die Tests die Bibliothek
   mit dem lokalen Compiler (`CompilerRunner.BaseLibrarySources`).

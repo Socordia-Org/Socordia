@@ -1,0 +1,15 @@
+module Socordia.Base.Units;
+
+// The pixel is a unit of its own. It has no fixed numerical relation to a length: how large a pixel is depends on the
+// device and its density, so a rule to `cm` or `m` would need a value the library must not assume (96 dpi would be a
+// silently wrong number). A program that converts writes its own rule with the density it knows:
+//
+//   rules for px {
+//       to cm(x: unit px): unit cm { return x / 960 * 2.54; }   // 960 px per inch
+//       from cm(x: unit cm): unit px { return x / 2.54 * 960; }
+//   }
+//
+// The group names the family of the unit. It is not `prefixed`, because a prefix has no meaning for a pixel.
+unit_group pixel of f64 { px; }
+
+unit px of f64;

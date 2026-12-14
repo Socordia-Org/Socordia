@@ -696,3 +696,16 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   `Fixtures/Errors/unit-multiply-units.scs` und sein Test sind entfernt. Suiten 404 + 163 + 121 grün.
 - **Doku:** `docs/adr/0005-composed-units.md` (neu), `learn/the-basics/data-1/unit-types.md` (Abschnitt „Composite
   units“).
+## Pixel als Einheit und ein Marker für Units (#232, aus [ROADMAP.md](./ROADMAP.md))
+
+- **Pixel `px`:** `Socordia.Base/Units/Pixel.scs` deklariert `unit px of f64;` in der Gruppe `pixel` (nicht `prefixed`,
+  ein Präfix hat für ein Pixel keine Bedeutung). Es gibt bewusst **keine** Regel zu einer Länge: die Pixeldichte ist
+  gerätespezifisch, ein Standardwert (96 dpi) wäre still falsch. Der Quelltext zeigt das Muster, wie ein Programm die
+  Regel mit seiner eigenen Dichte schreibt (`rules for px { to cm … }`). `BasePixelUnit_HasNoLengthRule` belegt beides:
+  `12<px>` ist nutzbar, `1<px> + 1<cm>` meldet „without a conversion rule".
+- **`UnitAttribute` entfernt:** Der Marker in `Socordia.Runtime/CompilerService` war toter Code — nirgends benutzt und
+  ohne Bezug zum Compiler. Vereinheitlicht auf `MeasureAttribute`, das `CollectUnitsListener` emittiert und
+  `Utils.IsUnitType` prüft; `BasePixelUnit_IsMeasuredWithMeasureAttribute` hält das für `Px` fest. Der Kommentar in
+  `Socordia.Base.scsproj` nennt nur noch `MeasureAttribute`.
+- **Tests:** `DefaultImportTests` (2). Suiten 406 + 163 + 121 grün.
+- **Doku:** `learn/the-basics/data-1/unit-types.md` (Absatz zu `px`).

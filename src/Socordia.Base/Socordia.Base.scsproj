@@ -7,7 +7,7 @@
         <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     </PropertyGroup>
 
-    <!-- The compiler needs the runtime attributes (Measure, Unit) to build unit declarations. -->
+    <!-- The compiler marks every unit declaration with MeasureAttribute, which the runtime provides. -->
     <ItemGroup>
         <Reference Include="Socordia.Runtime">
             <HintPath>$(NuGetPackageRoot)socordia.sdk\0.2.0\Tasks\bin\Socordia.Runtime.dll</HintPath>

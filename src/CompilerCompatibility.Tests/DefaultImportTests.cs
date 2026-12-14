@@ -122,6 +122,32 @@ public class DefaultImportTests
             .GetValue(result)!, 10);
     }
 
+    // The pixel is a unit of the library, but it has no fixed length: no rule ties it to `cm` or `m`, because that
+    // would need a pixel density the library does not assume.
+    [Fact]
+    public void BasePixelUnit_HasNoLengthRule()
+    {
+        var usable = Source("func main() { let size = 12<px>; let width: unit px = size; }");
+        Assert.True(File.Exists(CompilerRunner.CompileWith([usable], "--reference", BaseLibrary.Value)));
+
+        var mixed = Source("func main() { let a = 1<px>; let b = 1<cm>; let c = a + b; }");
+        var error = Assert.ThrowsAny<Exception>(() =>
+            CompilerRunner.CompileWith([mixed], "--reference", BaseLibrary.Value));
+
+        Assert.Contains("without a conversion rule", error.Message);
+    }
+
+    // Every unit carries `MeasureAttribute`; that is the one marker of a unit in the runtime.
+    [Fact]
+    public void BasePixelUnit_IsMeasuredWithMeasureAttribute()
+    {
+        _ = CompilerRunner.CompileWith([Source("func main() { let size = 12<px>; }")], "--reference", BaseLibrary.Value);
+
+        var pixel = Assembly.LoadFrom(BaseLibrary.Value).GetTypes().Single(type => type.Name == "Px");
+
+        Assert.Contains(pixel.GetCustomAttributesData(), data => data.AttributeType.Name == "MeasureAttribute");
+    }
+
     // A prefixed unit of the base library needs no declaration either. The prefixed unit is built in the consumer, and
     // both of its rules reach the unit the library provides: `kW` converts to `W`, `kWh` through `Wh` to `J`.
     [Fact]
