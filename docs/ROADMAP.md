@@ -103,27 +103,52 @@ Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)): Regeln sind
 nicht nur Faktoren; eine Umkehrung gilt nur, wenn sie mit `from` angegeben ist; eine fehlende Regel und ein
 mehrdeutiger Pfad sind Fehler.
 
-## Phase 7 – Vordefinierte Einheiten in der Standardbibliothek (geplant)
+## Phase 7 – Vordefinierte Einheiten in der Standardbibliothek (teilweise umgesetzt)
 
-Ziel: Eine Standardbibliothek mit vordefinierten Einheiten, die ohne eigene Deklaration nutzbar sind.
+Ziel: Einheiten, die ohne eigene Deklaration nutzbar sind.
 
-Heute gibt es keine Standardbibliothek. `Socordia.Runtime` enthält nur das `UnitAttribute`.
+**Umgesetzt — Default-Imports.** Die Basisbibliothek wird standardmäßig importiert: `Socordia.Base`,
+`Socordia.Base.Units`, `Socordia.Base.Macros` und `Socordia.Base.Mixins`. Ein Programm, das sie referenziert, nutzt
+deren Einheiten, Regeln, Makros und Mixins ohne `import` und ohne `--reference-namespace`;
+`--no-default-imports` (`DriverSettings.NoDefaultImports`) schaltet das ab. Tests:
+`BaseUnit_IsUsableWithoutImport`, `NoDefaultImports_HidesBaseUnits`, `DefaultImportTests`.
 
-Schritte:
-1. Standardbibliothek als eigenen Namespace (`std`) anlegen und mit dem Compiler ausliefern.
-2. Basis-Units deklarieren: `unit <name> of f64;` (Syntax siehe ADR 0003).
-3. Konvertierungsregeln für Länge (mm, cm, m, km), Masse (g, kg) und Zeit (s, min, h) als `rules for`-Blöcke mit `to`/`from` schreiben.
-4. Computer-Einheiten als eigene Familie:
-   - Datengröße binär: B, KiB, MiB, GiB, TiB (1 KiB = 1024 B).
-   - Datengröße dezimal: B, kB, MB, GB, TB (1 kB = 1000 B). Beide Familien bleiben getrennt, damit `KiB` und `kB` nie verwechselt werden.
-   - Pixel: `px` ist keine feste physikalische Länge. Die Umrechnung `px` ↔ `cm` braucht eine Pixeldichte (dpi). Sie wird als Regel mit einem Parameter modelliert, nicht als Konstante.
-   - Weitere: Bit ↔ Byte (8 Bit = 1 B), Frequenz (Hz, kHz, MHz, GHz), Winkel bei Bedarf.
-5. Fixture pro Einheitenfamilie und ein Test, dass eine fehlende Regel einen Typfehler erzeugt. Für die Computer-Einheiten zusätzlich: `KiB` und `kB` dürfen nicht implizit gleichgesetzt werden.
-6. Abhängigkeit: Phase 6 (Typprüfung und Codegen für Regeln) muss zuerst stehen.
+Abweichend vom ursprünglichen Plan heißt der Namespace `Socordia.Base`, nicht `std`.
 
-Entschieden: Jede Pixel-Umrechnung verlangt die dpi explizit. Es gibt keinen Standardwert (z. B. 96 dpi).
+**Umgesetzt — Einheiten und Regeln.** In `Socordia.Base/Units` (`Length`, `Mass`, `Time`, `SI`) deklariert, jeweils mit
+`rules for`-Block (auch in der Richtung `from`, siehe `Time.scs`):
 
-Umgesetzt: Die Module `Socordia.Base`, `Socordia.Base.Units`, `Socordia.Base.Macros` und `Socordia.Base.Mixins` werden standardmäßig importiert. Ein Programm, das die Basisbibliothek referenziert, nutzt deren Units, Regeln, Makros und Mixins ohne `import` und ohne `--reference-namespace`. Mit `--no-default-imports` lässt sich das abschalten.
+| Familie | Einheiten |
+|---|---|
+| Länge | mm, cm, m, km |
+| Masse | g, kg |
+| Zeit | s, min, h |
+| Stromstärke | A, mA, kA |
+| Spannung | V, mV, kV |
+| Leistung | W, kW, MW |
+| Energie | J, kJ, MJ |
+| Kraft | N, kN |
+| Druck | Pa, kPa, MPa, bar |
+| Widerstand | ohm, kohm, Mohm |
+| Frequenz | Hz, kHz, MHz, GHz |
+| Temperatur | K, mK, degC, F |
+| Stoffmenge | mol, mmol, kmol |
+| Lichtstärke | cd |
+| Ladung | C, mC |
+
+Die Einheiten sind in Gruppen organisiert und rechnen auf ihre Basiseinheit um (`UnitGroup_ConvertsToBaseUnit`).
+
+**Offen:**
+
+- **Computer-Einheiten fehlen** (keine Treffer im Repo): Datengröße binär (B, KiB, MiB, GiB, TiB — 1 KiB = 1024 B) und
+  dezimal (B, kB, MB, GB, TB — 1 kB = 1000 B) als getrennte Familien, dazu Bit ↔ Byte (8 Bit = 1 B). Ein Test muss
+  belegen, dass `KiB` und `kB` nicht implizit gleichgesetzt werden.
+- **Pixel `px` fehlt.** `px` ist keine feste physikalische Länge; die Umrechnung `px` ↔ `cm` braucht die Pixeldichte
+  als Regelparameter. Entschieden bleibt: keinen Standardwert annehmen (keine 96 dpi).
+- **`UnitAttribute` ist toter Code.** Es steht in `Socordia.Runtime/CompilerService/UnitAttribute.cs`, wird aber
+  nirgends benutzt; der Compiler emittiert und prüft `MeasureAttribute` (`CollectUnitsListener`, `Utils.IsUnitType`).
+  Entweder entfernen oder auf `MeasureAttribute` vereinheitlichen.
+- Die Regeln selbst hängen an Phase 6 und deren vier offenen Punkten.
 
 ## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (geplant)
 
