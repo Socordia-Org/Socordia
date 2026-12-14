@@ -72,4 +72,13 @@ func destructScalar() -> i32
     return sum;
 }
 
+// A tuple literal gives each name its own element, in order.
+func destructTuple() -> i32
+{
+    let (x, y) = (3, 4);
+    let sum = x * 10 + y;
+
+    return sum;
+}
+
 func main() { }

@@ -42,6 +42,13 @@ public class DeconstructionTests
         Assert.Equal(42, Call("destructScalar"));
     }
 
+    // A tuple literal gives each name the element at its position: 3 * 10 + 4.
+    [Fact]
+    public void Deconstruction_OfATupleLiteral_GivesEachNameItsElement()
+    {
+        Assert.Equal(34, Call("destructTuple"));
+    }
+
     // The instance is a temporary, so it has to be kept alive for the call that reads its fields.
     [Fact]
     public void Deconstruction_TakesTheValueOfATemporary()
@@ -75,6 +82,18 @@ public class DeconstructionTests
         var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([program]));
 
         Assert.Contains("has no Deconstruct with 2 out parameters", error.Message);
+    }
+
+    [Fact]
+    public void Deconstruction_TupleWithAnotherCount_IsReported()
+    {
+        var program = Source("""
+            func main() { let (x, y) = (1, 2, 3); }
+            """);
+
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([program]));
+
+        Assert.Contains("cannot fill 2 names", error.Message);
     }
 
     [Fact]

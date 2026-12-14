@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using Cilica.IR;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
@@ -19,6 +20,14 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
         if (node.Initializer is EmptyNode)
         {
             node.AddError("A destructuring declaration needs an initializer");
+            return;
+        }
+
+        // A tuple literal gives each name its own element, so the elements are taken in order instead of being
+        // deconstructed from one value.
+        if (node.Initializer is TupleLiteral tuple)
+        {
+            DeclareFromTuple(context, node, tuple);
             return;
         }
 
@@ -122,6 +131,38 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
         foreach (var name in node.Names)
         {
             var slot = context.Method.Body!.CreateVar(type, name.Name);
+
+            if (!context.Scope.Add(new VariableScopeItem { Slot = slot, Name = name.Name, IsMutable = node.IsMutable }))
+            {
+                node.AddError($"The name '{name.Name}' is already declared");
+                return;
+            }
+
+            context.Builder.CreateStore(slot, value);
+        }
+    }
+
+    // Each name takes the element at its position. The element is evaluated once and stored in a variable of its own type.
+    private static void DeclareFromTuple(BodyCompilation context, DeconstructionStatement node, TupleLiteral tuple)
+    {
+        var elements = tuple.Elements.ToList();
+
+        if (elements.Count != node.Names.Count)
+        {
+            node.AddError($"A tuple with {elements.Count} elements cannot fill {node.Names.Count} names");
+            return;
+        }
+
+        foreach (var (name, element) in node.Names.Zip(elements))
+        {
+            var value = Utils.CreateValue(element, context);
+
+            if (value is Instruction { Block: null } instruction)
+            {
+                context.Builder.Emit(instruction);
+            }
+
+            var slot = context.Method.Body!.CreateVar(value.ResultType, name.Name);
 
             if (!context.Scope.Add(new VariableScopeItem { Slot = slot, Name = name.Name, IsMutable = node.IsMutable }))
             {
