@@ -47,7 +47,7 @@ jobs:
         dotnet publish src/SocordiaC/SocordiaC.csproj --runtime "${{ matrix.target }}" -p:PublishSingleFile=true -c Release -o "$release_name"
 
     - name: Upload Nuget Packages
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v7
       with:
         name: nuget_packages
         path: /**/*.nupkg
