@@ -10,3 +10,20 @@ rules for s {
     to h(x: unit s): unit h { return x / 3600; }
     from h(x: unit h): unit s { return x * 3600; }
 }
+
+// Millisecond and the calendar spans a program usually deals with. The base of the family stays `s`.
+unit ms of f64;
+unit day of f64;
+unit week of f64;
+unit year of f64;
+
+rules for s {
+    to ms(x: unit s): unit ms { return x * 1000; }
+    from ms(x: unit ms): unit s { return x / 1000; }
+    to day(x: unit s): unit day { return x / 86400; }
+    from day(x: unit day): unit s { return x * 86400; }
+    to week(x: unit s): unit week { return x / 604800; }
+    from week(x: unit week): unit s { return x * 604800; }
+    to year(x: unit s): unit year { return x / 31557600; }
+    from year(x: unit year): unit s { return x * 31557600; }
+}

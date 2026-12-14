@@ -23,3 +23,28 @@ rules for m {
     to pc(x: unit m): unit pc { return x / 30856775814913673.0; }
     from pc(x: unit pc): unit m { return x * 30856775814913673.0; }
 }
+// Everyday and imperial lengths, plus the astronomical unit. The base of the family stays `m`.
+unit dm of f64;
+unit inch of f64;
+unit ft of f64;
+unit yd of f64;
+unit mi of f64;
+unit nmi of f64;
+unit AU of f64;
+
+rules for m {
+    to dm(x: unit m): unit dm { return x * 10; }
+    from dm(x: unit dm): unit m { return x / 10; }
+    to inch(x: unit m): unit inch { return x / 0.0254; }
+    from inch(x: unit inch): unit m { return x * 0.0254; }
+    to ft(x: unit m): unit ft { return x / 0.3048; }
+    from ft(x: unit ft): unit m { return x * 0.3048; }
+    to yd(x: unit m): unit yd { return x / 0.9144; }
+    from yd(x: unit yd): unit m { return x * 0.9144; }
+    to mi(x: unit m): unit mi { return x / 1609.344; }
+    from mi(x: unit mi): unit m { return x * 1609.344; }
+    to nmi(x: unit m): unit nmi { return x / 1852; }
+    from nmi(x: unit nmi): unit m { return x * 1852; }
+    to AU(x: unit m): unit AU { return x / 149597870700.0; }
+    from AU(x: unit AU): unit m { return x * 149597870700.0; }
+}

@@ -1,0 +1,6 @@
+module Socordia.Base.Units;
+
+// Dimensionless statements. A ratio has no factor to another unit, so each stands on its own: 1 ppm is 1e-6 of a
+// whole, and a decibel is logarithmic.
+unit ppm of f64;
+unit dB of f64;

@@ -1,0 +1,18 @@
+module Socordia.Base.Units;
+
+// Angles. The radian is the base of the family.
+unit_group angle of f64 { rad; deg; arcmin; arcsec; }
+
+unit rad of f64;
+unit deg of f64;
+unit arcmin of f64;
+unit arcsec of f64;
+
+rules for rad {
+    to deg(x: unit rad): unit deg { return x / 0.017453292519943295; }
+    from deg(x: unit deg): unit rad { return x * 0.017453292519943295; }
+    to arcmin(x: unit rad): unit arcmin { return x / 0.0002908882086657216; }
+    from arcmin(x: unit arcmin): unit rad { return x * 0.0002908882086657216; }
+    to arcsec(x: unit rad): unit arcsec { return x / 0.00000484813681109536; }
+    from arcsec(x: unit arcsec): unit rad { return x * 0.00000484813681109536; }
+}

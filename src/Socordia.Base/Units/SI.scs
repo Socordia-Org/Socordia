@@ -153,3 +153,104 @@ func main() {
     #assert(x == z);
     #todo("Add more unit tests for the other units.");
 }
+// Further units of the families above. Each block adds the units of one family to its base unit.
+unit nA of f64;
+unit degR of f64;
+unit rpm of f64;
+unit millinewton of f64;
+unit meganewton of f64;
+unit dyn of f64;
+unit lbf of f64;
+unit Wh of f64;
+unit kWh of f64;
+unit cal of f64;
+unit kcal of f64;
+unit GJ of f64;
+unit milliwatt of f64;
+unit GW of f64;
+unit hPa of f64;
+unit mbar of f64;
+unit atm of f64;
+unit psi of f64;
+unit torr of f64;
+unit nV of f64;
+unit milliohm of f64;
+unit Ah of f64;
+unit mAh of f64;
+
+rules for A {
+    to nA(x: unit A): unit nA { return x * 1000000000; }
+    from nA(x: unit nA): unit A { return x / 1000000000; }
+}
+
+// Rankine has no offset: 1 K is 1.8 °R.
+rules for K {
+    to degR(x: unit K): unit degR { return x * 9 / 5; }
+    from degR(x: unit degR): unit K { return x * 5 / 9; }
+}
+
+rules for Hz {
+    to rpm(x: unit Hz): unit rpm { return x * 60; }
+    from rpm(x: unit rpm): unit Hz { return x / 60; }
+}
+
+rules for N {
+    to millinewton(x: unit N): unit millinewton { return x * 1000; }
+    from millinewton(x: unit millinewton): unit N { return x / 1000; }
+    to meganewton(x: unit N): unit meganewton { return x / 1000000; }
+    from meganewton(x: unit meganewton): unit N { return x * 1000000; }
+    to dyn(x: unit N): unit dyn { return x * 100000; }
+    from dyn(x: unit dyn): unit N { return x / 100000; }
+    to lbf(x: unit N): unit lbf { return x / 4.4482216152605; }
+    from lbf(x: unit lbf): unit N { return x * 4.4482216152605; }
+}
+
+rules for J {
+    to Wh(x: unit J): unit Wh { return x / 3600; }
+    from Wh(x: unit Wh): unit J { return x * 3600; }
+    to kWh(x: unit J): unit kWh { return x / 3600000; }
+    from kWh(x: unit kWh): unit J { return x * 3600000; }
+    to cal(x: unit J): unit cal { return x / 4.184; }
+    from cal(x: unit cal): unit J { return x * 4.184; }
+    to kcal(x: unit J): unit kcal { return x / 4184; }
+    from kcal(x: unit kcal): unit J { return x * 4184; }
+    to GJ(x: unit J): unit GJ { return x / 1000000000; }
+    from GJ(x: unit GJ): unit J { return x * 1000000000; }
+}
+
+rules for W {
+    to milliwatt(x: unit W): unit milliwatt { return x * 1000; }
+    from milliwatt(x: unit milliwatt): unit W { return x / 1000; }
+    to GW(x: unit W): unit GW { return x / 1000000000; }
+    from GW(x: unit GW): unit W { return x * 1000000000; }
+}
+
+rules for Pa {
+    to hPa(x: unit Pa): unit hPa { return x / 100; }
+    from hPa(x: unit hPa): unit Pa { return x * 100; }
+    to mbar(x: unit Pa): unit mbar { return x / 100; }
+    from mbar(x: unit mbar): unit Pa { return x * 100; }
+    to atm(x: unit Pa): unit atm { return x / 101325; }
+    from atm(x: unit atm): unit Pa { return x * 101325; }
+    to psi(x: unit Pa): unit psi { return x / 6894.757293168361; }
+    from psi(x: unit psi): unit Pa { return x * 6894.757293168361; }
+    to torr(x: unit Pa): unit torr { return x / 133.32236842105263; }
+    from torr(x: unit torr): unit Pa { return x * 133.32236842105263; }
+}
+
+rules for V {
+    to nV(x: unit V): unit nV { return x * 1000000000; }
+    from nV(x: unit nV): unit V { return x / 1000000000; }
+}
+
+rules for ohm {
+    to milliohm(x: unit ohm): unit milliohm { return x * 1000; }
+    from milliohm(x: unit milliohm): unit ohm { return x / 1000; }
+}
+
+rules for C {
+    to Ah(x: unit C): unit Ah { return x / 3600; }
+    from Ah(x: unit Ah): unit C { return x * 3600; }
+    to mAh(x: unit C): unit mAh { return x / 3.6; }
+    from mAh(x: unit mAh): unit C { return x * 3.6; }
+}

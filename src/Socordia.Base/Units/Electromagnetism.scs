@@ -1,0 +1,10 @@
+module Socordia.Base.Units;
+
+// The electromagnetic units that no other unit converts to by a factor: they are defined as products of the base units
+// (1 Wb = 1 V*s, 1 T = 1 Wb/m², 1 H = 1 Wb/A, 1 S = 1/ohm), which a unit cannot express. Each stands on its own.
+//
+// `F` (farad) is missing on purpose: the name is taken by Fahrenheit in the temperature family.
+unit Wb of f64;
+unit tesla of f64;
+unit henry of f64;
+unit siemens of f64;

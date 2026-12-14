@@ -1,0 +1,6 @@
+module Socordia.Base.Units;
+
+// Luminous flux and illuminance. `cd` (luminous intensity) is a base unit of SI.scs; flux and illuminance relate to it
+// through the solid angle and an area, so they cannot be converted by a factor and stand on their own.
+unit lm of f64;
+unit lx of f64;

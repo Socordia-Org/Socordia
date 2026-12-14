@@ -15,3 +15,25 @@ rules for m² {
     to km²(x: unit m²): unit km² { return x / 1000000; }
     from km²(x: unit km²): unit m² { return x * 1000000; }
 }
+// Square decimetre, hectare, acre and the imperial squares. The base of the family stays `m²`.
+unit dm² of f64;
+unit ha of f64;
+unit acre of f64;
+unit inch² of f64;
+unit ft² of f64;
+unit yd² of f64;
+
+rules for m² {
+    to dm²(x: unit m²): unit dm² { return x * 100; }
+    from dm²(x: unit dm²): unit m² { return x / 100; }
+    to ha(x: unit m²): unit ha { return x / 10000; }
+    from ha(x: unit ha): unit m² { return x * 10000; }
+    to acre(x: unit m²): unit acre { return x / 4046.8564224; }
+    from acre(x: unit acre): unit m² { return x * 4046.8564224; }
+    to inch²(x: unit m²): unit inch² { return x / 0.00064516; }
+    from inch²(x: unit inch²): unit m² { return x * 0.00064516; }
+    to ft²(x: unit m²): unit ft² { return x / 0.09290304; }
+    from ft²(x: unit ft²): unit m² { return x * 0.09290304; }
+    to yd²(x: unit m²): unit yd² { return x / 0.83612736; }
+    from yd²(x: unit yd²): unit m² { return x * 0.83612736; }
+}

@@ -7,3 +7,20 @@ rules for kg {
     to g(x: unit kg): unit g { return x * 1000; }
     from g(x: unit g): unit kg { return x / 1000; }
 }
+
+// Milligram, tonne and the imperial masses. The base of the family stays `kg`.
+unit mg of f64;
+unit tonne of f64;
+unit lb of f64;
+unit oz of f64;
+
+rules for kg {
+    to mg(x: unit kg): unit mg { return x * 1000000; }
+    from mg(x: unit mg): unit kg { return x / 1000000; }
+    to tonne(x: unit kg): unit tonne { return x / 1000; }
+    from tonne(x: unit tonne): unit kg { return x * 1000; }
+    to lb(x: unit kg): unit lb { return x / 0.45359237; }
+    from lb(x: unit lb): unit kg { return x * 0.45359237; }
+    to oz(x: unit kg): unit oz { return x / 0.028349523125; }
+    from oz(x: unit oz): unit kg { return x * 0.028349523125; }
+}

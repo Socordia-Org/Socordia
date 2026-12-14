@@ -1,0 +1,8 @@
+module Socordia.Base.Units;
+
+// Activity and dose, plus the catalytic activity. They relate to other quantities through a quotient (1 Bq = 1/s,
+// 1 Gy = 1 J/kg, 1 kat = 1 mol/s), which a unit cannot express, so each stands on its own.
+unit Bq of f64;
+unit Gy of f64;
+unit Sv of f64;
+unit kat of f64;
