@@ -24,8 +24,8 @@ public class PrimaryConstructorTests
     {
         var ctor = Named("Person").GetConstructors().Single();
 
-        Assert.Equal(["String", "Int32"],
-            ctor.GetParameters().Select(parameter => parameter.ParameterType.Name).ToArray());
+        Assert.Equal<string>(["String", "Int32"],
+            [.. ctor.GetParameters().Select(parameter => parameter.ParameterType.Name)]);
     }
 
     // Each parameter is readable as a property named like it, and there is no setter because nothing said `mut`.

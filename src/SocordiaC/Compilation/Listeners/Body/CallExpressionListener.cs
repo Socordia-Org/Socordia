@@ -18,7 +18,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
     protected override void ListenToNode(BodyCompilation context, CallExpression node)
     {
-        var args = node.Arguments.Select(arg => Utils.CreateValue(arg, context)).ToArray();
+        Value[] args = [.. node.Arguments.Select(arg => Utils.CreateValue(arg, context))];
 
         // An argument that is itself a call is an instruction of its own, so it is attached to the block before the call
         // that reads its value. Without this the value stays unattached and the IR rejects it.
@@ -73,16 +73,15 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         }
     }
 
-    private bool CreateStaticContainingTypeCalls(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
+    private bool CreateStaticContainingTypeCalls(BodyCompilation context, CallExpression node, Value[] args)
     {
-        var argList = args.ToArray();
-        var candidates = GetStaticMethodCandidates(node, argList, context.Builder.Method.Definition.DeclaringType);
+        var candidates = GetStaticMethodCandidates(node, args, context.Builder.Method.Definition.DeclaringType);
 
         // A free function of a referenced library stands in the `Globals` type of that library's namespace. The type of
         // the program is asked first, so its own function wins over one of a library with the same name.
         if (candidates.Length == 0)
         {
-            candidates = GetReferencedFunctionCandidates(context, node, argList);
+            candidates = GetReferencedFunctionCandidates(context, node, args);
         }
 
         if (candidates.Length == 0)
@@ -92,7 +91,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
         var method = candidates[0];
         CallInstruction = context.Builder.CreateCall(method,
-            Utils.ConvertArguments(method, argList, 0, context));
+            Utils.ConvertArguments(method, args, 0, context));
         return true;
     }
 
@@ -103,37 +102,34 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
     {
         var module = context.Driver.Compilation.Module;
 
-        return Utils.ReferenceNamespacesFor(module)
+        return [.. Utils.ReferenceNamespacesFor(module)
             .Select(ns => module.Resolver.FindType($"{ns}.Globals"))
             .OfType<TypeDef>()
-            .SelectMany(type => GetStaticMethodCandidates(node, args, type))
-            .ToArray();
+            .SelectMany(type => GetStaticMethodCandidates(node, args, type))];
     }
 
-    private bool CreatePrintCalls(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
+    private bool CreatePrintCalls(BodyCompilation context, CallExpression node, Value[] args)
     {
-        var argList = args.ToArray();
-
         if (node.Callee.Name == "print")
         {
-            var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::Write", argList);
+            var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::Write", args);
             CallInstruction = context.Builder.CreateCall(method,
-                Utils.ConvertArguments(method, argList, 0, context));
+                Utils.ConvertArguments(method, args, 0, context));
             return true;
         }
 
         if (node.Callee.Name == "println")
         {
-            var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::WriteLine", argList);
+            var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::WriteLine", args);
             CallInstruction = context.Builder.CreateCall(method,
-                Utils.ConvertArguments(method, argList, 0, context));
+                Utils.ConvertArguments(method, args, 0, context));
             return true;
         }
 
         return false;
     }
 
-    private bool CreateStaticExternalCall(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
+    private bool CreateStaticExternalCall(BodyCompilation context, CallExpression node, Value[] args)
     {
         // `Type::new(...)` and `Type::Function(...)`: the call happens on the type on the left of `::`.
         if (node.Parent is not BinaryOperatorExpression { Operator: "::" } access || !ReferenceEquals(access.Right, node))
@@ -149,17 +145,15 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             return true;
         }
 
-        var argList = args.ToArray();
-
         if (node.Callee.Name == "new")
         {
-            var ctor = FindConstructor(type, argList);
+            var ctor = FindConstructor(type, args);
 
             if (ctor is null)
             {
                 // A value type has a default value even when it declares no parameterless constructor, so `T::new()`
                 // is the same zeroed value as `default(T)`, which is what the runtime does for a struct.
-                if (argList.Length == 0 && type.IsValueType)
+                if (args.Length == 0 && type.IsValueType)
                 {
                     CallInstruction = context.Builder.CreateDefaultOf(type);
                     return true;
@@ -170,11 +164,11 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             }
 
             CallInstruction = context.Builder.CreateNewObj(ctor,
-                Utils.ConvertArguments(ctor, argList, 1, context));
+                Utils.ConvertArguments(ctor, args, 1, context));
             return true;
         }
 
-        var candidates = GetStaticMethodCandidates(node, argList, type);
+        var candidates = GetStaticMethodCandidates(node, args, type);
 
         if (candidates.Length == 0)
         {
@@ -183,15 +177,15 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         }
 
         // Emitted right away, so the value belongs to the calling method.
-        var best = PickBest(candidates, argList.Select(a => a.ResultType).ToArray(), 0)!;
+        var best = PickBest(candidates, [.. args.Select(a => a.ResultType)], 0)!;
 
         CallInstruction = context.Builder.CreateCall(best,
-            Utils.ConvertArguments(best, argList, 0, context));
+            Utils.ConvertArguments(best, args, 0, context));
         return true;
     }
 
     // `instance.Method(args)` calls the member on the instance, which is passed as the receiver.
-    private bool CreateInstanceCall(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
+    private bool CreateInstanceCall(BodyCompilation context, CallExpression node, Value[] args)
     {
         // The call has to be the right side of the dot: `a.b()` is `.`(a, b()). A call that is itself the left side
         // (`make().GetV()`) is not a member call on that result, and reading it as one recursed forever.
@@ -217,13 +211,10 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             return false;
         }
 
-        var argList = args.ToArray();
-
-        var candidates = type.Methods
+        MethodDesc[] candidates = [.. type.Methods
             .Where(m => m.Name == node.Callee.Name && !m.IsStatic && !m.IsConstructor)
-            .Where(m => Utils.AcceptsArgumentCount(m, argList.Length, 1))
-            .Where(m => Utils.AcceptsArguments(m, argList, 1))
-            .ToArray();
+            .Where(m => Utils.AcceptsArgumentCount(m, args.Length, 1))
+            .Where(m => Utils.AcceptsArguments(m, args, 1))];
 
         if (candidates.Length == 0)
         {
@@ -231,7 +222,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             return true;
         }
 
-        var target = PickBest(candidates, argList.Select(a => a.ResultType).ToArray(), 1)!;
+        var target = PickBest(candidates, [.. args.Select(a => a.ResultType)], 1)!;
 
         // A member of a struct receives a managed pointer to the value instead of the value. A variable provides that
         // pointer directly; everything else is a copy, so it is written into a local the call can take the pointer of.
@@ -253,7 +244,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             || (!type.IsValueType && target.Attribs.HasFlag(MethodAttributes.Virtual));
 
         // The receiver counts as the first parameter, so the arguments start after it.
-        var converted = Utils.ConvertArguments(target, argList, 1, context);
+        var converted = Utils.ConvertArguments(target, args, 1, context);
 
         CallInstruction = dispatched
             ? context.Builder.CreateCallVirt(target, [instance, .. converted])
@@ -279,13 +270,12 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
     // A constructor's signature carries the receiver first, so one more parameter than arguments is expected.
     private static MethodDesc? FindConstructor(TypeDesc type, Value[] args)
     {
-        var candidates = type.Methods
+        MethodDesc[] candidates = [.. type.Methods
             .Where(m => m.IsConstructor)
             .Where(m => Utils.AcceptsArgumentCount(m, args.Length, 1))
-            .Where(m => Utils.AcceptsArguments(m, args, 1))
-            .ToArray();
+            .Where(m => Utils.AcceptsArguments(m, args, 1))];
 
-        return PickBest(candidates, args.Select(a => a.ResultType).ToArray(), 1);
+        return PickBest(candidates, [.. args.Select(a => a.ResultType)], 1);
     }
 
     // Overload resolution: an overload whose parameters match the arguments exactly wins over one that only accepts them
@@ -307,10 +297,10 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
     private static MethodDesc[] GetStaticMethodCandidates(CallExpression node, IReadOnlyList<Value> args, TypeDesc type)
     {
-        return type.Methods
+        return [.. type.Methods
             .Where(m => m.Name == node.Callee.Name && m.IsStatic)
             .Where(m => Utils.AcceptsArgumentCount(m, args.Count, 0))
-            .Where(m => Utils.AcceptsArguments(m, args, 0)).ToArray();
+            .Where(m => Utils.AcceptsArguments(m, args, 0))];
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, CallExpression node)

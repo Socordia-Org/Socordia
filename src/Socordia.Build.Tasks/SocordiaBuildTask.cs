@@ -31,7 +31,7 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
         {
             // The compiler does not say which declaration failed, so the error is attributed to the
             // source file when there is exactly one, and to the project otherwise.
-            var sources = SourceFiles?.Select(s => s.ItemSpec).ToArray() ?? [];
+            string[] sources = SourceFiles is null ? [] : [.. SourceFiles.Select(s => s.ItemSpec)];
             var file = sources.Length == 1 ? sources[0] : string.Empty;
             Log.LogError(null, null, null, file, 0, 0, 0, 0, $"Compilation failed: {ex.Message}");
             return false;

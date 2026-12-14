@@ -10,19 +10,23 @@ public static class CompilerRunner
     public static string Compile(string sourceFile) => Compile(sourceFile, null, null, null);
 
     // The base library's sources in the repository, so a test can compile the real Socordia.Base.
-    public static string[] BaseLibrarySources { get; } = Directory
-        .GetFiles(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base")),
-            "*.scs", SearchOption.AllDirectories)
-        .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
-                    && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
-        .ToArray();
+    public static string[] BaseLibrarySources { get; } =
+    [
+        .. Directory
+            .GetFiles(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base")),
+                "*.scs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
+                        && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+    ];
 
     // The standard mixins of the base library. They are compiled on their own, because the macro and unit sources of
     // the base library do not compile yet (see DefaultImportTests).
-    public static string[] BaseMixinSources { get; } = Directory
-        .GetFiles(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base",
-            "Mixins")), "*.scs", SearchOption.AllDirectories)
-        .ToArray();
+    public static string[] BaseMixinSources { get; } =
+    [
+        .. Directory.GetFiles(
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Mixins")),
+            "*.scs", SearchOption.AllDirectories)
+    ];
 
     // Compiles several sources with the given extra compiler arguments and returns the output path.
     public static string CompileWith(IEnumerable<string> sources, params string[] arguments)

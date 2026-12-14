@@ -15,11 +15,13 @@ public class StructConstructorTests
         .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
         .Invoke(null, null)!;
 
-    private static string[] ConstructorShapes(Type type) => type
-        .GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-        .Select(ctor => "(" + string.Join(",", ctor.GetParameters().Select(p => p.ParameterType.Name)) + ")")
-        .OrderBy(shape => shape)
-        .ToArray();
+    private static string[] ConstructorShapes(Type type) =>
+    [
+        .. type
+            .GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Select(ctor => "(" + string.Join(",", ctor.GetParameters().Select(p => p.ParameterType.Name)) + ")")
+            .OrderBy(shape => shape)
+    ];
 
     // A struct without a constructor gets both: one per field and a parameterless one.
     [Fact]

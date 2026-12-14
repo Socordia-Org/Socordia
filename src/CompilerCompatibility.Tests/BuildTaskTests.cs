@@ -29,7 +29,8 @@ public class BuildTaskTests
         var refDir = Directory.GetDirectories(packRoot).Select(d => Path.Combine(d, "ref", tfm)).FirstOrDefault(Directory.Exists);
         Assert.NotNull(refDir);
 
-        var references = Directory.GetFiles(refDir!, "*.dll").Select(f => new Microsoft.Build.Utilities.TaskItem(f)).ToArray();
+        Microsoft.Build.Utilities.TaskItem[] references =
+            [.. Directory.GetFiles(refDir!, "*.dll").Select(f => new Microsoft.Build.Utilities.TaskItem(f))];
         var engine = new FakeEngine();
         var task = new Socordia.Build.Tasks.SocordiaBuildTask
         {

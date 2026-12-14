@@ -26,8 +26,8 @@ public class DeconstructMixinTests
         var method = Compiled.Value.GetTypes().Single(type => type.Name == "Point")
             .GetMethod("Deconstruct", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!;
 
-        Assert.Equal(["Int32&", "Int32&"],
-            method.GetParameters().Select(parameter => parameter.ParameterType.Name).ToArray());
+        Assert.Equal<string>(["Int32&", "Int32&"],
+            [.. method.GetParameters().Select(parameter => parameter.ParameterType.Name)]);
         Assert.All(method.GetParameters(), parameter => Assert.True(parameter.IsOut));
     }
 
