@@ -16,6 +16,9 @@ public sealed class DiagnosticSeverityResolver(IEditorConfigOptionsProvider opti
     // The language part of the keys. Set once at startup if a language uses another prefix.
     public string LanguagePrefix { get; set; } = "socordia";
 
+    // The .editorconfig properties that apply to the file, so an analyzer can read the settings of its own rules.
+    public IReadOnlyDictionary<string, string> OptionsOf(string filePath) => options.GetOptions(filePath);
+
     public ConfiguredSeverity Resolve(DiagnosticDescriptor descriptor, string filePath)
     {
         var values = options.GetOptions(filePath);

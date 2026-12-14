@@ -22,9 +22,13 @@ public sealed record DiagnosticDescriptor(string Id, string Title, MessageSeveri
 // Gives an analyzer what it needs: the document being analyzed, the namespaces known for a type name, and the
 // names a module declares.
 public sealed class AnalysisContext(CompilationUnit unit, Func<string, IEnumerable<string>> namespacesOf,
-    Func<string, IEnumerable<string>>? namesInModule = null)
+    Func<string, IEnumerable<string>>? namesInModule = null,
+    IReadOnlyDictionary<string, string>? options = null)
 {
     public CompilationUnit Unit { get; } = unit;
+
+    // The .editorconfig properties that apply to the document, keyed case-insensitively. Empty when none are set.
+    public IReadOnlyDictionary<string, string> Options { get; } = options ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     // Namespaces known for a type name, taken from the libraries the document's project references.
     public IEnumerable<string> NamespacesOf(string typeName) => namespacesOf(typeName);
