@@ -20,11 +20,15 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
             return;
         }
 
-        if (node.Arr is not BinaryOperatorExpression { Operator: ".." } range)
+        if (node.Arr is not BinaryOperatorExpression { Operator: ".." or "..<" } range)
         {
-            node.AddError("A for loop needs a range, for example `for x in 1..10`");
+            node.AddError("A for loop needs a range, for example `for x in 1..10` or `for x in 1..<10`");
             return;
         }
+
+        // `a..b` includes the upper bound, `a..<b` stops before it. The step keeps the direction, so a strict
+        // comparison is the exclusive test in both directions: `3..<1` counts 3 and 2.
+        var inclusive = range.Operator == "..";
 
         // Everything that can be rejected is checked before the blocks exist, so a rejected loop leaves no half-built
         // control flow graph behind.
@@ -93,7 +97,7 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
         context.Builder.Block.SetBranch(cond);
 
         context.Builder.SetPosition(cond);
-        var running = context.Builder.CreateCmp(CompareOp.Sle,
+        var running = context.Builder.CreateCmp(inclusive ? CompareOp.Sle : CompareOp.Slt,
             context.Builder.CreateMul(context.Builder.CreateLoad(slot), context.Builder.CreateLoad(step)),
             context.Builder.CreateMul(context.Builder.CreateLoad(end), context.Builder.CreateLoad(step)));
 

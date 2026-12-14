@@ -115,4 +115,74 @@ func suffixAndName() -> i32
     return sum;
 }
 
+// `a..<b` stops before the upper bound: 1 + 2 + 3.
+func untilUp() -> i32
+{
+    let mut total = 0;
+    for x in 1..<4 { total = total + x; }
+    return total;
+}
+
+// The exclusive bound applies in the other direction too: 3 + 2.
+func untilDown() -> i32
+{
+    let mut total = 0;
+    for x in 3..<1 { total = total + x; }
+    return total;
+}
+
+// A range whose bounds are equal is empty when the upper one is excluded.
+func untilEmpty() -> i32
+{
+    let mut count = 0;
+    for x in 2..<2 { count = count + 1; }
+    return count;
+}
+
+// The exclusive bound may be computed, and is evaluated once like an inclusive one.
+func untilBound() -> i32
+{
+    let mut total = 0;
+    let bound = 4;
+    for x in 1..<bound { total = total + x; }
+    return total;
+}
+
+// A range is a value: it is an array of the values between the bounds, in the direction they give.
+func rangeLength() -> i32
+{
+    let inclusive = 1..4;
+    return inclusive.Length;
+}
+
+func rangeLengthExclusive() -> i32
+{
+    let exclusive = 1..<4;
+    return exclusive.Length;
+}
+
+func rangeElement() -> i32
+{
+    let values = 1..4;
+    return values[2];
+}
+
+func rangeDescending() -> i32
+{
+    let values = 4..1;
+    return values[0] * 10 + values[3];
+}
+
+func rangeEmpty() -> i32
+{
+    let values = 2..<2;
+    return values.Length;
+}
+
+func rangeSingle() -> i32
+{
+    let values = 2..2;
+    return values.Length;
+}
+
 func main() { }

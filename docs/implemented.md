@@ -170,6 +170,26 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
   - Beim Abhaken gefunden und behoben: Die Vorlage für `tasks.json`/`launch.json` suchte `*.scproj` und fand damit
     nie eine Projektdatei - es wurde also nichts erzeugt -, und sie nannte als Debugger-Typ `dotnetdbg` statt
     `socordia`.
+- [x] #203 Ranges are implemented
+  - Inklusiv und exklusiv: `for x in a..b` schließt die obere Grenze ein, `for x in a..<b` stoppt davor
+    (`UpperBound_IsIncluded`, `UpperBound_IsExcluded`).
+  - Die Richtung folgt der Reihenfolge der Grenzen, für beide Formen: `4..1` zählt herunter, `3..<1` ergibt `3, 2`
+    (`ExclusiveRange_CountsDownToTheBound`). Gleiche Grenzen laufen mit `..` einmal und mit `..<` nie
+    (`EqualBounds_RunOnce`, `ExclusiveRange_WithEqualBounds_IsEmpty`), und eine berechnete Grenze wird einmal gelesen
+    (`Bound_IsEvaluatedOnce`, `ExclusiveBound_IsEvaluatedOnce`).
+  - Ein eigenes Token `..<` (`TokenType.RangeUntilOperator`) macht die Grenze eindeutig; der Lexer bevorzugt das
+    längere Lexem, damit `..<` nie als `..` plus `<` gelesen wird.
+  - Eine Range ist ein **Wert**: `let values = 1..4;` materialisiert ein `i32[]` mit `1, 2, 3, 4`; `1..<4` gibt drei
+    Elemente, `4..1` zählt abwärts, `2..<2` ist leer (`Range_IsAnArrayOfTheValues`,
+    `RangeValue_KeepsTheDirectionOfTheBounds`). `Length` und `values[i]` funktionieren wie an jedem Array.
+  - `CreateRangeArray` (`Utils.Values.cs`) liest beide Grenzen einmal in Slots, wählt die Richtung in zwei Blöcken
+    (Schritt `1` oder `-1`, Länge aus dem Abstand plus eins bei `..`) und füllt das Array in einer Zählerschleife.
+  - Eine `for`-Schleife über eine *geschriebene* Range materialisiert nichts: `ForStatementListener` senkt sie auf
+    denselben Zähler ab und unterscheidet nur den Vergleich (`<=` gegen `<`, jeweils auf `x * step`). `for x in
+    1..1000000` legt damit kein Array an.
+  - Bewusst abweichend vom Issue: `Enumerable.Range` wird nicht benutzt. Der Compiler erzeugt IL direkt und soll keine
+    LINQ-Abhängigkeit in die Ausgabe ziehen; Zählerschleife und Array-Füllung leisten dasselbe ohne Referenz. Die
+    fehlerhafte Notiz in `learn/the-basics/data-1/ranges.md` (Range als Array) ist jetzt korrekt beschrieben.
 - [x] #204 member functions are implemented
   - Ein Mitglied steht in einem `implement`-Block; Aufruf, Feldzugriff und Zuweisung funktionieren
     (`InstanceMethodTests`, `FieldAccessTests`, `OverrideTests`).

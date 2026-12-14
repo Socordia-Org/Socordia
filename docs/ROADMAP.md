@@ -82,11 +82,6 @@ Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umges
   - [ ] Mustervergleich (`switch`) über Socordia-DUs
   - [ ] Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe
   - Hinweis: Die C#-`case`-Syntax ist im .NET-11-SDK noch nicht verfügbar. Socordia behält seine eigene Syntax (`type X = | Name(feld: typ)`).
-- [ ] #203 Ranges are implemented
-  - `for x in a..b` läuft über eine Range, beide Grenzen inklusive, Richtung nach der Reihenfolge der Grenzen
-    (`ForLoopTests`, 14 Fälle bis hin zu Sprungmarken und typisierten Laufvariablen).
-  - Offen: eine exklusive Form (`0..<3` wird als Ausdruck gelesen und abgelehnt) und `Enumerable.Range` als Grundlage —
-    das Issue verlangt beides.
 
 ### 4.3 Infrastruktur und Tooling
 

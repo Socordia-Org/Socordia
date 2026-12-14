@@ -26,6 +26,11 @@ public enum TokenType
     [BinaryOperatorInfo(BinaryOpPrecedences.Range)] [Lexeme("..")]
     RangeOperator,
 
+    // The exclusive form of a range: `1..<4` counts 1, 2 and 3. The lexer prefers the longer lexeme, so `..<` is
+    // never read as `..` followed by `<`.
+    [BinaryOperatorInfo(BinaryOpPrecedences.Range)] [Lexeme("..<")]
+    RangeUntilOperator,
+
     // A params parameter: `...values: f32`. Three dots, so the range `..` keeps its own token.
     [Lexeme("...")]
     Ellipsis,

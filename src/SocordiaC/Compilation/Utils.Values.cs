@@ -1229,6 +1229,20 @@ public partial class Utils
             return compilation.Builder.CreateCall(method!, left, right);
         }
 
+        // A range is a value: an array that holds the values between the bounds, in the direction they give. A `for`
+        // loop over a written range keeps its counter lowering, so a large range does not allocate there.
+        if (binary.Operator is ".." or "..<")
+        {
+            if (left.ResultType is not { } boundType || right.ResultType != boundType || !boundType.IsInt())
+            {
+                binary.AddError("A range needs integer bounds");
+
+                return new Undef(PrimType.Void);
+            }
+
+            return CreateRangeArray(binary, left, right, compilation, binary.Operator == "..");
+        }
+
         // A value of a declared type reaches the IR only through an operator of that type. Without one, `+` and its
         // siblings have no meaning here, so the expression is reported instead of failing the IR verification later.
         // Two reference types still compare by reference, which the IR can do.
@@ -1261,6 +1275,82 @@ public partial class Utils
             ">=" => compilation.Builder.CreateCmp(CompareOp.Sge, left, right),
             _ => throw new InvalidOperationException($"Unsupported binary operator '{binary.Operator}'")
         };
+    }
+
+    // `a..b` and `a..<b` as a value: an array with the values between the bounds, in the direction they give. Both
+    // bounds are read once, the length follows their distance, and the two directions only differ in the step.
+    private static Value CreateRangeArray(BinaryOperatorExpression range, Value start, Value end,
+        BodyCompilation compilation, bool inclusive)
+    {
+        var builder = compilation.Builder;
+        var type = start.ResultType!;
+        var scope = compilation.Method.Body!;
+
+        var from = scope.CreateVar(type, Utils.GenerateIdentifier());
+        var to = scope.CreateVar(type, Utils.GenerateIdentifier());
+        var step = scope.CreateVar(type, Utils.GenerateIdentifier());
+        var count = scope.CreateVar(type, Utils.GenerateIdentifier());
+        var array = scope.CreateVar(type.CreateArray(), Utils.GenerateIdentifier());
+        var index = scope.CreateVar(PrimType.Int32, Utils.GenerateIdentifier());
+
+        builder.CreateStore(from, start);
+        builder.CreateStore(to, end);
+
+        // `a..b` holds the upper bound as well, `a..<b` stops one step earlier.
+        var extra = inclusive ? 1 : 0;
+
+        var ascend = builder.Method.CreateBlock();
+        ascend.SetName("rangeAscend");
+        var descend = builder.Method.CreateBlock();
+        descend.SetName("rangeDescend");
+        var begin = builder.Method.CreateBlock();
+        begin.SetName("rangeBegin");
+
+        var ascending = builder.CreateCmp(CompareOp.Sle, builder.CreateLoad(from), builder.CreateLoad(to));
+        builder.Block.SetBranch(new BranchInst(ascending, ascend, descend));
+
+        builder.SetPosition(ascend);
+        builder.CreateStore(step, ConstInt.Create(type, 1));
+        builder.CreateStore(count, builder.CreateAdd(
+            builder.CreateSub(builder.CreateLoad(to), builder.CreateLoad(from)), ConstInt.Create(type, extra)));
+        builder.Block.SetBranch(begin);
+
+        builder.SetPosition(descend);
+        builder.CreateStore(step, ConstInt.Create(type, -1));
+        builder.CreateStore(count, builder.CreateAdd(
+            builder.CreateSub(builder.CreateLoad(from), builder.CreateLoad(to)), ConstInt.Create(type, extra)));
+        builder.Block.SetBranch(begin);
+
+        builder.SetPosition(begin);
+        builder.CreateStore(array, builder.CreateNewArray(type, ConvertTo(builder.CreateLoad(count), PrimType.Int32,
+            compilation)));
+        builder.CreateStore(index, ConstInt.CreateI(0));
+
+        var cond = builder.Method.CreateBlock();
+        cond.SetName("rangeCond");
+        var body = builder.Method.CreateBlock();
+        body.SetName("rangeBody");
+        var after = builder.Method.CreateBlock();
+        after.SetName("rangeAfter");
+
+        builder.Block.SetBranch(cond);
+
+        builder.SetPosition(cond);
+        var more = builder.CreateCmp(CompareOp.Slt, builder.CreateLoad(index), builder.CreateLoad(count));
+        cond.SetBranch(new BranchInst(more, body, after));
+
+        builder.SetPosition(body);
+        var value = builder.CreateAdd(builder.CreateLoad(from),
+            builder.CreateMul(builder.CreateLoad(index), builder.CreateLoad(step)));
+
+        builder.CreateArrayStore(builder.CreateLoad(array), builder.CreateLoad(index), value, type, false);
+        builder.CreateStore(index, builder.CreateAdd(builder.CreateLoad(index), ConstInt.CreateI(1)));
+        builder.Block.SetBranch(cond);
+
+        // The array is the value of the expression, so following instructions belong to the block after the loop.
+        builder.SetPosition(after);
+
+        return builder.CreateLoad(array);
     }
 
     private static Value CreateUnary(UnaryOperatorExpression unary, BodyCompilation compilation)

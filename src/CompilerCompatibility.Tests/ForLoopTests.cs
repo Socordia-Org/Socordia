@@ -3,8 +3,8 @@ using Xunit;
 
 namespace CompilerCompatibility.Tests;
 
-// `for x in a..b` walks a range. Both bounds are included, the direction follows their order, and the bound is
-// evaluated once.
+// `for x in a..b` walks a range with both bounds included, `for x in a..<b` stops before the upper one. The
+// direction follows the order of the bounds, and the bound is evaluated once.
 public class ForLoopTests
 {
     private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(
@@ -18,6 +18,22 @@ public class ForLoopTests
     // 1 + 2 + 3 + 4: the upper bound belongs to the range.
     [Fact]
     public void UpperBound_IsIncluded() => Assert.Equal(10, Call("sumUp"));
+
+    // `1..<4` stops before the upper bound: 1 + 2 + 3.
+    [Fact]
+    public void UpperBound_IsExcluded() => Assert.Equal(6, Call("untilUp"));
+
+    // The exclusive bound applies downwards as well: 3 + 2, and the loop stops before 1.
+    [Fact]
+    public void ExclusiveRange_CountsDownToTheBound() => Assert.Equal(5, Call("untilDown"));
+
+    // Equal bounds are one step when the upper one is included, but none when it is excluded.
+    [Fact]
+    public void ExclusiveRange_WithEqualBounds_IsEmpty() => Assert.Equal(0, Call("untilEmpty"));
+
+    // The exclusive bound is read like any other bound: once, before the loop.
+    [Fact]
+    public void ExclusiveBound_IsEvaluatedOnce() => Assert.Equal(6, Call("untilBound"));
 
     // `4..1` counts down, so the same values are added in the other order.
     [Fact]
@@ -77,4 +93,34 @@ public class ForLoopTests
     // A name after the bound is a separate token, not a literal suffix like `1024us`.
     [Fact]
     public void NameAfterBound_IsNotASuffix() => Assert.Equal(21, Call("suffixAndName"));
+
+    // A range is a value: an array with the values between the bounds.
+    [Fact]
+    public void Range_IsAnArrayOfTheValues()
+    {
+        Assert.Equal(4, Call("rangeLength"));
+        Assert.Equal(3, Call("rangeLengthExclusive"));
+        Assert.Equal(1, Call("rangeSingle"));
+        Assert.Equal(0, Call("rangeEmpty"));
+    }
+
+    // The array follows the direction of the bounds, so `4..1` starts at 4 and ends at 1.
+    [Fact]
+    public void RangeValue_KeepsTheDirectionOfTheBounds()
+    {
+        Assert.Equal(3, Call("rangeElement"));
+        Assert.Equal(41, Call("rangeDescending"));
+    }
+
+    // A range needs integer bounds wherever it stands, as a loop or as a value.
+    [Fact]
+    public void RangeWithNonIntegerBounds_IsReported()
+    {
+        var source = Path.Combine(Path.GetTempPath(), $"range_value_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(source, "func main() { let values = 1<cm>..3<cm>; }");
+
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(source));
+
+        Assert.Contains("needs integer bounds", ex.Message, StringComparison.Ordinal);
+    }
 }
