@@ -93,7 +93,10 @@ public sealed partial class Parser
         }
 
         var declarations = new List<Declaration>();
-        while (Iterator.Current.Type != terminator)
+
+        // An unterminated body leaves the end of the file as the current token, where a further round would never
+        // consume anything.
+        while (Iterator.Current.Type != terminator && !Iterator.AtEnd)
         {
             _ = DocCommentParser.TryParse(this, out var docComment);
             _ = AnnotationParser.TryParse(this, out var annotations);

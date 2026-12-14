@@ -91,9 +91,19 @@ public sealed class TokenIterator
     public Token NextToken()
     {
         var current = Current;
-        Position++;
+
+        // The end of the file stays the current token: a parser that keeps asking for the next token then can not
+        // run past the document, which previously grew both the position and the message list without bound.
+        if (Position < _tokens.Count - 1)
+        {
+            Position++;
+        }
+
         return current;
     }
+
+    // True once the current token is the last one of the document.
+    public bool AtEnd => Position >= _tokens.Count - 1;
 
     public Token Peek(int offset)
     {

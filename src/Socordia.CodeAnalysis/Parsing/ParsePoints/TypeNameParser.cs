@@ -166,7 +166,7 @@ public sealed class TypeNameParser
         TypeName typeNode;
         iterator.NextToken();
 
-        while (!iterator.IsMatch(TokenType.GreaterThan))
+        while (!iterator.IsMatch(TokenType.GreaterThan) && !iterator.AtEnd)
         {
             if (iterator.IsMatch(TokenType.Identifier))
             {

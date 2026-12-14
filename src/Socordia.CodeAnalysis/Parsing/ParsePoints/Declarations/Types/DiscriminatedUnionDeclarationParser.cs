@@ -8,19 +8,22 @@ public class DiscriminatedUnionDeclarationParser : IParsePoint
 {
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
-        var keywordToken = iterator.Prev;
         var nameToken = iterator.Match(TokenType.Identifier);
         iterator.Match(TokenType.EqualsToken);
 
         var types = new List<DiscriminatedType>();
 
-        do
+        // A variant is introduced by a pipe. Without one the declaration is broken, so the loop stops there
+        // instead of reading the following tokens as variants.
+        while (iterator.ConsumeIfMatch(TokenType.Pipe))
         {
-            //ToDo: Refactor To Helper Method: RepeatUntil
-            var from = iterator.Current;
-            iterator.Match(TokenType.Pipe);
             types.Add(ParseType(iterator, parser));
-        } while (iterator.IsMatch(TokenType.Pipe));
+        }
+
+        if (types.Count == 0)
+        {
+            iterator.Match(TokenType.Pipe);
+        }
 
         iterator.Match(TokenType.Semicolon);
 
@@ -35,29 +38,13 @@ public class DiscriminatedUnionDeclarationParser : IParsePoint
 
         var parameters = ParseParameterDeclarations(iterator, parser);
 
-        iterator.Match(TokenType.CloseParen);
-
         return new DiscriminatedType(nameToken.Text, parameters);
     }
 
     public static List<ParameterDeclaration> ParseParameterDeclarations(TokenIterator iterator, Parser parser)
     {
-        var parameters = new List<ParameterDeclaration>();
-        while (iterator.Current.Type != TokenType.CloseParen)
-        {
-            while (iterator.Current.Type != TokenType.Comma && iterator.Current.Type != TokenType.CloseParen)
-            {
-                var parameter = (ParameterDeclaration)ParameterDeclarationParser.Parse(iterator, parser);
-
-                if (iterator.Current.Type == TokenType.Comma)
-                {
-                    iterator.NextToken();
-                }
-
-                parameters.Add(parameter);
-            }
-        }
-
-        return parameters;
+        // The list parser matches the closing paren on its own, so a broken list (a missing comma, an unexpected
+        // token) recovers here instead of spinning.
+        return ParameterDeclarationParser.ParseList(parser);
     }
 }

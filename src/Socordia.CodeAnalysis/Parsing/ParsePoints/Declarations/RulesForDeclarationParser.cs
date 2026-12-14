@@ -15,7 +15,7 @@ public sealed class RulesForDeclarationParser : IParsePoint
         iterator.Match(TokenType.OpenCurly);
 
         var rules = new List<ConversionRule>();
-        while (!iterator.IsMatch(TokenType.CloseCurly))
+        while (!iterator.IsMatch(TokenType.CloseCurly) && !iterator.AtEnd)
         {
             if (!iterator.IsMatch(TokenType.To) && !iterator.IsMatch(TokenType.From))
             {

@@ -17,6 +17,12 @@ public sealed class InitializerListExpression : IParsePoint
 
             elements.Add(Expression.Parse(parser));
 
+            // Incomplete input ends at EOF, where a further element would spin forever.
+            if (iterator.AtEnd)
+            {
+                break;
+            }
+
             if (iterator.Current.Type != TokenType.CloseSquare)
             {
                 iterator.Match(TokenType.Comma);
