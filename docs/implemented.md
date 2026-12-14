@@ -606,3 +606,25 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   über eine geladene Assembly), ein Parameter und ein Rückgabewert werden abgelehnt; `MissingDocCommentTests.
   ModuleInitializer_IsNotReported`. Suiten 383 + 159 + 120 grün.
 - **Doku:** `learn/extended/module-initializers.md` (neu, in `learn/SUMMARY.md` eingetragen).
+## Union of existing types (#201, aus [ROADMAP.md](./ROADMAP.md))
+
+- **Neue Form:** `union Shape(Circle, Square);` — die Union fasst bestehende Typen zusammen und erzeugt keine
+  Untertypen mehr. Die alte Form `type Shape = | Circle(radius: i32) | Square(side: i32);` ist entfernt, samt AST
+  (`DiscriminatedUnionDeclaration`, `DiscriminatedType`), Parser und `CollectDUsListener`.
+- **Ausgabe wie in der C#-Spezifikation** (`csharplang`, `proposals/csharp-15.0/unions.md`, Abschnitt „Lowering"):
+  ein `sealed` Struct mit `SequentialLayout`, `[Union]` und `[CompilerGenerated]`, einem Konstruktor je Falltyp,
+  `get_Value` und `ToString`/`GetHashCode`, die an den Inhalt durchreichen. Ein Werttyp unter den Falltypen wird beim
+  Eintritt geboxt (`IRBuilder.CreateBox`), weil der Inhalt als eine Objektreferenz liegt.
+- **Grenze:** `Value` ist als `get_Value` ausgegeben, nicht als Property-Metadaten — Socordia schreibt für
+  Properties nur `get_X`/`set_X` (`TypeDef.Properties` wird nirgends benutzt). Ein C#-Konsument sieht daher eine
+  Methode. Ebenso fehlt `Equals` und die Union-Konvertierung/-Musterprüfung; eine mit `default` erzeugte Union hat
+  keinen Inhalt, und `ToString`/`GetHashCode` reichen an diesen fehlenden Inhalt durch.
+- **Nebenbefund:** `GetTypeFromNode` konnte `object` nicht auflösen, weil Socordia den Typ `obj` nennt; das Fixture
+  schreibt deshalb `obj`. Eine Zuordnung `object` → `System.Object` wurde bewusst **nicht** eingebaut, `obj` bleibt
+  der einzige Name.
+- **Tests:** `UnionTests` (5) prüft Struct-Form, `[Union]`, einen Konstruktor je Falltyp, `get_Value` und dass
+  `Circle`/`Square` unverändert bleiben. Fixture `Fixtures/Features/unions.scs`; `Fixtures/Features/union.scs` jetzt
+  `union Content(string, obj);`. Suiten 386 + 159 + 120 grün.
+- **LSP:** die vier Stellen, die `DiscriminatedUnionDeclaration` nannten, sind bereinigt; `MissingDocCommentTests`
+  erwartet für `union` die Meldung `Union 'Shape'`.
+- **Doku:** `learn/extended/unions.md` neu geschrieben.

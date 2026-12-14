@@ -27,7 +27,6 @@ public sealed partial class Parser
         AddDeclarationParsePoint<UnionDeclarationParser>(TokenType.Union);
         AddDeclarationParsePoint<UnitDeclarationParser>(TokenType.Unit);
         AddDeclarationParsePoint<UnitGroupDeclarationParser>(TokenType.UnitGroup);
-        AddDeclarationParsePoint<DiscriminatedUnionDeclarationParser>(TokenType.Type);
 
         AddDeclarationParsePoint<FunctionDefinitionParser>(TokenType.Function);
         AddDeclarationParsePoint<RulesForDeclarationParser>(TokenType.Rules);

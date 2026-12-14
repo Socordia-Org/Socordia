@@ -1,22 +1,37 @@
 ﻿using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
+// `union Content(string, object);` — a union of existing types, the form C# uses for its union declarations.
 public sealed class UnionDeclarationParser : IParsePoint
 {
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
-        var keywordToken = iterator.Prev;
-
         var nameToken = iterator.Match(TokenType.Identifier);
 
-        iterator.Match(TokenType.OpenCurly);
+        iterator.Match(TokenType.OpenParen);
 
-        List<AstNode> members = []; //ParsingHelpers.ParseUntil<VariableStatementParser>(parser, TokenType.CloseCurly);
+        var caseTypes = new List<TypeName>();
+        while (!iterator.IsMatch(TokenType.CloseParen) && !iterator.AtEnd)
+        {
+            caseTypes.Add(TypeNameParser.Parse(parser));
 
-        iterator.Match(TokenType.CloseCurly); //remove if member parsing works
+            if (!iterator.IsMatch(TokenType.CloseParen))
+            {
+                iterator.Match(TokenType.Comma);
+            }
+        }
 
-        return new UnionDeclaration(nameToken.Text, members);
+        if (caseTypes.Count == 0)
+        {
+            parser.AddError("A union needs at least one case type");
+        }
+
+        iterator.Match(TokenType.CloseParen);
+        iterator.Match(TokenType.Semicolon);
+
+        return new UnionDeclaration(nameToken.Text, caseTypes);
     }
 }

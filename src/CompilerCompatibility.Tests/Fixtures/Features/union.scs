@@ -1,2 +1,2 @@
-﻿union Content(string, object);
+union Content(string, obj);
 func main() { }

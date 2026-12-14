@@ -1,6 +1,6 @@
 # Socordia – Roadmap
 
-Stand: 2026-12-14 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (7 offen) und den Projektdateien der geklonten Repos.
+Stand: 2026-12-14 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (6 offen) und den Projektdateien der geklonten Repos.
 
 Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, socordia-templates, socordia-org.github.io, Proposals) haben **keine offenen Issues**. Die Upgrades dieser Repos (Zielframework, NuGet-Pakete) sind abgeschlossen und in [implemented.md](./implemented.md) dokumentiert.
 
@@ -30,13 +30,8 @@ Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umges
 
 - [ ] #198 classes, structs, unions are implemented
   - Klassen und Structs laufen (Felder, Constructoren, Methoden, Wertkopie: `StructValueTypeTests`, `FieldAccessTests`).
-  - Offen: `union` scheitert im Parser. `union Content(string, object);` meldet einen Spaltenindex-Fehler, und auch
-    `union Number { Whole: i32; }` bricht mit „Unexpected Expression :" ab. `FeatureFixtureTests` führt das Fixture
-    deshalb unter „known broken".
-- [ ] #201 discriminated union is implemented
-  - Umgesetzt ist die Form: `type Shape = | Circle(radius: i32)` wird als `sealed` Struct mit `UnionAttribute` und
-    einem verschachtelten Struct pro Fall ausgegeben (`DiscriminatedUnionTests`).
-  - [ ] Gleichheit (`Equals`/`GetHashCode`) für Socordia-DUs implementieren
+  - `union Name(T1, T2);` parst und wird ausgegeben (siehe [implemented.md](./implemented.md#union-of-existing-types-201-aus-roadmapmd));
+    die alte C-Form `union Name { … }` mit überlappenden Feldern gibt es nicht mehr.
   - [ ] Mustervergleich (`switch`) über Socordia-DUs
   - [ ] Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe
   - Hinweis: Die C#-`case`-Syntax ist im .NET-11-SDK noch nicht verfügbar. Socordia behält seine eigene Syntax (`type X = | Name(feld: typ)`).

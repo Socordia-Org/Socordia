@@ -10,7 +10,6 @@ public class FeatureFixtureTests
 {
     private static readonly Dictionary<string, string> KnownBroken = new()
     {
-        ["union"] = "union declaration fails in the parser (column index error)",
         ["delegate"] = "delegate declaration is not implemented",
         ["initializer-list"] = "initializer list is not implemented",
         ["sizeof"] = "sizeof is not implemented",
@@ -67,7 +66,6 @@ public class FeatureFixtureTests
         ["DelegateDeclarationParser"] = "delegate",
         ["UnionDeclarationParser"] = "union",
         ["UnitDeclarationParser"] = "unit",
-        ["DiscriminatedUnionDeclarationParser"] = "discriminated-union",
         ["FunctionDefinitionParser"] = "func-params-default",
         ["RulesForDeclarationParser"] = "rules-for",
         ["VariableStatementParser"] = "global-let",

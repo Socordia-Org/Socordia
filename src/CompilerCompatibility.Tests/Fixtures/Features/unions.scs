@@ -1,0 +1,11 @@
+class Circle {
+    let radius: i32;
+}
+
+class Square {
+    let side: i32;
+}
+
+union Shape(Circle, Square);
+
+func main(): none { }
