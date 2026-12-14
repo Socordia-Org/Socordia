@@ -1,6 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
 
 namespace TestProject1.AST;
@@ -47,6 +48,8 @@ public class SourceLocationTests : ParserTestBase
     {
         var unit = CompilationUnit.FromText(Source);
 
+        Assert.AreEqual(0, unit.Messages.Count, "Parsefehler: " + string.Join("; ", unit.Messages));
+
         var missing = Nodes(unit.Declarations)
             .OfType<Declaration>()
             .Where(node => node.Span is null)
@@ -54,6 +57,54 @@ public class SourceLocationTests : ParserTestBase
             .ToList();
 
         Assert.AreEqual(0, missing.Count, "Without a position: " + string.Join(", ", missing));
+    }
+
+    // Every node the parser builds from source knows its text, not only the declarations. An identifier inside an
+    // expression used to have none, so the editor had to search the parent's span for the name.
+    [TestMethod]
+    public void EveryNodeKnowsWhereItStands()
+    {
+        var unit = CompilationUnit.FromText(Source);
+
+        Assert.AreEqual(0, unit.Messages.Count, "Parsefehler: " + string.Join("; ", unit.Messages));
+
+        var missing = Nodes(unit.Declarations)
+            .Where(node => node.Span is null && node is not EmptyNode and not NoTypeName)
+            .Select(node => $"{node.GetType().Name} in {node.Parent?.GetType().Name}")
+            .Distinct()
+            .OrderBy(name => name)
+            .ToList();
+
+        Assert.AreEqual(0, missing.Count, "Ohne Position: " + string.Join(", ", missing));
+    }
+
+    // The same over expressions: a call, a member, a cast, a generic and a destructuring declaration all carry the
+    // text they were written as, down to the identifiers inside them.
+    [TestMethod]
+    public void EveryNodeOfAnExpressionKnowsWhereItStands()
+    {
+        const string source = """
+            func use(values: i32[], box: Box, point: Point) -> i32 {
+                let (x, y) = point;
+                let first = values[0];
+                let made = box.Get();
+                let cast = y as i32;
+                return made + cast + first;
+            }
+            """;
+
+        var unit = CompilationUnit.FromText(source);
+
+        Assert.AreEqual(0, unit.Messages.Count, "Parsefehler: " + string.Join("; ", unit.Messages));
+
+        var missing = Nodes(unit.Declarations)
+            .Where(node => node.Span is null && node is not EmptyNode and not NoTypeName)
+            .Select(node => $"{node.GetType().Name} in {node.Parent?.GetType().Name}")
+            .Distinct()
+            .OrderBy(name => name)
+            .ToList();
+
+        Assert.AreEqual(0, missing.Count, "Ohne Position: " + string.Join(", ", missing));
     }
 
     // A position is only useful when it covers the node's own text.

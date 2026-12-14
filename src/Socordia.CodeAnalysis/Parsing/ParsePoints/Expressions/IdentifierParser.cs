@@ -8,7 +8,7 @@ public sealed class IdentifierParser : IParsePoint
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
         var nameToken = iterator.Peek(-1);
-        var nameExpression = new Identifier(nameToken.Text);
+        var nameExpression = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
 
         if (iterator.Current.Type == TokenType.OpenSquare)
         {

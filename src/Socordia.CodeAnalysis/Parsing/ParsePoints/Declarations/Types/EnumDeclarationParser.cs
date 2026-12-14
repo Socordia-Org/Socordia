@@ -12,7 +12,9 @@ public sealed class EnumDeclarationParser : IParsePoint
         var keywordToken = iterator.Prev;
 
         var nameToken = iterator.Match(TokenType.Identifier);
-        TypeName baseType = new SimpleTypeName("i32");
+
+        // An enum without a written base type is an `i32`, which its name stands for in the text.
+        TypeName baseType = new SimpleTypeName("i32") { Span = (nameToken.Start, nameToken.End) };
         if (iterator.ConsumeIfMatch(TokenType.Colon))
         {
             baseType = TypeNameParser.Parse(parser);

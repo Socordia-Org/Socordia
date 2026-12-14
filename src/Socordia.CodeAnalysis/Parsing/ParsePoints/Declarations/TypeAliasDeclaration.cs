@@ -15,7 +15,12 @@ public sealed class TypeAliasDeclarationParser : IParsePoint
 
         iterator.Match(TokenType.Semicolon);
 
-        var expr = new BinaryOperatorExpression("as", new Identifier(name.Text), new Identifier(target.Text));
+        var expr = new BinaryOperatorExpression("as",
+            new Identifier(name.Text) { Span = (name.Start, name.End) },
+            new Identifier(target.Text) { Span = (target.Start, target.End) })
+        {
+            Span = (name.Start, target.End)
+        };
         return new TypeAliasDeclaration(expr);
     }
 }

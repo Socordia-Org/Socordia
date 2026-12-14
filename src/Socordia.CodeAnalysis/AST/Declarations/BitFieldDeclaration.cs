@@ -6,7 +6,15 @@ public class BitFieldDeclaration : Declaration
     public BitFieldDeclaration(string name, List<AstNode> members)
     {
         Properties.Set(nameof(Name), name);
-        Children.Add(new Block(members));
+
+        // The wrapper has no text of its own; it stands where its members stand.
+        var first = members.FirstOrDefault()?.Span;
+        var last = members.LastOrDefault()?.Span;
+
+        Children.Add(new Block(members)
+        {
+            Span = first is { } start && last is { } end ? (start.Start, end.End) : null
+        });
     }
 
     public string Name => Properties.GetOrThrow<string>(nameof(Name));

@@ -49,6 +49,9 @@ public sealed class SignatureParser
             returnType = TypeNameParser.Parse(parser);
         }
 
-        return new Signature(name, returnType, parameters, generics);
+        return new Signature(name, returnType, parameters, generics)
+        {
+            Span = (nameToken.Start, parser.Iterator.Prev.End)
+        };
     }
 }

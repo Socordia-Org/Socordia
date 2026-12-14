@@ -16,7 +16,7 @@ public static class Statement
 
         parser.Iterator.Match(TokenType.CloseCurly);
 
-        return new Block(body);
+        return new Block(body) { Span = (openCurlyToken.Start, parser.Iterator.Prev.End) };
     }
 
     public static Block ParseOneOrBlock(Parser parser)
@@ -28,6 +28,7 @@ public static class Statement
 
         var node = parser.InvokeStatementParsePoint();
 
-        return new Block([node]);
+        // A single statement without braces is the body, so the block covers that statement.
+        return new Block([node]) { Span = node.Span };
     }
 }

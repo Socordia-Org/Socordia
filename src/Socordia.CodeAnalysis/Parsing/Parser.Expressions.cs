@@ -43,14 +43,15 @@ public sealed partial class Parser
     {
         var id = Iterator.Match(TokenType.Identifier);
 
-        return new Identifier(id.Text);
+        return new Identifier(id.Text) { Span = (id.Start, id.End) };
     }
 
     internal AstNode? ParsePrimary(ParsePointCollection? parsePoints = null)
     {
         parsePoints ??= ExpressionParsePoints;
+        var startToken = Iterator.Current;
 
-        return Iterator.Current.Type switch
+        var node = Iterator.Current.Type switch
         {
             TokenType.StringLiteral => ParseString(),
             TokenType.CharLiteral => ParseChar(),
@@ -65,6 +66,13 @@ public sealed partial class Parser
             TokenType.LessThan when Iterator.Peek(1).Type == TokenType.OpenSquare => ParseQuasiQuote(),
             _ => InvokeExpressionParsePoint(parsePoints)
         };
+
+        // A primary built by a parse point has no position of its own, so it takes the text it was read from. Without
+        // one the editor has to search the enclosing span for the name, and that search can land on another occurrence.
+        if (node is not null && node.Span is null && Iterator.Prev.End >= startToken.Start)
+            node.Span = (startToken.Start, Iterator.Prev.End);
+
+        return node;
     }
 
     // $name: a placeholder that is replaced during macro expansion.

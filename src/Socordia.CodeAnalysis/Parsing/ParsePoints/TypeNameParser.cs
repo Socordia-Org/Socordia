@@ -7,6 +7,19 @@ public sealed class TypeNameParser
 {
     public static TypeName Parse(Parser parser)
     {
+        var startToken = parser.Iterator.Current;
+
+        var node = ParseCore(parser);
+
+        // A type name takes the text it was read from, so a tool can point at it instead of searching its parent.
+        if (node is not null && node.Span is null && parser.Iterator.Prev.End >= startToken.Start)
+            node.Span = (startToken.Start, parser.Iterator.Prev.End);
+
+        return node;
+    }
+
+    private static TypeName ParseCore(Parser parser)
+    {
         TypeName typeNode;
         var iterator = parser.Iterator;
         var typeToken = iterator.Current;
@@ -26,17 +39,21 @@ public sealed class TypeNameParser
         {
             // A `$` placeholder stands where a type is expected, so a mixin can take a type as a parameter:
             // `func Make() -> $target`. The expander replaces it before the declaration is used.
-            iterator.NextToken();
-            var placeholder = iterator.Match(TokenType.Identifier).Text;
+            var dollarToken = iterator.NextToken();
+            var placeholder = iterator.Match(TokenType.Identifier);
 
-            typeNode = new SimpleTypeName("$" + placeholder);
+            typeNode = new SimpleTypeName("$" + placeholder.Text)
+            {
+                Span = (dollarToken.Start, placeholder.End)
+            };
         }
         else if (iterator.IsMatch(TokenType.Identifier))
         {
-            var typename = iterator.Match(TokenType.Identifier).Text;
+            var nameToken = iterator.Match(TokenType.Identifier);
+            var typename = nameToken.Text;
             var args = new List<TypeName>();
 
-            typeNode = new SimpleTypeName(typename);
+            typeNode = new SimpleTypeName(typename) { Span = (nameToken.Start, nameToken.End) };
 
             if (iterator.IsMatch(TokenType.Dot))
             {
@@ -45,7 +62,7 @@ public sealed class TypeNameParser
                     iterator.NextToken();
 
                     var id = iterator.Match(TokenType.Identifier);
-                    typeNode.Children.Add(new SimpleTypeName(id.Text));
+                    typeNode.Children.Add(new SimpleTypeName(id.Text) { Span = (id.Start, id.End) });
                 }
 
                 typeNode = new QualifiedTypeName((SimpleTypeName)typeNode);
