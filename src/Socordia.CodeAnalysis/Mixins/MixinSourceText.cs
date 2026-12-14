@@ -44,7 +44,6 @@ public static class MixinSourceText
         return rules;
     }
 
-
     // The brace that closes the one at `open`, skipping braces inside a string.
     public static int MatchingBrace(string source, int open)
     {

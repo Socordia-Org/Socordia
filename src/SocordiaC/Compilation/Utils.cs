@@ -361,7 +361,6 @@ public static partial class Utils
 
     public static IEnumerable<string> ReferenceNamespacesFor(ModuleDef module) => ReferenceNamespaces;
 
-
     // The namespace the document of a node declares, or the root namespace when it declares none. A type a pass
     // creates for a name of the document belongs there, so every use of the name in the document finds it.
     public static string DocumentNamespaceOf(Driver driver, AstNode node) =>

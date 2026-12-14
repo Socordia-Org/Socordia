@@ -40,7 +40,6 @@ public sealed class MacroExpander
     // The file the declarations that are being collected were read from.
     private TextFile? _collectDocument;
 
-
     // The macros being expanded, innermost last, so an error inside an expansion names the calls it came from.
     private readonly List<string> _expanding = [];
 

@@ -65,7 +65,6 @@ public class CopyMixinTests
         Assert.Contains(type.GetConstructors(), ctor => ctor.GetParameters() is [{ ParameterType.Name: "Int32" }]);
     }
 
-
     [Fact]
     public void Copy_OfAFieldType_ReadsTheFieldValue()
     {
