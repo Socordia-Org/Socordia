@@ -41,6 +41,13 @@ public partial class Utils
     {
         var from = value.ResultType;
 
+        // A managed pointer stands for the value it points at, so converting a byref to its element type loads it. A
+        // struct receiver is such a pointer: `SELF::new(self)` copies the value it stands for.
+        if (from is ByrefType byref && byref.ElemType == target)
+        {
+            return compilation.Builder.CreateLoad(value, target, PointerFlags.None);
+        }
+
         if (from == target || !ImplicitTypeCastTable.CanAssignTo(from, target))
         {
             return value;

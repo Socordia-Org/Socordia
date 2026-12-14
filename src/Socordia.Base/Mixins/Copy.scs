@@ -8,8 +8,8 @@ module Socordia.Base.Mixins;
 // A constructor a mixin generates keeps the field constructor `new(fields…)` in place - only a constructor written in
 // the source replaces it - so a type that includes the mixin stays constructible both ways.
 //
-// Structs are not covered yet: a struct passes its receiver as a managed pointer, so `SELF::new(self)` needs a copy of
-// the receiver first.
+// Only classes for now: a struct passes its receiver as a managed pointer, and `Type::new(…)` of a struct that carries
+// two constructors is not resolved yet.
 public mixin Copy for class
 {
     implement SELF
