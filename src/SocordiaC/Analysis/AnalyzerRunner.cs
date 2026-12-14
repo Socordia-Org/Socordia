@@ -1,5 +1,7 @@
 using System.Reflection;
 using Socordia.CodeAnalysis.AST;
+using MrKWatkins.Ast.Position;
+using Socordia.LSP.Configuration;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Analysis;
 using Socordia.LSP.Configuration;
@@ -14,6 +16,7 @@ public static class AnalyzerRunner
     public static IReadOnlyList<Message> Run(IEnumerable<CompilationUnit> units, IEnumerable<string> assemblyPaths)
     {
         var analyzers = Load(assemblyPaths);
+        var severities = new DiagnosticSeverityResolver(new EditorConfigOptionsProvider(new EditorConfigReader()));
         var messages = new List<Message>();
 
         foreach (var unit in units)
@@ -34,7 +37,7 @@ public static class AnalyzerRunner
 
                 foreach (var finding in context.Findings)
                 {
-                    if (ToMessage(finding, unit) is { } message)
+                    if (ToMessage(finding, unit, severities) is { } message)
                         messages.Add(message);
                 }
             }
@@ -44,19 +47,18 @@ public static class AnalyzerRunner
     }
 
     // A rule set to none is not reported at build time. Silent rules show only in the editor, so they are not reported either.
-    private static Message? ToMessage(Finding finding, CompilationUnit unit)
+    private static Message? ToMessage(Finding finding, CompilationUnit unit, DiagnosticSeverityResolver severities)
     {
-        var text = $"{finding.Descriptor.Id}: {finding.Message} ({unit.Document.Name}, {finding.Span.Start}..{finding.Span.End})";
-        var level = finding.Descriptor.DefaultLevel ?? (finding.Descriptor.Severity == MessageSeverity.Error
-            ? ConfiguredSeverity.Error
-            : finding.Descriptor.Severity == MessageSeverity.Warning ? ConfiguredSeverity.Warning : ConfiguredSeverity.Suggestion);
+        var text = $"{finding.Descriptor.Id}: {finding.Message}";
+        var position = PositionOf(unit, finding.Span);
+        var level = severities.Resolve(finding.Descriptor, unit.Document.Name);
 
         return level switch
         {
-            ConfiguredSeverity.Error => Message.Error(text),
-            ConfiguredSeverity.Warning => Message.Warning(text),
-            // There is no position-less info message; a suggestion is reported as a warning, so it still shows in the build log.
-            ConfiguredSeverity.Suggestion => Message.Warning(text),
+            ConfiguredSeverity.Error => Message.Error(text, position),
+            ConfiguredSeverity.Warning => Message.Warning(text, position),
+            // A suggestion is reported as a warning, so it still shows in the build log with its position.
+            ConfiguredSeverity.Suggestion => Message.Warning(text, position),
             _ => null
         };
     }
@@ -88,5 +90,28 @@ public static class AnalyzerRunner
         }
 
         return analyzers;
+    }
+
+    // The line and column of a span, zero-based as SafePosition expects them.
+    private static TextFilePosition PositionOf(CompilationUnit unit, (int Start, int End) span)
+    {
+        var text = unit.Document.Text;
+        var start = Math.Clamp(span.Start, 0, text.Length);
+        var line = 0;
+        var lineStart = 0;
+
+        for (var index = 0; index < start; index++)
+        {
+            if (text[index] == '\n')
+            {
+                line++;
+                lineStart = index + 1;
+            }
+        }
+
+        var column = start - lineStart;
+        var length = Math.Max(span.End - span.Start, 1);
+
+        return unit.Document.SafePosition(start, length, line, column);
     }
 }

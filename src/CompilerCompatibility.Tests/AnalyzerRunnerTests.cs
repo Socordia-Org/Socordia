@@ -76,4 +76,36 @@ public class AnalyzerRunnerTests
 
         Assert.Empty(messages);
     }
+
+    // A finding carries the line and column of its span, so a build message points at the right place.
+    [Fact]
+    public void Finding_CarriesItsLineAndColumn()
+    {
+        var assembly = typeof(RejectBadNames).Assembly.Location;
+        var unit = Parse("let A: i32;\nlet B: i32;\n");
+
+        // The test rule reports the span (0, 1): the first character of the first line.
+        var messages = AnalyzerRunner.Run([unit], [assembly]);
+        var message = Assert.Single(messages, m => m.Text.StartsWith("TST001", StringComparison.Ordinal));
+
+        Assert.NotNull(message.Range);
+        Assert.Equal(1, message.Range.StartLineNumber);
+        Assert.Equal(1, message.Range.StartColumnNumber);
+    }
+
+    // The severity an .editorconfig sets for the file applies to the build too, so a rule set to none is silenced.
+    [Fact]
+    public void EditorConfigSilencesARuleForTheFile()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"analyzer_cfg_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, ".editorconfig"),
+            "root = true\n[*.scs]\nsocordia_diagnostic.TST001.severity = none\n");
+        var path = Path.Combine(dir, "app.scs");
+        File.WriteAllText(path, "let A: i32;\n");
+
+        var messages = AnalyzerRunner.Run([CompilationUnit.FromFile(path)], [typeof(RejectBadNames).Assembly.Location]);
+
+        Assert.DoesNotContain(messages, m => m.Text.StartsWith("TST001", StringComparison.Ordinal));
+    }
 }

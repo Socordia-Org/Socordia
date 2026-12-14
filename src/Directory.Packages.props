@@ -9,6 +9,7 @@
     </PropertyGroup>
 
     <ItemGroup Label="Build">
+    <PackageVersion Include="editorconfig" Version="0.18.0" />
         <PackageVersion Include="GitVersion.MsBuild" Version="7.0.1"/>
         <PackageVersion Include="Microsoft.Build.Framework" Version="18.13.1"/>
         <PackageVersion Include="Microsoft.Build.Tasks.Core" Version="18.13.1"/>

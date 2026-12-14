@@ -13,6 +13,8 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Socordia.CodeAnalysis\Socordia.CodeAnalysis.csproj"/>
+        <!-- Reads the .editorconfig chain of a file, so the compiler and the editor apply the same severities. -->
+        <PackageReference Include="editorconfig" />
     </ItemGroup>
 
 </Project>
