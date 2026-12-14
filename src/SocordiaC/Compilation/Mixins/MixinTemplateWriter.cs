@@ -3,19 +3,28 @@ using Cilica.AsmIO;
 using Cilica.CodeGen.Cil;
 using Cilica.IR;
 using Cilica.IR.Utils;
-using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
-using Socordia.CodeAnalysis.AST.Statements;
-using Socordia.CodeAnalysis.Mixins;
+using Socordia.CodeAnalysis.Mixins.Templates;
 using Socordia.Core.CompilerService;
 using Socordia.Core.CompilerService.Templates;
 using MethodBody = Cilica.IR.MethodBody;
+using TemplateArgument = Socordia.CodeAnalysis.Mixins.Templates.TemplateArgument;
+using TemplateFieldLoop = Socordia.CodeAnalysis.Mixins.Templates.TemplateFieldLoop;
+using TemplateFieldName = Socordia.CodeAnalysis.Mixins.Templates.TemplateFieldName;
+using TemplateFieldType = Socordia.CodeAnalysis.Mixins.Templates.TemplateFieldType;
+using TemplateElementType = Socordia.CodeAnalysis.Mixins.Templates.TemplateElementType;
+using TemplateRuleCode = Socordia.CodeAnalysis.Mixins.Templates.TemplateRuleCode;
+using TemplateLiteral = Socordia.CodeAnalysis.Mixins.Templates.TemplateLiteral;
+using TemplateSelf = Socordia.CodeAnalysis.Mixins.Templates.TemplateSelf;
+using TemplateValue = Socordia.CodeAnalysis.Mixins.Templates.TemplateValue;
 
 namespace SocordiaC.Compilation.Mixins;
 
 // Writes the template of a mixin declaration into the type it compiles to. The declaration leaves the tree and its
-// members are expanded into every type that includes it, so the template is what remains of it in the assembly: a
-// compilation that references the library reads it instead of the source.
+// members are expanded into every type that includes it, so the template is what remains of it in the assembly.
+//
+// The code of a member is written fragment by fragment, so the expansion reads what the code means instead of searching
+// a text for its placeholders.
 public static class MixinTemplateWriter
 {
     // The method of the mixin's type that returns the template.
@@ -23,6 +32,7 @@ public static class MixinTemplateWriter
 
     public static void Emit(Driver context, TypeDef type, MixinDeclaration mixin, string documentText)
     {
+        var model = MixinTemplateModelBuilder.FromDeclaration(mixin, documentText);
         var resolver = context.Compilation.Module.Resolver;
         var builderType = resolver.Import(typeof(MixinTemplateBuilder));
         var templateType = resolver.Import(typeof(MixinTemplate));
@@ -37,42 +47,81 @@ public static class MixinTemplateWriter
 
         ir.CreateStore(template, ir.CreateNewObj(builderType.FindMethod(".ctor"), []));
 
-        void Call(string name, params Value[] arguments) =>
+        void Call(string name, params Cilica.IR.Value[] arguments) =>
             ir.CreateCallVirt(builderType.FindMethod(name), [ir.CreateLoad(template), .. arguments]);
 
         void Text(string name, string value) => Call(name, ConstString.Create(value));
 
-        Text("Name", mixin.Name);
+        void Body(IReadOnlyList<TemplateFragment> fragments)
+        {
+            foreach (var fragment in fragments)
+            {
+                switch (fragment)
+                {
+                    case TemplateLiteral literal:
+                        Text("Literal", literal.Text);
+                        break;
+                    case TemplateSelf:
+                        Call("Self");
+                        break;
+                    case TemplateArgument argument:
+                        Text("Argument", argument.Parameter);
+                        break;
+                    case TemplateFieldLoop loop:
+                        Text("FieldLoop", loop.Separator);
+                        Body(loop.Body);
+                        Call("End");
+                        break;
+                    case TemplateFieldName:
+                        Call("FieldName");
+                        break;
+                    case TemplateFieldType:
+                        Call("FieldType");
+                        break;
+                    case TemplateElementType:
+                        Call("ElementType");
+                        break;
+                    case TemplateRuleCode code:
+                        Call("RuleCode", ConstString.Create(code.Side), ConstString.Create(code.Expression));
+                        break;
+                    case TemplateValue:
+                        Call("Value");
+                        break;
+                }
+            }
+        }
+
+        Text("Name", model.Name);
         Call("Kinds", ConstInt.CreateI((int)KindsOf(mixin)));
 
-        foreach (var parameter in mixin.Parameters)
+        foreach (var parameter in model.Parameters)
         {
-            Call("Parameter", ConstString.Create(parameter.Name), ConstString.Create(parameter.Type.ToString()),
-                ConstString.Create(DefaultText(parameter, documentText)));
+            Call("Parameter", ConstString.Create(parameter.Name), ConstString.Create(parameter.Type),
+                ConstString.Create(MixinTemplateRenderer.Render(parameter.Default)));
         }
 
-        foreach (var requirement in mixin.Requirements)
-            Text("Requires", requirement.ToString());
+        foreach (var requirement in model.Requirements)
+            Text("Requires", requirement);
 
-        foreach (var implementation in mixin.Implementations)
-            Text("Implements", implementation.ToString());
+        foreach (var implementation in model.Implementations)
+            Text("Implements", implementation);
 
-        foreach (var annotation in mixin.Annotations)
-            Text("Annotation", AnnotationText(annotation));
+        foreach (var annotation in model.Annotations)
+            Text("Annotation", annotation);
 
-        foreach (var member in mixin.Members)
+        foreach (var member in model.Members)
         {
-            if (member is EmptyNode)
-                continue;
-
-            Call("Member", ConstInt.CreateI((int)KindOf(member)));
-            Text("Literal", MemberText(member, documentText));
+            Call("Member", ConstInt.CreateI((int)KindOf(member.Kind)));
+            Body(member.Body);
         }
 
-        // The rules are the code a `$code` placeholder needs; a rule block itself never becomes a member.
-        foreach (var rule in MixinSourceText.RulesOf(DeclarationText(mixin, documentText)))
-            Call("Rule", ConstString.Create(rule.Side), ConstString.Create(string.Join(", ", rule.Types)),
-                ConstString.Create(rule.Code));
+        // A rule is the code a `$code` placeholder needs; the block itself never becomes a member.
+        foreach (var rule in model.Rules)
+        {
+            Call("Rule", ConstString.Create(rule.Side), ConstString.Create(string.Join(", ", rule.Types)));
+            Body(rule.Code);
+            Call("End");
+        }
 
         ir.CreateReturn(ir.CreateCallVirt(builderType.FindMethod("Build"), [ir.CreateLoad(template)]));
 
@@ -92,39 +141,13 @@ public static class MixinTemplateWriter
         return kinds == MixinKinds.None ? MixinKinds.Any : kinds;
     }
 
-    private static MixinMemberKind KindOf(AstNode member) => member switch
+    private static MixinMemberKind KindOf(string kind) => kind switch
     {
-        VariableStatement => MixinMemberKind.Field,
-        PropertyDeclaration => MixinMemberKind.Property,
-        FunctionDefinition => MixinMemberKind.Function,
-        IndexerDeclaration => MixinMemberKind.Indexer,
-        ImplementationDeclaration => MixinMemberKind.Implementation,
+        nameof(MixinMemberKindName.Field) => MixinMemberKind.Field,
+        nameof(MixinMemberKindName.Property) => MixinMemberKind.Property,
+        nameof(MixinMemberKindName.Function) => MixinMemberKind.Function,
+        nameof(MixinMemberKindName.Indexer) => MixinMemberKind.Indexer,
+        nameof(MixinMemberKindName.Implementation) => MixinMemberKind.Implementation,
         _ => MixinMemberKind.Other
     };
-
-    // A member as it was written, without the `$rule` blocks it may hold: they are the template's rules, and the
-    // writer reads them from the declaration independently of the member they stand in.
-    private static string MemberText(AstNode member, string documentText) =>
-        MixinSourceText.WithoutRules(SourceOf(member, documentText));
-
-    private static string DeclarationText(MixinDeclaration mixin, string documentText) => SourceOf(mixin, documentText);
-
-    private static string SourceOf(AstNode node, string documentText) =>
-        node.Span is { } span && span.Start >= 0 && span.End <= documentText.Length
-            ? documentText[span.Start..span.End]
-            : string.Empty;
-
-    // A default is written in the mixin's own document, so its text stands where the parameter is declared.
-    private static string DefaultText(ParameterDeclaration parameter, string documentText) =>
-        parameter.DefaultValue is { } value ? SourceOf(value, documentText) : string.Empty;
-
-    private static string AnnotationText(Annotation annotation)
-    {
-        var arguments = annotation.Children
-            .OfType<Socordia.CodeAnalysis.AST.Literals.LiteralNode>()
-            .Select(literal => literal.Value is string text ? "\"" + text + "\"" : literal.Value?.ToString())
-            .ToList();
-
-        return "@" + annotation.Name + (arguments.Count > 0 ? "(" + string.Join(", ", arguments) + ")" : string.Empty);
-    }
 }

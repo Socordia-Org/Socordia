@@ -1,0 +1,152 @@
+using System.Text;
+
+namespace Socordia.CodeAnalysis.Mixins.Templates;
+
+// Reads the code of a mixin as the fragments it is made of, so the template holds what the code means instead of a
+// text a later stage would have to search again.
+//
+// `$rule` blocks are left out: they are the rules of the template and carry no member. `$value` is read only inside a
+// rule, where it stands for the expression of the `$code` placeholder.
+public static class MixinFragmenter
+{
+    // The markers that stand furthest into the text first, so `$fieldType` is not read as `$field` and a following
+    // letter.
+    private const string FieldLoopMarker = "$fields";
+    private const string RuleMarker = "$rule(";
+    private const string RuleCodeMarker = "$code(";
+    private const string FieldTypeMarker = "$fieldType";
+    private const string ElementTypeMarker = "$elementType";
+    private const string FieldNameMarker = "$field";
+    private const string ValueMarker = "$value";
+    private const string SelfMarker = "SELF";
+
+    public static IReadOnlyList<TemplateFragment> Fragmentize(string code, IReadOnlyCollection<string> parameters,
+        bool inRule = false)
+    {
+        var fragments = new List<TemplateFragment>();
+        var text = new StringBuilder();
+        var index = 0;
+
+        while (index < code.Length)
+        {
+            // A rule stands in the body but is no code of the member; it belongs to the template's rules.
+            if (StartsAt(code, index, RuleMarker) && !(index > 0 && MixinSourceText.TextPart(code[index - 1]))
+                                                   && RuleBlockEnd(code, index) is var ruleEnd && ruleEnd > index)
+            {
+                index = ruleEnd;
+                continue;
+            }
+
+            var marker = MarkerAt(code, index, parameters, inRule);
+
+            if (marker is null)
+            {
+                text.Append(code[index]);
+                index++;
+                continue;
+            }
+
+            if (text.Length > 0)
+            {
+                fragments.Add(new TemplateLiteral(text.ToString()));
+                text.Clear();
+            }
+
+            index = marker.Value.End;
+            fragments.Add(marker.Value.Fragment);
+        }
+
+        if (text.Length > 0)
+            fragments.Add(new TemplateLiteral(text.ToString()));
+
+        return fragments;
+    }
+
+    // The marker at the position, or null when the position holds plain code. `End` is the first character after it.
+    private static (TemplateFragment Fragment, int End)? MarkerAt(string code, int index,
+        IReadOnlyCollection<string> parameters, bool inRule)
+    {
+        // `my$fields` is part of an identifier, not a marker. The other markers are read even after a letter, because
+        // `__$field` names a parameter after a field.
+        var partOfName = index > 0 && MixinSourceText.TextPart(code[index - 1]);
+
+        if (!partOfName && StartsAt(code, index, FieldLoopMarker))
+        {
+            var after = index + FieldLoopMarker.Length;
+
+            if (IdentifierEnd(code, after))
+            {
+                var separator = MixinSourceText.ReadSeparator(code, ref after);
+                var open = code.IndexOf('{', after);
+
+                if (open >= 0 && MixinSourceText.MatchingBrace(code, open) is var close && close > open)
+                {
+                    var body = Fragmentize(code[(open + 1)..close], parameters);
+
+                    return (new TemplateFieldLoop(separator ?? string.Empty, body), close + 1);
+                }
+            }
+        }
+
+        if (StartsAt(code, index, RuleCodeMarker))
+        {
+            var close = code.IndexOf(')', index);
+
+            if (close > index)
+            {
+                var arguments = code[(index + RuleCodeMarker.Length)..close]
+                    .Split(',', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+                if (arguments.Length == 2)
+                    return (new TemplateRuleCode(arguments[0], arguments[1]), close + 1);
+            }
+        }
+
+        if (StartsAt(code, index, FieldTypeMarker) && IdentifierEnd(code, index + FieldTypeMarker.Length))
+            return (new TemplateFieldType(), index + FieldTypeMarker.Length);
+
+        if (StartsAt(code, index, ElementTypeMarker) && IdentifierEnd(code, index + ElementTypeMarker.Length))
+            return (new TemplateElementType(), index + ElementTypeMarker.Length);
+
+        if (StartsAt(code, index, FieldNameMarker) && IdentifierEnd(code, index + FieldNameMarker.Length))
+            return (new TemplateFieldName(), index + FieldNameMarker.Length);
+
+        if (inRule && StartsAt(code, index, ValueMarker) && IdentifierEnd(code, index + ValueMarker.Length))
+            return (new TemplateValue(), index + ValueMarker.Length);
+
+        if (code[index] == '$')
+        {
+            foreach (var parameter in parameters)
+            {
+                if (StartsAt(code, index, "$" + parameter) && IdentifierEnd(code, index + parameter.Length + 1))
+                    return (new TemplateArgument(parameter), index + parameter.Length + 1);
+            }
+        }
+
+        if (!partOfName && StartsAt(code, index, SelfMarker) && IdentifierEnd(code, index + SelfMarker.Length))
+            return (new TemplateSelf(), index + SelfMarker.Length);
+
+        return null;
+    }
+
+    private static bool StartsAt(string code, int index, string marker) =>
+        index + marker.Length <= code.Length && string.CompareOrdinal(code, index, marker, 0, marker.Length) == 0;
+
+    // The position after the `$rule(side, Type, …) { … }` block at the index, or -1 when it is not one.
+    private static int RuleBlockEnd(string code, int index)
+    {
+        var close = code.IndexOf(')', index);
+        var open = code.IndexOf('{', close < 0 ? index : close);
+
+        if (close < 0 || open < 0)
+            return -1;
+
+        var end = MixinSourceText.MatchingBrace(code, open);
+
+        return end < 0 ? -1 : end + 1;
+    }
+
+    // True when the marker ends before a letter, a digit or an underscore, so `SELFish` is a name and not `SELF`.
+    private static bool IdentifierEnd(string code, int index) =>
+        index >= code.Length || !MixinSourceText.TextPart(code[index]);
+}

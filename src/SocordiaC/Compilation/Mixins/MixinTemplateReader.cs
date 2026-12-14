@@ -91,7 +91,7 @@ public static class MixinTemplateReader
             template.Annotations,
             [.. template.Members.Select(member => new MixinMemberTemplate(member.Kind.ToString(),
                 Fragments(member.Body)))],
-            [.. template.Rules.Select(rule => new MixinRuleTemplate(rule.Side, rule.Types, rule.Code))]);
+            [.. template.Rules.Select(rule => new MixinRuleTemplate(rule.Side, rule.Types, Fragments(rule.Code)))]);
 
     private static IReadOnlyList<TemplateFragment> Fragments(IEnumerable<Fragment> fragments) =>
         [.. fragments.Select(FragmentOf)];
@@ -107,6 +107,7 @@ public static class MixinTemplateReader
         Socordia.Core.CompilerService.Templates.FieldType => new TemplateFieldType(),
         Socordia.Core.CompilerService.Templates.ElementType => new TemplateElementType(),
         Socordia.Core.CompilerService.Templates.RuleCode code => new TemplateRuleCode(code.Side, code.Expression),
+        Socordia.Core.CompilerService.Templates.Value => new TemplateValue(),
         _ => new TemplateLiteral(string.Empty)
     };
 }

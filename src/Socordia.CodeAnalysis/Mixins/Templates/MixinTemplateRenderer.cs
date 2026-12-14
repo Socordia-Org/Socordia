@@ -49,6 +49,7 @@ public static class MixinTemplateRenderer
             TemplateFieldType => "$fieldType",
             TemplateElementType => "$elementType",
             TemplateRuleCode code => "$code(" + code.Side + ", " + code.Expression + ")",
+            TemplateValue => "$value",
             _ => string.Empty
         }));
 

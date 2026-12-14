@@ -1,5 +1,6 @@
 using System.Reflection;
 using Socordia.Core.CompilerService;
+using Socordia.CodeAnalysis.Mixins.Templates;
 using Socordia.Core.CompilerService.Templates;
 using SocordiaC.Compilation.Mixins;
 using Xunit;
@@ -82,7 +83,12 @@ public class MixinTypeTests
 
         var member = Assert.Single(template.Members);
         Assert.Equal(MixinMemberKind.Implementation, member.Kind);
-        Assert.Contains("func Shout", Assert.IsType<Literal>(Assert.Single(member.Body)).Text,
+
+        // The code of the member stands in the template as the fragments it is made of, not as one text: `SELF` is a
+        // fragment of its own, so the expansion fills it in without searching the code.
+        Assert.Contains(member.Body, fragment => fragment is SelfType);
+        Assert.Contains("func Shout",
+            string.Concat(member.Body.Select(fragment => fragment is Literal literal ? literal.Text : "SELF")),
             StringComparison.Ordinal);
 
         Assert.NotNull(describe.GetCustomAttribute<TemplateAttribute>());
