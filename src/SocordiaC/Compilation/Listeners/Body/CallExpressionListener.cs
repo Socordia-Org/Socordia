@@ -102,7 +102,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
     {
         var module = context.Driver.Compilation.Module;
 
-        return [.. Utils.ReferenceNamespacesFor(module)
+        return [.. Utils.VisibleNamespaces(node)
             .Select(ns => module.Resolver.FindType($"{ns}.Globals"))
             .OfType<TypeDef>()
             .SelectMany(type => GetStaticMethodCandidates(node, args, type))];

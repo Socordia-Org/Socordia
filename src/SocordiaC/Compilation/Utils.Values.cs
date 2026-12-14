@@ -657,7 +657,7 @@ public partial class Utils
         // Units are created with ToPascalCase, so the literal's name is converted the same way.
         var name = ParsingUtils.ToPascalCase(literal.Unit);
         var unit = module.FindType(compilation.Driver.GetNamespaceOf(literal), name)
-            ?? FindInReferencesPublic(module, name);
+            ?? FindInReferencesPublic(module, literal, name);
         if (unit is null)
         {
             literal.AddError("Unit not found");

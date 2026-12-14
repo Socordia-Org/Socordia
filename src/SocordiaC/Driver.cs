@@ -70,6 +70,12 @@ public class Driver
         Utils.ReferenceNamespaces.Clear();
         Utils.ReferenceNamespaces.AddRange(settings.EffectiveReferenceNamespaces());
 
+        Utils.ReferenceAssemblies.Clear();
+        Utils.ReferenceAssemblies.AddRange(settings.References ?? []);
+
+        // A wildcard import expands over the namespaces of these assemblies, so the cache belongs to this compilation.
+        Utils.ForgetReferenceNamespaces();
+
         var version = ToFullVersion(settings.Version);
         Utils.RootNamespace = settings.RootNamespace ?? string.Empty;
         var module = moduleResolver.Create(settings.RootNamespace, version);

@@ -57,8 +57,17 @@ public static partial class Utils
         }
 
         var containing = compilation.Builder.Method.Definition.DeclaringType;
+        var resolved = TryGetTypeFromNode(name, containing);
 
-        return TryGetTypeFromNode(name, containing);
+        // `Box::new(...)` with a `Box` from a referenced library: the name built from the expression has no document
+        // of its own, so the imports are asked through the expression's node.
+        if (resolved is null && name is SimpleTypeName simpleName
+            && FindInReferences(containing.Module, node, simpleName.Name) is { } fromReferences)
+        {
+            return fromReferences;
+        }
+
+        return resolved;
     }
 
     private static TypeDesc? GetTypeFromNodeImpl(TypeName node, TypeDef containingType)
@@ -94,7 +103,8 @@ public static partial class Utils
             }
 
             var type = containingType.Module.FindType(containingType.Namespace, id.Name)
-                       ?? FindInModuleByName(containingType.Module, id.Name);
+                       ?? FindInModuleByName(containingType.Module, id.Name)
+                       ?? FindInReferences(containingType.Module, node, id.Name);
             if (type != null)
             {
                 return type;
@@ -157,7 +167,118 @@ public static partial class Utils
     // Namespaces of referenced libraries. A unit from a library lives in its namespace, not the current one.
     public static List<string> ReferenceNamespaces { get; } = [];
 
-    public static TypeDef? FindInReferencesPublic(ModuleDef module, string name) => FindInReferences(module, name);
+    // The assemblies the references point at. A wildcard import needs them: which namespaces lie below `System.Text`
+    // is only known from the assemblies themselves.
+    public static List<string> ReferenceAssemblies { get; } = [];
+
+    private static List<string>? _namespacesOfReferences;
+    private static readonly Dictionary<string, string[]> _wildcardNamespaces = new(StringComparer.Ordinal);
+    private static readonly object ReferenceLock = new();
+
+    // The driver sets the references for each compilation, so a list cached from an earlier one has to be dropped.
+    public static void ForgetReferenceNamespaces()
+    {
+        lock (ReferenceLock)
+        {
+            _namespacesOfReferences = null;
+            _wildcardNamespaces.Clear();
+        }
+    }
+
+    // Every namespace the referenced assemblies declare, read once per compilation.
+    private static List<string> NamespacesOfReferences()
+    {
+        lock (ReferenceLock)
+        {
+            if (_namespacesOfReferences is not null)
+                return _namespacesOfReferences;
+
+            HashSet<string> namespaces = new(StringComparer.Ordinal);
+
+            foreach (var assembly in ReferenceAssemblies)
+            {
+                try
+                {
+                    foreach (var type in Assembly.LoadFrom(assembly).GetExportedTypes())
+                    {
+                        if (type.Namespace is { Length: > 0 } declared)
+                            namespaces.Add(declared);
+                    }
+                }
+                catch (Exception)
+                {
+                    // A library that does not load contributes no namespaces, but must not stop the compilation.
+                }
+            }
+
+            return _namespacesOfReferences = [.. namespaces];
+        }
+    }
+
+    // The namespaces below the given one, as the referenced assemblies declare them. `System.Text.*` names
+    // `System.Text` itself as well, so its own types need no second import.
+    private static string[] WildcardNamespaces(string path)
+    {
+        lock (ReferenceLock)
+        {
+            if (_wildcardNamespaces.TryGetValue(path, out var known))
+                return known;
+
+            return _wildcardNamespaces[path] = [.. NamespacesOfReferences()
+                .Where(ns => ns.StartsWith(path + ".", StringComparison.Ordinal))];
+        }
+    }
+
+    // The namespaces a node's document reaches through its imports. A wildcard import stands for the namespaces below
+    // its path, so the document does not have to list every one of them.
+    public static IEnumerable<string> ImportedNamespaces(AstNode node)
+    {
+        var root = RootBlockOf(node);
+        if (root is null)
+            return [];
+
+        List<string> namespaces = [];
+
+        foreach (var import in root.Children.OfType<ImportStatement>())
+        {
+            var path = PathOf(import.Expression);
+            if (path.Length == 0)
+                continue;
+
+            namespaces.Add(path);
+
+            if (import.Wildcard)
+                namespaces.AddRange(WildcardNamespaces(path));
+        }
+
+        return namespaces;
+    }
+
+    // The namespaces a node can reach a name in: the imports of its document and the references of the compilation.
+    public static IEnumerable<string> VisibleNamespaces(AstNode node) =>
+        ImportedNamespaces(node).Concat(ReferenceNamespaces).Distinct(StringComparer.Ordinal);
+
+    // The dotted path of the name, as `System.Text` is written in an import.
+    private static string PathOf(AstNode node) => node switch
+    {
+        Identifier identifier => identifier.Name,
+        BinaryOperatorExpression { Operator: "." } access => JoinPath(PathOf(access.Left), PathOf(access.Right)),
+        _ => string.Empty
+    };
+
+    private static string JoinPath(string left, string right) =>
+        left.Length == 0 ? right : right.Length == 0 ? left : left + "." + right;
+
+    private static RootBlock? RootBlockOf(AstNode node)
+    {
+        for (var current = node; current is not null; current = current.HasParent ? current.Parent : null)
+        {
+            if (current is RootBlock root)
+                return root;
+        }
+
+        return null;
+    }
 
     public static IEnumerable<string> ReferenceNamespacesFor(ModuleDef module) => ReferenceNamespaces;
 
@@ -186,9 +307,12 @@ public static partial class Utils
         return null;
     }
 
-    private static TypeDef? FindInReferences(ModuleDef module, string name)
+    public static TypeDef? FindInReferencesPublic(ModuleDef module, AstNode node, string name) =>
+        FindInReferences(module, node, name);
+
+    private static TypeDef? FindInReferences(ModuleDef module, AstNode node, string name)
     {
-        foreach (var ns in ReferenceNamespaces)
+        foreach (var ns in VisibleNamespaces(node))
         {
             // FindType only searches the module being built; a referenced type is found through the resolver.
             var type = module.Resolver.FindType($"{ns}.{name}");
@@ -223,7 +347,7 @@ public static partial class Utils
             var declaredType = module.FindType(RootNamespace, name)
                 ?? FindInModuleNamespace(module, node, name)
                 ?? FindInModuleByName(module, name)
-                ?? FindInReferences(module, name);
+                ?? FindInReferences(module, node, name);
             if (declaredType != null)
             {
                 return declaredType;
