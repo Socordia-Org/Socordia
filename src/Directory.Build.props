@@ -19,7 +19,7 @@
 
     <!-- GitVersion derives the version from git history/tags at build time. -->
     <ItemGroup>
-        <PackageReference Include="GitVersion.MsBuild" Version="7.0.1" PrivateAssets="All" Condition="'$(GitVersionDisableVersioning)' != 'true'" />
+        <PackageReference Include="GitVersion.MsBuild" PrivateAssets="All" Condition="'$(GitVersionDisableVersioning)' != 'true'" />
     </ItemGroup>
 
     <PropertyGroup Condition="'$(GitVersionDisableVersioning)' != 'true'">

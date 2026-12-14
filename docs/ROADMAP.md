@@ -7,28 +7,19 @@ Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, so
 
 ---
 
-## Phase 2 – Dependency-Update und Upgrade auf .NET 11
+## Phase 2 – Dependency-Update und Upgrade auf .NET 11 (abgeschlossen)
 
 Ziel: alle Projekte auf **net11.0** und alle NuGet-Pakete auf den aktuellen stabilen Stand. Cilica braucht .NET 10+, deshalb ist dieser Schritt Voraussetzung für Phase 3.
 
-### 2.1 Hartkodierte Zielframeworks (teilweise)
+### 2.1 Hartkodierte Zielframeworks (abgeschlossen)
 
-`learn-solution/Solution/Solution.scsproj` steht inzwischen auf net11.0. Offen ist noch:
+Alle Projekte der Organisation stehen auf net11.0, auch `socordia-templates`; die Liste steht in
+[implemented.md](./implemented.md#21-hartkodierte-zielframeworks-aus-roadmapmd-abgeschlossen).
 
-| Datei | Aktuell | Ziel |
-|---|---|---|
-| `socordia-templates/socordia-templates.csproj` | net9.0 | net11.0 |
+### 2.2 NuGet-Pakete (abgeschlossen)
 
-### 2.2 NuGet-Pakete
-
-Die aktuellen Versionen müssen beim Update gegen NuGet geprüft werden. Auffällig sind:
-
-- **Veraltete Legacy-Pakete (4.3.x / preview):** `System.Runtime 4.3.1`, `System.Runtime.Experimental 7.0.0-preview.2.22152.2`, `System.Resources.ResourceManager 4.3.0`, `System.IO.FileSystem.Primitives 4.3.0`. Diese sind mit net11.0 meist überflüssig und sollten entfernt werden.
-- **Unbestimmte Version:** `Microsoft.TemplateEngine.Tasks Version="*"` in `socordia-templates`. Auf feste Version pinnen.
-- **Veraltet:** `OmniSharp.Extensions.LanguageServer 0.19.9`, `Microsoft.Build 17.12.6`, `Microsoft.Build.Utilities.Core 17.12.6`, `Microsoft.SourceLink.GitHub 8.0.0`, `System.Composition(.Hosting) 9.0.0`, `System.ComponentModel.Composition 9.0.0`.
-- **Tests:** `Microsoft.NET.Test.Sdk 17.12.0`, `MSTest.TestAdapter/TestFramework 3.6.3`, `coverlet.collector 6.0.2`.
-- **Compiler-Abhängigkeiten:** `Loyc.Syntax 30.1.3`, `LeMP 30.1.3`, `Flo 0.3.0`, `Furesoft.Core.CodeDom.* 1.0.49`, `CommandLineParser 2.9.1`, `Newtonsoft.Json 13.0.3`.
-- **Dependabot:** In `learn` und `VSCode-Extension` ist `.github/dependabot.yml` vorhanden. Für `Socordia` und `socordia-templates` fehlt sie und sollte ergänzt werden.
+Zentrales Package-Management, entfernte Legacy-Pakete, gepinnte Versionen und Dependabot stehen in
+[implemented.md](./implemented.md#22-nuget-pakete-aus-roadmapmd-abgeschlossen).
 
 ### 2.3 Vorgehen
 

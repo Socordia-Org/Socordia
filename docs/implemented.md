@@ -112,12 +112,11 @@ Die Punkte aus den Roadmaps, die umgesetzt sind. Sie stehen hier, damit die Road
 ## Phase 1 – „Distil“ identifiziert (aus ROADMAP.md, abgeschlossen)
 
 - [x] Sicherheitswarnungen NU1903 für Microsoft.Build.Tasks.Core und Microsoft.Build.Utilities.Core behoben. Eingebunden ist 18.13.1, dotnet list package --vulnerable meldet für Socordia.Sdk keine verwundbaren Pakete mehr.
-- Ziel-Frameworks: src/Directory.Build.props und TestProject1 setzen 
-et11.0.
+- Ziel-Frameworks: src/Directory.Build.props und TestProject1 setzen net11.0.
 
-### 2.1 Hartkodierte Zielframeworks (aus ROADMAP.md, abgeschlossen)
+### 2.1 Hartkodierte Zielframeworks (abgeschlossen)
 
-Diese Projekte stehen auf net11.0:
+Alle Projekte stehen auf net11.0:
 
 | Datei | Aktuell | Ziel |
 |---|---|---|
@@ -126,13 +125,49 @@ Diese Projekte stehen auf net11.0:
 | `.vscode/launch.json`, `Backlang-Compiler/Properties/launchSettings.json` | Pfade/Args mit `net7.0` | net11.0 |
 | `VSCode-Extension/Source/client/src/assets.ts:115` | `"net7.0"` | net11.0 |
 | `learn-solution/Solution/Solution.scsproj` | net9.0 | net11.0 |
+| `socordia-templates/socordia-templates.csproj` | net9.0 | net11.0 |
 
-Offen bleibt allein `socordia-templates/socordia-templates.csproj` (net9.0); es steht in der
-[ROADMAP.md](./ROADMAP.md#21-hartkodierte-zielframeworks-teilweise).
+Damit ist Phase 2.1 abgeschlossen.
 
-### 2.2 NuGet-Pakete (aus ROADMAP.md, teilweise)
+### 2.2 NuGet-Pakete (aus ROADMAP.md, abgeschlossen)
 
-- **Eigene Backlang-Pakete:** `Backlang.Codeanalysis/Contracts/Driver 1.0.84` (VSCode-LSP), `Backlang.Templates 1.0.9` (NET.Sdk). Prüfen, ob es neuere Versionen aus dem Socordia-Repo gibt.
+**Zentrales Package-Management** in jedem Repo: `Directory.Packages.props` mit `ManagePackageVersionsCentrally`,
+jede Version genau einmal deklariert, die Projekte nennen nur den Paketnamen.
+
+| Repo | Datei | Umfang |
+|---|---|---|
+| Socordia | `src/Directory.Packages.props` | 12 Pakete inkl. `GitVersion.MsBuild` aus `Directory.Build.props` |
+| VSCode-Extension | `Directory.Packages.props` | LSP, LSP.Tests, DebugAdapter und `LSP/Directory.Build.props` |
+| LanguageSdk.Templates | `LanguageSdk.Templates.Core/Directory.Packages.props` | nur die Core-Bibliothek |
+| socordia-templates | `Directory.Packages.props` | nur das Pack-Projekt |
+
+Die Projekte unter `LanguageSdk.Templates/templates/content` behalten ihre Versionen am Verweis: sie sind
+Template-Nutzlast, die in ein neues Repository kopiert wird, wo diese Datei nicht existiert.
+
+- **Legacy-Pakete entfernt:** `System.Resources.ResourceManager 4.3.0` (der Build warnte NU1510, das Paket ist
+  ohnehin Teil des Frameworks) und `System.Runtime.Experimental 7.0.0-preview` — beide wurden nicht mehr gebraucht.
+- **`LeMP` entfernt:** nirgends im Code benutzt (weder in `SocordiaC` noch in `Socordia.Build.Tasks`; der Parser ist
+  Socordias eigener). Der frühere direkte Verweis war Altlast. `Loyc.Syntax` bleibt, weil `Socordia.CodeAnalysis`
+  `LNode`, `BaseLexer` und `GSymbol` daraus baut; im Compiler kommt es über den Projektverweis.
+- **Unbestimmte Version gepinnt:** `Microsoft.TemplateEngine.Tasks 7.0.120` in `socordia-templates` und
+  `LanguageSdk.Templates`. Eine zentrale Version ist dafür nicht möglich — der Template-SDK markiert das Paket als
+  implizit definiert, NuGet lehnt eine `PackageVersion` dafür ab (NU1009).
+- **Veraltete Versionen angehoben:** `Microsoft.Build*` 18.13.1, `OmniSharp.*` 0.19.11 (waren schon), Tests:
+  `Microsoft.NET.Test.Sdk` 18.13.0, `MSTest.*` 4.5.3, `coverlet.collector` 10.1.1, `xunit` 2.9.3,
+  `xunit.runner.visualstudio` 4.0.2.
+- **Verwundbar:** `dotnet list package --vulnerable --include-transitive` meldet für `Socordia.sln` und
+  `LSP-Server.sln` keine anfälligen Pakete.
+- **Dependabot:** `Socordia`, `socordia-templates` und `LanguageSdk.Templates` haben jetzt eine
+  `.github/dependabot.yml`. Die vorhandenen in `VSCode-Extension` und `learn` waren wirkungslos
+  (`package-ecosystem: ""` ist ungültig) und sind korrigiert: `nuget` unter `/LSP`, `npm` unter `/Source`,
+  `github-actions` an der Wurzel.
+
+Offen (beim Update gefunden, braucht eine eigene Änderung):
+- **`MrKWatkins.Ast` bleibt auf 0.9.129.** Ab 0.9.140 verlangt `Validator<TContext, TBaseNode>` `Node<TBaseNode>` als
+  Constraint; `ModuleDeclarationValidator`, `ImportValidator`, `ClassTypenameValidator`,
+  `InterfaceTypenameValidator` und `OperatorDefinitionValidator` erben aber direkt von `AstNode` (CS0311).
+- **Eigene Backlang-Pakete:** `Backlang.Codeanalysis/Contracts/Driver 1.0.84` (VSCode-LSP),
+  `Backlang.Templates 1.0.9` (NET.Sdk) — ob es neuere Versionen aus dem Socordia-Repo gibt, ist weiter offen.
 
 ### Issues (aus ROADMAP.md, per Compiler-Test bestätigt)
 

@@ -1,0 +1,41 @@
+<Project>
+
+    <!--
+      Central package management: every version is declared once here, and the projects name only the package.
+      A version belongs in this file, not in a *.csproj - the build fails when a PackageReference carries one.
+    -->
+    <PropertyGroup>
+        <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    </PropertyGroup>
+
+    <ItemGroup Label="Build">
+        <PackageVersion Include="GitVersion.MsBuild" Version="7.0.1"/>
+        <PackageVersion Include="Microsoft.Build.Framework" Version="18.13.1"/>
+        <PackageVersion Include="Microsoft.Build.Tasks.Core" Version="18.13.1"/>
+        <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="18.13.1"/>
+    </ItemGroup>
+
+    <ItemGroup Label="Compiler">
+        <!-- Cilica is preview only; the version is shared by the compiler, the code analysis and the SDK task. -->
+        <PackageVersion Include="Cilica.Core" Version="0.20.8-preview"/>
+        <PackageVersion Include="CommandLineParser" Version="2.9.1"/>
+        <PackageVersion Include="Flo" Version="0.3.0"/>
+        <PackageVersion Include="LanguageSdk.Templates.Core" Version="3.0.0"/>
+        <!-- LeMP is not used: the parser is Socordia's own. Loyc.Syntax stays for the LNode/BaseLexer the parser
+             still builds on (Socordia.CodeAnalysis). -->
+        <PackageVersion Include="Loyc.Syntax" Version="30.1.3"/>
+        <!-- 0.9.140 makes Validator<TContext, TBaseNode> require Node<TBaseNode>, which the validators do not derive
+             from. Stay on 0.9.129 until they are ported. -->
+        <PackageVersion Include="MrKWatkins.Ast" Version="0.9.129"/>
+    </ItemGroup>
+
+    <ItemGroup Label="Tests">
+        <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
+        <PackageVersion Include="MSTest.TestAdapter" Version="4.5.3"/>
+        <PackageVersion Include="MSTest.TestFramework" Version="4.5.3"/>
+        <PackageVersion Include="coverlet.collector" Version="10.1.1"/>
+        <PackageVersion Include="xunit" Version="2.9.3"/>
+        <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2"/>
+    </ItemGroup>
+
+</Project>

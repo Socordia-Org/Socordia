@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
@@ -10,12 +10,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="CommandLineParser" Version="2.9.1"/>
-        <PackageReference Include="Cilica.Core" Version="0.20.8-preview"/>
-        <PackageReference Include="Flo" Version="0.3.0"/>
-        <PackageReference Include="LeMP" Version="30.1.3"/>
-        <PackageReference Include="Loyc.Syntax" Version="30.1.3"/>
-        <PackageReference Include="LanguageSdk.Templates.Core" Version="3.0.0"/>
+        <PackageReference Include="CommandLineParser"/>
+        <PackageReference Include="Cilica.Core"/>
+        <PackageReference Include="Flo"/>
+        <PackageReference Include="LanguageSdk.Templates.Core"/>
     </ItemGroup>
 
     <ItemGroup>
