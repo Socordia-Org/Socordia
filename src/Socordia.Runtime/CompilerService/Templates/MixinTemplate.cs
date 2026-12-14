@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Socordia.Core.CompilerService.Templates;
 
 // What a mixin declaration compiles to, read from the mixin's type. The declaration leaves the compilation, and its
@@ -34,4 +36,67 @@ public sealed class MixinTemplate(
 
     // The code a `$code` placeholder needs, by side and declared type.
     public MixinRule[] Rules { get; } = rules;
+
+    // The declaration this template describes, with the placeholders as they were written. A tool shows it as the
+    // definition of the mixin, because the declaration itself is no longer part of the assembly.
+    public string ToSource()
+    {
+        var text = new StringBuilder();
+
+        text.Append("mixin ").Append(Name);
+
+        if (Parameters.Length > 0)
+            text.Append('(').AppendJoin(", ", Parameters.Select(Parameter)).Append(')');
+
+        var kinds = MixinKindNames.Of(Kinds).ToList();
+
+        if (kinds.Count > 0 && Kinds != MixinKinds.Any)
+            text.Append(" for ").AppendJoin(", ", kinds);
+
+        foreach (var requirement in Requirements)
+            text.Append(" requires ").Append(requirement).Append(';');
+
+        text.AppendLine().AppendLine("{");
+
+        foreach (var annotation in Annotations)
+            text.Append("    ").AppendLine(annotation);
+
+        if (Implementations.Length > 0)
+            text.Append("    implements ").AppendJoin(", ", Implementations).AppendLine(";");
+
+        foreach (var member in Members)
+            text.Append("    ").AppendLine(Render(member.Body));
+
+        foreach (var rule in Rules)
+        {
+            text.Append("    $rule(").AppendJoin(", ", [rule.Side, .. rule.Types]).Append(')')
+                .Append(" { ").Append(Render(rule.Code)).AppendLine(" }");
+        }
+
+        text.Append('}');
+
+        return text.ToString();
+    }
+
+    private static string Parameter(MixinParameter parameter) =>
+        parameter.DefaultValue.Length > 0
+            ? $"{parameter.Name}: {parameter.Type} = {Render(parameter.DefaultValue)}"
+            : $"{parameter.Name}: {parameter.Type}";
+
+    // The fragments as the code they were read from.
+    private static string Render(IEnumerable<Fragment> body) =>
+        string.Concat(body.Select(fragment => fragment switch
+        {
+            Literal literal => literal.Text,
+            SelfType => "SELF",
+            Argument argument => "$" + argument.Parameter,
+            FieldLoop loop => "$fields" + (loop.Separator.Length > 0 ? "(\"" + loop.Separator + "\")" : "")
+                                           + " { " + Render(loop.Body) + " }",
+            FieldName => "$field",
+            FieldType => "$fieldType",
+            ElementType => "$elementType",
+            RuleCode code => "$code(" + code.Side + ", " + code.Expression + ")",
+            Value => "$value",
+            _ => string.Empty
+        }));
 }
