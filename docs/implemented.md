@@ -323,3 +323,29 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - Grenze: Ein Aufruf aus einer anderen Kompilation erkennt den Parameter nicht — ein importiertes `MethodDesc` gibt seine `ParamDef`s nicht her. Innerhalb einer Kompilation geprüft.
 - Tests: `ParamsTests` (5) prüfen Aufruf mit 0, 1 und 3 Argumenten, feste Parameter davor, die Deklaration (`Int32[]` + Attribut) und einen falschen Elementtyp; `FunctionTests` (3) die Syntax und die Stellung. Suiten 321 + 146 + 30 grün.
 
+## `Deconstruct` als Mixin (#210) und `out`-Argumente (#222)
+
+- [x] **`Deconstruct.scs` erzeugt `Deconstruct(out __X: i32, …)`.** `includes Deconstruct` gibt jedem Typ eine
+  Methode, die die Werte seiner Felder in Deklarationsreihenfolge an Variablen des Aufrufers gibt — das Gegenstück
+  zu C#s Destrukturierung. Der Rumpf ist `$fields { __$field = $field; }`: die rechte Seite ist das Feld der
+  Instanz, nicht der Parameter.
+- [x] **Die Namen tragen `__`.** Ein Parameter verdeckt ein gleichnamiges Feld im Rumpf, und die Sprache hat kein
+  `this.`; `out X` hätte also `X = X` auf den Parameter selbst geschrieben. Das ist derselbe Grund, aus dem ein
+  Primary-Constructor-Parameter mit Feldnamen ein Fehler ist.
+- [x] **Ein `$fields`-Marker steht jetzt auch in einer Parameterliste.** Vorher war die Mixin-Datei so nicht
+  parsebar („Expected … TypeLiteral, but got StringLiteral"), weil der Parser `$fields` als Parameternamen las.
+  `ParameterDeclarationParser.ParseList` überspringt einen `$`-Platzhalter mit seiner `( … )` und seinem `{ … }`,
+  wie `TypeMemberParser` es an Mitgliedsposition schon tat; der Expander setzt die echte Signatur ein.
+- [x] **`out`-Parameter an Mitgliedern und Schnittstellen.** `CollectImplementationsListener` und
+  `CollectInterfacesListener` erzeugen sie als Zeiger mit `ParameterAttributes.Out`, wie es freie Funktionen schon
+  taten.
+- [x] **Ein `out`-Aufruf aus Socordia-Quelltext.** `Utils.AcceptsArguments` vergleicht den Wert mit dem Typ hinter
+  dem Zeiger, und `Utils.ConvertParameter` gibt dem Aufruf `LoadInst.Address` — die Adresse der Variablen. Vorher
+  scheiterte `setFive(k)` an „No matching overload of 'setFive'".
+- Grenzen: Ein Ausdruck, der keine Variable ist, taugt nicht als `out`-Argument (die IR-Prüfung meldet es), und
+  `Deconstruct` wird nur mit `includes` erzeugt, nicht automatisch; eine Zerlegungssyntax wie `let (x, y) = p;` gibt
+  es nicht.
+- Tests: `DeconstructMixinTests` (3) prüfen die Signatur (`Int32&` + `IsOut`), die Werte aus den Feldern der Instanz
+  und dass zwei Instanzen ihre eigenen Werte liefern; `FunctionTests` (4) Syntax, Stellung und den Platzhalter in
+  der Parameterliste. Suiten 324 + 147 + 30 grün.
+

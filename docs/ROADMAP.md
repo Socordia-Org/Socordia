@@ -64,13 +64,24 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
     nicht.
   - Details und die offene Grenze (Array-Literale) stehen in
     [implemented.md](./implemented.md#params-parameter-223-aus-roadmapmd).
-- [ ] #222 Add out parameter to functions
+- [x] #222 Add out parameter to functions
+  - `out`-Parameter gehen jetzt auch an einem Mitglied und an einer Schnittstelle als Zeiger (`T&`) mit
+    `ParameterAttributes.Out`; vorher tat das nur eine freie Funktion.
+  - Ein Aufrufer kann sie füllen: die Kandidatensuche vergleicht den Wert mit dem Typ hinter dem Zeiger, und
+    `Utils.ConvertArguments` gibt dem Aufruf die Adresse der Variablen statt ihres Werts
+    (`ConvertParameter`). Vorher war ein `out`-Aufruf aus Socordia-Quelltext unmöglich
+    („No matching overload").
+  - Offen: Ein Ausdruck, der keine Variable ist, kann nicht als `out`-Argument dienen; das meldet die IR-Prüfung.
 - [x] #207 Make primary ctor working
   - Syntax wie in C#: `class Person(name: string, age: i32)`, auch an einem `struct`. Erzeugt werden die Property je
     Parameter (privat befüllt, `mut` macht sie schreibbar) und der passende `.ctor`; Details und Grenzen stehen in
     [implemented.md](./implemented.md#primary-constructor-207-aus-roadmapmd).
 - [ ] #208 generate a copy ctor like C# records does
-- [ ] #210 generate Deconstruct for classes/structs
+- [x] #210 generate Deconstruct for classes/structs
+  - Als Mixin `Deconstruct` in `Socordia.Base.Mixins`: `includes Deconstruct` erzeugt `func Deconstruct(out __X: i32, …)`
+    mit einem `out`-Parameter je Feld, gefüllt aus den Feldern der Instanz. Die Namen tragen `__`, weil ein Parameter
+    das gleichnamige Feld verdeckt und es kein `this.` gibt.
+  - Offen: keine automatische Erzeugung ohne `includes`, und keine Zerlegungssyntax wie `let (x, y) = p;`.
 - [ ] #182 Define multiple variables with one single line (Feature)
 - [ ] #183 Is Pattern for ranges (Feature)
 - [ ] #218 working unit of measure types

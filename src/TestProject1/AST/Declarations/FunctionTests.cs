@@ -158,4 +158,17 @@ public class FunctionTests : ParserTestBase
 
         Assert.AreNotEqual(0, result.errors.Count);
     }
+
+    // A mixin writes a `$fields` marker where its parameters go. The marker is expanded before a consumer reads the
+    // mixin, so the declaration only has to stay parseable.
+    [TestMethod]
+    public void FunctionDeclaration_With_Fields_Placeholder_In_Parameter_List_Should_Pass()
+    {
+        var src = "func test($fields(\", \") { out __$field: $fieldType }) -> i32 { 123; }";
+        var result = ParseAndGetNode(src);
+        var function = (FunctionDefinition)result.nodes;
+
+        Assert.AreEqual(0, result.errors.Count);
+        Assert.AreEqual(0, function.Signature.Parameters.Count());
+    }
 }

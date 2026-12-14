@@ -1,0 +1,61 @@
+// `Deconstruct` hands every field to the variables of the caller, in declaration order.
+
+public struct Point includes Deconstruct
+{
+    let X: i32;
+    let Y: i32;
+}
+
+public class Person includes Deconstruct
+{
+    let Name: string;
+    let Age: i32;
+}
+
+func deconstructedPoint() -> i32
+{
+    let point = Point::new(3, 4);
+    let mut x = 0;
+    let mut y = 0;
+
+    point.Deconstruct(x, y);
+
+    return x * 10 + y;
+}
+
+func deconstructedPerson() -> string
+{
+    let person = Person::new("Ada", 36);
+    let mut name = "";
+    let mut age = 0;
+
+    person.Deconstruct(name, age);
+
+    return name;
+}
+
+func deconstructedAge() -> i32
+{
+    let person = Person::new("Ada", 36);
+    let mut name = "";
+    let mut age = 0;
+
+    person.Deconstruct(name, age);
+
+    return age;
+}
+
+// A second instance with other values: what Deconstruct hands out must come from that instance's fields, not from a
+// shared or default one.
+func deconstructedOther() -> i32
+{
+    let point = Point::new(7, 8);
+    let mut x = 0;
+    let mut y = 0;
+
+    point.Deconstruct(x, y);
+
+    return x * 10 + y;
+}
+
+func main() { }

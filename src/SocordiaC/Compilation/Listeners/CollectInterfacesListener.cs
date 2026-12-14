@@ -36,7 +36,16 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
 
             foreach (var param in member.Signature.Parameters)
             {
-                var paramDef = new ParamDef(new TypeSig(Utils.GetTypeFromNode(param.Type, type)), param.Name);
+                var paramType = Utils.GetTypeFromNode(param.Type, type);
+                var paramAttribs = ParameterAttributes.None;
+
+                if (param.IsOut)
+                {
+                    paramType = paramType.CreateByref();
+                    paramAttribs |= ParameterAttributes.Out;
+                }
+
+                var paramDef = new ParamDef(new TypeSig(paramType), param.Name, paramAttribs);
 
                 if (param.IsParams)
                 {

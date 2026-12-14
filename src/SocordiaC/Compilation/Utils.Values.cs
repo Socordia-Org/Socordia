@@ -94,8 +94,25 @@ public partial class Utils
 
         return [.. args.Select((argument, index) =>
             index + receiverCount < parameters.Count
-                ? ConvertTo(argument, parameters[index + receiverCount].Type, compilation)
+                ? ConvertParameter(argument, parameters[index + receiverCount].Type, compilation)
                 : argument)];
+    }
+
+    // An `out` parameter is a pointer, so the call receives the address of the caller's variable instead of its value.
+    // A value that is not a variable cannot be handed over; it stays as it is and the IR verification reports it.
+    private static Value ConvertParameter(Value argument, TypeDesc parameterType, BodyCompilation compilation)
+    {
+        if (parameterType is ByrefType byref)
+        {
+            return argument switch
+            {
+                LoadInst load => load.Address,
+                _ when argument.ResultType is ByrefType => argument,
+                _ => ConvertTo(argument, byref.ElemType, compilation)
+            };
+        }
+
+        return ConvertTo(argument, parameterType, compilation);
     }
 
     // The parameter that collects the extra arguments, or null for a method that takes exactly its parameters. The
@@ -133,9 +150,18 @@ public partial class Utils
 
         for (var i = 0; i < args.Count; i++)
         {
-            var target = i < fixedCount ? method.ParamSig[i + receiverCount].Type : ArrayElementType(method);
+            var parameter = i < fixedCount ? method.ParamSig[i + receiverCount].Type : ArrayElementType(method);
 
-            if (target is null || !ImplicitTypeCastTable.CanAssignTo(args[i].ResultType, target))
+            if (parameter is null)
+            {
+                return false;
+            }
+
+            // An `out` parameter expects the address of the caller's variable, so the value the argument produces is
+            // compared with what the pointer points at.
+            var target = parameter is ByrefType byref ? byref.ElemType : parameter;
+
+            if (!ImplicitTypeCastTable.CanAssignTo(args[i].ResultType, target))
             {
                 return false;
             }

@@ -60,6 +60,18 @@ public sealed class ParameterDeclarationParser : IParsePoint
 
     public static List<ParameterDeclaration> ParseList(Parser parser)
     {
+        // A mixin may put a `$fields(…)` marker where the parameters go: the marker is expanded before a consumer
+        // reads the mixin, so the declaration only has to stay parseable - the same way a `$rule` placeholder at
+        // member position is skipped.
+        if (parser.Iterator.IsMatch(TokenType.Dollar))
+        {
+            SkipPlaceholder(parser.Iterator);
+
+            parser.Iterator.Match(TokenType.CloseParen);
+
+            return [];
+        }
+
         var parameters = ParsingHelpers
             .ParseSeperated<ParameterDeclarationParser, ParameterDeclaration>(parser, TokenType.CloseParen);
 
@@ -73,5 +85,38 @@ public sealed class ParameterDeclarationParser : IParsePoint
         }
 
         return parameters;
+    }
+
+    // Skips a `$` placeholder with its optional `( … )` and its optional `{ … }` block.
+    private static void SkipPlaceholder(TokenIterator iterator)
+    {
+        iterator.Match(TokenType.Dollar);
+        iterator.Match(TokenType.Identifier);
+
+        SkipGroup(iterator, TokenType.OpenParen, TokenType.CloseParen);
+        SkipGroup(iterator, TokenType.OpenCurly, TokenType.CloseCurly);
+    }
+
+    private static void SkipGroup(TokenIterator iterator, TokenType open, TokenType close)
+    {
+        if (!iterator.IsMatch(open))
+        {
+            return;
+        }
+
+        var depth = 0;
+        do
+        {
+            if (iterator.IsMatch(open))
+            {
+                depth++;
+            }
+            else if (iterator.IsMatch(close))
+            {
+                depth--;
+            }
+
+            iterator.NextToken();
+        } while (depth > 0 && !iterator.IsMatch(TokenType.EOF));
     }
 }

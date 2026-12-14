@@ -154,7 +154,17 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         foreach (var param in function.Signature.Parameters)
         {
-            var paramDef = new ParamDef(new TypeSig(Utils.GetTypeFromNode(param.Type, target)), param.Name);
+            var paramType = Utils.GetTypeFromNode(param.Type, target);
+            System.Reflection.ParameterAttributes paramAttribs = 0;
+
+            // An `out` parameter hands an address to the caller, like the one of a free function.
+            if (param.IsOut)
+            {
+                paramType = paramType.CreateByref();
+                paramAttribs |= System.Reflection.ParameterAttributes.Out;
+            }
+
+            var paramDef = new ParamDef(new TypeSig(paramType), param.Name, paramAttribs);
 
             if (param.IsParams)
             {
