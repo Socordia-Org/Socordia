@@ -34,7 +34,7 @@ public class VariableStatementParser : IParsePoint
         {
             iterator.NextToken();
 
-            type = TypeNameParser.Parse(parser);
+            type = TypeNameParser.ParseUnion(parser);
         }
 
         AstNode initializer = new EmptyNode();

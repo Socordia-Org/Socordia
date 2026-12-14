@@ -18,6 +18,25 @@ public sealed class TypeNameParser
         return node;
     }
 
+    // A type that may be a disjunction: T1 | T2. Only the positions that take a type declaration use it, so a | in an
+    // expression is still the bitwise operator. A single type is returned as it is.
+    public static TypeName ParseUnion(Parser parser)
+    {
+        var first = Parse(parser);
+
+        if (!parser.Iterator.IsMatch(TokenType.Pipe))
+        {
+            return first;
+        }
+
+        var members = new List<TypeName> { first };
+        while (parser.Iterator.ConsumeIfMatch(TokenType.Pipe))
+        {
+            members.Add(Parse(parser));
+        }
+
+        return new DisjunctionTypeName(members);
+    }
     private static TypeName ParseCore(Parser parser)
     {
         TypeName typeNode;

@@ -42,11 +42,11 @@ public sealed class SignatureParser
 
         if (iterator.ConsumeIfMatch(TokenType.Arrow))
         {
-            returnType = TypeNameParser.Parse(parser);
+            returnType = TypeNameParser.ParseUnion(parser);
         }
         else if (iterator.ConsumeIfMatch(TokenType.Colon))
         {
-            returnType = TypeNameParser.Parse(parser);
+            returnType = TypeNameParser.ParseUnion(parser);
         }
 
         return new Signature(name, returnType, parameters, generics)
