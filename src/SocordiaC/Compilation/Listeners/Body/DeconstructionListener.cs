@@ -39,10 +39,11 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
 
         var method = FindDeconstruct(type, node.Names.Count);
 
+        // A value without a Deconstruct method hands the same value to every name, as `let (x, y) = 42;` gives both
+        // names 42.
         if (method is null)
         {
-            node.AddError(
-                $"'{type.Name}' has no Deconstruct with {node.Names.Count} out parameters; include the Deconstruct mixin");
+            CopyToEachName(context, node, value);
             return;
         }
 
@@ -102,6 +103,40 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
 
         return storage;
     }
+
+    // Each name gets its own variable holding the value. Only a primitive value is copied this way; a type without a
+    // Deconstruct method is still reported, since its names have no value to take.
+    private static void CopyToEachName(BodyCompilation context, DeconstructionStatement node, Value value)
+    {
+        // The value keeps its own type, as a plain declaration does; converting it would make the names unusable with
+        // operators.
+        var type = value.ResultType;
+
+        if (!IsScalar(type))
+        {
+            node.AddError(
+                $"'{type.Name}' has no Deconstruct with {node.Names.Count} out parameters; include the Deconstruct mixin");
+            return;
+        }
+
+        foreach (var name in node.Names)
+        {
+            var slot = context.Method.Body!.CreateVar(type, name.Name);
+
+            if (!context.Scope.Add(new VariableScopeItem { Slot = slot, Name = name.Name, IsMutable = node.IsMutable }))
+            {
+                node.AddError($"The name '{name.Name}' is already declared");
+                return;
+            }
+
+            context.Builder.CreateStore(slot, value);
+        }
+    }
+
+    // The numeric kinds, which are the scalars a value can be copied from.
+    private static bool IsScalar(TypeDesc type) => type.Kind is TypeKind.SByte or TypeKind.Byte or TypeKind.Int16
+        or TypeKind.UInt16 or TypeKind.Int32 or TypeKind.UInt32 or TypeKind.Int64 or TypeKind.UInt64
+        or TypeKind.Single or TypeKind.Double;
 
     // One variable per name, of the type the matching `out` parameter hands out. The call fills them, so no value is
     // stored here. Null when a name is already declared.

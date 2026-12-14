@@ -35,6 +35,13 @@ public class DeconstructionTests
         Assert.Equal(56, Call("destructOther"));
     }
 
+    // A scalar is copied into every name, so both names hold the value: 21 + 21.
+    [Fact]
+    public void Deconstruction_OfAScalar_CopiesTheValueToEachName()
+    {
+        Assert.Equal(42, Call("destructScalar"));
+    }
+
     // The instance is a temporary, so it has to be kept alive for the call that reads its fields.
     [Fact]
     public void Deconstruction_TakesTheValueOfATemporary()

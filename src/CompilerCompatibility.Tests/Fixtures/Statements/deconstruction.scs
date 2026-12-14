@@ -64,4 +64,12 @@ func destructOther() -> i32
     return x * 10 + y;
 }
 
+// A value without a Deconstruct method hands the same value to every name.
+func destructScalar() -> i32
+{
+    let (x, y) = 21;
+    let sum = x + y;
+    return sum;
+}
+
 func main() { }
