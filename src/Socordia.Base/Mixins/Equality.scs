@@ -11,7 +11,7 @@ public mixin Equality for class, struct
     {
         func Equals(other: SELF) -> bool
         {
-$fields { if ($field != other.$field) { return false; } }
+            $fields { if ($field != other.$field) { return false; } }
             return true;
         }
 

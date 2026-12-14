@@ -8,7 +8,7 @@ public mixin Comparable for class, struct
     {
         func CompareTo(other: SELF) -> i32
         {
-$fields { if ($field < other.$field) { return -1; } if ($field > other.$field) { return 1; } }
+            $fields { if ($field < other.$field) { return -1; } if ($field > other.$field) { return 1; } }
             return 0;
         }
     }

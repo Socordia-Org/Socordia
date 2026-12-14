@@ -21,7 +21,7 @@ public mixin Deserialize for class, struct
             let mut __from = 0;
             let mut __to = 0;
 
-$fields { $code(read, $field) }
+            $fields { $code(read, $field) }
         }
         // The value of a field starts after its `=` and ends at the next separator. The name itself does not matter,
         // because the fields are read in the order they are declared.

@@ -109,7 +109,7 @@ public mixin Packable for class, struct
             let stream = System.IO.MemoryStream::new();
             let writer = System.IO.BinaryWriter::new(stream);
 
-$fields { $code(write, $field) }
+            $fields { $code(write, $field) }
 
             // The writer buffers, so the bytes reach the stream only when it flushes.
             writer.Flush();
@@ -124,7 +124,7 @@ $fields { $code(write, $field) }
             let stream = System.IO.MemoryStream::new(data);
             let reader = System.IO.BinaryReader::new(stream);
 
-$fields { $code(read, $field) }
+            $fields { $code(read, $field) }
 
             reader.Dispose();
         }

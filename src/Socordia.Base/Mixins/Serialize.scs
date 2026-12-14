@@ -16,6 +16,7 @@ public mixin Serialize for class, struct
         {
             return "SELF(" + $fields(' + ", " + ') { "$field=" + $code(text, $field) } + ")";
         }
+        
         $rule(text, bool) { System.Convert::ToString($value) }
 
         $rule(text, u8) { System.Convert::ToString($value) }

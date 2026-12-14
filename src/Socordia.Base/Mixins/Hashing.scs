@@ -13,7 +13,7 @@ public mixin Hashing for class, struct
         override func GetHashCode() -> i32
         {
             let mut hash: i32 = 17;
-$fields { hash = hash * 31 + $field; }
+            $fields { hash = hash * 31 + $field; }
             return hash;
         }
     }

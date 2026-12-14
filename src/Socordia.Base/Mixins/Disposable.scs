@@ -16,7 +16,7 @@ public mixin Disposable for class, struct
     {
         func Dispose()
         {
-$fields { $field.Dispose(); }
+            $fields { $field.Dispose(); }
         }
     }
 }
