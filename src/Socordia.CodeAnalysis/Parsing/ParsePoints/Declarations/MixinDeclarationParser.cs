@@ -72,9 +72,15 @@ public sealed class MixinDeclarationParser : IParsePoint
             }
             else if (parser.Iterator.IsMatch(TokenType.Implement))
             {
-                // `implement SELF { ... }`: the members are generated for the type that includes the mixin.
+                // `implement SELF { ... }`: the members are generated for the type that includes the mixin. The block
+                // is recorded with its own position, because a stage reads it back as source text.
+                var start = parser.Iterator.Current;
                 parser.Iterator.NextToken();
-                members.Add(ImplementationDeclarationParser.Parse(parser.Iterator, parser));
+
+                var implementation = ImplementationDeclarationParser.Parse(parser.Iterator, parser);
+                parser.RecordSpan(implementation, start);
+
+                members.Add(implementation);
             }
             else
             {

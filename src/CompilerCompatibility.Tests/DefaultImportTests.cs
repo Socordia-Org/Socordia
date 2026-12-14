@@ -91,8 +91,8 @@ public class DefaultImportTests
         Assert.Contains("macro unless", source);
         Assert.Contains("@BuiltIn(\"defer\")", source);
 
-        // A mixin is source as well, because the members it generates depend on the type that includes it.
-        Assert.Contains("mixin Equality", source);
+        // A mixin travels as the type its declaration compiles to, so the attribute holds no source of it.
+        Assert.DoesNotContain("mixin Equality", source);
 
         // Everything else of the library is compiled already, so it is not stored again.
         Assert.DoesNotContain("unit km", source);

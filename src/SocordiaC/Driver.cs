@@ -32,8 +32,8 @@ public class Driver
     // The macro table of this compilation. Typed macros are expanded later, in the body compilation, through it.
     public MacroExpander? Macros { get; set; }
 
-    // Source written into this module's MacroLibAttribute: the macros and the mixins the library declares, so a
-    // program that references the library can use both.
+    // Source written into this module's MacroLibAttribute: the macros the library declares, so a program that
+    // references the library can use them. A mixin travels as the type its declaration compiles to instead.
     private readonly List<string> _librarySources = [];
 
     // Adds the source of the declarations a referencing program needs. Each part is collected by its own stage.
@@ -111,8 +111,7 @@ public class Driver
         module.GetCustomAttribs(true).Add(targetFramework);
     }
 
-    // Stores the library source in the module, so a program that references this assembly can use its macros and
-    // mixins.
+    // Stores the macro source in the module, so a program that references this assembly can use its macros.
     public void AddMacroAttribute()
     {
         if (_librarySources.Count == 0)

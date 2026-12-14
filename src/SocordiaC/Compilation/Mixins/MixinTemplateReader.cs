@@ -1,0 +1,112 @@
+using System.Reflection;
+using Socordia.CodeAnalysis.Mixins.Templates;
+using Socordia.CodeAnalysis.Parsing;
+using Socordia.Core.CompilerService;
+using Socordia.Core.CompilerService.Templates;
+
+namespace SocordiaC.Compilation.Mixins;
+
+// Reads the templates of the mixins a referenced library declares. Only the method the compiler wrote is called, so a
+// library whose template cannot be read contributes no mixins instead of stopping the build.
+public static class MixinTemplateReader
+{
+    private const string AttributeName = "Socordia.Core.CompilerService.MixinAttribute";
+
+    public static IEnumerable<MixinTemplateModel> Read(IEnumerable<string> assemblyPaths, List<Message> messages)
+    {
+        foreach (var path in assemblyPaths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            Assembly assembly;
+
+            try
+            {
+                if (!File.Exists(path))
+                    continue;
+
+                assembly = Assembly.LoadFrom(path);
+            }
+            catch (Exception exception)
+            {
+                messages.Add(Message.Error($"The library '{Path.GetFileName(path)}' could not be read: "
+                                           + $"{exception.Message}"));
+                continue;
+            }
+
+            foreach (var type in ExportedTypes(assembly))
+            {
+                if (type.GetCustomAttributesData().All(data => data.AttributeType.FullName != AttributeName))
+                    continue;
+
+                if (DescribeOf(type) is not { } describe)
+                {
+                    messages.Add(Message.Error($"Mixin '{type.Name}' of '{assembly.GetName().Name}' carries no "
+                                               + "template, it was built by an older compiler."));
+                    continue;
+                }
+
+                MixinTemplate? template;
+
+                try
+                {
+                    template = describe.Invoke(null, null) as MixinTemplate;
+                }
+                catch (Exception exception)
+                {
+                    messages.Add(Message.Error($"The template of mixin '{type.Name}' of '{assembly.GetName().Name}' "
+                                               + $"could not be read: {(exception.InnerException ?? exception).Message}"));
+                    continue;
+                }
+
+                if (template is not null)
+                    yield return ModelOf(template);
+            }
+        }
+    }
+
+    private static MethodInfo? DescribeOf(Type type) =>
+        type.GetMethod(MixinTemplateWriter.DescribeName, BindingFlags.Public | BindingFlags.Static, null,
+            Type.EmptyTypes, null);
+
+    private static IEnumerable<Type> ExportedTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetExportedTypes();
+        }
+        catch (ReflectionTypeLoadException exception)
+        {
+            return exception.Types.OfType<Type>();
+        }
+    }
+
+    // The template as the expansion reads it. The model lives in the code analysis, which knows nothing of the runtime
+    // types, so a mixin of a library is handled like one of the compilation.
+    private static MixinTemplateModel ModelOf(MixinTemplate template) =>
+        new(template.Name,
+            [.. MixinKindNames.Of(template.Kinds)],
+            [.. template.Parameters.Select(parameter => new MixinParameterTemplate(parameter.Name, parameter.Type,
+                Fragments(parameter.DefaultValue)))],
+            template.Requirements,
+            template.Implementations,
+            template.Annotations,
+            [.. template.Members.Select(member => new MixinMemberTemplate(member.Kind.ToString(),
+                Fragments(member.Body)))],
+            [.. template.Rules.Select(rule => new MixinRuleTemplate(rule.Side, rule.Types, rule.Code))]);
+
+    private static IReadOnlyList<TemplateFragment> Fragments(IEnumerable<Fragment> fragments) =>
+        [.. fragments.Select(FragmentOf)];
+
+    private static TemplateFragment FragmentOf(Fragment fragment) => fragment switch
+    {
+        Socordia.Core.CompilerService.Templates.Literal literal => new TemplateLiteral(literal.Text),
+        Socordia.Core.CompilerService.Templates.SelfType => new TemplateSelf(),
+        Socordia.Core.CompilerService.Templates.Argument argument => new TemplateArgument(argument.Parameter),
+        Socordia.Core.CompilerService.Templates.FieldLoop loop =>
+            new TemplateFieldLoop(loop.Separator, Fragments(loop.Body)),
+        Socordia.Core.CompilerService.Templates.FieldName => new TemplateFieldName(),
+        Socordia.Core.CompilerService.Templates.FieldType => new TemplateFieldType(),
+        Socordia.Core.CompilerService.Templates.ElementType => new TemplateElementType(),
+        Socordia.Core.CompilerService.Templates.RuleCode code => new TemplateRuleCode(code.Side, code.Expression),
+        _ => new TemplateLiteral(string.Empty)
+    };
+}
