@@ -20,10 +20,22 @@ public class StandardMixinTests
             assembly.GetTypes().Single(type => type.Name == "Point"));
     }
 
+    // The constructor that takes the given arguments. A type that includes `Copy` has two: the field constructor and
+    // the copy constructor, so the arguments decide which one is meant.
     private static object New(Type type, params object[] arguments) =>
         type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single()
+            .Single(ctor => Accepts(ctor, arguments))
             .Invoke(arguments);
+
+    private static bool Accepts(ConstructorInfo ctor, object[] arguments)
+    {
+        var parameters = ctor.GetParameters();
+
+        return parameters.Length == arguments.Length
+               && parameters.Select((parameter, index) => parameter.ParameterType.IsInstanceOfType(arguments[index])
+                                                          || parameter.ParameterType == typeof(object))
+                   .All(match => match);
+    }
 
     private static MethodInfo Method(Type type, string name) =>
         type.GetMethods(Declared).First(method => method.Name == name && method.GetParameters().Length == 1);
@@ -106,9 +118,7 @@ public class StandardMixinTests
         ]);
         var entry = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Entry");
 
-        var constructor = entry.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single();
-        var original = constructor.Invoke([5, 7]);
+        var original = New(entry, 5, 7);
 
         var copy = entry.GetMethod("Copy", Declared, Type.EmptyTypes)!.Invoke(original, null);
 

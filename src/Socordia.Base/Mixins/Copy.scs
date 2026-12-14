@@ -1,16 +1,27 @@
 module Socordia.Base.Mixins;
 
-// `includes Copy` adds `Copy`, which returns a new instance with the same field values. The new instance is built with
-// `SELF::new`, so the type needs a constructor that takes every field in declaration order. A type without a
-// constructor gets exactly that constructor from the compiler; a type with its own constructor of another shape
-// cannot use this mixin.
-public mixin Copy for class, struct
+// `includes Copy` adds a copy constructor and `Copy`, the pair a C# record gets from the compiler.
+//
+// The copy constructor `new(SELF)` takes the original and reads its fields, so a type with a constructor of its own is
+// copied without passing values through that constructor. `Copy` builds on it: `SELF::new(self)`.
+//
+// A constructor a mixin generates keeps the field constructor `new(fields…)` in place - only a constructor written in
+// the source replaces it - so a type that includes the mixin stays constructible both ways.
+//
+// Structs are not covered yet: a struct passes its receiver as a managed pointer, so `SELF::new(self)` needs a copy of
+// the receiver first.
+public mixin Copy for class
 {
     implement SELF
     {
+        constructor(original: SELF)
+        {
+            $fields { $field = original.$field; }
+        }
+
         func Copy() -> SELF
         {
-            return SELF::new($fields(", ") { $field });
+            return SELF::new(self);
         }
     }
 }

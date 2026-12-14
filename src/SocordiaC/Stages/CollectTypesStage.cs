@@ -89,6 +89,12 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         //
         // A struct always gets a parameterless constructor as well, so `Type::new()` builds the instance with zeroed
         // fields even when the type declares a constructor of its own.
+        //
+        // Only a constructor that is written in the source keeps the field constructor away. One that a mixin generates
+        // is no reason to drop it - `includes Copy` adds a copy constructor, and the type still has to be constructible
+        // from its fields.
+        var written = WrittenConstructorTargets(context);
+
         var handled = new HashSet<TypeDef>();
         foreach (var (declaration, type) in Mappings.Types)
         {
@@ -98,14 +104,14 @@ public class CollectTypesStage : IHandler<Driver, Driver>
                 continue;
             }
 
-            if (!type.Methods.Any(method => method.IsConstructor))
+            if (!written.Contains(type.Name))
             {
                 // A field the compiler created for an auto property does not make the type constructible with values.
                 if (type.Fields.Any(field => !field.IsStatic && !CommonIR.IsGeneratedBackingField(field.Name)))
                 {
                     CommonIR.GenerateCtor(type);
                 }
-                else
+                else if (!type.Methods.Any(method => method.IsConstructor))
                 {
                     CommonIR.GenerateEmptyCtor(type);
                 }
@@ -119,6 +125,48 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         }
 
         return await next.Invoke(context);
+    }
+
+    // The names of the types whose constructor is written in the source. A constructor a mixin generated carries no
+    // position of its own, so it is not counted.
+    private static HashSet<string> WrittenConstructorTargets(Driver context)
+    {
+        var targets = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var tree in context.Trees)
+        {
+            foreach (var node in tree.Declarations.Children)
+            {
+                foreach (var constructor in Descendants(node).OfType<ConstructorDefinition>())
+                {
+                    if (constructor.Span is null)
+                        continue;
+
+                    var target = constructor.Parent switch
+                    {
+                        ClassDeclaration type => type.Name,
+                        ImplementationDeclaration implementation => implementation.Target.ToString(),
+                        _ => null
+                    };
+
+                    if (target is { Length: > 0 })
+                        targets.Add(target[(target.LastIndexOf('.') + 1)..]);
+                }
+            }
+        }
+
+        return targets;
+    }
+
+    private static IEnumerable<AstNode> Descendants(AstNode node)
+    {
+        foreach (var child in node.Children)
+        {
+            yield return child;
+
+            foreach (var descendant in Descendants(child))
+                yield return descendant;
+        }
     }
 
     // Stores each literal global's value in a static constructor of its owning Globals type.

@@ -1,0 +1,44 @@
+// `includes Copy` copies a value: the copy constructor `new(SELF)` reads the fields of the original, and `Copy`
+// builds on it. The type stays constructible from its fields as well.
+
+public class Point includes Copy
+{
+    let X: i32;
+    let Y: i32;
+}
+
+// A type with a constructor of its own is copied just as well, because the copy constructor reads the fields instead of
+// taking them as arguments.
+public class Custom includes Copy
+{
+    let Value: i32;
+}
+
+implement Custom
+{
+    constructor(value: i32)
+    {
+        Value = value * 2;
+    }
+}
+
+
+func copyOfPoint() -> i32
+{
+    let point = Point::new(3, 4);
+    return point.Copy().Y;
+}
+
+// The copy constructor is what the mixin adds, so a caller can use it directly.
+func copyByConstructor() -> i32
+{
+    let point = Point::new(5, 6);
+    return Point::new(point).X;
+}
+
+func copyOfCustom() -> i32
+{
+    let custom = Custom::new(5);
+    return custom.Copy().Value;
+}
+
