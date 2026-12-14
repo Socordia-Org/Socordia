@@ -13,7 +13,6 @@ public class ParameterScopeItem : ScopeItem
     public bool IsOut => Parameter.Attribs.HasFlag(ParameterAttributes.Out);
     public required ParamDef Parameter { get; init; }
 
-
     public void Deconstruct(out string name, out Argument parameter, out TypeDesc type, out bool isOut)
     {
         name = Name;

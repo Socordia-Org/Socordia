@@ -664,8 +664,6 @@ public sealed class MixinExpander(List<Message> messages)
 
     private sealed record MixinField(string Name, string TypeName);
 
-
-
     // The text a node was written as, or null when it carries no position.
     private static string? SourceOf(AstNode node, string documentText)
     {

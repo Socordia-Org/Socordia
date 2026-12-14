@@ -84,7 +84,6 @@ public class CollectEnumListener : Listener<Driver, AstNode, EnumDeclaration>
         return true;
     }
 
-
     private TypeAttributes GetModifiers(Declaration node)
     {
         var attrs = TypeAttributes.Public;

@@ -122,7 +122,6 @@ public sealed class Lexer : BaseLexer
         return new Token(TokenType.DocComment, contentBuilder.ToString(), oldPos, _position, _line, _column);
     }
 
-
     private string ReadLine()
     {
         var sb = new StringBuilder();

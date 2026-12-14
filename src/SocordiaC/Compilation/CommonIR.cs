@@ -9,7 +9,6 @@ namespace SocordiaC.Compilation;
 
 public class CommonIR
 {
-
     // The fields the generated constructor takes: the ones the type declares, without the fields the compiler created
     // for an auto property (`<Name>k__BackingField`).
     private static IEnumerable<FieldDef> FieldsForCtor(TypeDef type) =>

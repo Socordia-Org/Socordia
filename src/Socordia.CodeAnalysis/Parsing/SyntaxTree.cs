@@ -23,7 +23,6 @@ public static class SyntaxTree
         return Factory.Call(Symbols.Constructor, LNode.List(Factory.AltList(parameters), code));
     }
 
-
     public static LNode Property(LNode type, LNode name, LNode getter, LNode setter, LNode value)
     {
         if (value != null)

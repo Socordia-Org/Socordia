@@ -69,7 +69,7 @@ public sealed class MacroInfo
     private static IEnumerable<Annotation> Annotations(MacroDeclaration declaration, string name)
     {
         return declaration.Annotations.Where(a =>
-            a.Name is SimpleTypeName simple && (simple.Name == name || simple.Name == name + "Attribute")
+            (a.Name is SimpleTypeName simple && (simple.Name == name || simple.Name == name + "Attribute"))
             || a.Name.ToString() == $"Socordia.Core.CompilerService.{name}Attribute");
     }
 }
