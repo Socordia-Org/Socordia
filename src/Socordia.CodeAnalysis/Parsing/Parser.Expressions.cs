@@ -219,7 +219,7 @@ public sealed partial class Parser
 
         var elements = Expression.ParseList(this, TokenType.CloseSquare);
 
-        return new ArrayLiteral(elements);
+        return SyntaxTree.ArrayInstantiation(elements);
     }
 
     private AstNode? InvokeExpressionParsePoint(ParsePointCollection parsePoints)
