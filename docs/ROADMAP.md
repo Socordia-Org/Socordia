@@ -99,7 +99,7 @@ Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzt
 - [ ] #196 extension methods are implemented
 - [ ] #197 unit of measure types are implemented
 - [ ] #198 classes, structs, unions are implemented
-- [ ] #199 free functions are implemented
+- [x] #199 free functions are implemented
 - [ ] #200 global variables are implemented
 - [ ] #201 discriminated union is implemented
   - [ ] Gleichheit (`Equals`/`GetHashCode`) für Socordia-DUs implementieren

@@ -1,0 +1,11 @@
+func withDefault(a: i32, b: i32 = 100) -> i32 { return a + b; }
+
+func greet(name: string, greeting: string = "Hi ") -> string { return greeting + name; }
+
+func probe() -> i32 { return withDefault(5); }
+
+func probeName() -> string { return greet("Ada"); }
+
+func probeAll() -> i32 { return withDefault(5, 1); }
+
+func main() { }

@@ -92,10 +92,23 @@ public partial class Utils
         // A params method takes the extra arguments as one array, so they are packed before they are converted.
         args = PackParams(method, args, receiverCount, compilation);
 
-        return [.. args.Select((argument, index) =>
+        var converted = args.Select((argument, index) =>
             index + receiverCount < parameters.Count
                 ? ConvertParameter(argument, parameters[index + receiverCount].Type, compilation)
-                : argument)];
+                : argument).ToList();
+
+        // A parameter the call left out takes its default value, so `withDefault(5)` fills `b: i32 = 10` itself.
+        for (var index = converted.Count; index + receiverCount < parameters.Count; index++)
+        {
+            if (DefaultValueOf(method, index + receiverCount) is not { } fallback)
+            {
+                break;
+            }
+
+            converted.Add(ConvertTo(CreateLiteral(fallback), parameters[index + receiverCount].Type, compilation));
+        }
+
+        return [.. converted];
     }
 
     // An `out` parameter is a pointer, so the call receives the address of the caller's variable instead of its value.
@@ -130,12 +143,55 @@ public partial class Utils
         return last.GetCustomAttribs(false).Any(attrib => attrib.Type.Name == "ParamArrayAttribute") ? last : null;
     }
 
-    // Whether a call may pass that many arguments: a params method takes its fixed parameters and any number after.
+    // Whether a call may pass that many arguments: a params method takes its fixed parameters and any number after,
+    // and a parameter with a default value may be left out.
     public static bool AcceptsArgumentCount(MethodDesc method, int count, int receiverCount)
     {
         var declared = method.ParamSig.Count - receiverCount;
+        var required = RequiredCount(method, receiverCount);
 
-        return ParamsParameter(method) is not null ? count >= declared - 1 : count == declared;
+        return ParamsParameter(method) is not null
+            ? count >= required
+            : count >= required && count <= declared;
+    }
+
+    // The parameters a call has to pass: everything without a default value. A params parameter counts as optional,
+    // because an empty array stands in for it.
+    private static int RequiredCount(MethodDesc method, int receiverCount)
+    {
+        var required = method.ParamSig.Count - receiverCount;
+
+        while (required > 0 && !IsRequiredParameter(method, required - 1, receiverCount))
+        {
+            required--;
+        }
+
+        return required;
+    }
+
+    // True when the parameter with that index (counted from the first parameter after the receiver) has to be passed.
+    private static bool IsRequiredParameter(MethodDesc method, int index, int receiverCount)
+    {
+        // A params parameter may stay empty.
+        if (ParamsParameter(method) is not null && index == method.ParamSig.Count - receiverCount - 1)
+        {
+            return false;
+        }
+
+        return DefaultValueOf(method, index + receiverCount) is null;
+    }
+
+    // The literal a parameter falls back to when the call leaves it out. The definitions of the method carry it; a
+    // parameter without a literal default (`= someCall()`) stays required.
+    private static object? DefaultValueOf(MethodDesc method, int parameterIndex)
+    {
+        if (method is not MethodDef { Params.IsDefaultOrEmpty: false } definition
+            || parameterIndex >= definition.Params.Length)
+        {
+            return null;
+        }
+
+        return definition.Params[parameterIndex].DefaultValue;
     }
 
     // Whether every argument fits, the ones beyond the fixed parameters against the element type of the array.

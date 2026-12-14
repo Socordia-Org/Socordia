@@ -320,7 +320,9 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - [x] **Der Parameter trägt `ParamArrayAttribute`.** Das ist die Laufzeitkonvention und beantwortet die offene Frage aus dem Plan: keine eigene Liste `ParamsFunctions`. Ein Aufruf erkennt den Parameter an den `ParamDef`s der Methode (`MethodDef.Params`).
 - [x] **Die Kandidatensuche rechnet mit der offenen Anzahl.** `Utils.AcceptsArgumentCount` und `Utils.AcceptsArguments` ersetzen die feste Prüfung „ParamSig.Count == Argumente" an allen drei Aufrufstellen (freie Funktion, Member, Konstruktor); `ConvertArguments` packt danach und konvertiert jedes Argument auf seinen Typ.
 - Grenze: **Array-Literale kompilieren nicht.** `[1, 2]` erzeugt `SyntaxTree.ArrayInstantiation`, einen Knoten, den `Utils.CreateValue` nicht kennt (`InitializerListExpression` → NotImplementedException). Das ist älter als #223 und trifft auch `let x = [1, 2];`. Deshalb baut der Aufruf sein Array im IR (`CreateNewArray` + `CreateArrayStore`) und der Normalfall „Array selbst übergeben" ist ungetestet.
-- Grenze: Ein Aufruf aus einer anderen Kompilation erkennt den Parameter nicht — ein importiertes `MethodDesc` gibt seine `ParamDef`s nicht her. Innerhalb einer Kompilation geprüft.
+- Auch ein Aufruf aus einer anderen Kompilation packt die Argumente: die Suche über den Resolver („Freie Funktionen
+  (#199)") liefert ein `MethodDef` der referenzierten Bibliothek, samt `ParamDef`s und `ParamArrayAttribute`.
+  `ReferencedFunctionTests.LibraryFunction_PacksParamsArguments` prüft `sum(1, 2, 3)` über eine Assembly-Grenze.
 - Tests: `ParamsTests` (5) prüfen Aufruf mit 0, 1 und 3 Argumenten, feste Parameter davor, die Deklaration (`Int32[]` + Attribut) und einen falschen Elementtyp; `FunctionTests` (3) die Syntax und die Stellung. Suiten 321 + 146 + 30 grün.
 
 ## `Deconstruct` als Mixin (#210) und `out`-Argumente (#222)
@@ -349,3 +351,27 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   und dass zwei Instanzen ihre eigenen Werte liefern; `FunctionTests` (4) Syntax, Stellung und den Platzhalter in
   der Parameterliste. Suiten 324 + 147 + 30 grün.
 
+## Freie Funktionen (#199, aus [ROADMAP.md](./ROADMAP.md))
+
+- [x] **Geprüft und abgehakt.** Vierzehn Formen laufen gegen den echten Compiler und die emittierte Assembly: Aufruf
+  mit und ohne Argumente, Ausdrucksrumpf, Überladungen, Vorwärtsaufruf, Rekursion, `out`-, `...`- und
+  Standardparameter, `static`, verschachtelte Aufrufe und Verkettung.
+- [x] **Ein Standardwert wird an der Aufrufstelle eingesetzt.** `i32 = 100` wurde geparst und am `ParamDef`
+  gespeichert, aber der Aufruf verlangte trotzdem alle Argumente (`withDefault(5)` → „No matching overload"). Neu:
+  `Utils.IsRequiredParameter`, `RequiredCount` und `DefaultValueOf` zählen und füllen die fehlenden Argumente in
+  `ConvertArguments`; fehlt ein Pflichtparameter, bleibt es ein Fehler.
+- [x] **Freie Funktionen einer referenzierten Bibliothek sind aufrufbar.** Sie stehen im Typ `Globals` des
+  Namespaces, in den die Bibliothek kompiliert wurde (`--root-namespace Lib` → Assembly `Lib`, Typ `Lib.Globals`).
+  Referenzierte Typen liegen nicht in `Module.TypeDefs`; `CallExpressionListener` fragt darum für jeden Namespace
+  aus `Utils.ReferenceNamespaces` den Resolver (`<ns>.Globals`). Die eigene `Globals` wird zuerst gefragt, damit
+  eine Funktion des Programms eine gleichnamige der Bibliothek verdeckt.
+- Grenze: Der Compiler liest `import Lib;` nicht aus — der Namespace der Bibliothek muss als
+  `--reference-namespace Lib` übergeben werden, sonst bleibt es bei „Function … not found"
+  (`ReferencedFunctionTests.LibraryFunction_WithoutReferenceNamespace_IsNotFound`). Die LSP-Seite kennt den Import
+  aus dem Quelldokument und ist davon nicht betroffen.
+- Grenze: Jede Kompilation heißt `Socordia.Output`, solange kein `--root-namespace` gesetzt ist. Zwei Ausgaben
+  desselben Namens können einander zur Laufzeit nicht auflösen, eine Bibliothek braucht also einen eigenen
+  Root-Namespace.
+- Tests: `ReferencedFunctionTests` (6) für Aufruf, Standardwert, `...`, `out` und Verdeckung über eine
+  Assembly-Grenze; `FeatureTests.DefaultArgument_IsAppliedAtTheCallSite` und
+  `FeatureTests.RequiredParameter_ThatIsMissing_IsRejected` innerhalb einer Kompilation. Suiten 333 + 147 + 30 grün.

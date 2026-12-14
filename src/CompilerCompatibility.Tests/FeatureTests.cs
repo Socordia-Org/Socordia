@@ -83,6 +83,31 @@ public class FeatureTests
         Assert.Equal(5, args[0]);
     }
 
+    // A parameter with a default may be left out at the call site, and the default is used then.
+    [Fact]
+    public void DefaultArgument_IsAppliedAtTheCallSite()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "func-default-value.scs")));
+        var globals = FindType(asm, "Globals");
+
+        Assert.Equal(105, globals.GetMethod("probe")!.Invoke(null, null));
+        Assert.Equal("Hi Ada", globals.GetMethod("probeName")!.Invoke(null, null));
+        Assert.Equal(6, globals.GetMethod("probeAll")!.Invoke(null, null));
+    }
+
+    // A default fills only the parameters a call leaves out; a required parameter that is missing is still an error.
+    [Fact]
+    public void RequiredParameter_ThatIsMissing_IsRejected()
+    {
+        var source = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(source, "func withDefault(a: i32, b: i32 = 100) -> i32 { return a + b; }\n"
+                                 + "func probe() -> i32 { return withDefault(); }\n");
+
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith([source]));
+
+        Assert.Contains("withDefault", error.Message);
+    }
+
     // A non-void function must return the value its body produces.
     [Fact]
     public void Function_ReturnsBodyValue()

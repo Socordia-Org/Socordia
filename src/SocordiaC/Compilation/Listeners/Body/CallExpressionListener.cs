@@ -77,6 +77,14 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
     {
         var argList = args.ToArray();
         var candidates = GetStaticMethodCandidates(node, argList, context.Builder.Method.Definition.DeclaringType);
+
+        // A free function of a referenced library stands in the `Globals` type of that library's namespace. The type of
+        // the program is asked first, so its own function wins over one of a library with the same name.
+        if (candidates.Length == 0)
+        {
+            candidates = GetReferencedFunctionCandidates(context, node, argList);
+        }
+
         if (candidates.Length == 0)
         {
             return false;
@@ -86,6 +94,20 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         CallInstruction = context.Builder.CreateCall(method,
             Utils.ConvertArguments(method, argList, 0, context));
         return true;
+    }
+
+    // The static functions a referenced library brings stand in the `Globals` type of its namespace. Referenced types
+    // are not part of the module being built, so they are asked from the resolver.
+    private static MethodDesc[] GetReferencedFunctionCandidates(BodyCompilation context, CallExpression node,
+        Value[] args)
+    {
+        var module = context.Driver.Compilation.Module;
+
+        return Utils.ReferenceNamespacesFor(module)
+            .Select(ns => module.Resolver.FindType($"{ns}.Globals"))
+            .OfType<TypeDef>()
+            .SelectMany(type => GetStaticMethodCandidates(node, args, type))
+            .ToArray();
     }
 
     private bool CreatePrintCalls(BodyCompilation context, CallExpression node, IEnumerable<Value> args)
