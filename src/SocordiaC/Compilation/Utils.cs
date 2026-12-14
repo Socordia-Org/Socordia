@@ -349,9 +349,10 @@ public static partial class Utils
         return findType(UnitPrefixes.PrefixedTypeName(prefix, rest)) is { } type && type.IsUnitType() ? type : null;
     }
 
-    // The type a unit type name stands for, in a module whose types are collected from declarations.
-    private static TypeDef? FindUnitType(ModuleDef module, AstNode node, string writtenName) =>
-        FindSimpleType(module, node, writtenName)
+    // The type a unit type name stands for: the canonical name a written composite already built (`Cm2`), or a unit the
+    // prefix pass built from the written name (`KiloWatt` for `kW`).
+    private static TypeDef? FindUnitType(ModuleDef module, AstNode node, string name, string writtenName) =>
+        FindSimpleType(module, node, name)
         ?? FindPrefixedUnit(node, writtenName, candidate => FindSimpleType(module, node, candidate));
 
     // A type of the module or of a reference, looked up the way a type name is looked up at this point: in the root
@@ -413,8 +414,9 @@ public static partial class Utils
 
         if (node is UnitTypeName unitTypeName)
         {
-            // The declared unit (`unit cm` is `Cm`) or the one the prefix pass built (`unit kW` is `KiloWatt`).
-            return FindUnitType(module, unitTypeName, unitTypeName.WrittenUnit)
+            // `unit cm*cm` is the composite type the collector declared as `Cm2`; `unit kW` is the prefixed type the
+            // prefix pass built as `KiloWatt`.
+            return FindUnitType(module, unitTypeName, unitTypeName.Unit.Name, unitTypeName.WrittenUnit)
                    ?? throw new Exception($"cannot get type {node} from node");
         }
 

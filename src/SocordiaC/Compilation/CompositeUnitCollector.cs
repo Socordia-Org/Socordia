@@ -24,14 +24,16 @@ public static class CompositeUnitCollector
         {
             foreach (var node in root.ThisAndDescendents)
             {
-                var name = node switch
+                var (name, written) = node switch
                 {
-                    UnitLiteral literal => literal.Unit,
-                    UnitTypeName unitType => unitType.Unit.Name,
-                    _ => null,
+                    UnitLiteral literal => (literal.Unit, literal.WrittenUnit),
+                    UnitTypeName unitType => (unitType.Unit.Name, unitType.WrittenUnit),
+                    _ => (null, null),
                 };
 
-                if (name is not null && IsComposite(name) && names.Add(name))
+                // A written product names a type that no declaration carries: `m*m` is `M2`, `km/h` is `Km_Per_H`. A name
+                // that is only written (`m²`, `m2`) is the name of a unit that has to be declared.
+                if (name is not null && IsComposite(written) && names.Add(name))
                 {
                     // Declarations only belong at the top level, so attach to the root's declaration list
                     // (the tree's RootBlock), never inside a function body.
@@ -43,19 +45,22 @@ public static class CompositeUnitCollector
         return result;
     }
 
-    private static bool IsComposite(string name) => name.Contains("_Per_") || name.Contains("_Times_");
+    private static bool IsComposite(string? writtenUnit) =>
+        writtenUnit is not null && (writtenUnit.Contains('*') || writtenUnit.Contains('/'));
 
-    // The type two units compose into when they are multiplied: `m * m` is `M_Times_M`, the name a literal `m*m` builds.
-    // The product and a declared `unit m*m of f64;` are therefore the same type. A type that no source names is created
-    // here; the name follows from the two operands alone, so the order in which the bodies are compiled does not matter.
+    // The type two units compose into when they are multiplied: `m * m` is `M2` (the square `m²`), the name a literal
+    // `m*m` builds. The product and a declared `unit m² of f64;` are therefore the same type. A type that no source
+    // names is created here; the name follows from the two operands alone, so the order of the bodies does not matter.
     public static TypeDef Compose(Driver context, AstNode origin, TypeDef left, TypeDef right)
     {
         var name = ParsingUtils.CompositeUnitName([WrittenName(left), WrittenName(right)], ["*"]);
         var module = context.Compilation.Module;
         var ns = Utils.DocumentNamespaceOf(context, origin);
 
+        // A square may already exist: the base library declares `cm²`, so `cm * cm` is that unit and keeps its rules.
         var type = module.FindType(ns, name)
-                   ?? module.TypeDefs.FirstOrDefault(candidate => candidate.Name == name);
+                   ?? module.TypeDefs.FirstOrDefault(candidate => candidate.Name == name)
+                   ?? Utils.FindInReferencesPublic(module, origin, name);
         if (type is not null)
         {
             return type;

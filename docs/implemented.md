@@ -671,22 +671,28 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   „Prefix units“).
 ## Zusammengesetzte Units aus einer Multiplikation (#231, aus [ROADMAP.md](./ROADMAP.md))
 
-- **Verhalten:** `a * b` mit zwei Units ergibt die zusammengesetzte Unit, die ihre Namen bauen. `m * m` ist
-  `M_Times_M` — derselbe Typ, den das Literal `12<m*m>` und die Signatur `unit m*m` bezeichnen. Der Rohwert der beiden
-  Operanden wird multipliziert und in den neuen Typ verpackt.
-- **Umsetzung:** `Utils.CreateBinaryValues` ruft für `*` mit zwei Unit-Operanden
-  `CompositeUnitCollector.Compose` (`CompositeUnitCollector.cs`); `Utils.CreateUnitProduct` lädt beide `value__`,
-  multipliziert sie und ruft den Konstruktor des Ziels. Der Name entsteht aus den *geschriebenen* Unit-Namen
-  (`Name`-Feld des Typs), damit `m * kW` und `12<m*kW>` denselben Typ `M_Times_KW` ergeben.
-- **Kein Vereinfachen:** `m * m` wird nicht zu `m²` und `m * cm` nicht umgerechnet; das Produkt heißt `M_Times_Cm`.
-  Eine Vereinfachung bräuchte Fachwissen über Produkte und wäre aus dem Namen nicht mehr ablesbar.
+- **Verhalten:** `a * b` mit zwei Units ergibt die zusammengesetzte Unit. Gleiche Namen falten ihre Potenz: `m * m` ist
+  `m²` (`M2`), `m² * m` ist `m³` (`M3`) — derselbe Typ, den `unit m²` und das Literal `12<m*m>` bezeichnen. Verschiedene
+  Units bilden den `_Times_`-Namen (`m * s` ist `M_Times_S`) und werden nicht umgerechnet (`m * cm` ist `M_Times_Cm`).
+  Der Rohwert der beiden Operanden wird multipliziert und in den neuen Typ verpackt.
+- **Umsetzung:** `Utils.CreateBinaryValues` ruft für `*` mit zwei Unit-Operanden `CompositeUnitCollector.Compose`;
+  `Utils.CreateUnitProduct` lädt beide `value__`, multipliziert sie und ruft den Konstruktor des Ziels. Der Name entsteht
+  aus den *geschriebenen* Unit-Namen (`Name`-Feld des Typs), damit `m * kW` und `12<m*kW>` denselben Typ `M_Times_KW`
+  ergeben.
+- **Faltung:** `ParsingUtils.CompositeUnitName` faltet bei einer reinen `*`-Kette die Potenzen gleicher Units und gilt
+  damit auch für die geschriebene Form (`unit m*m`, `12<m*m>`). `CompositeUnitCollector` erkennt einen zusammengesetzten
+  Namen an den Operatoren der *geschriebenen* Form (`UnitLiteral.WrittenUnit`, `UnitTypeName.WrittenUnit`), weil `m*m`
+  und `m²` denselben kanonischen Namen `M2` tragen.
+- **Wiederverwendung:** `Compose` sucht den Namen im Modul **und in den Referenzen**. `2<cm> * 2<cm>` ergibt daher die
+  in der Bibliothek deklarierte `cm²` samt ihrer Regel: `DefaultImportTests.BaseSquare_FromAProduct_IsTheDeclaredSquare`
+  rechnet `4 cm² = 0.0004 m²`.
 - **Reihenfolge:** Fehlt der Typ, legt der Körper ihn beim Kompilieren an. Das ist deterministisch, weil der Name allein
   aus den beiden Operanden folgt und der nächste Aufruf ihn über `FindType` findet.
 - **Offen:** Die **Division** zweier Units (`a / b`) bildet weiterhin keinen `_Per_`-Typ; der Parser kennt die
-  Schreibweise (`km/h`), die Semantik (Kürzen, Umrechnen) ist nicht entschieden. Das Produkt hat außerdem keine Regeln:
-  `1<m*m> + 1<cm²>` bleibt ein Fehler, weil die Namen verschieden sind.
-- **Tests:** `FeatureTests.MultiplyingTwoUnits_ComposesTheResultType` — 2 m · 3 m = 6 `M_Times_M`, 2 m · 5 s = 10
-  `M_Times_S`, und `unit m*m` in der Signatur ist derselbe Typ. Fixture `Fixtures/Features/unit-multiply.scs`; der
-  frühere Fehlerfall `Fixtures/Errors/unit-multiply-units.scs` und sein Test sind entfernt. Suiten 403 + 162 + 121 grün.
+  Schreibweise (`km/h`), die Semantik (Kürzen, Umrechnen) ist nicht entschieden. Ein Produkt ohne deklarierte Unit hat
+  keine Regeln: `1<m*cm> + 1<cm²>` bleibt ein Fehler.
+- **Tests:** `FeatureTests.MultiplyingTwoUnits_ComposesTheResultType` — 6 `M2`, 4 `M2`, `unit m*m` und `unit m²` als
+  derselbe Typ, 10 `M_Times_S`; Fixture `Fixtures/Features/unit-multiply.scs`; der frühere Fehlerfall
+  `Fixtures/Errors/unit-multiply-units.scs` und sein Test sind entfernt. Suiten 404 + 163 + 121 grün.
 - **Doku:** `docs/adr/0005-composed-units.md` (neu), `learn/the-basics/data-1/unit-types.md` (Abschnitt „Composite
   units“).

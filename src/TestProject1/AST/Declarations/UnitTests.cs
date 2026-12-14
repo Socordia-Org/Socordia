@@ -71,4 +71,23 @@ public class UnitTests : ParserTestBase
         Assert.AreEqual("MW", literal.Unit);
         Assert.AreEqual("mW", literal.WrittenUnit);
     }
+
+    // A product of one unit with itself is that unit squared: `m*m` is named like `m²`, and the written form keeps the
+    // operators so the compiler can tell a product from a declared unit.
+    [TestMethod]
+    public void CompositeUnit_Multiplication_FoldsThePower()
+    {
+        var (node, errors) = ParseAndGetNodesInFunction("func test() { let a : unit m*m = 12<m*m>; let b = 1<m*m*m>; }");
+
+        Assert.AreEqual(0, errors.Count);
+        var function = (FunctionDefinition)node;
+        var first = (VariableStatement)function.Body!.Children.First;
+
+        Assert.AreEqual("M2", ((UnitTypeName)first.Type!).Unit.Name);
+        Assert.AreEqual("m*m", ((UnitTypeName)first.Type!).WrittenUnit);
+        Assert.AreEqual("M2", ((UnitLiteral)first.Initializer).Unit);
+
+        var second = (VariableStatement)function.Body!.Children.Skip(1).First();
+        Assert.AreEqual("M3", ((UnitLiteral)second.Initializer).Unit);
+    }
 }

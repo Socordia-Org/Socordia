@@ -384,7 +384,8 @@ public class FeatureTests
         Assert.Equal(100.0, raw);
     }
 
-    // Two units multiply into the composite unit their names build, which is the same type a literal `m*m` names.
+    // Two units of one name multiply into their power, which is the unit the superscript names: `m * m` is `m²` (the
+    // type `M2`). Different units compose with `_Times_`, the same type a literal `m*s` names.
     [Fact]
     public void MultiplyingTwoUnits_ComposesTheResultType()
     {
@@ -396,14 +397,15 @@ public class FeatureTests
             .GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
             .GetValue(globals.GetMethod(method)!.Invoke(null, null))!;
 
-        var area = FindType(asm, "M_Times_M");
-        Assert.Equal(6.0, RawOf(area, "areaOfTwoByThree"), 10);
+        // `m * m` and the written `unit m²` are the one type, so both signatures name `M2`.
+        var square = FindType(asm, "M2");
+        Assert.Equal(6.0, RawOf(square, "areaOfTwoByThree"), 10);
+        Assert.Equal(4.0, RawOf(square, "areaInSquareMetres"), 10);
+        Assert.Equal(square, globals.GetMethod("areaOfTwoByThree")!.ReturnType);
+        Assert.Equal(square, globals.GetMethod("areaInSquareMetres")!.ReturnType);
 
         var speed = FindType(asm, "M_Times_S");
-        Assert.Equal(10.0, RawOf(speed, "fromLiterals"), 10);
-
-        // The declared `unit m*m` in the signature is that same type, not a second one.
-        Assert.Equal(area, globals.GetMethod("areaOfTwoByThree")!.ReturnType);
+        Assert.Equal(10.0, RawOf(speed, "distanceTimesTime"), 10);
     }
 
     // A unit name may carry a superscript, and the type that carries it keeps an ASCII name, so another language can

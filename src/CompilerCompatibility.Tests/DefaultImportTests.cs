@@ -91,6 +91,37 @@ public class DefaultImportTests
         Assert.True(File.Exists(dll));
     }
 
+    // A product of one unit with itself is its square, and the square is the one the library declares: `cm * cm` is
+    // the library's `cm²`, so it converts to `m²` through the rule of the family.
+    [Fact]
+    public void BaseSquare_FromAProduct_IsTheDeclaredSquare()
+    {
+        var program = Source("""
+            func squareCentimetresInSquareMetres(): unit m²
+            {
+                let side: unit cm = 2<cm>;
+                let square: unit cm*cm = side * side;
+                let area: unit m² = square;
+                return area;
+            }
+            func main() { let a = squareCentimetresInSquareMetres(); }
+            """);
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        var context = new System.Runtime.Loader.AssemblyLoadContext($"square-{Guid.NewGuid():N}", isCollectible: true);
+        var library = context.LoadFromAssemblyPath(BaseLibrary.Value);
+        context.Resolving += (_, name) => name.Name == "Socordia.Base" ? library : null;
+
+        var globals = context.LoadFromAssemblyPath(dll).GetTypes().Single(type => type.Name == "Globals");
+        var result = globals.GetMethod("squareCentimetresInSquareMetres")!.Invoke(null, null)!;
+
+        // 4 cm² is 0.0004 m².
+        Assert.Equal(0.0004, (double)library.GetTypes().Single(type => type.Name == "M2")
+            .GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
+            .GetValue(result)!, 10);
+    }
+
     // A prefixed unit of the base library needs no declaration either. The prefixed unit is built in the consumer, and
     // both of its rules reach the unit the library provides: `kW` converts to `W`, `kWh` through `Wh` to `J`.
     [Fact]

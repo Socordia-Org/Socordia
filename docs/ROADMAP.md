@@ -83,9 +83,10 @@ Umgesetzt, jeweils mit Test belegt:
 - **Rechnen innerhalb einer Unit:** `+`/`-` zwischen gleichen Units arbeiten auf dem Rohwert
   (`SameUnitAddition_AddsRawValues`), `unit * Zahl` skaliert ihn (`UnitScalarMultiplication_ScalesRawValue`).
 - **Cast:** `<ausdruck> as unit <einheit>` (`CastExpression_ConvertsToNamedUnit`).
-- **Zusammengesetzte Units aus einer Operation:** `a * b` mit zwei Units ergibt die zusammengesetzte Unit, die die
-  Namen bauen: `m * m` ist `M_Times_M`, derselbe Typ wie das Literal `12<m*m>`
-  (`MultiplyingTwoUnits_ComposesTheResultType`). Details in
+- **Zusammengesetzte Units aus einer Operation:** `a * b` mit zwei Units ergibt die zusammengesetzte Unit. Gleiche Namen
+  falten ihre Potenz: `m * m` ist `m²` (`M2`), derselbe Typ wie `12<m*m>` und `unit m²`; verschiedene Units bilden den
+  `_Times_`-Namen (`m * s` ist `M_Times_S`). In der Bibliothek trifft `cm * cm` die deklarierte `cm²` samt ihrer Regel
+  (`MultiplyingTwoUnits_ComposesTheResultType`, `BaseSquare_FromAProduct_IsTheDeclaredSquare`). Details in
   [implemented.md](./implemented.md#zusammengesetzte-units-aus-einer-multiplikation-231-aus-roadmapmd).
 - **Grenzen der Unit:** ein Offset über die Grenzen ist ein Fehler (`UnitBounds_AreReported`,
   `UnitOffset_WithNumber_KeepsUnit`).

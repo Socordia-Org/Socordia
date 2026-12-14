@@ -68,8 +68,8 @@ public class CollectPrefixedUnitsStage : IHandler<Driver, Driver>
     {
         var name = ParsingUtils.NormalizeUnitName(writtenName);
 
-        // A composite name is `Km_Per_H`; the composite collector owns it.
-        if (name.Contains("_Per_") || name.Contains("_Times_"))
+        // A written product or quotient belongs to the composite collector; a prefixed name is a single unit.
+        if (name.Contains('*') || name.Contains('/') || name.Contains("_Per_") || name.Contains("_Times_"))
         {
             return;
         }
