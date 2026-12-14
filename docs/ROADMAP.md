@@ -52,47 +52,56 @@ Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umges
 - [ ] IL-Vergleich mit einem Disassembler (z. B. ICSharpCode.Decompiler) als dritte Testgruppe.
 - [ ] Regressionstests für out-Parameter, globale Variablen, Klassen und SdkSample/program.scs (offen, siehe Priorität 1).
 
-## Phase 6 – Unit-of-Measure-Konvertierungsregeln (geplant)
+## Phase 6 – Unit-of-Measure-Konvertierungsregeln (umgesetzt, vier Punkte offen)
 
-Bezug: Issues #197 (unit of measure types are implemented) und #218 (working unit of measure types).
+Bezug: #218 (working unit of measure types, offen). Die Unit-Typen selbst (#197) sind umgesetzt.
 
-Ziel: Der Nutzer definiert Regeln, wie eine Unit in eine andere umgerechnet wird. Gibt es für einen Wechsel keine Regel, ist das ein echter Typfehler. Es gibt keine stille Umwandlung.
+Ziel: Der Nutzer definiert Regeln, wie eine Unit in eine andere umgerechnet wird. Gibt es für einen Wechsel keine
+Regel, ist das ein Typfehler — es gibt keine stille Umwandlung.
 
-Heute: Eine Unit ist ein `Measure`-Typ um einen Zahlenwert (`CollectUnitsListener`). Konvertierungen sind teilweise umgesetzt (siehe Stand unten). Zusammengesetzte Units mit `/` und `*` sind in Arbeit: Parser und Namensbildung stehen, Tests und Codegenerierung fehlen noch (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md#zusammengesetzte-units)).
+Eine Unit ist ein `Measure`-Typ um einen Zahlenwert (`CollectUnitsListener`). Regeln stehen in einem `rules for`-Block,
+jede Regel wird zu einer `CompilerGenerated`-Methode `ConvertTo<Ziel>`:
 
-Schritte:
-1. Syntax für Konvertierungsregeln entwerfen. Prüfen, ob `rules for` (`RulesForDeclarationParser`) wiederverwendbar ist.
-2. Modell: Konvertierungen als gerichteter Graph zwischen Units, mit Faktor oder Funktion. Die Auflösung (direkt, rückwärts, transitiv) festlegen.
-3. Typprüfung: Eine Operation oder Zuweisung zwischen verschiedenen Units ohne passende Regel erzeugt einen Fehler mit Position.
-4. Codegen: Bei gefundener Regel wird die Umrechnung eingefügt. Der Faktor wird als Konstante emittiert.
-5. Fixtures (Pflicht laut Feature-Fixtures-Skill) mit einem Positivfall und einem Negativfall „fehlende Regel“.
+```sc
+unit cm of f64;
+unit m of f64;
 
-Stand: `+` und `-` zwischen gleichen Units arbeiten auf dem Rohwert (`value__`) und liefern wieder die Unit (Test `SameUnitAddition_AddsRawValues`). Mismatch-Prüfung: Ein Operator zwischen verschiedenen Units ohne Regel ist ein Compilerfehler (Test `MixedUnitAddition_WithoutRule_IsCompilerError`).
+rules for m {
+    to cm(x: unit m): unit cm { return x * 100; }
+}
+```
 
-Offen für die Konvertierung über Regeln (Befunde):
-- Erledigt: Jede Regel erzeugt eine `CompilerGenerated`-Methode `ConvertTo<Einheit>`. Ihr Körper wird direkt aus der Regel kompiliert, ohne AST-Kopie (Test `ConversionRule_CreatesGeneratedConvertMethod`).
-- Erledigt: Skalar-Multiplikation `unit * Zahl` (und umgekehrt) skaliert den Rohwert und behält die Unit (Test `UnitScalarMultiplication_ScalesRawValue`).
-- Offen: Ein Regelkörper behält die Quell-Unit. Das Ergebnis muss in die Ziel-Unit umverpackt werden, sonst ist `to cm(x: m): cm { return x * 100; }` ein Typfehler. `rules-for` steht deshalb als bekannte Lücke.
-- Erledigt: Ein Operator zwischen verschiedenen Units ruft die passende Regel auf, `ConvertTo<linke Unit>` mit dem rechten Operanden. `1 cm + 2 m` ergibt 201 cm (Test `MixedUnitAddition_ConvertsWithRule`). Ohne Regel bleibt der Fehler.
-- Erledigt: Transitivität. Fehlt eine direkte Regel, sucht der Compiler den kürzesten Pfad über Zwischen-Units (Breitensuche über die `ConvertTo`-Methoden) und ruft die Regeln nacheinander auf. `1 cm + 1 km` ergibt 100 001 cm (Test `TransitiveConversion_ChainsRulesThroughMiddleUnit`).
-- Offen: Mehrdeutige Pfade als Fehler. Heute wird bei gleich langen Pfaden der erste gewählt, was ADR 0003 (Folge 6) widerspricht.
-- Erledigt: Typ-Cast `<ausdruck> as unit <einheit>` (Test `CastExpression_ConvertsToNamedUnit`). `as` bleibt ein Schlüsselwort: direkt nach `using` ist es ein Alias, in Ausdrücken ein Cast. Der Cast nutzt die Regeln wie die Umrechnung.
-- Entschieden: Multiplikation zweier Units ist ein Compilerfehler (Test `MultiplyingTwoUnits_IsCompilerError`), weil das Ergebnis (z. B. eine Fläche aus `m * dm`) keine Unit ist. Der Ergebnistyp wird explizit über `as` angegeben, sobald eine Regel dafür existiert. Der Beispielausdruck `(1 m * 1 dm) as unit cm` war nur eine Illustration für den Cast und ist kein eigenes Ziel.
-- Offen: Casts zwischen Units und Nicht-Units (nur Units sind heute unterstützt).
-- Der Regelkörper braucht Skalar-Multiplikation auf Units (`x * 100`), die noch nicht existiert.
-- Parameter: Die Parameterliste kommt über Signature korrekt im Funktionskörper an (Test TwoParameters_BothReachBody).
-- Benötigt: Graph aus den Regeln, Pfadsuche (kürzester Pfad, Fehler bei Mehrdeutigkeit), Aufruf der Regelfunktion im Ausdruck.
-6. Voraussetzung erfüllt: der frühere Fehler `unit cm` (NullReferenceException) tritt nicht mehr auf; ein Parameter vom Typ `unit cm` kompiliert (geprüft mit `unit cm of f64; func measure(x: unit cm) -> none { }`).
+Umgesetzt, jeweils mit Test belegt:
 
-Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)):
-- Regeln sind transitiv (cm → m → km gilt automatisch).
-- Regeln sind umkehrbar, sofern eine Umkehrung angegeben ist (`from`). Ohne `from` gilt die Regel nur einseitig.
-- Regeln sind beliebige Funktionen, keine reinen Faktoren.
-- Fehlende Regel ist ein Typfehler; mehrdeutige Pfade sind ebenfalls ein Fehler.
+- **Syntax und Ausgabe der Regeln:** `to`/`from` (`RulesForDeclarationParser`), eine Methode `ConvertTo<Ziel>` je
+  Regel (`ConversionRule_CreatesGeneratedConvertMethod`, `ConversionRule_ConvertsToTargetUnit`).
+- **Aufruf im Operator:** `1 cm + 2 m` ergibt 201 cm (`MixedUnitAddition_ConvertsWithRule`).
+- **Transitivität:** Fehlt die direkte Regel, verkettet der Compiler über Zwischen-Units; `1 cm + 1 km` ergibt
+  100 001 cm (`TransitiveConversion_ChainsRulesThroughMiddleUnit`).
+- **Fehlende Regel ist ein Fehler** — beim Operator (`MixedUnitAddition_WithoutRule_IsCompilerError`) wie bei der
+  Zuweisung (`UnitAssignment_Mismatch_ReportsTypeMismatch`).
+- **Rechnen innerhalb einer Unit:** `+`/`-` zwischen gleichen Units arbeiten auf dem Rohwert
+  (`SameUnitAddition_AddsRawValues`), `unit * Zahl` skaliert ihn (`UnitScalarMultiplication_ScalesRawValue`).
+- **Cast:** `<ausdruck> as unit <einheit>` (`CastExpression_ConvertsToNamedUnit`).
+- **Grenzen der Unit:** `unit * unit` ist ein Fehler (`MultiplyingTwoUnits_IsCompilerError`); ein Offset über die
+  Grenzen ebenfalls (`UnitBounds_AreReported`, `UnitOffset_WithNumber_KeepsUnit`).
+- **Bibliotheksgrenze:** Regeln einer referenzierten Bibliothek gelten im Konsumenten
+  (`ConversionRuleFromReferencedLibrary_IsUsedByConsumer`, `MassAndTimeRules_FromReferencedLibrary_AreUsedByConsumer`).
+- **Parameter:** `func measure(x: unit cm) -> none { }` kompiliert; der frühere `NullReferenceException` bei
+  `unit cm` als Parametertyp tritt nicht mehr auf.
 
-Noch offen:
-- Regelsyntax: Entwurf mit `to`/`from` steht in ADR 0003, Implementierung und Prüfung der Schlüsselwörter offen.
-- Genauigkeit: `double` oder `decimal` — `decimal` steht seit #220 als primitiver Typ zur Verfügung.
+Offen:
+
+- **Mehrdeutige Pfade sind noch kein Fehler.** Bei gleich langen Wegen gewinnt der erste; ADR 0003 (Folge 6) verlangt
+  einen Fehler. Es gibt dafür keinen Test.
+- **Casts zwischen Unit und Nicht-Unit** sind nicht möglich: `1 as unit m` meldet „Cannot cast 'Int32' to 'M'“.
+- **Zusammengesetzte Units (`km/h`):** Parser und Namensbildung stehen (`ParsingUtils.CompositeUnitName`,
+  `CompositeUnitCollector`), aber weder Fixture noch Test noch ein Nachweis, dass die Codegenerierung dafür läuft.
+- **Genauigkeit:** `double` oder `decimal` ist nicht entschieden; `decimal` steht seit #220 als primitiver Typ bereit.
+
+Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)): Regeln sind transitiv und beliebige Funktionen,
+nicht nur Faktoren; eine Umkehrung gilt nur, wenn sie mit `from` angegeben ist; eine fehlende Regel und ein
+mehrdeutiger Pfad sind Fehler.
 
 ## Phase 7 – Vordefinierte Einheiten in der Standardbibliothek (geplant)
 
