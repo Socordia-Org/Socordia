@@ -165,6 +165,7 @@ public class Driver
                 cfg.Add<MacroExpansionStage>();
                 cfg.Add<LoweringStage>();
                 cfg.Add<ValidationStage>();
+                cfg.Add<AnalyzersStage>();
 
                 // The unit groups are known before the types are collected, so a signature may name one; the units a
                 // prefixed name stands for are created too. Their rules follow once the declared units exist, and before

@@ -1,12 +1,20 @@
-﻿using Socordia.CodeAnalysis.Parsing;
+using Microsoft.Build.Framework;
+using Socordia.CodeAnalysis.Parsing;
 using SocordiaC;
 
 namespace Socordia.Build.Tasks;
 
 public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSettings>
 {
+    // Analyzer assemblies the project lists directly, such as one built next to the project.
+    public ITaskItem[] Analyzers { get; set; } = [];
+
+    // Analyzer assemblies from NuGet packages, as the SDK resolved them. Only the ones in the socordia folder are kept.
+    public ITaskItem[] ResolvedAnalyzers { get; set; } = [];
+
     protected override bool Execute(DriverSettings settings)
     {
+        settings.Analyzers = [.. Analyzers.Select(item => item.ItemSpec), .. PackageAnalyzers()];
         var driver = Driver.Create(settings);
 
         // Referenced libraries must be loaded before compilation, so their units and types can be resolved.
@@ -58,4 +66,9 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
         // MSBuild treats a task that returns true as success, so report failure when errors were logged.
         return !Log.HasLoggedErrors;
     }
+    // The analyzers a package ships for Socordia: they sit in the analyzers/socordia folder of the package. Analyzers of
+    // other languages (C#, VB) are not loaded, since their rules do not describe Socordia code.
+    private IEnumerable<string> PackageAnalyzers() =>
+        ResolvedAnalyzers.Select(item => item.ItemSpec)
+            .Where(path => path.Replace('\\', '/').Contains("/analyzers/socordia/", StringComparison.OrdinalIgnoreCase));
 }

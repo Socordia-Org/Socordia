@@ -28,5 +28,6 @@
     <ItemGroup>
         <ProjectReference Include="..\Socordia.CodeAnalysis\Socordia.CodeAnalysis.csproj"/>
         <ProjectReference Include="..\Socordia.Runtime\Socordia.Runtime.csproj"/>
+        <ProjectReference Include="..\Socordia.Analyzers.Api\Socordia.Analyzers.Api.csproj"/>
     </ItemGroup>
 </Project>

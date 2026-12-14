@@ -48,6 +48,33 @@ public class BuildTaskTests
         Assert.Equal(0, engine.ErrorCount);
     }
 
+    // A project lists an analyzer assembly; the task runs it, and its finding is logged as a build warning.
+    [Fact]
+    public void ListedAnalyzer_ReportsItsFindingAsAWarning()
+    {
+        var engine = new FakeEngine();
+        var analyzer = typeof(AnalyzerRunnerTests).Assembly.Location;
+        var task = TaskFor("hello.scs", engine);
+        task.Analyzers = [new Microsoft.Build.Utilities.TaskItem(analyzer)];
+
+        task.Execute();
+
+        Assert.Contains(engine.Warnings, warning => warning.Contains("TST001", StringComparison.Ordinal));
+    }
+
+    // Only the socordia folder of a package counts: an analyzer shipped in another folder is not loaded.
+    [Fact]
+    public void PackageAnalyzer_OutsideTheSocordiaFolder_IsNotLoaded()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("hello.scs", engine);
+        task.ResolvedAnalyzers = [new Microsoft.Build.Utilities.TaskItem(@"C:\pkg\analyzers\dotnet\cs\Rules.dll")];
+
+        task.Execute();
+
+        Assert.DoesNotContain(engine.Warnings, warning => warning.Contains("TST001", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void SyntaxError_ReportsTaskFailure()
     {
@@ -86,10 +113,11 @@ internal sealed class FakeEngine : Microsoft.Build.Framework.IBuildEngine
     public string ProjectFileOfTaskNode => "";
     public int ErrorCount { get; private set; }
     public string LastError { get; private set; } = "";
+    public List<string> Warnings { get; } = [];
 
     public bool BuildProjectFile(string projectFileName, string[] targetNames, System.Collections.IDictionary globalProperties, System.Collections.IDictionary targetOutputs) => true;
     public void LogCustomEvent(Microsoft.Build.Framework.CustomBuildEventArgs e) { }
     public void LogErrorEvent(Microsoft.Build.Framework.BuildErrorEventArgs e) { ErrorCount++; LastError = e.Message ?? ""; }
     public void LogMessageEvent(Microsoft.Build.Framework.BuildMessageEventArgs e) { }
-    public void LogWarningEvent(Microsoft.Build.Framework.BuildWarningEventArgs e) { }
+    public void LogWarningEvent(Microsoft.Build.Framework.BuildWarningEventArgs e) { Warnings.Add(e.Message ?? ""); }
 }

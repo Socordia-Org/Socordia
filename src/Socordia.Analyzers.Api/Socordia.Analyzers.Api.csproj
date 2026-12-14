@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The contract a diagnostic analyzer and a code fix implement. The compiler, the language server and every analyzer
+         project reference this one, so an analyzer does not depend on the server. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <LangVersion>preview</LangVersion>
+        <RootNamespace>Socordia.LSP.Analysis</RootNamespace>
+        <Description>Analyzer and code fix contract for Socordia.</Description>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Socordia.CodeAnalysis\Socordia.CodeAnalysis.csproj"/>
+    </ItemGroup>
+
+</Project>

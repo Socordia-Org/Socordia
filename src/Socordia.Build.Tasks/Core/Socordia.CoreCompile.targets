@@ -43,6 +43,8 @@
                 Version="$(Version)"
                 OptimizeLevel="$(OptimizeLevel)"
                 EmbeddedResources="@(EmbeddedResource)"
+                Analyzers="@(SocordiaAnalyzer)"
+                ResolvedAnalyzers="@(ResolvedAnalyzers)"
         />
 
         <ItemGroup>

@@ -2,12 +2,13 @@ namespace SocordiaC;
 
 public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
 {
-    //[Option('m', Required = false)]
-    public IEnumerable<string>? MacroReferences { get; set; } = new List<string>();
-
     // Compiled assemblies whose units and types the source may use.
     [CommandLine.Option("reference", Separator = ';', HelpText = "Compiled assembly to reference.")]
     public IEnumerable<string>? References { get; set; } = new List<string>();
+
+    // Assemblies with analyzers (IDiagnosticAnalyzer) that run over the source and report diagnostics.
+    [CommandLine.Option("analyzer", Separator = ';', HelpText = "Assembly with diagnostic analyzers to run.")]
+    public IEnumerable<string>? Analyzers { get; set; } = new List<string>();
 
     // Namespace the types of the referenced assembly were compiled into (its --root-namespace).
     [CommandLine.Option("reference-namespace", Separator = ';', HelpText = "Namespace of each referenced assembly.")]

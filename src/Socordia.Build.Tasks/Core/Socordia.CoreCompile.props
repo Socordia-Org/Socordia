@@ -15,4 +15,6 @@
         <DebugSymbols Condition="'$(DebugSymbols)' == ''">$(Configuration.StartsWith('Debug'))</DebugSymbols>
     </PropertyGroup>
 
+    <!-- Analyzer assemblies a project lists with <SocordiaAnalyzer Include="...dll" />. Nothing is listed by default. -->
+
 </Project>

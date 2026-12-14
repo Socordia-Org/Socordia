@@ -1,0 +1,79 @@
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Analysis;
+using Socordia.LSP.Configuration;
+using SocordiaC.Analysis;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+// The analyzers a project lists run over its units, and their findings reach the build as messages.
+public class AnalyzerRunnerTests
+{
+    private static CompilationUnit Parse(string text)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"analyzer_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(path, text);
+
+        return CompilationUnit.FromFile(path);
+    }
+
+    // A rule with the Warning default reports every declaration whose name is `Bad`.
+    private sealed class RejectBadNames : IDiagnosticAnalyzer
+    {
+        public static readonly DiagnosticDescriptor Descriptor =
+            new("TST001", "Bad name", MessageSeverity.Warning);
+
+        public IReadOnlyList<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptor];
+
+        public void Analyze(AnalysisContext context)
+        {
+            context.Report(Descriptor, "The name Bad is not allowed.", (0, 1));
+        }
+    }
+
+    // A rule set to none by default is not reported at build time.
+    private sealed class SilentRule : IDiagnosticAnalyzer
+    {
+        public static readonly DiagnosticDescriptor Descriptor =
+            new("TST002", "Off by default", MessageSeverity.Warning, DefaultLevel: ConfiguredSeverity.None);
+
+        public IReadOnlyList<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptor];
+
+        public void Analyze(AnalysisContext context)
+        {
+            context.Report(Descriptor, "Hidden.", (0, 1));
+        }
+    }
+
+    [Fact]
+    public void Analyzer_IsRunOnEveryUnit_AndItsFindingBecomesAWarning()
+    {
+        // The analyzer type is found by reflection in the test assembly, so the runner sees it as it would see a project DLL.
+        var assembly = typeof(RejectBadNames).Assembly.Location;
+        var unit = Parse("let X: i32;");
+
+        var messages = AnalyzerRunner.Run([unit], [assembly]);
+
+        var message = Assert.Single(messages, m => m.Text.StartsWith("TST001", StringComparison.Ordinal));
+        Assert.Equal(MessageSeverity.Warning, message.Severity);
+    }
+
+    [Fact]
+    public void RuleSetToNone_IsNotReportedAtBuildTime()
+    {
+        var assembly = typeof(SilentRule).Assembly.Location;
+
+        var messages = AnalyzerRunner.Run([Parse("let X: i32;")], [assembly]);
+
+        Assert.DoesNotContain(messages, m => m.Text.StartsWith("TST002", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MissingAssembly_IsSkippedWithoutFailing()
+    {
+        var messages = AnalyzerRunner.Run([Parse("let X: i32;")], [Path.Combine(Path.GetTempPath(), "does-not-exist.dll")]);
+
+        Assert.Empty(messages);
+    }
+}
