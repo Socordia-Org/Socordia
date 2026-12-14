@@ -9,7 +9,9 @@ public static class ParsingUtils
             return name;
         }
 
-        return char.ToUpper(name[0]) + name[1..];
+        // A unit may be written with a superscript (`m²`, `m³`). The type that carries the unit keeps an ASCII name so
+        // that other languages can name it: `M2`, `M3`.
+        return (char.ToUpper(name[0]) + name[1..]).Replace('\u00B2', '2').Replace('\u00B3', '3');
     }
 
     // Builds the canonical name of a composite unit, e.g. km/h -> Km_Per_H and kg*m -> Kg_Times_M.

@@ -166,7 +166,9 @@ public sealed class Lexer : BaseLexer
 
     private bool IsIdentifierDigit()
     {
-        return char.IsLetterOrDigit(Current()) || Current() == '_';
+        // A unit name may carry a superscript, so `m²` and `m³` stay one identifier. They are no identifier start:
+        // the character before them has to be a letter.
+        return char.IsLetterOrDigit(Current()) || Current() == '_' || Current() is '\u00B2' or '\u00B3';
     }
 
     private bool IsIdentifierStartDigit()

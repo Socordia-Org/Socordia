@@ -392,4 +392,37 @@ public class FeatureTests
         var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
         Assert.Contains("Cannot multiply two units", ex.Message);
     }
+
+    // A unit name may carry a superscript, so a squared or cubed unit is written the way it is read. The type that
+    // carries it keeps an ASCII name, so another language can still name it: `m²` becomes `M2`.
+    [Fact]
+    public void SuperscriptUnit_IsEmittedWithAnAsciiTypeName()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-superscript.scs")));
+
+        Assert.NotNull(FindType(asm, "M"));
+        Assert.NotNull(FindType(asm, "M2"));
+        Assert.NotNull(FindType(asm, "M3"));
+    }
+
+    // The superscript survives the whole declaration: the parameter and the result of `doubled` are both `unit m²`.
+    [Fact]
+    public void SuperscriptUnit_IsUsableAsParameterAndResult()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-superscript.scs")));
+
+        var globals = FindType(asm, "Globals");
+        var area = FindType(asm, "M2");
+        var volume = FindType(asm, "M3");
+
+        var doubled = globals.GetMethod("doubled")!;
+        Assert.Equal(area, doubled.GetParameters().Single().ParameterType);
+        Assert.Equal(area, doubled.ReturnType);
+
+        var tripled = FindType(asm, "Globals").GetMethod("tripled")!;
+        Assert.Equal(volume, tripled.GetParameters().Single().ParameterType);
+        Assert.Equal(volume, tripled.ReturnType);
+    }
 }
