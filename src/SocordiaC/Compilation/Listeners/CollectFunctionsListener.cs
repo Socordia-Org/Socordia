@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.Compilation;
 using System.Reflection;
 using MethodBody = Cilica.IR.MethodBody;
@@ -53,7 +54,52 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
 
         Mappings.Functions.Add(node, method);
 
-        Utils.EmitAnnotations(node, method);
+        Utils.EmitAnnotations(node, method, isModuleInitializerTarget: true);
+
+        if (node.Annotations.Any(Utils.IsModuleInitializer))
+        {
+            RegisterModuleInitializer(context, node, method);
+        }
+    }
+
+    // `@ModuleInitializer` marks a function that the module's initializer calls before any other code of the module
+    // runs. The runtime runs such a call sequence through the type initializer of `<Module>`, so the function only has
+    // to be callable with no arguments and no result - the shape C# requires of its module initializers.
+    private static void RegisterModuleInitializer(Driver context, FunctionDefinition node, MethodDef method)
+    {
+        var valid = true;
+
+        if (node.Parent is not RootBlock)
+        {
+            node.AddError("A module initializer must be a free function; a member of a type runs on an instance.");
+            valid = false;
+        }
+
+        if (node.Signature.Parameters.Any())
+        {
+            node.AddError("A module initializer takes no parameters.");
+            valid = false;
+        }
+
+        if (node.Signature.ReturnType is not SimpleTypeName { Name: "none" })
+        {
+            node.AddError("A module initializer returns nothing; declare it with `: none` or without a return type.");
+            valid = false;
+        }
+
+        if (node.Modifiers.Contains(Modifier.Extern))
+        {
+            node.AddError("A module initializer needs a body.");
+            valid = false;
+        }
+
+        if (!valid)
+        {
+            return;
+        }
+
+        method.AddModuleInitializerAttribute(context.Compilation);
+        context.ModuleInitializers.Add(method);
     }
 
     private IEnumerable<ParamDef> GetParameters(FunctionDefinition node, TypeDef type, Driver context)

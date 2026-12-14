@@ -1,0 +1,6 @@
+@ModuleInitializer
+func setup(): i32 {
+    return 1;
+}
+
+func main(): none { }

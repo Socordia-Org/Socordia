@@ -84,6 +84,8 @@ public class CollectTypesStage : IHandler<Driver, Driver>
 
         EmitGlobalInitializers(context);
 
+        EmitModuleInitializer(context);
+
         // Every type needs a constructor to be constructible. A type that declares none gets the generated one:
         // one parameter per field, stored in order, so `Type::new(fields...)` builds the instance.
         //
@@ -190,5 +192,39 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             builder.Emit(new ReturnInst());
             cctor.ILBody = ILGenerator.GenerateCode(cctor.Body);
         }
+    }
+
+    // Calls the functions annotated `@ModuleInitializer` from the type initializer of `<Module>`, in the order they
+    // are declared. The module initializer is the CLI's own construct: the runtime runs `<Module>..cctor` at or before
+    // the first access to any static field or method of the module, and no other code of the module runs before it.
+    private static void EmitModuleInitializer(Driver context)
+    {
+        if (context.ModuleInitializers.Count == 0)
+        {
+            return;
+        }
+
+        var module = context.Compilation.Module;
+
+        // Every module has a `<Module>` type without a namespace; it is the one that carries the initializer, and the
+        // writer requires it. Creating a second one would leave the assembly with two types of that name.
+        var moduleType = module.FindType(null, "<Module>", false, false)
+                         ?? throw new InvalidOperationException("The module has no `<Module>` type.");
+
+        var cctor = moduleType.CreateMethod(".cctor", new TypeSig(PrimType.Void), [],
+            System.Reflection.MethodAttributes.Private | System.Reflection.MethodAttributes.Static
+            | System.Reflection.MethodAttributes.SpecialName
+            | System.Reflection.MethodAttributes.RTSpecialName);
+        cctor.AddCompilerGeneratedAttribute(context.Compilation);
+        cctor.Body = new MethodBody(cctor);
+
+        var builder = new IRBuilder(cctor.Body.CreateBlock());
+        foreach (var initializer in context.ModuleInitializers)
+        {
+            builder.CreateCall(initializer, []);
+        }
+
+        builder.Emit(new ReturnInst());
+        cctor.ILBody = ILGenerator.GenerateCode(cctor.Body);
     }
 }

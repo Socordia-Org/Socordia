@@ -1,0 +1,13 @@
+@ModuleInitializer
+func initOne(): none {
+    System.Console::WriteLine("MI-init1");
+}
+
+@ModuleInitializer
+func initTwo(): none {
+    System.Console::WriteLine("MI-init2");
+}
+
+func main(): none {
+    System.Console::WriteLine("MI-main");
+}

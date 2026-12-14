@@ -4,7 +4,6 @@ using Socordia.CodeAnalysis.AST;
 using System.Runtime.CompilerServices;
 
 namespace Socordia.Compilation;
-
 public static class Extensions
 {
     public static void EnsureType<T>(this Value value, AstNode node)
@@ -33,6 +32,18 @@ public static class Extensions
         entity.GetCustomAttribs(false)
             .Add(new CustomAttrib(
                     compilation.Resolver.Import(typeof(CompilerGeneratedAttribute))
+                        .FindMethod(".ctor")
+                )
+            );
+    }
+
+    // Marks a method as a module initializer. The runtime only calls the module's own initializer, so the mark is for
+    // readers of the assembly; the call itself is emitted into `<Module>..cctor`.
+    public static void AddModuleInitializerAttribute(this ModuleEntity entity, Cilica.Compilation compilation)
+    {
+        entity.GetCustomAttribs(false)
+            .Add(new CustomAttrib(
+                    compilation.Resolver.Import(typeof(ModuleInitializerAttribute))
                         .FindMethod(".ctor")
                 )
             );

@@ -1,0 +1,6 @@
+@ModuleInitializer
+func setup(value: i32): none {
+    let ignored = value;
+}
+
+func main(): none { }

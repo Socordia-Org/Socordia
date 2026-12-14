@@ -571,3 +571,38 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - Tests: `ReferencedFunctionTests` (6) für Aufruf, Standardwert, `...`, `out` und Verdeckung über eine
   Assembly-Grenze; `FeatureTests.DefaultArgument_IsAppliedAtTheCallSite` und
   `FeatureTests.RequiredParameter_ThatIsMissing_IsRejected` innerhalb einer Kompilation. Suiten 333 + 147 + 30 grün.
+
+## Modul-Initializer per Annotation (#219, aus [ROADMAP.md](./ROADMAP.md))
+
+- **Auslöser:** `@ModuleInitializer` über einer freien Funktion. Der Compiler sammelt die Funktionen und ruft sie aus
+  dem Typinitialisierer des Modultyps `<Module>` auf, in der Reihenfolge der Deklaration. Die Laufzeit führt ihn
+  genau einmal aus, und zwar vor jedem anderen Code des Moduls (ECMA-335-Augment „Module Initializer": der
+  Typinitialisierer von `<Module>`).
+- **Markierung:** Die annotierte Funktion bekommt `System.Runtime.CompilerServices.ModuleInitializerAttribute`
+  (`Extensions.AddModuleInitializerAttribute`), der erzeugte `.cctor` `CompilerGeneratedAttribute` — dieselbe Form,
+  die der C#-Compiler erzeugt. Am C#-Ergebnis nachgemessen: genau **eine** Methode `<Module>..cctor`
+  (`Private, Static, SpecialName, RTSpecialName`), keine Klasse `<Module>` mit eigenem statischen Konstruktor, und
+  die Aufrufe stehen in Quelltextreihenfolge.
+- **Prüfungen** in `CollectFunctionsListener.RegisterModuleInitializer`: freie Funktion, keine Parameter, kein
+  Rückgabewert (`: none` oder ohne Rückgabetyp), kein `extern`. Eine Annotation an einer anderen Deklaration (Klasse,
+  Struktur, Mixin …) meldet `` `@ModuleInitializer` belongs on a free function. `` statt still ignoriert zu werden.
+- **Zwei Fehler, die den Weg dahin blockierten:**
+  - `Utils.EmitAnnotation` las `annotation.Name.Children.Last`. Ein einfacher Name (`@Serializable`) hält seinen Text
+    aber in einer Property und hat keine Kinder — jede einfache Annotation brach mit „Compilation failed: Children is
+    empty" ab. Jetzt wird der letzte Namensbestandteil über `Annotation.LastNameSegment` bestimmt, und
+    `Annotation.SimpleName`/`Annotation.Is(name)` liefern die Prüfung für Compiler und LSP aus einer Stelle.
+  - Fehler an `Annotation`-Knoten erreichten die Meldungsliste nie: Annotationen hängen in den `Properties` ihrer
+    Deklaration, nicht in `Children`, und `PrintErrorsStage` sammelt nur `ThisAndDescendentsWithErrors`. Gemeldet wird
+    deshalb an der Deklaration.
+- **Cilica:** Der Typ `<Module>` existiert in jedem Modul bereits (der Writer verlangt ihn: `FindType(null,
+  "<Module>")`, sonst „Module is missing its global type"). Angelegt wird keine zweite Kopie — ein selbst erzeugter
+  Typ dieses Namens landet als zweiter `<Module>` in der Assembly und macht die Metadaten ungültig.
+- **LSP:** Der Missing-Doc-Comment-Analyzer (SOC007) übergeht eine Funktion mit `@ModuleInitializer`; sie wird von der
+  Laufzeit aufgerufen und ist kein Teil der Schnittstelle des Moduls.
+- **Grenzen:** Ein Mitglied eines Typs geht nicht — solche Funktionen kompilieren derzeit ohnehin nicht
+  (`parameterCount`). Ein falsch geschriebener Annotationsname endet weiterhin in „Compilation failed: cannot get type
+  … from node": `Utils.GetTypeFromNode` wirft, statt `null` zu liefern (vorbestehend).
+- **Tests:** `ModuleInitializerTests` (3) — der Initializer läuft vor `main` und in Deklarationsreihenfolge (Ende-zu-Ende
+  über eine geladene Assembly), ein Parameter und ein Rückgabewert werden abgelehnt; `MissingDocCommentTests.
+  ModuleInitializer_IsNotReported`. Suiten 383 + 159 + 120 grün.
+- **Doku:** `learn/extended/module-initializers.md` (neu, in `learn/SUMMARY.md` eingetragen).

@@ -472,14 +472,16 @@ public static partial class Utils
         return FieldAttributes.Public | FieldAttributes.InitOnly;
     }
 
-    public static void EmitAnnotation(Annotation annotation, ModuleEntity entity)
+    public static void EmitAnnotation(Annotation annotation, ModuleEntity entity, AstNode reportTo)
     {
         AppendAttributeToName();
 
         var type = GetTypeFromNode(annotation.Name, entity.Module);
         if (type == null)
         {
-            annotation.Name.AddError($"Attribute type '{annotation.Name}' not found");
+            // The annotation is held in the declaration's properties, not among its children, so an error on the
+            // annotation itself would never reach the message list: it goes on the declaration.
+            reportTo.AddError($"Attribute type '{annotation.Name}' not found");
             return;
         }
 
@@ -491,20 +493,50 @@ public static partial class Utils
 
         void AppendAttributeToName()
         {
-            var name = annotation.Name;
-            if (name.Children.Last is SimpleTypeName s && !s.Name.EndsWith("Attribute"))
+            if (LastNameSegment(annotation) is SimpleTypeName simple && !simple.Name.EndsWith("Attribute"))
             {
-                s.Name += "Attribute";
+                simple.Name += "Attribute";
             }
         }
     }
 
-    public static void EmitAnnotations(Declaration declaration, ModuleEntity entity)
+    public static void EmitAnnotations(Declaration declaration, ModuleEntity entity, bool isModuleInitializerTarget = false)
     {
         foreach (var annotation in declaration.Annotations)
         {
-            EmitAnnotation(annotation, entity);
+            // `@ModuleInitializer` names an attribute of the runtime, which the compilation's scope does not hold, so
+            // the emitter would fail to resolve it by name. CollectFunctionsListener attaches it instead, and reports
+            // it anywhere else, where nothing would call the declaration.
+            if (IsModuleInitializer(annotation))
+            {
+                if (isModuleInitializerTarget)
+                {
+                    continue;
+                }
+
+                // The annotation is held in the declaration's properties, not among its children, so an error on the
+                // annotation itself would never reach the message list: it goes on the declaration.
+                declaration.AddError("`@ModuleInitializer` belongs on a free function.");
+                continue;
+            }
+
+            EmitAnnotation(annotation, entity, declaration);
         }
+    }
+
+    // Whether the annotation is `@ModuleInitializer`, with or without the `Attribute` suffix and namespace.
+    public static bool IsModuleInitializer(Annotation annotation)
+    {
+        return annotation.Is("ModuleInitializer");
+    }
+
+    // The last segment of an annotation's name: a simple name holds its text in a property, a qualified name keeps
+    // its segments as children, and there the last one is the attribute's own name.
+    private static AstNode LastNameSegment(Annotation annotation)
+    {
+        return annotation.Name is QualifiedTypeName { Children.Count: > 0 } qualified
+            ? qualified.Children.Last!
+            : annotation.Name;
     }
 
     public static string GenerateIdentifier()

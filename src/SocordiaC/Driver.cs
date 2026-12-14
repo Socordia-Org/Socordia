@@ -29,6 +29,10 @@ public class Driver
     public List<CompilationUnit> Trees { get; set; } = [];
     public List<(FieldDef Field, Value Value)> GlobalInitializers { get; } = [];
 
+    // The methods annotated `@ModuleInitializer`, in the order they are declared. The module's initializer calls
+    // them in that order; a module without any gets no initializer at all.
+    public List<MethodDef> ModuleInitializers { get; } = [];
+
     // The macro table of this compilation. Typed macros are expanded later, in the body compilation, through it.
     public MacroExpander? Macros { get; set; }
 
