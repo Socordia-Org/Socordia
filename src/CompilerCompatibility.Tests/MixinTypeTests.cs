@@ -22,7 +22,7 @@ public class MixinTypeTests
     // The type carries no member the mixin generates - what a mixin contributes is expanded into the types that
     // include it - and it is static, so nothing constructs it and no constructor is generated for it.
     [Fact]
-    public void Mixin_BecomesAnEmptyType()
+    public void Mixin_BecomesATypeOfItsOwn()
     {
         var mixin = Named("Shout");
 
