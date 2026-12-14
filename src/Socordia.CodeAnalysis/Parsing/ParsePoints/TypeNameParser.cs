@@ -1,4 +1,4 @@
-﻿using Loyc.Syntax;
+using Loyc.Syntax;
 using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints;
@@ -96,11 +96,10 @@ public sealed class TypeNameParser
             typeNode = new SimpleTypeName("none");
             iterator.NextToken();
         }
-        /*
         else if (iterator.IsMatch(TokenType.OpenParen))
         {
-            typeNode = ParseFunctionOrTupleType(iterator, parser, typeToken);
-        }*/
+            typeNode = ParseTupleType(iterator, parser);
+        }
         else
         {
             parser.AddError("Expected Identifier, TupleType or Function-Signature as TypeLiteral, but got " +
@@ -113,6 +112,27 @@ public sealed class TypeNameParser
         return typeNode;
     }
 
+    // (T1, T2): a tuple of at least two types, so (T) stays a parenthesised type and is not read as a tuple.
+    private static TypeName ParseTupleType(TokenIterator iterator, Parser parser)
+    {
+        iterator.Match(TokenType.OpenParen);
+
+        var elements = new List<TypeName>();
+        do
+        {
+            elements.Add(Parse(parser));
+        }
+        while (iterator.IsMatch(TokenType.Comma) && iterator.NextToken().Type != TokenType.CloseParen);
+
+        iterator.Match(TokenType.CloseParen);
+
+        if (elements.Count < 2)
+        {
+            parser.AddError("A tuple type needs at least two element types");
+        }
+
+        return new TupleTypeName(elements);
+    }
     public static bool TryParse(Parser parser, out TypeName node)
     {
         var cursor = parser.Iterator.Position;
