@@ -15,7 +15,7 @@ public sealed class MacroExpansionStage : IHandler<Driver, Driver>
         // Macros are collected from all files first, so a call can use a macro defined in another file.
         foreach (var tree in context.Trees)
         {
-            expander.Collect(tree.Declarations);
+            expander.Collect(tree.Declarations, document: tree.Document);
         }
 
         // Macros from referenced assemblies are read from their MacroLibAttribute and collected as well.
@@ -23,7 +23,7 @@ public sealed class MacroExpansionStage : IHandler<Driver, Driver>
         {
             var referenced = Socordia.CodeAnalysis.AST.CompilationUnit.FromText(source);
             context.Messages.AddRange(referenced.Messages);
-            expander.Collect(referenced.Declarations, fromReference: true);
+            expander.Collect(referenced.Declarations, fromReference: true, document: referenced.Document);
         }
 
         foreach (var tree in context.Trees)

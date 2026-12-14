@@ -37,6 +37,9 @@ public sealed class MacroExpander
     // The document of the unit being expanded. Error positions are computed from it.
     private TextFile? _document;
 
+    // The file the declarations that are being collected were read from.
+    private TextFile? _collectDocument;
+
 
     // The macros being expanded, innermost last, so an error inside an expansion names the calls it came from.
     private readonly List<string> _expanding = [];
@@ -174,7 +177,24 @@ public sealed class MacroExpander
     // Collects the macros declared in a compilation unit. A macro from a referenced library (`fromReference`) never
     // replaces one of this compilation: the local one wins, with a warning. Two local macros with one name are an error.
     // Functions marked with `#deprecated` are collected here too, so a call before the declaration is warned about.
-    public void Collect(RootBlock root, bool fromReference = false)
+    // `document` is the file the declarations were read from. A message about one of them gets its position there, which
+    // is what a document shows: messages of another file must not land in the document being parsed.
+    public void Collect(RootBlock root, bool fromReference = false, TextFile? document = null)
+    {
+        var previous = _collectDocument;
+        _collectDocument = document;
+
+        try
+        {
+            CollectDeclarations(root, fromReference);
+        }
+        finally
+        {
+            _collectDocument = previous;
+        }
+    }
+
+    private void CollectDeclarations(RootBlock root, bool fromReference)
     {
         foreach (var macro in root.Children.OfType<MacroDeclaration>())
         {
@@ -806,7 +826,11 @@ public sealed class MacroExpander
 
     private TextFilePosition? PositionOf(AstNode node)
     {
-        if (_document is null)
+        // The file the declarations were collected from comes first: a message about another document's macro belongs
+        // to that document, not to the one being expanded.
+        var document = _collectDocument ?? _document;
+
+        if (document is null)
         {
             return null;
         }
@@ -822,7 +846,7 @@ public sealed class MacroExpander
             return null;
         }
 
-        var text = _document.Text.ToString();
+        var text = document.Text.ToString();
         var start = Math.Clamp(span.Start, 0, text.Length);
         var line = 0;
         var lineStart = 0;
@@ -835,6 +859,6 @@ public sealed class MacroExpander
             }
         }
 
-        return _document.SafePosition(start, span.End - span.Start, line, start - lineStart);
+        return document.SafePosition(start, span.End - span.Start, line, start - lineStart);
     }
 }
