@@ -89,10 +89,107 @@ public partial class Utils
     {
         var parameters = method.ParamSig;
 
+        // A params method takes the extra arguments as one array, so they are packed before they are converted.
+        args = PackParams(method, args, receiverCount, compilation);
+
         return [.. args.Select((argument, index) =>
             index + receiverCount < parameters.Count
                 ? ConvertTo(argument, parameters[index + receiverCount].Type, compilation)
                 : argument)];
+    }
+
+    // The parameter that collects the extra arguments, or null for a method that takes exactly its parameters. The
+    // runtime's ParamArrayAttribute marks it. A method of a referenced library reports no parameters of its own here,
+    // so it is not taken as a params method - as planned, params works within one compilation for now.
+    public static ParamDef? ParamsParameter(MethodDesc method)
+    {
+        if (method is not MethodDef { Params.IsDefaultOrEmpty: false } definition)
+        {
+            return null;
+        }
+
+        var last = definition.Params[^1];
+
+        return last.GetCustomAttribs(false).Any(attrib => attrib.Type.Name == "ParamArrayAttribute") ? last : null;
+    }
+
+    // Whether a call may pass that many arguments: a params method takes its fixed parameters and any number after.
+    public static bool AcceptsArgumentCount(MethodDesc method, int count, int receiverCount)
+    {
+        var declared = method.ParamSig.Count - receiverCount;
+
+        return ParamsParameter(method) is not null ? count >= declared - 1 : count == declared;
+    }
+
+    // Whether every argument fits, the ones beyond the fixed parameters against the element type of the array.
+    public static bool AcceptsArguments(MethodDesc method, IReadOnlyList<Value> args, int receiverCount)
+    {
+        var fixedCount = method.ParamSig.Count - receiverCount;
+
+        if (ParamsParameter(method) is not null)
+        {
+            fixedCount--;
+        }
+
+        for (var i = 0; i < args.Count; i++)
+        {
+            var target = i < fixedCount ? method.ParamSig[i + receiverCount].Type : ArrayElementType(method);
+
+            if (target is null || !ImplicitTypeCastTable.CanAssignTo(args[i].ResultType, target))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static TypeDesc? ArrayElementType(MethodDesc method) =>
+        ParamsParameter(method)?.Type switch
+        {
+            ArrayType array => array.ElemType,
+            MDArrayType array => array.ElemType,
+            _ => null
+        };
+
+    // Collects the arguments after the fixed parameters into the array the params parameter takes. The array is
+    // emitted right away, because its elements are values the caller has already read from the source.
+    private static Value[] PackParams(MethodDesc method, Value[] args, int receiverCount,
+        BodyCompilation compilation)
+    {
+        if (ParamsParameter(method)?.Type is not ArrayType arrayType)
+        {
+            return args;
+        }
+
+        var fixedCount = method.ParamSig.Count - receiverCount - 1;
+
+        // Passing the array itself is the normal form: `sum([1, 2])`.
+        if (args.Length == fixedCount + 1 && ImplicitTypeCastTable.CanAssignTo(args[^1].ResultType, arrayType))
+        {
+            return args;
+        }
+
+        if (args.Length < fixedCount)
+        {
+            // Too few arguments; the candidate check reports it.
+            return args;
+        }
+
+        var elementType = arrayType.ElemType;
+        var count = args.Length - fixedCount;
+
+        // The allocation and its stores attach themselves to the current block; an `Emit` on top of that is rejected
+        // because an instruction that already belongs to a block is not emitted a second time.
+        var packed = compilation.Builder.CreateNewArray(elementType, ConstInt.CreateI(count));
+
+        for (var i = fixedCount; i < args.Length; i++)
+        {
+            compilation.Builder.CreateArrayStore(packed, ConstInt.CreateI(i - fixedCount),
+                ConvertTo(args[i], elementType, compilation), elementType, false);
+        }
+
+        return [.. args.Take(fixedCount), packed];
     }
 
     // `default` without a type takes the type the value is stored in; `default(Type)` names it. A type may overload

@@ -54,10 +54,16 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 ### 4.1 Sprachfeatures (Compiler)
 
-- [ ] #223 Add params parameter
-  - Geplante Syntax: `func hello(x: i32, ...f32) {}`. Ein Aufruf `hello(1, 2.0, 3.0)` sammelt die überzähligen Argumente in einem Array `f32[]`.
-  - Plan (noch nicht umgesetzt): (1) Lexer: Token `...` (`Ellipsis`), damit `..`-Ranges unberührt bleiben. (2) Parser: `...T` ohne Namen als params-Parameter, Flag `IsParams` in `ParameterDeclaration`. (3) Deklaration: Der Parameter wird als `T[]` deklariert und die Funktion in einer Liste `ParamsFunctions` vermerkt. (4) Aufruf: Vor der Kandidatensuche die überzähligen Argumente in ein Array packen (Muster wie `CreateArrayLiteral`), und die Argumentanzahl gegen die festen Parameter prüfen.
-  - Offene Entscheidung: `ParamArrayAttribute` statt eigener Liste, damit auch Aufrufe aus einer anderen Kompilation funktionieren. Vorerst nur innerhalb einer Kompilation.
+- [x] #223 Add params parameter
+  - Syntax: `func hello(x: i32, ...values: f32) {}` — der Name ist Pflicht, weil der Rumpf das Array lesen können
+    muss; die Form `...f32` aus dem alten Plan wird ebenfalls gelesen und lässt den Parameter unbenannt. Ein Aufruf
+    `hello(1, 2.0f, 3.0f)` sammelt die überzähligen Argumente in einem `f32[]`.
+  - Der Parameter wird als `T[]` deklariert und trägt `System.ParamArrayAttribute` — die Laufzeitkonvention, damit
+    ein Aufruf den Parameter erkennt. Die geplante eigene Liste `ParamsFunctions` entfällt damit. Aufrufe aus einer
+    anderen Kompilation finden den Parameter noch nicht: dort meldet ein importiertes `MethodDesc` seine `ParamDef`s
+    nicht.
+  - Details und die offene Grenze (Array-Literale) stehen in
+    [implemented.md](./implemented.md#params-parameter-223-aus-roadmapmd).
 - [ ] #222 Add out parameter to functions
 - [x] #207 Make primary ctor working
   - Syntax wie in C#: `class Person(name: string, age: i32)`, auch an einem `struct`. Erzeugt werden die Property je

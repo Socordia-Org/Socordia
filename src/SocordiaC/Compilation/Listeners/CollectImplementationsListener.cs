@@ -4,6 +4,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.Compilation;
 using MethodBody = Cilica.IR.MethodBody;
 
 namespace SocordiaC.Compilation.Listeners;
@@ -25,14 +26,14 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         {
             if (member is FunctionDefinition function)
             {
-                CreateMethod(target, function, function.Signature.Name.Name);
+                CreateMethod(target, function, function.Signature.Name.Name, context.Compilation);
             }
             else if (member is IndexerDeclaration indexer)
             {
                 // Accessors are already named get_Item and set_Item and carry their index parameters.
                 if (indexer.Getter is not null)
                 {
-                    CreateMethod(target, indexer.Getter, "get_Item");
+                    CreateMethod(target, indexer.Getter, "get_Item", context.Compilation);
                 }
 
                 if (indexer.Setter is not null)
@@ -131,7 +132,8 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
     // Declares one member on the target. Its receiver is the first parameter, as the unit members do. An operator is
     // static and takes its operands as parameters; a constructor, destructor and finalizer get their runtime shape.
-    private static void CreateMethod(TypeDef target, FunctionDefinition function, string name)
+    private static void CreateMethod(TypeDef target, FunctionDefinition function, string name,
+        Cilica.Compilation compilation)
     {
         var isOperator = function.HasModifier(Modifier.Operator);
         var isStatic = function.HasModifier(Modifier.Static);
@@ -152,7 +154,14 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         foreach (var param in function.Signature.Parameters)
         {
-            parameters.Add(new ParamDef(new TypeSig(Utils.GetTypeFromNode(param.Type, target)), param.Name));
+            var paramDef = new ParamDef(new TypeSig(Utils.GetTypeFromNode(param.Type, target)), param.Name);
+
+            if (param.IsParams)
+            {
+                paramDef.AddParamArrayAttribute(compilation);
+            }
+
+            parameters.Add(paramDef);
         }
 
         var returnType = Utils.GetTypeFromNode(function.Signature.ReturnType, target);

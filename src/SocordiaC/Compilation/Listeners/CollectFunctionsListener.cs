@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.Compilation;
 using System.Reflection;
 using MethodBody = Cilica.IR.MethodBody;
 
@@ -73,6 +74,11 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
             {
                 DefaultValue = Utils.GetLiteralValue(param.DefaultValue)
             };
+
+            if (param.IsParams)
+            {
+                paramDef.AddParamArrayAttribute(context.Compilation);
+            }
 
             result.Add(paramDef);
         }

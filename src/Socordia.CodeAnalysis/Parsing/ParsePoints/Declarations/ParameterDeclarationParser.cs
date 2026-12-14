@@ -1,5 +1,6 @@
 ﻿using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Core;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
@@ -9,6 +10,11 @@ public sealed class ParameterDeclarationParser : IParsePoint
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
         _ = AnnotationParser.TryParse(parser, out var annotations);
+
+        if (iterator.ConsumeIfMatch(TokenType.Ellipsis))
+        {
+            return ParseParams(iterator, parser, annotations);
+        }
 
         var isOut = iterator.ConsumeIfMatch(TokenType.Out);
         var isMutable = iterator.ConsumeIfMatch(TokenType.Mutable);
@@ -33,9 +39,39 @@ public sealed class ParameterDeclarationParser : IParsePoint
         return new ParameterDeclaration(type, name.Text, defaultValue, assertNotNull, annotations, isOut, isMutable);
     }
 
+    // `...values: f32` names the array the extra arguments are collected in; `...f32` leaves it without a name, for a
+    // function that only carries the element type. The parameter is declared as `f32[]`, which is what the call packs.
+    private static AstNode ParseParams(TokenIterator iterator, Parser parser, List<Annotation> annotations)
+    {
+        var name = string.Empty;
+
+        if (iterator.IsMatch(TokenType.Identifier) && iterator.Peek(1).Type == TokenType.Colon)
+        {
+            name = ParsingHelpers.Name(iterator).Text;
+
+            iterator.Match(TokenType.Colon);
+        }
+
+        var elementType = TypeNameParser.Parse(parser);
+
+        return new ParameterDeclaration(new ArrayTypeName(elementType, 1), name, null, false, annotations, false,
+            isMutable: false, isParams: true);
+    }
+
     public static List<ParameterDeclaration> ParseList(Parser parser)
     {
-        return ParsingHelpers
+        var parameters = ParsingHelpers
             .ParseSeperated<ParameterDeclarationParser, ParameterDeclaration>(parser, TokenType.CloseParen);
+
+        // A params parameter takes the trailing arguments of the call, so nothing may follow it.
+        foreach (var parameter in parameters)
+        {
+            if (parameter.IsParams && !ReferenceEquals(parameter, parameters[^1]))
+            {
+                parser.AddError("A params parameter has to be the last one");
+            }
+        }
+
+        return parameters;
     }
 }

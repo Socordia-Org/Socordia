@@ -199,11 +199,8 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
         var candidates = type.Methods
             .Where(m => m.Name == node.Callee.Name && !m.IsStatic && !m.IsConstructor)
-            .Where(m => m.ParamSig.Count == argList.Length + 1)
-            .Where(m => m.ParamSig
-                .Skip(1)
-                .Zip(argList, (parameter, argument) => ImplicitTypeCastTable.CanAssignTo(argument.ResultType, parameter.Type))
-                .All(matches => matches))
+            .Where(m => Utils.AcceptsArgumentCount(m, argList.Length, 1))
+            .Where(m => Utils.AcceptsArguments(m, argList, 1))
             .ToArray();
 
         if (candidates.Length == 0)
@@ -261,11 +258,9 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
     private static MethodDesc? FindConstructor(TypeDesc type, Value[] args)
     {
         var candidates = type.Methods
-            .Where(m => m.IsConstructor && m.ParamSig.Count == args.Length + 1)
-            .Where(m => m.ParamSig
-                .Skip(1)
-                .Zip(args, (parameter, argument) => ImplicitTypeCastTable.CanAssignTo(argument.ResultType, parameter.Type))
-                .All(matches => matches))
+            .Where(m => m.IsConstructor)
+            .Where(m => Utils.AcceptsArgumentCount(m, args.Length, 1))
+            .Where(m => Utils.AcceptsArguments(m, args, 1))
             .ToArray();
 
         return PickBest(candidates, args.Select(a => a.ResultType).ToArray(), 1);
@@ -288,14 +283,12 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
                ?? candidates[0];
     }
 
-    private static MethodDesc[] GetStaticMethodCandidates(CallExpression node, IEnumerable<Value> args, TypeDesc type)
+    private static MethodDesc[] GetStaticMethodCandidates(CallExpression node, IReadOnlyList<Value> args, TypeDesc type)
     {
         return type.Methods
             .Where(m => m.Name == node.Callee.Name && m.IsStatic)
-            .Where(m => m.ParamSig.Count == node.Arguments.Count())
-            .Where(m => m.ParamSig.Zip(
-                args,
-                (p, a) => ImplicitTypeCastTable.CanAssignTo(a.ResultType, p.Type)).All(x => x)).ToArray();
+            .Where(m => Utils.AcceptsArgumentCount(m, args.Count, 0))
+            .Where(m => Utils.AcceptsArguments(m, args, 0)).ToArray();
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, CallExpression node)

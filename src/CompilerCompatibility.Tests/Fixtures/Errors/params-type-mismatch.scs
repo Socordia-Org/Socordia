@@ -1,0 +1,11 @@
+// The extra arguments of a call have to match the element type of the params parameter.
+
+func first(...values: i32) -> i32
+{
+    return values[0];
+}
+
+func main()
+{
+    let a = first("not a number");
+}

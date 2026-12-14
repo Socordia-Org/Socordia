@@ -314,3 +314,12 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - Offen: Ein eigener Konstruktor neben einem Primärkonstruktor wird nicht geprüft; C# verlangt dafür `: this(...)`, das es hier nicht gibt. Und ein Parameter ist nur über seine Property erreichbar, nicht als Feld in Methoden des Typs.
 - Tests: `PrimaryConstructorTests` (6), `SourceLocationTests`, `ClassTests.Class_With_Primary_Constructor_Should_Pass`, `ClassTests.Struct_With_Primary_Constructor_Should_Pass`. Suiten 314 + 140 + 30 grün.
 
+## Params-Parameter (#223, aus [ROADMAP.md](./ROADMAP.md))
+
+- [x] **Ein Parameter sammelt die überzähligen Argumente.** `func first(...values: i32)` wird als `i32[]` deklariert; `first(7, 8, 9)` packt die drei Werte in ein Array, `first()` in ein leeres. Die Form `...i32` ohne Namen wird ebenfalls gelesen — der alte Plan wollte sie so, der Rumpf kann das Array dann aber nicht ansprechen. Ein `params`-Parameter, hinter dem noch einer steht, meldet „A params parameter has to be the last one".
+- [x] **Der Parameter trägt `ParamArrayAttribute`.** Das ist die Laufzeitkonvention und beantwortet die offene Frage aus dem Plan: keine eigene Liste `ParamsFunctions`. Ein Aufruf erkennt den Parameter an den `ParamDef`s der Methode (`MethodDef.Params`).
+- [x] **Die Kandidatensuche rechnet mit der offenen Anzahl.** `Utils.AcceptsArgumentCount` und `Utils.AcceptsArguments` ersetzen die feste Prüfung „ParamSig.Count == Argumente" an allen drei Aufrufstellen (freie Funktion, Member, Konstruktor); `ConvertArguments` packt danach und konvertiert jedes Argument auf seinen Typ.
+- Grenze: **Array-Literale kompilieren nicht.** `[1, 2]` erzeugt `SyntaxTree.ArrayInstantiation`, einen Knoten, den `Utils.CreateValue` nicht kennt (`InitializerListExpression` → NotImplementedException). Das ist älter als #223 und trifft auch `let x = [1, 2];`. Deshalb baut der Aufruf sein Array im IR (`CreateNewArray` + `CreateArrayStore`) und der Normalfall „Array selbst übergeben" ist ungetestet.
+- Grenze: Ein Aufruf aus einer anderen Kompilation erkennt den Parameter nicht — ein importiertes `MethodDesc` gibt seine `ParamDef`s nicht her. Innerhalb einer Kompilation geprüft.
+- Tests: `ParamsTests` (5) prüfen Aufruf mit 0, 1 und 3 Argumenten, feste Parameter davor, die Deklaration (`Int32[]` + Attribut) und einen falschen Elementtyp; `FunctionTests` (3) die Syntax und die Stellung. Suiten 321 + 146 + 30 grün.
+

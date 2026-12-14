@@ -37,4 +37,16 @@ public static class Extensions
                 )
             );
     }
+
+    // Marks a parameter as collecting the extra arguments of a call. The attribute is the runtime's own marker, so a
+    // call from another compilation finds the parameter too.
+    public static void AddParamArrayAttribute(this ParamDef parameter, Cilica.Compilation compilation)
+    {
+        parameter.GetCustomAttribs(false)
+            .Add(new CustomAttrib(
+                    compilation.Resolver.Import(typeof(ParamArrayAttribute))
+                        .FindMethod(".ctor")
+                )
+            );
+    }
 }

@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.Compilation;
 using System.Reflection;
 
 namespace SocordiaC.Compilation.Listeners;
@@ -21,12 +22,12 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
         type.SetBaseType(null!);
 
         Utils.EmitAnnotations(node, type);
-        EmitMembers(node, type);
+        EmitMembers(node, type, context.Compilation);
     }
 
     // A member of an interface is a signature without a body: it is public, virtual and abstract, so a type that
     // implements the interface supplies the method the runtime maps it to.
-    private static void EmitMembers(InterfaceDeclaration node, TypeDef type)
+    private static void EmitMembers(InterfaceDeclaration node, TypeDef type, Cilica.Compilation compilation)
     {
         foreach (var member in node.Children.OfType<FunctionDefinition>())
         {
@@ -35,7 +36,14 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
 
             foreach (var param in member.Signature.Parameters)
             {
-                parameters.Add(new ParamDef(new TypeSig(Utils.GetTypeFromNode(param.Type, type)), param.Name));
+                var paramDef = new ParamDef(new TypeSig(Utils.GetTypeFromNode(param.Type, type)), param.Name);
+
+                if (param.IsParams)
+                {
+                    paramDef.AddParamArrayAttribute(compilation);
+                }
+
+                parameters.Add(paramDef);
             }
 
             var returnType = Utils.GetTypeFromNode(member.Signature.ReturnType, type);

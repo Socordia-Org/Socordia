@@ -26,6 +26,10 @@ public enum TokenType
     [BinaryOperatorInfo(BinaryOpPrecedences.Range)] [Lexeme("..")]
     RangeOperator,
 
+    // A params parameter: `...values: f32`. Three dots, so the range `..` keeps its own token.
+    [Lexeme("...")]
+    Ellipsis,
+
     [PreUnaryOperatorInfo(UnaryOpPrecedences.Negate)] [BinaryOperatorInfo(BinaryOpPrecedences.DashedOps)] [Lexeme("-")]
     Minus,
 

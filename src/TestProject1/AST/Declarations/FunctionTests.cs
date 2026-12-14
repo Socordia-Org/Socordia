@@ -120,4 +120,42 @@ public class FunctionTests : ParserTestBase
 
         Assert.AreEqual(1, result.errors.Count);
     }
+
+    // `...values: i32` names the array the extra arguments are collected in; `...i32` leaves it unnamed.
+    [TestMethod]
+    public void FunctionDeclaration_With_Params_Parameter_Should_Pass()
+    {
+        var src = "func test(something : i32, ...values : i32) -> i32 { 123; }";
+        var result = ParseAndGetNode(src);
+        var function = (FunctionDefinition)result.nodes;
+        var parameters = function.Signature.Parameters.ToList();
+
+        Assert.AreEqual(0, result.errors.Count);
+        Assert.IsFalse(parameters[0].IsParams);
+        Assert.IsTrue(parameters[1].IsParams);
+        Assert.AreEqual("values", parameters[1].Name);
+        Assert.AreEqual(1, ((ArrayTypeName)parameters[1].Type).Dimensions);
+        Assert.AreEqual("i32", ((SimpleTypeName)((ArrayTypeName)parameters[1].Type).ElementType).Name);
+    }
+
+    [TestMethod]
+    public void FunctionDeclaration_With_Unnamed_Params_Parameter_Should_Pass()
+    {
+        var src = "func test(...i32) -> i32 { 123; }";
+        var result = ParseAndGetNode(src);
+        var function = (FunctionDefinition)result.nodes;
+
+        Assert.AreEqual(0, result.errors.Count);
+        Assert.IsTrue(function.Signature.Parameters.Single().IsParams);
+    }
+
+    // The params parameter takes the trailing arguments, so nothing may follow it.
+    [TestMethod]
+    public void FunctionDeclaration_With_Params_Parameter_Not_Last_Should_Fail()
+    {
+        var src = "func test(...values : i32, something : i32) -> i32 { 123; }";
+        var result = ParseAndGetNode(src);
+
+        Assert.AreNotEqual(0, result.errors.Count);
+    }
 }
