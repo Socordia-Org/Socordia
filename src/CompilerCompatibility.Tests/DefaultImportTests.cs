@@ -35,6 +35,39 @@ public class DefaultImportTests
         Assert.True(File.Exists(dll));
     }
 
+    // The base library carries the squared and cubed units of the length units, and the rules between them.
+    [Fact]
+    public void BaseAreaUnit_IsUsableWithoutImport()
+    {
+        var program = Source("func main() { let a = 12<km²>; }");
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        Assert.True(File.Exists(dll));
+    }
+
+    // Adding one square metre to one square centimetre needs the rule of the base library: without it the two
+    // units are different types and the addition is an error.
+    [Fact]
+    public void BaseAreaUnit_ConvertsWithItsRule()
+    {
+        var program = Source("func main() { let a = 1<m²>; let b = 1<cm²>; let mixed = a + b; }");
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
+    public void BaseVolumeUnit_IsUsableWithoutImport()
+    {
+        var program = Source("func main() { let v = 3<dm³>; }");
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        Assert.True(File.Exists(dll));
+    }
+
     [Fact]
     public void BaseMacro_IsUsableWithoutImport()
     {

@@ -1,0 +1,19 @@
+module Socordia.Base.Units;
+
+// Volume units. Like the area units, they follow the length units: 1 m³ is 1000 dm³, 10^6 cm³ and 10^9 mm³.
+unit mm³ of f64;
+unit cm³ of f64;
+unit dm³ of f64;
+unit m³ of f64;
+unit km³ of f64;
+
+rules for m³ {
+    to cm³(x: unit m³): unit cm³ { return x * 1000000; }
+    from cm³(x: unit cm³): unit m³ { return x / 1000000; }
+    to dm³(x: unit m³): unit dm³ { return x * 1000; }
+    from dm³(x: unit dm³): unit m³ { return x / 1000; }
+    to mm³(x: unit m³): unit mm³ { return x * 1000000000; }
+    from mm³(x: unit mm³): unit m³ { return x / 1000000000; }
+    to km³(x: unit m³): unit km³ { return x / 1000000000; }
+    from km³(x: unit km³): unit m³ { return x * 1000000000; }
+}

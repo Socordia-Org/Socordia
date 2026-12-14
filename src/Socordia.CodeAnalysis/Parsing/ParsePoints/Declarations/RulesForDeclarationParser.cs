@@ -27,6 +27,10 @@ public sealed class RulesForDeclarationParser : IParsePoint
             iterator.NextToken();
 
             var signature = SignatureParser.Parse(parser);
+
+            // A rule is named after the unit it converts to, so the name is a unit name: `to cm²` is the rule `to cm2`.
+            signature.Name.Name = ParsingUtils.NormalizeUnitName(signature.Name.Name);
+
             var body = Statement.ParseBlock(parser);
             rules.Add(new ConversionRule(isTo, signature, body));
         }

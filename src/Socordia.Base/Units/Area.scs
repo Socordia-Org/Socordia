@@ -1,0 +1,17 @@
+module Socordia.Base.Units;
+
+// Area units. The superscript is only how the name is read: `m²` and `m2` are the same unit, and the type that
+// carries it is named `M2`.
+unit mm² of f64;
+unit cm² of f64;
+unit m² of f64;
+unit km² of f64;
+
+rules for m² {
+    to cm²(x: unit m²): unit cm² { return x * 10000; }
+    from cm²(x: unit cm²): unit m² { return x / 10000; }
+    to mm²(x: unit m²): unit mm² { return x * 1000000; }
+    from mm²(x: unit mm²): unit m² { return x / 1000000; }
+    to km²(x: unit m²): unit km² { return x / 1000000; }
+    from km²(x: unit km²): unit m² { return x * 1000000; }
+}
