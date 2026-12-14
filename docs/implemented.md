@@ -236,6 +236,23 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
     Cast, Array, Zerlegung) — je Knoten ein Span, keine Parsefehler (`EveryNodeKnowsWhereItStands`,
     `EveryNodeOfAnExpressionKnowsWhereItStands`).
   - Ausgenommen bleiben die Platzhalter `EmptyNode` und `NoTypeName`, die für nichts im Text stehen.
+- [x] #220 implement decimal type use (Feature)
+  - `decimal` ist ein primitiver Typname wie `i32`: ohne Namespace geschrieben, als Rückgabetyp, Parameter, Feld und in
+    `let price: decimal = 1.5m;` (`Decimal_IsAPrimitiveType`). Aufgelöst wird er auf `System.Decimal` — einen
+    `PrimType` gibt es dafür nicht, weil der Backend ihn nicht kennt (`Utils.RuntimePrimities`).
+  - Ein Literal schreibt der Suffix `m`: `1.5m`, `42m`. Der Parser liest die Ziffern mit der invarianten Kultur, damit
+    der Wert nicht von der Sprache der Maschine abhängt (`DecimalLiteral_KeepsTheWrittenDigits`), und der Emitter baut
+    ihn aus Mantisse und Skala: `new Decimal(mantisse)` geteilt durch die passende Zehnerpotenz über `op_Division`
+    (`Decimal_AddsExactly`).
+  - Rechnen läuft über die Operatoren von `System.Decimal`; ein Wechsel von `decimal` in einen anderen Typ ist nicht
+    implizit und bleibt ein Fehler.
+  - **Nebenbei behoben:** Jeder Literal-Suffix war kaputt: `1024us`, `1024l` und `1.5f` endeten in „The method or operation is not implemented“.
+    Ursache war ein zweiter `LiteralNode` um den Zahlknoten. Der Suffix benennt jetzt die Zahl, prüft ihren Wertebereich
+    (`300ub` meldet „does not fit 'Byte'“) und `f` erzeugt eine `f32`-Konstante (`SuffixedLiterals_HaveTheirNamedType`,
+    `SuffixedLiteral_OutOfRange_IsReported`).
+  - Editor: `decimal` steht in der Grammatik und in der Typenliste des Sprachservers, und die Zahlen-Regel erkennt
+    Fließkommazahlen und Suffixe (`1.5f`, `1.5m`, `1024us`).
+  - Offen: kein impliziter Wechsel zwischen `decimal` und den Zahlen des Backends, und kein `decimal`-Cast.
 - [x] #222 Add out parameter to functions
   - `out`-Parameter gehen jetzt auch an einem Mitglied und an einer Schnittstelle als Zeiger (`T&`) mit
     `ParameterAttributes.Out`; vorher tat das nur eine freie Funktion.

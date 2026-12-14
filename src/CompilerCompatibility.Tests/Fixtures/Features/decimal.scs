@@ -1,0 +1,44 @@
+// `decimal` is a primitive of the language, like `i32`: written without a namespace, with the exact arithmetic of
+// `System.Decimal`. The suffix `m` writes a literal, and a suffixed number keeps the type its suffix names.
+func exact() -> decimal
+{
+    return 1.5m;
+}
+
+func whole() -> decimal
+{
+    return 42m;
+}
+
+func sum() -> decimal
+{
+    return 1.5m + 2.25m;
+}
+
+func withParameter(price: decimal) -> decimal
+{
+    return price + 0.5m;
+}
+
+func asText() -> string
+{
+    let price: decimal = 2.5m;
+    return price.ToString();
+}
+
+func small() -> u16
+{
+    return 1024us;
+}
+
+func wide() -> i64
+{
+    return 1024l;
+}
+
+func single() -> f32
+{
+    return 1.5f;
+}
+
+func main() { }

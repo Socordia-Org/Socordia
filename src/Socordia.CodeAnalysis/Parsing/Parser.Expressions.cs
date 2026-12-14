@@ -1,4 +1,4 @@
-﻿using Cilica.AsmIO;
+using Cilica.AsmIO;
 using Loyc;
 using Loyc.Syntax;
 using MrKWatkins.Ast.Position;
@@ -281,6 +281,73 @@ public sealed partial class Parser
         return new LiteralNode(result);
     }
 
+    // The suffix names the type of the number: `1024us` is a `u16`, `1.5f` a `f32`. A number that does not fit is
+    // reported, so a suffix never silently changes the value.
+    // The suffix names the type of the number: `1024us` is a `u16`, `1.5f` a `f32`. A number that does not fit is
+    // reported, so a suffix never silently changes the value. An integer keeps the shape of an `i32` constant, which
+    // the assignment or the return converts to the named type; a float is a `f32` constant of its own.
+    private AstNode? ApplySuffix(AstNode? node, PrimType type)
+    {
+        if (node is not LiteralNode literal)
+        {
+            return node;
+        }
+
+        try
+        {
+            var converted = literal.Value switch
+            {
+                int value => CheckFits(value, type),
+                double value when type == PrimType.Single => (object)(float)value,
+                double value => value,
+                _ => throw new FormatException()
+            };
+
+            return new LiteralNode(converted);
+        }
+        catch (Exception e) when (e is OverflowException or FormatException or InvalidCastException)
+        {
+            AddError($"The number does not fit '{type.Name}'");
+
+            return null;
+        }
+    }
+
+    // A number that the named type cannot hold is reported instead of wrapping around.
+    private static int CheckFits(int value, PrimType type)
+    {
+        _ = type switch
+        {
+            _ when type == PrimType.Byte => System.Convert.ToByte(value),
+            _ when type == PrimType.SByte => System.Convert.ToSByte(value),
+            _ when type == PrimType.Int16 => System.Convert.ToInt16(value),
+            _ when type == PrimType.UInt16 => System.Convert.ToUInt16(value),
+            _ when type == PrimType.UInt32 => System.Convert.ToUInt32(value),
+            _ when type == PrimType.Int64 => System.Convert.ToInt64(value),
+            _ when type == PrimType.UInt64 => System.Convert.ToUInt64(value),
+            _ when type == PrimType.Single => (float)value,
+            _ when type == PrimType.Double => (double)value,
+            _ => throw new FormatException()
+        };
+
+        return value;
+    }
+
+    // `1.5m` is read from the written digits with the invariant culture, so the value of the literal does not depend
+    // on the machine that compiles it.
+    private AstNode? AsDecimal(string text)
+    {
+        if (decimal.TryParse(text.Replace("_", string.Empty), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var value))
+        {
+            return new LiteralNode(value);
+        }
+
+        AddError($"'{text}' is not a decimal number");
+
+        return null;
+    }
+
     private AstNode ParseNumber()
     {
         var token = Iterator.NextToken();
@@ -312,9 +379,15 @@ public sealed partial class Parser
         // The end of a token is the position behind its last character, so a suffix that follows directly starts there.
         if (Iterator.Current.Type == TokenType.Identifier && Iterator.Prev.End == Iterator.Current.Start)
         {
-            if (_literals.TryGetValue(Iterator.Current.Text.ToLower(), out var value))
+            var suffix = Iterator.Current.Text.ToLower();
+
+            if (_literals.TryGetValue(suffix, out var literalType))
             {
-                result = new LiteralNode(result);
+                result = ApplySuffix(result, literalType);
+            }
+            else if (suffix == "m")
+            {
+                result = AsDecimal(token.Text);
             }
             else
             {

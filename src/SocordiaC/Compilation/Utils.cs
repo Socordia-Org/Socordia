@@ -8,6 +8,7 @@ using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
+using System.Collections.Immutable;
 using System.Reflection;
 using System.Text;
 
@@ -18,6 +19,15 @@ public static partial class Utils
     // The primitive type names of the language. `TypeDeducer` carries the same table for its own lookups, so the two
     // cannot drift apart any more: `u8`, `u16`, `u32` and `u64` were missing here, and `i8` was mapped to `Byte`.
     private static System.Collections.Immutable.ImmutableDictionary<string, PrimType> Primities => TypeDeducer.TypenameTable;
+
+    // Primitive names whose type is a struct of the runtime rather than a `PrimType`. `decimal` is written like the
+    // others (`let price: decimal = 1.5m;`), but `System.Decimal` carries its own arithmetic, so the compiler maps the
+    // name to the runtime type instead of inventing a `PrimType` the backend does not know.
+    public static readonly System.Collections.Immutable.ImmutableDictionary<string, string> RuntimePrimities =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["decimal"] = "System.Decimal"
+        }.ToImmutableDictionary();
 
     public static TypeDesc? GetTypeFromNode(TypeName node, TypeDef containingType)
     {
@@ -100,6 +110,13 @@ public static partial class Utils
             if (Primities.TryGetValue(id.Name, out var prim))
             {
                 return prim;
+            }
+
+            // A primitive the runtime declares as a struct has no `PrimType`: `decimal` is `System.Decimal`, and the
+            // language writes it like any other primitive name.
+            if (RuntimePrimities.TryGetValue(id.Name, out var runtimeName))
+            {
+                return containingType.Module.Resolver.FindType(runtimeName);
             }
 
             var type = containingType.Module.FindType(containingType.Namespace, id.Name)
@@ -337,6 +354,12 @@ public static partial class Utils
             if (Primities.TryGetValue(id.Name, out var prim))
             {
                 return prim;
+            }
+
+            // `decimal` is a primitive name whose type is a struct of the runtime.
+            if (RuntimePrimities.TryGetValue(id.Name, out var runtimeName))
+            {
+                return module.Resolver.FindType(runtimeName);
             }
         }
 

@@ -309,11 +309,17 @@ public partial class Utils
         return literalValue switch
         {
             bool b => ConstInt.Create(PrimType.Bool, b ? 1 : 0),
+            // An integer constant is an `i32` on the stack, whatever suffix it carried: the assignment or the return
+            // converts it to the named type, which keeps a `u16` or an `i64` literal usable.
             byte by => ConstInt.CreateI(by),
+            sbyte sb => ConstInt.CreateI(sb),
             short s => ConstInt.CreateI(s),
+            ushort us => ConstInt.CreateI(us),
             int i => ConstInt.CreateI(i),
+            uint ui => ConstInt.CreateI(unchecked((int)ui)),
             long l => ConstInt.CreateL(l),
-            float f => ConstFloat.CreateD(f),
+            ulong ul => ConstInt.CreateL(unchecked((long)ul)),
+            float f => ConstFloat.CreateS(f),
             double d => ConstFloat.CreateD(d),
             string str => CompileTimeString(str),
             char c => ConstInt.CreateI(c),
@@ -327,7 +333,9 @@ public partial class Utils
     {
         return valueNode switch
         {
-            LiteralNode literal => CreateLiteral(literal.Value),
+            LiteralNode literal => literal.Value is decimal number
+                ? CreateDecimalLiteral(number, compilation)
+                : CreateLiteral(literal.Value),
             DefaultLiteral def => CreateDefault(def, compilation, expected),
             CallExpression call => CreateCall(call, compilation),
             TypeOfExpression typeOf => CreateTypeOf(typeOf, compilation),
@@ -1351,6 +1359,67 @@ public partial class Utils
         builder.SetPosition(after);
 
         return builder.CreateLoad(array);
+    }
+
+    // A decimal literal is built from its digits: the mantissa becomes a `System.Decimal` through its `long`
+    // constructor, and a scale is applied by dividing by the matching power of ten. Both steps are exact for a written
+    // number, and the value does not depend on the culture of the machine that compiles or runs it.
+    private static Value CreateDecimalLiteral(decimal value, BodyCompilation compilation)
+    {
+        var bits = decimal.GetBits(value);
+        var scale = (bits[3] >> 16) & 0xFF;
+        var negative = (bits[3] & unchecked((int)0x80000000)) != 0;
+
+        // The mantissa is the number without its decimal point: shifting it by the scale makes it an integer.
+        long mantissa;
+        try
+        {
+            mantissa = checked((long)decimal.Truncate(value * PowerOfTen(scale)));
+        }
+        catch (OverflowException)
+        {
+            return new Undef(PrimType.Void);
+        }
+
+        var resolver = compilation.Driver.Compilation.Module.Resolver;
+        var decimalType = resolver.FindType("System.Decimal");
+
+        if (decimalType is null)
+        {
+            return new Undef(PrimType.Void);
+        }
+
+        var fromLong = decimalType.FindMethod(".ctor",
+            new MethodSig(PrimType.Void, [new TypeSig(PrimType.Int64)]));
+
+        var parts = compilation.Builder.CreateNewObj(fromLong, ConstInt.CreateL(mantissa));
+
+        if (scale == 0)
+        {
+            return parts;
+        }
+
+        var divisor = (long)PowerOfTen(scale);
+        var divisorValue = compilation.Builder.CreateNewObj(fromLong, ConstInt.CreateL(divisor));
+
+        // A decimal is divided by its own operator, not by the float division the IR offers.
+        if (!decimalType.TryGetOperator("/", out var divide, decimalType, decimalType))
+        {
+            return new Undef(PrimType.Void);
+        }
+
+        return compilation.Builder.CreateCall(divide!, parts, divisorValue);
+    }
+
+    private static decimal PowerOfTen(int exponent)
+    {
+        var result = 1m;
+        for (var i = 0; i < exponent; i++)
+        {
+            result *= 10m;
+        }
+
+        return result;
     }
 
     private static Value CreateUnary(UnaryOperatorExpression unary, BodyCompilation compilation)
