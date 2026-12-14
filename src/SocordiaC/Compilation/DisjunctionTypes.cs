@@ -22,12 +22,12 @@ public static class DisjunctionTypes
         "Union$" + string.Join("|", memberNames.Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal));
 
     // The type for the members, created on first use. Null when a member type cannot be resolved.
-    public static TypeDef? GetOrCreate(DisjunctionTypeName disjunction, TypeDef containingType)
+    public static TypeDef? GetOrCreate(DisjunctionTypeName disjunction, ModuleDef module)
     {
         var members = new List<TypeDesc>();
         foreach (var member in disjunction.Members)
         {
-            var type = Utils.GetTypeFromNode(member, containingType);
+            var type = Utils.GetTypeFromNode(member, module);
             if (type is null)
             {
                 disjunction.AddError($"Type '{member}' not found");
@@ -37,7 +37,6 @@ public static class DisjunctionTypes
             members.Add(type);
         }
 
-        var module = containingType.Module;
         var name = NameOf(members.Select(m => m.Name));
 
         if (module.FindType(Namespace, name, includeExports: false, throwIfNotFound: false) is { } existing)
@@ -48,7 +47,7 @@ public static class DisjunctionTypes
         var objectType = module.Resolver.SysTypes.Object;
         var created = module.CreateType(Namespace, name,
             TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.SequentialLayout,
-            containingType.Module.Resolver.SysTypes.ValueType, []);
+            module.Resolver.SysTypes.ValueType, []);
 
         created.GetCustomAttribs(false).Add(new CustomAttrib(
             module.Resolver.Import(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute)).FindMethod(".ctor")));

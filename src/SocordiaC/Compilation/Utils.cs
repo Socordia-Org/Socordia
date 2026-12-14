@@ -159,7 +159,7 @@ public static partial class Utils
         }
         else if (node is DisjunctionTypeName disjunction)
         {
-            return DisjunctionTypes.GetOrCreate(disjunction, containingType);
+            return DisjunctionTypes.GetOrCreate(disjunction, containingType.Module);
         }
         else if (node is ArrayTypeName arr)
         {
@@ -474,6 +474,11 @@ public static partial class Utils
         if (node is NoTypeName)
         {
             return null;
+        }
+
+        if (node is DisjunctionTypeName disjunction)
+        {
+            return DisjunctionTypes.GetOrCreate(disjunction, module);
         }
 
         if (node is SimpleTypeName id)

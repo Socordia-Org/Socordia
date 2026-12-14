@@ -3,4 +3,10 @@ func make() -> string | i32
     return 7;
 }
 
+func holdInVariable() -> string | i32
+{
+    let x: string | i32 = 7;
+    return x;
+}
+
 func main() { }

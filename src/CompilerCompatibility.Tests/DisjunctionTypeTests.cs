@@ -28,4 +28,17 @@ public class DisjunctionTypeTests
 
         Assert.Equal(7, content);
     }
+
+    // A variable of a disjunction type takes a member value the same way a return does, and holds it.
+    [Fact]
+    public void MemberValue_InAVariableOfTheUnionType_IsHeld()
+    {
+        var union = Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+            .GetMethod("holdInVariable", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null)!;
+
+        var content = union.GetType().GetMethod("get_Value")!.Invoke(union, null);
+
+        Assert.Equal(7, content);
+    }
 }

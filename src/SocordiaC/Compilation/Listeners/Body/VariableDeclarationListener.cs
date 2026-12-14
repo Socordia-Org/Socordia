@@ -4,6 +4,7 @@ using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using SocordiaC.Compilation;
 using SocordiaC.Compilation.Scoping.Items;
 
 namespace SocordiaC.Compilation.Listeners.Body;
@@ -48,7 +49,8 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
             {
                 // A value of a derived type fits the declared base type, `MemoryStream` into `Stream` for instance; a
                 // narrower number is widened and a value type is boxed into `obj`.
-                if (!ImplicitTypeCastTable.CanAssignTo(value.ResultType, type))
+                var fitsUnion = type is TypeDef union && DisjunctionTypes.IsUnion(union) && DisjunctionTypes.Accepts(union, value.ResultType);
+                if (!fitsUnion && !ImplicitTypeCastTable.CanAssignTo(value.ResultType, type))
                 {
                     // Storing a mismatched value would fail IR verification and hide this error, so stop here.
                     var expectedName = node.Type is UnitTypeName unitName ? "unit " + unitName.Unit.Name : node.Type.ToString();
