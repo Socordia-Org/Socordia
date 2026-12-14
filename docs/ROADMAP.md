@@ -96,7 +96,13 @@ Umgesetzte Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzt
 
 ### 4.3 Infrastruktur und Tooling
 
-- [ ] #202 vs code extension is ported to new ast (betrifft VSCode-Extension)
+- [x] #202 vs code extension is ported to new ast (betrifft VSCode-Extension)
+  - Der Sprachserver arbeitet auf `Socordia.CodeAnalysis.AST` (Projektverweis), Loyc- oder Backlang-Reste gibt es
+    nicht mehr; Dokumentfilter und Dateiendungen sind `.scs` und `.scsproj`, der registrierte Debugger heißt
+    `socordia`. Der Debug-Adapter hängt an keiner AST.
+  - Beim Abhaken gefunden und behoben: Die Vorlage für `tasks.json`/`launch.json` suchte `*.scproj` und fand damit
+    nie eine Projektdatei - es wurde also nichts erzeugt -, und sie nannte als Debugger-Typ `dotnetdbg` statt
+    `socordia`.
 - [ ] #214 All nodes have their source location saved
   - Deklarationen aus dem Quelltext tragen ihren Span: Parameter, Typ-Mitglieder, Enum- und Bitfeld-Mitglieder
     (gesetzt in `TypeMemberParser.Parse` und in beiden Formen von `ParsingHelpers.ParseSeperated`, Test
