@@ -17,6 +17,6 @@ public class UnitDeclarationParser : IParsePoint
 
         iterator.Match(TokenType.Semicolon);
 
-        return new UnitDeclaration(nameToken.Text, type);
+        return new UnitDeclaration(ParsingUtils.NormalizeUnitName(nameToken.Text), type);
     }
 }

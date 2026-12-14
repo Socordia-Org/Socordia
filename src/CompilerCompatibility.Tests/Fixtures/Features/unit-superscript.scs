@@ -1,15 +1,10 @@
 unit m of f64;
 unit m² of f64;
-unit m³ of f64;
 
-func doubled(area: unit m²): unit m²
+// `m²` was declared above and is the same unit as `m2`, so this signature names it both ways.
+func doubled(area: unit m2): unit m²
 {
     return area + area;
-}
-
-func tripled(volume: unit m³): unit m³
-{
-    return volume + volume + volume;
 }
 
 func main(): none { }

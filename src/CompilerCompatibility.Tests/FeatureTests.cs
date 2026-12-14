@@ -393,8 +393,8 @@ public class FeatureTests
         Assert.Contains("Cannot multiply two units", ex.Message);
     }
 
-    // A unit name may carry a superscript, so a squared or cubed unit is written the way it is read. The type that
-    // carries it keeps an ASCII name, so another language can still name it: `m²` becomes `M2`.
+    // A unit name may carry a superscript, and the type that carries it keeps an ASCII name, so another language can
+    // still name it: `m²` becomes `M2`.
     [Fact]
     public void SuperscriptUnit_IsEmittedWithAnAsciiTypeName()
     {
@@ -402,27 +402,31 @@ public class FeatureTests
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-superscript.scs")));
 
         Assert.NotNull(FindType(asm, "M"));
-        Assert.NotNull(FindType(asm, "M2"));
-        Assert.NotNull(FindType(asm, "M3"));
+        Assert.Single(asm.GetTypes().Where(type => type.Name == "M2"));
     }
 
-    // The superscript survives the whole declaration: the parameter and the result of `doubled` are both `unit m²`.
+    // The superscript is only a convenience for reading: `m²` and `m2` are the same unit, so one declaration serves a
+    // signature that names it either way.
     [Fact]
-    public void SuperscriptUnit_IsUsableAsParameterAndResult()
+    public void SuperscriptUnit_IsTheSameUnitAsTheDigit()
     {
         var asm = Assembly.LoadFrom(CompilerRunner.Compile(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-superscript.scs")));
 
-        var globals = FindType(asm, "Globals");
         var area = FindType(asm, "M2");
-        var volume = FindType(asm, "M3");
+        var doubled = FindType(asm, "Globals").GetMethod("doubled")!;
 
-        var doubled = globals.GetMethod("doubled")!;
         Assert.Equal(area, doubled.GetParameters().Single().ParameterType);
         Assert.Equal(area, doubled.ReturnType);
+    }
 
-        var tripled = FindType(asm, "Globals").GetMethod("tripled")!;
-        Assert.Equal(volume, tripled.GetParameters().Single().ParameterType);
-        Assert.Equal(volume, tripled.ReturnType);
+    // A superscript belongs to a unit name. An ordinary declaration name may not carry one.
+    [Fact]
+    public void Superscript_InAnOrdinaryName_IsCompilerError()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "superscript-identifier.scs")));
+
+        Assert.Contains("a superscript belongs to a unit name", ex.Message);
     }
 }

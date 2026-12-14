@@ -22,6 +22,10 @@ public class Declaration : AstNode
     public bool HasModifier(Modifier modifier) =>
         Properties.GetOrDefault<List<Modifier>>(nameof(Modifiers)) is { } modifiers && modifiers.Contains(modifier);
 
+    // The name a declaration keeps as a property, or null when it stores none (a type name is a `TypeName` child, not a
+    // string). Validation that looks at every declared name uses this instead of naming each declaration kind.
+    public string? PropertyName => Properties.GetOrDefault<string>("Name");
+
     public AstNode WithAnnotations(List<Annotation> annotations)
     {
         Annotations.AddRange(annotations);

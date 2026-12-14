@@ -19,7 +19,7 @@ public class UnitGroupDeclarationParser : IParsePoint
         var units = new List<string>();
         while (!iterator.IsMatch(TokenType.CloseCurly) && !iterator.IsMatch(TokenType.EOF))
         {
-            units.Add(iterator.Match(TokenType.Identifier).Text);
+            units.Add(ParsingUtils.NormalizeUnitName(iterator.Match(TokenType.Identifier).Text));
             iterator.Match(TokenType.Semicolon);
         }
 

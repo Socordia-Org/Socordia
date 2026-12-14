@@ -1,0 +1,5 @@
+// A superscript belongs to a unit name (`unit m² of f64;`), not to an ordinary declaration name.
+func main(): none
+{
+    let x² = 1;
+}
