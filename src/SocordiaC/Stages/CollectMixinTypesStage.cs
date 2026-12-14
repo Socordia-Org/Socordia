@@ -3,31 +3,34 @@ using Flo;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.Core.CompilerService;
 using SocordiaC.Compilation;
+using SocordiaC.Compilation.Mixins;
 using System.Reflection;
 
 namespace SocordiaC.Stages;
 
 // Gives every mixin declaration a type of its own, before the expansion removes the declaration from the tree.
 //
-// The type is a marker and carries no members: what a mixin contributes is expanded into each type that includes it.
-// Its purpose is to survive into the assembly, so tools and other compilations find the mixin without its source -
-// `MixinAttribute` on the type says that it is one and which kinds of type it fits.
+// The type says that it is a mixin and which kinds of type it fits, and it carries the template of the mixin: what a
+// mixin generates is expanded into each type that includes it, so the type itself stays empty. Its purpose is to
+// survive into the assembly, so tools and other compilations find the mixin without its source.
 public sealed class CollectMixinTypesStage : IHandler<Driver, Driver>
 {
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
     {
         foreach (var tree in context.Trees)
         {
+            var documentText = tree.Document.Text.ToString();
+
             foreach (var mixin in tree.Declarations.Children.OfType<MixinDeclaration>())
             {
-                Emit(context, mixin);
+                Emit(context, mixin, documentText);
             }
         }
 
         return await next.Invoke(context);
     }
 
-    private static void Emit(Driver context, MixinDeclaration mixin)
+    private static void Emit(Driver context, MixinDeclaration mixin, string documentText)
     {
         var ns = context.GetNamespaceOf(mixin);
 
@@ -36,23 +39,11 @@ public sealed class CollectMixinTypesStage : IHandler<Driver, Driver>
         var type = context.Compilation.Module.CreateType(ns, mixin.Name,
             TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
 
-        type.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<MixinAttribute>(KindsOf(mixin)));
+        type.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<MixinAttribute>(
+            MixinTemplateWriter.KindsOf(mixin)));
 
         Utils.EmitAnnotations(mixin, type);
-    }
 
-    // `for` names the kinds as keywords; without it a mixin fits every kind.
-    private static MixinKinds KindsOf(MixinDeclaration mixin)
-    {
-        if (mixin.TargetKinds.Count == 0)
-            return MixinKinds.Any;
-
-        var kinds = MixinKinds.None;
-        foreach (var kind in mixin.TargetKinds)
-        {
-            kinds |= MixinKindNames.Parse(kind);
-        }
-
-        return kinds == MixinKinds.None ? MixinKinds.Any : kinds;
+        MixinTemplateWriter.Emit(context, type, mixin, documentText);
     }
 }

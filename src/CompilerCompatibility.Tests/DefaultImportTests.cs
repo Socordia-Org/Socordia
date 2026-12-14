@@ -1,3 +1,5 @@
+using System.Reflection;
+using Socordia.Core.CompilerService.Templates;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -54,7 +56,7 @@ public class DefaultImportTests
         Assert.True(File.Exists(dll));
     }
 
-    // The mixins of the base library travel as source in its MacroLibAttribute, so a program that references the
+    // The mixins of the base library travel as the templates their types carry, so a program that references the
     // library includes them without compiling the library's sources again — and without an `import`, because the
     // mixin module is imported by default like the other modules of the library.
     [Fact]
@@ -82,6 +84,27 @@ public class DefaultImportTests
         Assert.Contains("Copy", point.GetMethods().Select(method => method.Name));
     }
 
+    // Every mixin of the library carries a template, so a consumer has no need of the declaration's source.
+    [Fact]
+    public void BaseLibrary_EveryMixinCarriesATemplate()
+    {
+        var mixins = Assembly.LoadFrom(BaseLibrary.Value).GetTypes()
+            .Where(type => type.GetCustomAttributesData()
+                .Any(data => data.AttributeType.Name == "MixinAttribute"))
+            .ToList();
+
+        Assert.NotEmpty(mixins);
+
+        foreach (var mixin in mixins)
+        {
+            var describe = mixin.GetMethod("Describe", BindingFlags.Public | BindingFlags.Static);
+
+            var template = Assert.IsType<MixinTemplate>(describe?.Invoke(null, null));
+
+            Assert.Equal(mixin.Name, template.Name);
+        }
+    }
+
     [Fact]
     public void BaseLibrary_StoresOnlyMacroDeclarations()
     {
@@ -91,8 +114,8 @@ public class DefaultImportTests
         Assert.Contains("macro unless", source);
         Assert.Contains("@BuiltIn(\"defer\")", source);
 
-        // A mixin is source as well, because the members it generates depend on the type that includes it.
-        Assert.Contains("mixin Equality", source);
+        // A mixin travels as the type its declaration compiles to, so the attribute holds no source of it.
+        Assert.DoesNotContain("mixin Equality", source);
 
         // Everything else of the library is compiled already, so it is not stored again.
         Assert.DoesNotContain("unit km", source);

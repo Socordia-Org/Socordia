@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.TypeNames;
@@ -7,6 +6,8 @@ using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Parsing;
 
 namespace Socordia.CodeAnalysis.Mixins;
+
+using Socordia.CodeAnalysis.Mixins.Templates;
 
 // Applies the mixins of an `includes` clause. The declaration of a mixin is parsed again for every type that uses it,
 // with `SELF` replaced by that type and the arguments pasted in, so every generated member has its own parent.
@@ -18,7 +19,7 @@ public sealed class MixinExpander(List<Message> messages)
     // Point is and can reach it for the interfaces and annotations of a mixin.
     private readonly Dictionary<string, ClassDeclaration> _types = new(StringComparer.Ordinal);
 
-    // The mixins a unit declares, each with the text this expander needs to reuse it.
+    // The mixins a unit declares, read as the model the expansion applies.
     public void Collect(CompilationUnit unit)
     {
         var documentText = unit.Document.Text.ToString();
@@ -31,10 +32,33 @@ public sealed class MixinExpander(List<Message> messages)
             if (mixin.Span is not { } span || span.Start < 0 || span.End > documentText.Length)
                 continue;
 
-            _mixins[mixin.Name] = new MixinSource(mixin, documentText[span.Start..span.End], documentText);
+            _mixins[mixin.Name] = new MixinSource(mixin,
+                MixinTemplateModelBuilder.FromDeclaration(mixin, documentText));
         }
     }
 
+    // A mixin of a referenced library left its declaration behind: the compilation reads the template from the type the
+    // declaration compiles to. It is written back into a declaration as well, so the editor can show the mixin.
+    public void Collect(MixinTemplateModel template)
+    {
+        var source = MixinTemplateRenderer.ToSource(template);
+        var unit = CompilationUnit.FromText("template.scs", source);
+
+        if (unit.Messages.Count > 0)
+        {
+            messages.AddRange(unit.Messages);
+            return;
+        }
+
+        if (unit.Declarations.Children.OfType<MixinDeclaration>().FirstOrDefault() is not { } declaration)
+        {
+            messages.Add(Message.Error($"The template of mixin '{template.Name}' could not be read."));
+            return;
+        }
+
+        _mixins[template.Name] = new MixinSource(declaration, template);
+    }
+    
     // Applies every `includes` clause of the unit, so the generated members are part of the tree afterwards. A mixin
     // declaration is a template for the compiler, so it leaves the tree unless the caller keeps it, as an editor does
     // to show where a member came from.
@@ -371,33 +395,19 @@ public sealed class MixinExpander(List<Message> messages)
         return (mixin.Declaration, generated);
     }
 
-    // Parses the mixin declaration with `SELF` and the `$`-placeholders of the parameters replaced, so the result is
-    // the code the type asked for.
+    // Reads the template of the mixin for the type that includes it: `SELF` becomes that type, the parameters become the
+    // arguments, a `$fields` block stands once per field and `$code` becomes the rule of that field's type. The result
+    // is the code the type asked for, parsed like a written declaration.
     private MixinDeclaration? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
         IReadOnlyList<MixinField>? fields, string documentText)
     {
-        var rules = RulesOf(mixin.Source);
-        var source = Regex.Replace(WithoutRules(mixin.Source), @"\bSELF\b", targetName);
+        var template = mixin.Template;
+        var arguments = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        // `$fields { … }` stands once per field of the target type. Without the declaration of the type there are no
-        // fields to repeat, so a mixin that needs them is reported instead of generating nothing.
-        if (source.Contains("$fields"))
+        for (var index = 0; index < template.Parameters.Count; index++)
         {
-            if (fields is null)
-            {
-                messages.Add(Message.Error($"Mixin '{reference.Name}' reads the fields of '{targetName}', which needs "
-                                           + "the declaration of that type in the same compilation."));
-                return null;
-            }
-
-            source = RepeatPerField(source, fields, rules, reference.Name, targetName);
-        }
-        var parameters = mixin.Declaration.Parameters.ToList();
-
-        for (var index = 0; index < parameters.Count; index++)
-        {
-            var parameter = parameters[index];
-            var value = ArgumentText(reference, index, parameter, mixin, documentText);
+            var parameter = template.Parameters[index];
+            var value = ArgumentText(reference, index, parameter, documentText);
 
             if (value is null)
             {
@@ -406,9 +416,19 @@ public sealed class MixinExpander(List<Message> messages)
                 return null;
             }
 
-            source = source.Replace("$" + parameter.Name, value);
+            arguments[parameter.Name] = value;
         }
 
+        // A `$fields` block stands once per field of the target type. Without the declaration of that type there are no
+        // fields to repeat, so a mixin that reads them is reported instead of generating nothing.
+        if (NeedsFields(template.Members) && fields is null)
+        {
+            messages.Add(Message.Error($"Mixin '{reference.Name}' reads the fields of '{targetName}', which needs "
+                                       + "the declaration of that type in the same compilation."));
+            return null;
+        }
+
+        var source = RenderDeclaration(template, targetName, arguments, fields, reference.Name);
         var unit = CompilationUnit.FromText("mixin.scs", source);
 
         if (unit.Messages.Count > 0)
@@ -424,10 +444,10 @@ public sealed class MixinExpander(List<Message> messages)
         return null;
     }
 
-    // The source text of the argument for a parameter: by name, by position when no argument is named, or the
-    // parameter's own default.
-    private static string? ArgumentText(MixinReference reference, int index, ParameterDeclaration parameter,
-        MixinSource mixin, string documentText)
+    // The text of the argument for a parameter: by name, by position when no argument is named, or the parameter's own
+    // default.
+    private static string? ArgumentText(MixinReference reference, int index, MixinParameterTemplate parameter,
+        string documentText)
     {
         var arguments = reference.Arguments.ToList();
 
@@ -438,10 +458,147 @@ public sealed class MixinExpander(List<Message> messages)
         if (arguments.All(argument => argument.Name is null) && index < arguments.Count)
             return SourceOf(arguments[index].Value, documentText);
 
-        // A default is written in the mixin's own document, so its span belongs to that text.
-        return parameter.DefaultValue is { } fallback ? SourceOf(fallback, mixin.DocumentText) : null;
+        // A default stands in the template of the mixin, so it needs no document.
+        return parameter.Default.Count > 0 ? MixinTemplateRenderer.Render(parameter.Default) : null;
     }
 
+    // True when a member stands once per field of the target, so the expansion needs the declaration of that type.
+    private static bool NeedsFields(IEnumerable<MixinMemberTemplate> members) =>
+        members.Any(member => member.Body.OfType<TemplateFieldLoop>().Any());
+
+    // Writes the declaration the type asked for. The placeholders of the template are filled while it is written, so
+    // the code is never searched for them.
+    private string RenderDeclaration(MixinTemplateModel template, string targetName,
+        IReadOnlyDictionary<string, string> arguments, IReadOnlyList<MixinField>? fields, string mixinName)
+    {
+        var text = new System.Text.StringBuilder();
+
+        text.Append("mixin ").Append(template.Name).Append('(');
+
+        for (var index = 0; index < template.Parameters.Count; index++)
+        {
+            if (index > 0)
+                text.Append(", ");
+
+            var parameter = template.Parameters[index];
+
+            text.Append(parameter.Name).Append(": ").Append(parameter.Type);
+
+            if (parameter.Default.Count > 0)
+                text.Append(" = ").Append(MixinTemplateRenderer.Render(parameter.Default));
+        }
+
+        text.Append(')');
+
+        if (template.TargetKinds.Count > 0)
+            text.Append(" for ").AppendJoin(", ", template.TargetKinds);
+
+        foreach (var requirement in template.Requirements)
+            text.Append(" requires ").Append(requirement).Append(';');
+
+        text.AppendLine().AppendLine("{");
+
+        foreach (var annotation in template.Annotations)
+            text.Append("    ").AppendLine(annotation);
+
+        if (template.Implementations.Count > 0)
+            text.Append("    implements ").AppendJoin(", ", template.Implementations).AppendLine(";");
+
+        var context = new RenderContext(targetName, arguments, fields, template.Rules, mixinName, null, null);
+
+        foreach (var member in template.Members)
+            text.Append("    ").AppendLine(RenderBody(member.Body, context));
+
+        text.Append('}');
+
+        return text.ToString();
+    }
+
+    private string RenderBody(IReadOnlyList<TemplateFragment> body, RenderContext context)
+    {
+        var text = new System.Text.StringBuilder();
+
+        foreach (var fragment in body)
+        {
+            switch (fragment)
+            {
+                case TemplateLiteral literal:
+                    text.Append(literal.Text);
+                    break;
+                case TemplateSelf:
+                    text.Append(context.Target);
+                    break;
+                case TemplateArgument argument when context.Arguments.TryGetValue(argument.Parameter, out var value):
+                    text.Append(value);
+                    break;
+                case TemplateFieldLoop loop when context.Fields is { } fields:
+                    for (var index = 0; index < fields.Count; index++)
+                    {
+                        if (index > 0 && loop.Separator.Length > 0)
+                            text.Append(loop.Separator);
+
+                        text.Append(RenderBody(loop.Body, context with { Field = fields[index] }));
+                    }
+
+                    break;
+                case TemplateFieldName when context.Field is { } field:
+                    text.Append(field.Name);
+                    break;
+                case TemplateFieldType when context.Field is { } field:
+                    text.Append(field.TypeName);
+                    break;
+                case TemplateElementType when context.Field is { } field:
+                    text.Append(ArrayElementOf(field.TypeName) ?? field.TypeName);
+                    break;
+                case TemplateRuleCode code:
+                    text.Append(RenderRule(code, context));
+                    break;
+                case TemplateValue:
+                    text.Append(context.Value ?? string.Empty);
+                    break;
+            }
+        }
+
+        return text.ToString();
+    }
+
+    // The code of the rule that fits the declared type of the field. A rule of an array field repeats per element, so a
+    // `$code` inside it applies to the element type.
+    private string RenderRule(TemplateRuleCode code, RenderContext context)
+    {
+        if (context.Field is not { } field)
+            return string.Empty;
+
+        var subject = code.Expression.Replace("$field", field.Name);
+
+        if (RuleFor(context.Rules, code.Side, field.TypeName) is not { } rule)
+        {
+            // Without a rule the placeholder would reach the compiler as code and fail far from here. It stands in as
+            // an empty text instead, so the message below is the only one the build reports.
+            messages.Add(Message.Error($"Mixin '{context.MixinName}' has no '{code.Side}' rule for the type "
+                                       + $"'{field.TypeName}' of field '{field.Name}' on '{context.Target}'."));
+
+            return "\"\"";
+        }
+
+        var nested = rule.Types.Contains("*[]") && ArrayElementOf(field.TypeName) is { } element
+            ? field with { TypeName = element }
+            : field;
+
+        return RenderBody(rule.Code, context with { Field = nested, Value = subject });
+    }
+
+    // What the expansion needs while it writes a member: the type the mixin is applied to, the text of the arguments,
+    // the fields, the rule of the field being written, and the expression a `$code` was written with.
+    private sealed record RenderContext(
+        string Target,
+        IReadOnlyDictionary<string, string> Arguments,
+        IReadOnlyList<MixinField>? Fields,
+        IReadOnlyList<MixinRuleTemplate> Rules,
+        string MixinName,
+        MixinField? Field,
+        string? Value);
+    
     // The fields of a type, which a mixin can compare or hash without knowing the type: the targets of `$fields`.
     private static IReadOnlyList<MixinField> FieldsOf(ClassDeclaration type) =>
         type.Children.OfType<VariableStatement>()
@@ -477,158 +634,8 @@ public sealed class MixinExpander(List<Message> messages)
         return fields;
     }
 
-    // Repeats a `$fields { … }` block once per field, with `$field` replaced by the name of the field. A separator
-    // between the repetitions, written as `$fields(", ") { … }`, stands between them, which builds a list of fields
-    // for a call or an array.
-    private string RepeatPerField(string source, IReadOnlyList<MixinField> fields,
-        IReadOnlyList<MixinRule> rules, string mixinName, string targetName)
-    {
-        var result = new System.Text.StringBuilder();
-        var index = 0;
-
-        while (index < source.Length)
-        {
-            var start = source.IndexOf("$fields", index, StringComparison.Ordinal);
-
-            if (start < 0)
-            {
-                result.Append(source, index, source.Length - index);
-                break;
-            }
-
-            // `my$fields` is part of an identifier, not the marker.
-            if (start > 0 && TextPart(source[start - 1]))
-            {
-                result.Append(source, index, start + 1 - index);
-                index = start + 1;
-                continue;
-            }
-
-            var after = start + "$fields".Length;
-            var separator = ReadSeparator(source, ref after);
-
-            var open = source.IndexOf('{', after);
-
-            if (open < 0)
-            {
-                result.Append(source, index, after - index);
-                index = after;
-                continue;
-            }
-
-            var close = MatchingBrace(source, open);
-
-            if (close < 0)
-            {
-                result.Append(source, index, after - index);
-                index = after;
-                continue;
-            }
-
-            result.Append(source, index, start - index);
-
-            var block = source[(open + 1)..close];
-
-            for (var field = 0; field < fields.Count; field++)
-            {
-                if (field > 0 && separator is not null)
-                    result.Append(separator);
-
-                result.Append(PerField(block, fields[field], rules, mixinName, targetName));
-            }
-
-            index = close + 1;
-        }
-
-        return result.ToString();
-    }
-
-    // Substitutes the placeholders of one repetition of a `$fields` block. The expander only provides the mechanism:
-    // `$field` is the name of the field, `$code(side, expression)` is replaced by the code the mixin itself declares for
-    // the type of that expression, and `$fieldType`/`$elementType` are the declared types as they are written.
-    private string PerField(string block, MixinField field, IReadOnlyList<MixinRule> rules, string mixinName,
-        string targetName)
-    {
-        var text = ExpandCodes(block, field, rules, mixinName, targetName);
-
-        text = text.Replace("$fieldType", field.TypeName);
-
-        var element = ArrayElementOf(field.TypeName);
-
-        text = text.Replace("$elementType", element ?? field.TypeName);
-
-        return text.Replace("$field", field.Name);
-    }
-
-    // Replaces every `$code(side, expression)` with the code of the rule that fits the type of the expression. Inside
-    // an array rule the expression is one element, so `$code` there matches against the element type.
-    private string ExpandCodes(string text, MixinField field, IReadOnlyList<MixinRule> rules, string mixinName,
-        string targetName)
-    {
-        var result = new System.Text.StringBuilder();
-        var index = 0;
-
-        while (index < text.Length)
-        {
-            var start = text.IndexOf("$code(", index, StringComparison.Ordinal);
-
-            if (start < 0)
-            {
-                result.Append(text, index, text.Length - index);
-                break;
-            }
-
-            var close = text.IndexOf(')', start);
-
-            if (close < 0)
-            {
-                result.Append(text, index, text.Length - index);
-                break;
-            }
-
-            result.Append(text, index, start - index);
-
-            var arguments = text[(start + "$code(".Length)..close]
-                .Split(',', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-
-            if (arguments.Length != 2)
-            {
-                result.Append(text, start, close + 1 - start);
-                index = close + 1;
-                continue;
-            }
-
-            var side = arguments[0];
-            var subject = arguments[1].Replace("$field", field.Name);
-
-            if (RuleFor(rules, side, field.TypeName) is not { } rule)
-            {
-                // Without a rule the placeholder would reach the compiler as code and fail far from here. It stands in
-                // as an empty text instead, so the message below is the only one the build reports.
-                messages.Add(Message.Error($"Mixin '{mixinName}' has no '{side}' rule for the type "
-                                           + $"'{field.TypeName}' of field '{field.Name}' on '{targetName}'."));
-
-                result.Append("\"\"");
-                index = close + 1;
-                continue;
-            }
-
-            var code = rule.Code.Replace("$value", subject);
-
-            // The code of an array rule repeats per element, so a `$code` inside it applies to the element type.
-            var nested = rule.Types.Contains("*[]") && ArrayElementOf(field.TypeName) is { } element
-                ? field with { TypeName = element }
-                : field;
-
-            result.Append(ExpandCodes(code, nested, rules, mixinName, targetName));
-            index = close + 1;
-        }
-
-        return result.ToString();
-    }
-
     // The rule that fits a declared type: an exact type name first, then the array rule, then the rule for any type.
-    private static MixinRule? RuleFor(IReadOnlyList<MixinRule> rules, string side, string type)
+    private static MixinRuleTemplate? RuleFor(IReadOnlyList<MixinRuleTemplate> rules, string side, string type)
     {
         var forSide = rules.Where(rule => rule.Side == side).ToList();
 
@@ -655,161 +662,9 @@ public sealed class MixinExpander(List<Message> messages)
             ? typeName[..^2]
             : null;
 
-    // The rules a mixin declares with `$rule(side, Type, …) { … }`, read from the source of the mixin. A rule names the
-    // side it belongs to (`write`, `read`, …) and the declared types it applies to; `*[]` matches every array and `*`
-    // every other type.
-    private static IReadOnlyList<MixinRule> RulesOf(string source)
-    {
-        var rules = new List<MixinRule>();
-        var index = 0;
-
-        while (index < source.Length)
-        {
-            var start = source.IndexOf("$rule(", index, StringComparison.Ordinal);
-
-            if (start < 0)
-            {
-                break;
-            }
-
-            var close = source.IndexOf(')', start);
-            var open = source.IndexOf('{', close < 0 ? start : close);
-
-            if (close < 0 || open < 0)
-            {
-                break;
-            }
-
-            var end = MatchingBrace(source, open);
-
-            if (end < 0)
-            {
-                break;
-            }
-
-            var arguments = source[(start + "$rule(".Length)..close]
-                .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-
-            if (arguments.Length >= 2)
-            {
-                rules.Add(new MixinRule(arguments[0], [.. arguments[1..]], source[(open + 1)..end]));
-            }
-
-            index = end + 1;
-        }
-
-        return rules;
-    }
-
-    // The source of the mixin without its `$rule(…) { … }` declarations, which only the expander reads.
-    private static string WithoutRules(string source)
-    {
-        var result = new System.Text.StringBuilder();
-        var index = 0;
-
-        while (index < source.Length)
-        {
-            var start = source.IndexOf("$rule(", index, StringComparison.Ordinal);
-
-            if (start < 0)
-            {
-                result.Append(source, index, source.Length - index);
-                break;
-            }
-
-            var close = source.IndexOf(')', start);
-            var open = source.IndexOf('{', close < 0 ? start : close);
-
-            if (close < 0 || open < 0)
-            {
-                result.Append(source, index, source.Length - index);
-                break;
-            }
-
-            var end = MatchingBrace(source, open);
-
-            if (end < 0)
-            {
-                result.Append(source, index, source.Length - index);
-                break;
-            }
-
-            result.Append(source, index, start - index);
-            index = end + 1;
-        }
-
-        return result.ToString();
-    }
-
-
     private sealed record MixinField(string Name, string TypeName);
 
-    // A rule a mixin declares for one side and a set of declared types.
-    private sealed record MixinRule(string Side, IReadOnlyList<string> Types, string Code);
 
-    // The separator of a `$fields("…")` marker, read from the text after it, or null when there is none. The position
-    // moves past the separator, so the block is looked for after it.
-    private static string? ReadSeparator(string source, ref int after)
-    {
-        var cursor = after;
-
-        while (cursor < source.Length && char.IsWhiteSpace(source[cursor]))
-            cursor++;
-
-        if (cursor >= source.Length || source[cursor] != '(')
-            return null;
-
-        var close = source.IndexOf(')', cursor);
-
-        if (close < 0)
-            return null;
-
-        var separator = source[(cursor + 1)..close].Trim();
-
-        if (separator.Length >= 2 && (separator[0] == '"' || separator[0] == '\'') && separator[^1] == separator[0])
-            separator = separator[1..^1];
-
-        after = close + 1;
-
-        return separator;
-    }
-
-    // The brace that closes the one at `open`, skipping braces inside a string.
-    private static int MatchingBrace(string source, int open)
-    {
-        var depth = 0;
-
-        for (var index = open; index < source.Length; index++)
-        {
-            switch (source[index])
-            {
-                case '{':
-                    depth++;
-                    break;
-                case '}':
-                    depth--;
-
-                    if (depth == 0)
-                        return index;
-
-                    break;
-                case '"' or '\'':
-                    var quote = source[index];
-
-                    for (index++; index < source.Length && source[index] != quote; index++)
-                    {
-                        if (source[index] == '\\')
-                            index++;
-                    }
-
-                    break;
-            }
-        }
-
-        return -1;
-    }
-
-    private static bool TextPart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     // The text a node was written as, or null when it carries no position.
     private static string? SourceOf(AstNode node, string documentText)
@@ -820,5 +675,5 @@ public sealed class MixinExpander(List<Message> messages)
         return documentText[span.Start..span.End];
     }
 
-    private sealed record MixinSource(MixinDeclaration Declaration, string Source, string DocumentText);
+    private sealed record MixinSource(MixinDeclaration Declaration, MixinTemplateModel Template);
 }

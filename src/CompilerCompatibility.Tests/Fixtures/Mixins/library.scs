@@ -1,0 +1,30 @@
+// A library that declares mixins. Their source does not travel in the assembly: the type a declaration compiles to
+// carries the template instead.
+
+mixin Shout for class, struct
+{
+    implement SELF
+    {
+        func Shout() -> string
+        {
+            return "hi";
+        }
+    }
+}
+
+// The members of a mixin depend on the fields of the type that includes it, so the template describes them instead of
+// compiling them: the expansion writes them for that type.
+mixin Summary for class, struct
+{
+    implement SELF
+    {
+        func Text() -> string
+        {
+            return $fields(' + ", " + ') { "$field=" + $code(text, $field) };
+        }
+
+        $rule(text, i32) { System.Convert::ToString($value) }
+
+        $rule(text, string) { $value }
+    }
+}

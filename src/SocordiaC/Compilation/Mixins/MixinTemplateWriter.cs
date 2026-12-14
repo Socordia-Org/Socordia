@@ -1,0 +1,153 @@
+using System.Reflection;
+using Cilica.AsmIO;
+using Cilica.CodeGen.Cil;
+using Cilica.IR;
+using Cilica.IR.Utils;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.Mixins.Templates;
+using Socordia.Core.CompilerService;
+using Socordia.Core.CompilerService.Templates;
+using MethodBody = Cilica.IR.MethodBody;
+using TemplateArgument = Socordia.CodeAnalysis.Mixins.Templates.TemplateArgument;
+using TemplateFieldLoop = Socordia.CodeAnalysis.Mixins.Templates.TemplateFieldLoop;
+using TemplateFieldName = Socordia.CodeAnalysis.Mixins.Templates.TemplateFieldName;
+using TemplateFieldType = Socordia.CodeAnalysis.Mixins.Templates.TemplateFieldType;
+using TemplateElementType = Socordia.CodeAnalysis.Mixins.Templates.TemplateElementType;
+using TemplateRuleCode = Socordia.CodeAnalysis.Mixins.Templates.TemplateRuleCode;
+using TemplateLiteral = Socordia.CodeAnalysis.Mixins.Templates.TemplateLiteral;
+using TemplateSelf = Socordia.CodeAnalysis.Mixins.Templates.TemplateSelf;
+using TemplateValue = Socordia.CodeAnalysis.Mixins.Templates.TemplateValue;
+
+namespace SocordiaC.Compilation.Mixins;
+
+// Writes the template of a mixin declaration into the type it compiles to. The declaration leaves the tree and its
+// members are expanded into every type that includes it, so the template is what remains of it in the assembly.
+//
+// The code of a member is written fragment by fragment, so the expansion reads what the code means instead of searching
+// a text for its placeholders.
+public static class MixinTemplateWriter
+{
+    // The method of the mixin's type that returns the template.
+    public const string DescribeName = "Describe";
+
+    public static void Emit(Driver context, TypeDef type, MixinDeclaration mixin, string documentText)
+    {
+        var model = MixinTemplateModelBuilder.FromDeclaration(mixin, documentText);
+        var resolver = context.Compilation.Module.Resolver;
+        var builderType = resolver.Import(typeof(MixinTemplateBuilder));
+        var templateType = resolver.Import(typeof(MixinTemplate));
+
+        var describe = type.CreateMethod(DescribeName, new TypeSig(templateType), [],
+            MethodAttributes.Public | MethodAttributes.Static);
+        describe.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<TemplateAttribute>());
+        describe.Body = new MethodBody(describe);
+
+        var ir = new IRBuilder(describe.Body.CreateBlock());
+        var template = describe.Body.CreateVar(builderType, "template");
+
+        ir.CreateStore(template, ir.CreateNewObj(builderType.FindMethod(".ctor"), []));
+
+        void Call(string name, params Cilica.IR.Value[] arguments) =>
+            ir.CreateCallVirt(builderType.FindMethod(name), [ir.CreateLoad(template), .. arguments]);
+
+        void Text(string name, string value) => Call(name, ConstString.Create(value));
+
+        void Body(IReadOnlyList<TemplateFragment> fragments)
+        {
+            foreach (var fragment in fragments)
+            {
+                switch (fragment)
+                {
+                    case TemplateLiteral literal:
+                        Text("Literal", literal.Text);
+                        break;
+                    case TemplateSelf:
+                        Call("Self");
+                        break;
+                    case TemplateArgument argument:
+                        Text("Argument", argument.Parameter);
+                        break;
+                    case TemplateFieldLoop loop:
+                        Text("FieldLoop", loop.Separator);
+                        Body(loop.Body);
+                        Call("End");
+                        break;
+                    case TemplateFieldName:
+                        Call("FieldName");
+                        break;
+                    case TemplateFieldType:
+                        Call("FieldType");
+                        break;
+                    case TemplateElementType:
+                        Call("ElementType");
+                        break;
+                    case TemplateRuleCode code:
+                        Call("RuleCode", ConstString.Create(code.Side), ConstString.Create(code.Expression));
+                        break;
+                    case TemplateValue:
+                        Call("Value");
+                        break;
+                }
+            }
+        }
+
+        Text("Name", model.Name);
+        Call("Kinds", ConstInt.CreateI((int)KindsOf(mixin)));
+
+        foreach (var parameter in model.Parameters)
+        {
+            Call("Parameter", ConstString.Create(parameter.Name), ConstString.Create(parameter.Type),
+                ConstString.Create(MixinTemplateRenderer.Render(parameter.Default)));
+        }
+
+        foreach (var requirement in model.Requirements)
+            Text("Requires", requirement);
+
+        foreach (var implementation in model.Implementations)
+            Text("Implements", implementation);
+
+        foreach (var annotation in model.Annotations)
+            Text("Annotation", annotation);
+
+        foreach (var member in model.Members)
+        {
+            Call("Member", ConstInt.CreateI((int)KindOf(member.Kind)));
+            Body(member.Body);
+        }
+
+        // A rule is the code a `$code` placeholder needs; the block itself never becomes a member.
+        foreach (var rule in model.Rules)
+        {
+            Call("Rule", ConstString.Create(rule.Side), ConstString.Create(string.Join(", ", rule.Types)));
+            Body(rule.Code);
+            Call("End");
+        }
+
+        ir.CreateReturn(ir.CreateCallVirt(builderType.FindMethod("Build"), [ir.CreateLoad(template)]));
+
+        describe.ILBody = ILGenerator.GenerateCode(describe.Body);
+    }
+
+    // `for` names the kinds as keywords; without it a mixin fits every kind.
+    public static MixinKinds KindsOf(MixinDeclaration mixin)
+    {
+        if (mixin.TargetKinds.Count == 0)
+            return MixinKinds.Any;
+
+        var kinds = MixinKinds.None;
+        foreach (var kind in mixin.TargetKinds)
+            kinds |= MixinKindNames.Parse(kind);
+
+        return kinds == MixinKinds.None ? MixinKinds.Any : kinds;
+    }
+
+    private static MixinMemberKind KindOf(string kind) => kind switch
+    {
+        nameof(MixinMemberKindName.Field) => MixinMemberKind.Field,
+        nameof(MixinMemberKindName.Property) => MixinMemberKind.Property,
+        nameof(MixinMemberKindName.Function) => MixinMemberKind.Function,
+        nameof(MixinMemberKindName.Indexer) => MixinMemberKind.Indexer,
+        nameof(MixinMemberKindName.Implementation) => MixinMemberKind.Implementation,
+        _ => MixinMemberKind.Other
+    };
+}

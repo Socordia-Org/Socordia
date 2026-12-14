@@ -1,0 +1,10 @@
+// A consumer of the mixin library: the mixins are not part of this source, so they can only be applied from the
+// templates the library's types carry.
+
+public class Pipe includes Shout, Summary
+{
+    let X: i32;
+    let Name: string;
+}
+
+func main() { }
