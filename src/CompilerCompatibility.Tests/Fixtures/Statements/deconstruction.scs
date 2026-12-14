@@ -1,0 +1,67 @@
+// `let (x, y) = p;` takes the field values the Deconstruct mixin hands out, in declaration order.
+
+public struct Point includes Deconstruct
+{
+    let X: i32;
+    let Y: i32;
+}
+
+public class Person includes Deconstruct
+{
+    let Name: string;
+    let Age: i32;
+}
+
+func destructPoint() -> i32
+{
+    let point = Point::new(3, 4);
+    let (x, y) = point;
+
+    return x * 10 + y;
+}
+
+// The instance is a temporary, so it is copied into a local whose address the call takes.
+func destructTemporary() -> i32
+{
+    let (x, y) = Point::new(7, 8);
+
+    return x * 10 + y;
+}
+
+func destructPerson() -> string
+{
+    let person = Person::new("Ada", 36);
+    let (name, age) = person;
+
+    return name;
+}
+
+func destructAge() -> i32
+{
+    let person = Person::new("Ada", 36);
+    let (name, age) = person;
+
+    return age;
+}
+
+// `mut` makes the names assignable, like a plain `let mut`.
+func destructMutable() -> i32
+{
+    let point = Point::new(1, 2);
+    let mut (x, y) = point;
+
+    x = x + 10;
+
+    return x * 10 + y;
+}
+
+// A second instance with other fields: the values have to come from it, not from a shared or default one.
+func destructOther() -> i32
+{
+    let point = Point::new(5, 6);
+    let (x, y) = point;
+
+    return x * 10 + y;
+}
+
+func main() { }

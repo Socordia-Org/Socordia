@@ -1,0 +1,99 @@
+using System.Reflection;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+// `let (x, y) = p;` declares one name per field value the Deconstruct mixin hands out, in declaration order - the
+// counterpart of C#'s `var (x, y) = p;`.
+public class DeconstructionTests
+{
+    private static readonly string Mixin =
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Mixins", "Deconstruct.scs");
+
+    private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(
+        CompilerRunner.CompileWith([
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "deconstruction.scs"),
+            Mixin
+        ], "--root-namespace", "DeconstructionTestOut")));
+
+    private static object? Call(string name) =>
+        Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+            .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null);
+
+    private static string Source(string text)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    [Fact]
+    public void Deconstruction_HandsOutTheFieldValues()
+    {
+        Assert.Equal(34, Call("destructPoint"));
+        Assert.Equal(56, Call("destructOther"));
+    }
+
+    // The instance is a temporary, so it has to be kept alive for the call that reads its fields.
+    [Fact]
+    public void Deconstruction_TakesTheValueOfATemporary()
+    {
+        Assert.Equal(78, Call("destructTemporary"));
+    }
+
+    // Every field keeps its type: a string stays a string and an i32 stays an i32.
+    [Fact]
+    public void Deconstruction_HandsOutFieldsOfEveryType()
+    {
+        Assert.Equal("Ada", Call("destructPerson"));
+        Assert.Equal(36, Call("destructAge"));
+    }
+
+    [Fact]
+    public void Deconstruction_MutableNamesAreAssignable()
+    {
+        Assert.Equal(112, Call("destructMutable"));
+    }
+
+    // Without the mixin there is no method to call, so the declaration is reported instead of reading a default value.
+    [Fact]
+    public void Deconstruction_OfATypeWithoutTheMixin_IsReported()
+    {
+        var program = Source("""
+            public struct P { let X: i32; let Y: i32; }
+            func main() { let p = P::new(1, 2); let (x, y) = p; }
+            """);
+
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([program]));
+
+        Assert.Contains("has no Deconstruct with 2 out parameters", error.Message);
+    }
+
+    [Fact]
+    public void Deconstruction_WithMoreNamesThanFields_IsReported()
+    {
+        var program = Source("""
+            public struct P includes Deconstruct { let X: i32; let Y: i32; }
+            func main() { let p = P::new(1, 2); let (x, y, z) = p; }
+            """);
+
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([program, Mixin]));
+
+        Assert.Contains("has no Deconstruct with 3 out parameters", error.Message);
+    }
+
+    // The names are declared like plain `let` ones, so assigning to them is what an immutable variable always reports.
+    [Fact]
+    public void Deconstruction_NamesAreImmutableByDefault()
+    {
+        var program = Source("""
+            public struct P includes Deconstruct { let X: i32; let Y: i32; }
+            func main() { let p = P::new(1, 2); let (x, y) = p; x = 5; }
+            """);
+
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([program, Mixin]));
+
+        Assert.Contains("Variable 'x' is not mutable", error.Message);
+    }
+}

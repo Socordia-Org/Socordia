@@ -1,0 +1,139 @@
+using Cilica.AsmIO;
+using Cilica.IR;
+using MrKWatkins.Ast.Listening;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Statements;
+using SocordiaC.Compilation.Scoping;
+using SocordiaC.Compilation.Scoping.Items;
+using System.Reflection;
+
+namespace SocordiaC.Compilation.Listeners.Body;
+
+// `let (x, y) = p;` declares one variable per name and calls `Deconstruct` on the instance, which fills them through
+// its `out` parameters in declaration order - the counterpart of C#'s `var (x, y) = p;`. The mixin brings the method,
+// so a type has to include it.
+public class DeconstructionListener : Listener<BodyCompilation, AstNode, DeconstructionStatement>
+{
+    protected override void ListenToNode(BodyCompilation context, DeconstructionStatement node)
+    {
+        if (node.Initializer is EmptyNode)
+        {
+            node.AddError("A destructuring declaration needs an initializer");
+            return;
+        }
+
+        var value = Utils.CreateValue(node.Initializer, context);
+
+        if (value is Instruction { Block: null } instruction)
+        {
+            context.Builder.Emit(instruction);
+        }
+
+        var type = value.ResultType as TypeDef ?? Utils.ImportRuntimeType(value.ResultType, context);
+
+        if (type is null)
+        {
+            node.AddError($"A value of type '{value.ResultType.Name}' cannot be destructured");
+            return;
+        }
+
+        var method = FindDeconstruct(type, node.Names.Count);
+
+        if (method is null)
+        {
+            node.AddError(
+                $"'{type.Name}' has no Deconstruct with {node.Names.Count} out parameters; include the Deconstruct mixin");
+            return;
+        }
+
+        var instance = InstanceOf(context, node, type, value);
+
+        var targets = DeclareTargets(context, node, method);
+
+        if (targets is null)
+        {
+            return;
+        }
+
+        // A member of an interface has no body, so the call goes through the runtime type; a virtual member of a class
+        // has to reach the override. Everything else keeps the direct call.
+        var dispatched = type.IsInterface
+            || (!type.IsValueType && method.Attribs.HasFlag(MethodAttributes.Virtual));
+
+        var converted = Utils.ConvertArguments(method, targets, 1, context);
+
+        var call = dispatched
+            ? context.Builder.CreateCallVirt(method, [instance, .. converted])
+            : context.Builder.CreateCall(method, [instance, .. converted]);
+
+        if (call is Instruction { Block: null } emitted)
+        {
+            context.Builder.Emit(emitted);
+        }
+    }
+
+    // The method that hands out as many values as the declaration has names. Each of them is an `out` parameter, so
+    // the call fills the variables instead of returning a value.
+    private static MethodDesc? FindDeconstruct(TypeDesc type, int count) =>
+        type.Methods.FirstOrDefault(method => method.Name == "Deconstruct"
+            && !method.IsStatic
+            && !method.IsConstructor
+            && method.ParamSig.Count == count + 1
+            && method.ParamSig.Skip(1).All(parameter => parameter.Type is ByrefType));
+
+    // A member of a struct takes a pointer to the value. A variable provides it directly; any other value is copied
+    // into a local the call can take the pointer of.
+    private static Value InstanceOf(BodyCompilation context, DeconstructionStatement node, TypeDesc type, Value value)
+    {
+        if (!type.IsValueType)
+        {
+            return value;
+        }
+
+        if (node.Initializer is Identifier receiver
+            && context.Scope.TryGet<ScopeItem>(receiver.Name, out var item)
+            && item is VariableScopeItem variable)
+        {
+            return variable.Slot;
+        }
+
+        var storage = context.Method.Body!.CreateVar(type, Utils.GenerateIdentifier());
+        context.Builder.CreateStore(storage, value);
+
+        return storage;
+    }
+
+    // One variable per name, of the type the matching `out` parameter hands out. The call fills them, so no value is
+    // stored here. Null when a name is already declared.
+    private static Value[]? DeclareTargets(BodyCompilation context, DeconstructionStatement node, MethodDesc method)
+    {
+        List<Value> targets = [];
+
+        foreach (var (name, parameter) in node.Names.Zip(method.ParamSig.Skip(1)))
+        {
+            var type = ((ByrefType)parameter.Type).ElemType;
+            var slot = context.Method.Body!.CreateVar(type, name.Name);
+
+            if (!context.Scope.Add(new VariableScopeItem { Slot = slot, Name = name.Name, IsMutable = node.IsMutable }))
+            {
+                node.AddError($"The name '{name.Name}' is already declared");
+                return null;
+            }
+
+            // The address of the variable is what an `out` parameter takes; a load gives it, and has to be attached to
+            // the block the way a plain call attaches the loads of its arguments.
+            var load = context.Builder.CreateLoad(slot);
+
+            if (load is Instruction { Block: null } instruction)
+            {
+                context.Builder.Emit(instruction);
+            }
+
+            targets.Add(load);
+        }
+
+        return [.. targets];
+    }
+
+    protected override bool ShouldListenToChildren(BodyCompilation context, DeconstructionStatement node) => false;
+}

@@ -3,6 +3,10 @@ module Socordia.Base.Mixins;
 // `includes Deconstruct` adds `Deconstruct`, which hands every field to the caller through `out` parameters, in
 // declaration order - the counterpart of C#'s deconstruction:
 //
+//   let (x, y) = point;
+//
+// That declaration is the shorthand for one name per field. Written out, it calls the method itself:
+//
 //   let mut x = 0;
 //   let mut y = 0;
 //   point.Deconstruct(x, y);

@@ -290,7 +290,7 @@ internal sealed class TemplateInstantiator
 
     private void RenameTemplateLocals(Block template)
     {
-        var declared = new List<VariableStatement>();
+        var declared = new List<string>();
         CollectTemplateLocals(template, declared);
         if (declared.Count == 0)
         {
@@ -298,18 +298,18 @@ internal sealed class TemplateInstantiator
         }
 
         var renames = new Dictionary<string, string>();
-        foreach (var local in declared)
+        foreach (var name in declared)
         {
-            if (!renames.ContainsKey(local.Name))
+            if (!renames.ContainsKey(name))
             {
-                renames[local.Name] = FreshName(local.Name);
+                renames[name] = FreshName(name);
             }
         }
 
         RenameReferences(template, renames);
     }
 
-    private static void CollectTemplateLocals(AstNode node, List<VariableStatement> found)
+    private static void CollectTemplateLocals(AstNode node, List<string> found)
     {
         foreach (var child in node.Children)
         {
@@ -318,9 +318,16 @@ internal sealed class TemplateInstantiator
                 continue;
             }
 
-            if (child is VariableStatement local)
+            switch (child)
             {
-                found.Add(local);
+                case VariableStatement local:
+                    found.Add(local.Name);
+                    break;
+
+                // A destructuring declaration declares every name it lists, so they are renamed like plain locals.
+                case DeconstructionStatement deconstruction:
+                    found.AddRange(deconstruction.Names.Select(name => name.Name));
+                    break;
             }
 
             CollectTemplateLocals(child, found);

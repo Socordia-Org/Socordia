@@ -18,6 +18,7 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     public static readonly CompositeListener<BodyCompilation, AstNode> Listener =
         CompositeListener<BodyCompilation, AstNode>.Build()
             .With(new VariableDeclarationListener())
+            .With(new DeconstructionListener())
             .With(new BlockStatementListener())
             .With(new CallExpressionListener(true))
             .With(new TypedMacroListener())

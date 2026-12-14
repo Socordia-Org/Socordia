@@ -20,6 +20,14 @@ public class VariableStatementParser : IParsePoint
             iterator.NextToken();
         }
 
+        // A statement declares several names at once; a global or a field has one name, so the form is reported here
+        // and read to the end to keep the rest of the declaration intact.
+        if (iterator.IsMatch(TokenType.OpenParen))
+        {
+            parser.AddError("A destructuring declaration is only allowed in a function body");
+            return DeconstructionStatementParser.Parse(iterator, parser);
+        }
+
         var nameToken = ParsingHelpers.Name(iterator);
 
         if (iterator.Current.Type == TokenType.Colon)
