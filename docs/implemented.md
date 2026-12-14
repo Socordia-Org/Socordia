@@ -669,3 +669,24 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   402 + 162 + 121 grün.
 - **Doku:** `docs/adr/0004-prefixed-unit-names.md` (neu), `learn/the-basics/data-1/unit-types.md` (Abschnitt
   „Prefix units“).
+## Zusammengesetzte Units aus einer Multiplikation (#231, aus [ROADMAP.md](./ROADMAP.md))
+
+- **Verhalten:** `a * b` mit zwei Units ergibt die zusammengesetzte Unit, die ihre Namen bauen. `m * m` ist
+  `M_Times_M` — derselbe Typ, den das Literal `12<m*m>` und die Signatur `unit m*m` bezeichnen. Der Rohwert der beiden
+  Operanden wird multipliziert und in den neuen Typ verpackt.
+- **Umsetzung:** `Utils.CreateBinaryValues` ruft für `*` mit zwei Unit-Operanden
+  `CompositeUnitCollector.Compose` (`CompositeUnitCollector.cs`); `Utils.CreateUnitProduct` lädt beide `value__`,
+  multipliziert sie und ruft den Konstruktor des Ziels. Der Name entsteht aus den *geschriebenen* Unit-Namen
+  (`Name`-Feld des Typs), damit `m * kW` und `12<m*kW>` denselben Typ `M_Times_KW` ergeben.
+- **Kein Vereinfachen:** `m * m` wird nicht zu `m²` und `m * cm` nicht umgerechnet; das Produkt heißt `M_Times_Cm`.
+  Eine Vereinfachung bräuchte Fachwissen über Produkte und wäre aus dem Namen nicht mehr ablesbar.
+- **Reihenfolge:** Fehlt der Typ, legt der Körper ihn beim Kompilieren an. Das ist deterministisch, weil der Name allein
+  aus den beiden Operanden folgt und der nächste Aufruf ihn über `FindType` findet.
+- **Offen:** Die **Division** zweier Units (`a / b`) bildet weiterhin keinen `_Per_`-Typ; der Parser kennt die
+  Schreibweise (`km/h`), die Semantik (Kürzen, Umrechnen) ist nicht entschieden. Das Produkt hat außerdem keine Regeln:
+  `1<m*m> + 1<cm²>` bleibt ein Fehler, weil die Namen verschieden sind.
+- **Tests:** `FeatureTests.MultiplyingTwoUnits_ComposesTheResultType` — 2 m · 3 m = 6 `M_Times_M`, 2 m · 5 s = 10
+  `M_Times_S`, und `unit m*m` in der Signatur ist derselbe Typ. Fixture `Fixtures/Features/unit-multiply.scs`; der
+  frühere Fehlerfall `Fixtures/Errors/unit-multiply-units.scs` und sein Test sind entfernt. Suiten 403 + 162 + 121 grün.
+- **Doku:** `docs/adr/0005-composed-units.md` (neu), `learn/the-basics/data-1/unit-types.md` (Abschnitt „Composite
+  units“).

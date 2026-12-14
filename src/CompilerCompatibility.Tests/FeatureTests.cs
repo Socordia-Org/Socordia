@@ -384,13 +384,26 @@ public class FeatureTests
         Assert.Equal(100.0, raw);
     }
 
-    // Two units have no defined product unit, so multiplying them is a compiler error.
+    // Two units multiply into the composite unit their names build, which is the same type a literal `m*m` names.
     [Fact]
-    public void MultiplyingTwoUnits_IsCompilerError()
+    public void MultiplyingTwoUnits_ComposesTheResultType()
     {
-        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unit-multiply-units.scs");
-        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
-        Assert.Contains("Cannot multiply two units", ex.Message);
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit-multiply.scs")));
+        var globals = FindType(asm, "Globals");
+
+        double RawOf(Type unit, string method) => (double)unit
+            .GetField("value__", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
+            .GetValue(globals.GetMethod(method)!.Invoke(null, null))!;
+
+        var area = FindType(asm, "M_Times_M");
+        Assert.Equal(6.0, RawOf(area, "areaOfTwoByThree"), 10);
+
+        var speed = FindType(asm, "M_Times_S");
+        Assert.Equal(10.0, RawOf(speed, "fromLiterals"), 10);
+
+        // The declared `unit m*m` in the signature is that same type, not a second one.
+        Assert.Equal(area, globals.GetMethod("areaOfTwoByThree")!.ReturnType);
     }
 
     // A unit name may carry a superscript, and the type that carries it keeps an ASCII name, so another language can

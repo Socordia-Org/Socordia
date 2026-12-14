@@ -1,8 +1,11 @@
+using Cilica.AsmIO;
 using MrKWatkins.Ast;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Parsing;
+using Socordia.Compilation;
 
 namespace SocordiaC.Compilation;
 
@@ -41,4 +44,35 @@ public static class CompositeUnitCollector
     }
 
     private static bool IsComposite(string name) => name.Contains("_Per_") || name.Contains("_Times_");
+
+    // The type two units compose into when they are multiplied: `m * m` is `M_Times_M`, the name a literal `m*m` builds.
+    // The product and a declared `unit m*m of f64;` are therefore the same type. A type that no source names is created
+    // here; the name follows from the two operands alone, so the order in which the bodies are compiled does not matter.
+    public static TypeDef Compose(Driver context, AstNode origin, TypeDef left, TypeDef right)
+    {
+        var name = ParsingUtils.CompositeUnitName([WrittenName(left), WrittenName(right)], ["*"]);
+        var module = context.Compilation.Module;
+        var ns = Utils.DocumentNamespaceOf(context, origin);
+
+        var type = module.FindType(ns, name)
+                   ?? module.TypeDefs.FirstOrDefault(candidate => candidate.Name == name);
+        if (type is not null)
+        {
+            return type;
+        }
+
+        type = UnitTypeFactory.Create(context, ns, name, name, new SimpleTypeName(RawType));
+        type.AddCompilerGeneratedAttribute(context.Compilation);
+
+        return type;
+    }
+
+    // The unit as it is written, which is what a composite name is built from: the type `M` is the unit `m` and
+    // `KiloWatt` is `kW`, so `m * kW` builds the same name as the literal `m*kW`.
+    private static string WrittenName(TypeDef unit)
+    {
+        var name = unit.Fields.FirstOrDefault(field => field.IsStatic && field.Name == "Name")?.DefaultValue;
+
+        return name as string ?? unit.Name;
+    }
 }

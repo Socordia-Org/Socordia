@@ -1,0 +1,16 @@
+// Two units multiply into the composite unit their names build: `m * m` is `M_Times_M`, the same type a literal
+// `12<m*m>` names. The raw values are multiplied; the result is not simplified, so `m * m` is not `m²`.
+unit m of f64;
+unit s of f64;
+
+func areaOfTwoByThree(): unit m*m
+{
+    let a: unit m = 2<m>;
+    let b: unit m = 3<m>;
+    return a * b;
+}
+
+func fromLiterals(): unit m*s
+{
+    return 2<m> * 5<s>;
+}

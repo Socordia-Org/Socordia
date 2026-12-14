@@ -665,6 +665,25 @@ public partial class Utils
         return compilation.Builder.CreateNewObj(ctor, number);
     }
 
+    // Multiplies the raw values of two units and wraps the product in the composite unit they compose into.
+    private static Value CreateUnitProduct(TypeDef composed, Value left, Value right, BodyCompilation compilation)
+    {
+        var target = composed.Fields.Single(field => field.Name == "value__");
+
+        // A composite is backed by f64, so a family declared with another number is converted to it first.
+        Value RawOf(Value unit)
+        {
+            var field = ((TypeDef)unit.ResultType).Fields.Single(candidate => candidate.Name == "value__");
+            var raw = compilation.Builder.CreateFieldLoad(field, unit);
+
+            return raw.ResultType.Kind == target.Type.Kind ? raw : compilation.Builder.Emit(new ConvertInst(raw, target.Type));
+        }
+
+        var product = compilation.Builder.CreateMul(RawOf(left), RawOf(right));
+
+        return compilation.Builder.CreateNewObj(composed.FindMethod(".ctor"), product);
+    }
+
     // A literal such as 12<km/h>: the number becomes the raw value of the unit type named by the literal.
     private static Value CreateUnitLiteral(UnitLiteral literal, BodyCompilation compilation)
     {
@@ -777,13 +796,14 @@ public partial class Utils
             return ConstInt.Create(PrimType.Bool, (binary.Operator == "==") == equal ? 1 : 0);
         }
 
-        // Multiplying two units has no defined result unit (m * dm is an area, not m or dm). Reject it instead
-        // of guessing; the result type can be named with `as` once a rule exists.
+        // Two units multiply into the composite unit their names build: `m * m` is `M_Times_M`. The raw values are
+        // multiplied, and no simplification is applied (`m * m` is not `m²`).
         if (binary.Operator == "*" && left.ResultType is TypeDef productLeft && productLeft.IsUnitType()
             && right.ResultType is TypeDef productRight && productRight.IsUnitType())
         {
-            binary.AddError($"Cannot multiply two units ('{productLeft.Name}' and '{productRight.Name}'); the result unit is not defined");
-            return left;
+            var composed = CompositeUnitCollector.Compose(compilation.Driver, binary, productLeft, productRight);
+
+            return CreateUnitProduct(composed, left, right, compilation);
         }
 
         // Different units combine only through a conversion rule from the right unit to the left one.

@@ -83,8 +83,12 @@ Umgesetzt, jeweils mit Test belegt:
 - **Rechnen innerhalb einer Unit:** `+`/`-` zwischen gleichen Units arbeiten auf dem Rohwert
   (`SameUnitAddition_AddsRawValues`), `unit * Zahl` skaliert ihn (`UnitScalarMultiplication_ScalesRawValue`).
 - **Cast:** `<ausdruck> as unit <einheit>` (`CastExpression_ConvertsToNamedUnit`).
-- **Grenzen der Unit:** `unit * unit` ist ein Fehler (`MultiplyingTwoUnits_IsCompilerError`); ein Offset über die
-  Grenzen ebenfalls (`UnitBounds_AreReported`, `UnitOffset_WithNumber_KeepsUnit`).
+- **Zusammengesetzte Units aus einer Operation:** `a * b` mit zwei Units ergibt die zusammengesetzte Unit, die die
+  Namen bauen: `m * m` ist `M_Times_M`, derselbe Typ wie das Literal `12<m*m>`
+  (`MultiplyingTwoUnits_ComposesTheResultType`). Details in
+  [implemented.md](./implemented.md#zusammengesetzte-units-aus-einer-multiplikation-231-aus-roadmapmd).
+- **Grenzen der Unit:** ein Offset über die Grenzen ist ein Fehler (`UnitBounds_AreReported`,
+  `UnitOffset_WithNumber_KeepsUnit`).
 - **Bibliotheksgrenze:** Regeln einer referenzierten Bibliothek gelten im Konsumenten
   (`ConversionRuleFromReferencedLibrary_IsUsedByConsumer`, `MassAndTimeRules_FromReferencedLibrary_AreUsedByConsumer`).
 - **Parameter:** `func measure(x: unit cm) -> none { }` kompiliert; der frühere `NullReferenceException` bei
@@ -95,8 +99,9 @@ Offen:
 - **Mehrdeutige Pfade sind noch kein Fehler.** Bei gleich langen Wegen gewinnt der erste; ADR 0003 (Folge 6) verlangt
   einen Fehler. Es gibt dafür keinen Test.
 - **Casts zwischen Unit und Nicht-Unit** sind nicht möglich: `1 as unit m` meldet „Cannot cast 'Int32' to 'M'“.
-- **Zusammengesetzte Units (`km/h`):** Parser und Namensbildung stehen (`ParsingUtils.CompositeUnitName`,
-  `CompositeUnitCollector`), aber weder Fixture noch Test noch ein Nachweis, dass die Codegenerierung dafür läuft.
+- **Zusammengesetzte Units (`km/h`):** Literal, Typ und Multiplikation laufen (`ParsingUtils.CompositeUnitName`,
+  `CompositeUnitCollector`, `MultiplyingTwoUnits_ComposesTheResultType`). Offen bleibt die **Division** zweier Units
+  (`a / b`): sie bildet noch keinen `_Per_`-Typ, obwohl der Parser die Schreibweise schon kennt.
 - **Genauigkeit:** `double` oder `decimal` ist nicht entschieden; `decimal` steht seit #220 als primitiver Typ bereit.
 
 Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)): Regeln sind transitiv und beliebige Funktionen,
