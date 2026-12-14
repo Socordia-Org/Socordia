@@ -1,5 +1,18 @@
 # Hinweise für Beiträge (auch für KI-Agenten)
 
+## Ein Issue abschließen
+
+Ein Issue gilt erst als abgeschlossen, wenn alle drei Schritte zusammen erledigt sind:
+
+1. **In der Roadmap abhaken** (`docs/ROADMAP.md`).
+2. **Nach `docs/implemented.md` verschieben:** den kompletten Block aus der Roadmap entfernen und dort unter
+   „Phase 4 – Umgesetzte Sprachkonstrukte" (bzw. den passenden Abschnitt) mit Beleg — Test, Datei, offene Grenzen —
+   ablegen. Die Roadmap führt nur noch offene Arbeit und enthält deshalb keine `[x]`-Punkte.
+3. **Das Issue auf GitHub schließen**, mit einem Kommentar, der die Umsetzung belegt (Commit, Tests, Grenzen).
+
+Nur „Code fertig" ist nicht abgeschlossen: bleibt einer der drei Schritte offen, sind Roadmap und Issue-Tracker
+widersprüchlich.
+
 ## C#-Stil
 
 - **Immer Collection-Expressions statt `ToArray()`.** `x.ToArray()` wird zu `[.. x]`, `seq.Select(f).ToArray()`
