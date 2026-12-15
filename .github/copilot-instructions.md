@@ -24,6 +24,9 @@ widersprüchlich.
 
 ## Sprache Socordia
 
+- **Completion mitdenken:** Wird ein neues Sprachfeature implementiert (Syntax, Schlüsselwort, Deklaration,
+  Typform), prüfen, ob die Completion im LSP (`VSCode-Extension/LSP`) erweitert werden muss: passt der neue Kontext
+  in den `CaretContextResolver`, werden die richtigen Elemente vorgeschlagen und gefiltert?
 - **Begriff: .NET/C# *Attribute* heißen in Socordia *Annotations*.** In Code, Tests, AST und Doku immer
   „Annotation" schreiben, nie „Attribut" — auch wenn damit `System.Attribute` gemeint ist.
   - Syntax: `@Name` bzw. `@Name(argumente)`, zum Beispiel `@Serializable`. **Nicht** die C#-Form `[Name]`.
