@@ -152,9 +152,11 @@ public class Driver
     }
 
     // Version.Parse("1.0") leaves Build and Revision at -1, which is written as 65535.
+    // GitVersion passes a SemVer string such as "1.0.75--no-branch-.1"; only the numeric core is kept.
     private static Version ToFullVersion(string version)
     {
-        var parsed = Version.Parse(version);
+        var core = version.Split(['-', '+'], 2)[0];
+        var parsed = Version.Parse(core);
         return new Version(parsed.Major, parsed.Minor, Math.Max(parsed.Build, 0), Math.Max(parsed.Revision, 0));
     }
 

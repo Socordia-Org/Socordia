@@ -6,6 +6,10 @@ on:
     - "sdk-v[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
 
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
   sdk:
     name: Socordia SDK
@@ -40,22 +44,25 @@ jobs:
           --source https://api.nuget.org/v3/index.json
         dotnet build src/Socordia.Base/Socordia.Base.scsproj --configuration Release --no-restore
 
+    - name: Sign in to NuGet with Trusted Publishing
+      id: nuget_login
+      uses: NuGet/login@v1
+      with:
+        user: furesoft
+
     - name: Publish SDK package
       shell: bash
       env:
-        NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
       run: |
+        set -euo pipefail
         for package in artifacts/packages/Socordia.Sdk.*.nupkg; do
           case "$package" in
             *.symbols.nupkg) continue ;;
           esac
 
-          if [ -n "$NUGET_API_KEY" ]; then
-            dotnet nuget push "$package" \
-              --source https://api.nuget.org/v3/index.json \
-              --api-key "$NUGET_API_KEY" \
-              --skip-duplicate
-          else
-            echo "NUGET_API_KEY is not set; skipping the push of $package."
-          fi
+          dotnet nuget push "$package" \
+            --source https://api.nuget.org/v3/index.json \
+            --api-key "$NUGET_API_KEY" \
+            --skip-duplicate
         done
