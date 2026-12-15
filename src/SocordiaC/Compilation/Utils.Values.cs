@@ -489,6 +489,7 @@ public partial class Utils
             BinaryOperatorExpression binary => CreateBinary(binary, compilation, expected),
             Identifier id => ConvertIdentifier(id, compilation, shouldLoad),
             SuperExpression super => CreateSuper(super, compilation),
+            SelfExpression selfExpression => CreateSelf(selfExpression, compilation),
             // `none` has no value; only a none-returning function may return it.
             NoneLiteral => new Undef(PrimType.Void),
             CastExpression cast => CreateCast(cast, compilation),
@@ -565,6 +566,17 @@ public partial class Utils
         {
             var baseType = BaseTypeForSuper(superExpression, compilation, reportError: false);
             return baseType is null ? PrimType.Void : baseType;
+        }
+
+        if (expression is SelfExpression)
+        {
+            if (compilation.Method.IsStatic)
+            {
+                return PrimType.Void;
+            }
+
+            var receiver = compilation.Method.Body!.Args[0];
+            return receiver.ResultType is ByrefType byRef ? byRef.ElemType : receiver.ResultType;
         }
 
         if (expression is Identifier id && compilation.Scope.TryGet<ScopeItem>(id.Name, out var item))
@@ -1214,6 +1226,18 @@ public partial class Utils
     // instance of its own, so it has none either.
     internal static Value? StorageOf(AstNode node, BodyCompilation compilation)
     {
+        if (node is SelfExpression)
+        {
+            if (compilation.Method.IsStatic || compilation.Method.Body is null
+                || compilation.Method.Body.Args.Length == 0)
+            {
+                return null;
+            }
+
+            var receiver = compilation.Method.Body.Args[0];
+            return receiver.ResultType is ByrefType ? receiver : null;
+        }
+
         if (node is not Identifier name || !compilation.Scope.TryGet<ScopeItem>(name.Name, out var item))
         {
             return null;
@@ -1246,6 +1270,17 @@ public partial class Utils
     {
         node.AddError("'super' can only be used to access a member of the base class");
         return new Undef(PrimType.Void);
+    }
+
+    private static Value CreateSelf(SelfExpression self, BodyCompilation compilation)
+    {
+        if (compilation.Method.IsStatic)
+        {
+            self.AddError("'self' can only be used in an instance member");
+            return new Undef(PrimType.Void);
+        }
+
+        return compilation.Method.Body!.Args[0];
     }
 
     // The base class of the type whose member is being compiled, or null when `super` is not available there.
@@ -1330,9 +1365,16 @@ public partial class Utils
         TypeDesc? type = lookupType;
         if (type is null)
         {
-            type = instance.ResultType is TypeDefOrSpec
-                ? instance.ResultType
-                : ImportRuntimeType(instance.ResultType, compilation);
+            if (instance.ResultType is ByrefType byRef)
+            {
+                type = byRef.ElemType;
+            }
+            else
+            {
+                type = instance.ResultType is TypeDefOrSpec
+                    ? instance.ResultType
+                    : ImportRuntimeType(instance.ResultType, compilation);
+            }
         }
 
         if (type is null)
@@ -1342,7 +1384,7 @@ public partial class Utils
         }
 
         // A member of a value type is reached through a pointer to the value, so the receiver is not a copy of it.
-        if (type.IsValueType)
+        if (type.IsValueType && instance.ResultType is not ByrefType)
         {
             instance = ReceiverStorage(instance, binary.Left, compilation);
         }

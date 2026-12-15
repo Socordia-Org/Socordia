@@ -32,6 +32,6 @@ widersprüchlich.
   - In den Metadaten der Ausgabe landet daraus das .NET-Attribut `<Name>Attribute` (`@Serializable` →
     `SerializableAttribute`).
 - Lokale Variablen beginnen mit `let`, nicht mit `var`.
-- Es gibt kein `this.`; ein Parameter verdeckt ein gleichnamiges Feld des Typs.
+- Die aktuelle Instanz heißt `self` (wie `this` in C#); ein Parameter verdeckt ein gleichnamiges Feld des Typs.
 - Ein Programm nutzt die freien Funktionen einer Bibliothek über `--reference-namespace <NS>`; der
   Assembly-Name der Ausgabe ist der `--root-namespace` (sonst `Socordia.Output`).

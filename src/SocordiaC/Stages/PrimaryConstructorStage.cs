@@ -48,9 +48,9 @@ public sealed class PrimaryConstructorStage : IHandler<Driver, Driver>
 
             if (field is not null)
             {
-                // A parameter that names a field would store into itself: inside the constructor the parameter hides
-                // the field, and the language has no `this.` to reach past it. Say so instead of emitting a store that
-                // overwrites the argument.
+                // A parameter that names a field would store into itself: inside the generated constructor the
+                // parameter hides the field, so a direct store would overwrite the argument. Say so instead of
+                // emitting such a store.
                 type.AddError($"Primary constructor parameter '{parameter.Name}' clashes with a field of '{type.Name}'");
                 continue;
             }

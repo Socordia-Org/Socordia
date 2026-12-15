@@ -324,9 +324,19 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
 
         // A primitive carries the members of its runtime type, so `value.ToString()` is the `ToString` of `System.Int32`.
         // A generic type is a `TypeSpec`, which is a `TypeDefOrSpec` and carries its instantiated members itself.
-        var type = instance.ResultType is TypeDefOrSpec
-            ? instance.ResultType
-            : Utils.ImportRuntimeType(instance.ResultType, context);
+        TypeDesc? type;
+        if (instance.ResultType is ByrefType byRef)
+        {
+            type = byRef.ElemType is TypeDefOrSpec byRefType
+                ? byRefType
+                : Utils.ImportRuntimeType(byRef.ElemType, context);
+        }
+        else
+        {
+            type = instance.ResultType is TypeDefOrSpec
+                ? instance.ResultType
+                : Utils.ImportRuntimeType(instance.ResultType, context);
+        }
 
         if (type is null)
         {
@@ -355,13 +365,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
         // pointer directly; everything else is a copy, so it is written into a local the call can take the pointer of.
         if (type.IsValueType)
         {
-            var storage = access.Left is Identifier receiver
-                          && context.Scope.TryGet<ScopeItem>(receiver.Name, out var item)
-                          && item is VariableScopeItem variable
-                ? variable.Slot
-                : Spill(context, type, instance);
-
-            instance = storage;
+            instance = Utils.StorageOf(access.Left, context) ?? Spill(context, type, instance);
         }
 
         // A member of an interface has no body, so the call is always dispatched on the runtime type and the IR rejects

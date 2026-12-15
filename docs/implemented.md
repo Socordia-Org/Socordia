@@ -275,8 +275,8 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
   - Eine frühere Notiz behauptete hier, `a + b` sei end-to-end geprüft; das war falsch und ist korrigiert. Zwei Fehler dabei behoben: eine Deklaration mit falscher Stelligkeit ließ den Compiler mit „Index was outside the bounds of the array" abstürzen (jetzt `No operator '+' for 'Box' and 'Box'`, `OperatorWithTheWrongNumberOfOperands_IsReported`), und ein Ausdruck ohne passenden Operator landete als ungültiges `BinaryInst` in der IR-Prüfung.
 - [x] #210 generate Deconstruct for classes/structs
   - Als Mixin `Deconstruct` in `Socordia.Base.Mixins`: `includes Deconstruct` erzeugt `func Deconstruct(out __X: i32, …)`
-    mit einem `out`-Parameter je Feld, gefüllt aus den Feldern der Instanz. Die Namen tragen `__`, weil ein Parameter
-    das gleichnamige Feld verdeckt und es kein `this.` gibt.
+    mit einem `out`-Parameter je Feld, gefüllt aus den Feldern der Instanz. Die Namen tragen `__`, damit die erzeugten
+    Parameternamen nicht mit den Feldern kollidieren.
   - Umgesetzt ist auch die Zerlegungssyntax `let (x, y) = p;`: sie ruft `Deconstruct` des Typs auf, ein Name je
     out-Parameter, in Deklarationsreihenfolge (`DeconstructionTests`). Zu viele Namen, ein unveränderlicher Name oder
     ein Typ ohne den Mixin werden gemeldet.
@@ -516,7 +516,7 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 
 - [x] **Ein Primärkonstruktor wird hinter dem Typnamen geschrieben**, wie in C#: `class Person(name: string, age: i32) { }` und `struct Point(x: i32, y: i32) { }`. `ClassDeclarationParser` und `StructDeclarationParser` lasen das `(` bisher nur und ließen es stehen (`//todo: Parse Primary Ctor`); sie lesen jetzt die Parameterliste, die am Typ als `PrimaryParameters` hängt.
 - [x] **Der Compiler erzeugt, was sonst von Hand geschrieben wird**: pro Parameter eine Property, deren Wert in einem privaten Feld (`<name>k__BackingField`, die Konvention von C#) liegt, und einen `.ctor`, der die Argumente der Reihenfolge nach dort ablegt. `PrimaryConstructorStage` hängt dafür einen `implement <Typ>`-Block an den Baum — der Weg, auf dem der Compiler Mitglieder eines Typs heute aufnimmt. Ein Parameter mit `mut` bekommt zusätzlich einen Setter: `class Counter(mut count: i32)`.
-- [x] **Ein Parameter, der ein Feld des Typs nennt, ist ein Fehler.** Im Konstruktor verdeckt der Parameter das Feld, und die Sprache hat kein `this.`, um daran vorbeizukommen — der erzeugte Speicher hätte das Argument in sich selbst geschrieben. Das wird gemeldet statt emittiert (`primary-constructor-clash.scs`).
+- [x] **Ein Parameter, der ein Feld des Typs nennt, ist ein Fehler.** Im Primärkonstruktor verdeckt der Parameter das Feld; der erzeugte Speicher hätte das Argument in sich selbst geschrieben. Das wird gemeldet statt emittiert (`primary-constructor-clash.scs`).
 - [x] **Ein Typ ohne Rumpf endet mit `;`.** `class Person(name: string);` und `class Marker;` brauchen keine geschweiften Klammern; `ParseDeclarationMembers` las das Semikolon schon immer als leeren Rumpf, nur stand es nirgends und war ungeprüft. Ein Typ ganz ohne Abschluss meldet dagegen einen Fehler. `enum`, `union` und `unit` kennen die Form nicht.
 - Offen: Ein eigener Konstruktor neben einem Primärkonstruktor wird nicht geprüft; C# verlangt dafür `: this(...)`, das es hier nicht gibt. Und ein Parameter ist nur über seine Property erreichbar, nicht als Feld in Methoden des Typs.
 - Tests: `PrimaryConstructorTests` (6), `SourceLocationTests`, `ClassTests.Class_With_Primary_Constructor_Should_Pass`, `ClassTests.Struct_With_Primary_Constructor_Should_Pass`. Suiten 314 + 140 + 30 grün.
@@ -538,9 +538,9 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   Methode, die die Werte seiner Felder in Deklarationsreihenfolge an Variablen des Aufrufers gibt — das Gegenstück
   zu C#s Destrukturierung. Der Rumpf ist `$fields { __$field = $field; }`: die rechte Seite ist das Feld der
   Instanz, nicht der Parameter.
-- [x] **Die Namen tragen `__`.** Ein Parameter verdeckt ein gleichnamiges Feld im Rumpf, und die Sprache hat kein
-  `this.`; `out X` hätte also `X = X` auf den Parameter selbst geschrieben. Das ist derselbe Grund, aus dem ein
-  Primary-Constructor-Parameter mit Feldnamen ein Fehler ist.
+- [x] **Die Namen tragen `__`.** Ein Parameter verdeckt ein gleichnamiges Feld im Rumpf; `out X` hätte mit `X = X`
+  den Parameter in sich selbst geschrieben. Der Mixin behält die Präfixe bei, damit der Rumpf die Felder kurz nennen
+  kann.
 - [x] **Ein `$fields`-Marker steht jetzt auch in einer Parameterliste.** Vorher war die Mixin-Datei so nicht
   parsebar („Expected … TypeLiteral, but got StringLiteral"), weil der Parser `$fields` als Parameternamen las.
   `ParameterDeclarationParser.ParseList` überspringt einen `$`-Platzhalter mit seiner `( … )` und seinem `{ … }`,
@@ -1087,3 +1087,19 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   generische Basisklasse, geerbtes `System.Object`-Member, Fehlerfall in statischer Funktion); Fixture
   `Fixtures/Features/super.scs`.
 - **Doku:** `learn/src/extended/oop/classes.md`.
+
+## `self` – Zugriff auf die aktuelle Instanz
+
+- **Syntax:** `self` ist in Instanzmembern einer Klasse oder Struktur die aktuelle Instanz (wie C#s `this`).
+  `self.Field`, `self.Property` und `self.Method(...)` greifen explizit auf Felder, Properties und Methoden zu,
+  insbesondere wenn ein Parameter ein gleichnamiges Feld verdeckt; `self` kann auch als Wert übergeben oder
+  zurückgegeben werden. In statischen Membern ist `self` ein Fehler; eine Zuweisung an `self` wird abgelehnt.
+- **Umsetzung:** Neues Schlüsselwort `self` (`TokenType.Self`) und AST-Knoten `SelfExpression`; `Utils.CreateSelf`
+  liefert den Empfänger (`Body.Args[0]`) des laufenden Members, `Utils.StorageOf` behandelt den Byref-Empfänger einer
+  Struktur, und `CreateInstanceCall`/`EmitMemberStore`/`CreateMemberAccess` rechnen mit `ByrefType`-Empfängern.
+  Generische Klassen und Strukturen werden über den Empfängertyp unterstützt.
+- **Tests:** `CompilerCompatibility.Tests.SelfTests` (Konstruktor, verdeckter Parameter, Methodenaufruf, `self` als
+  Rückgabewert, Property-Schreibzugriff, generische Klasse, Strukturmutation, Fehler im statischen Member und bei
+  Zuweisung); Fixture `Fixtures/Features/self.scs`.
+- **Doku:** `learn/src/extended/oop/classes.md`; Hinweise in `constructors.md`, `mixins.md` und `Deconstruct.scs`
+  angepasst.

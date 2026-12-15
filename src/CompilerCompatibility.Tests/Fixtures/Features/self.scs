@@ -1,0 +1,147 @@
+// `self` is the current instance inside an instance member, like C#'s `this`. It reaches fields, properties and methods
+// explicitly, including when a parameter hides a field of the same name.
+
+public class Account
+{
+    let Value: i32;
+}
+
+implement Account
+{
+    constructor(value: i32)
+    {
+        self.Value = value;
+    }
+
+    prop Doubled: i32
+    {
+        get
+        {
+            return self.Value * 2;
+        }
+        set
+        {
+            self.Value = value / 2;
+        }
+    }
+
+    func Shadow(Value: i32) -> i32
+    {
+        self.Value = Value;
+        return self.Value;
+    }
+
+    func Next() -> i32
+    {
+        self.Value = self.Value + 1;
+        return self.Value;
+    }
+
+    func Increment() -> i32
+    {
+        return self.Next();
+    }
+
+    func AddAndReturn(other: Account) -> Account
+    {
+        self.Value = self.Value + other.Value;
+        return self;
+    }
+
+    func SetDoubled(value: i32) -> i32
+    {
+        self.Doubled = value;
+        return self.Value;
+    }
+}
+
+public class Holder<T>
+{
+    let Item: T;
+}
+
+implement Holder
+{
+    constructor(item: T)
+    {
+        self.Item = item;
+    }
+
+    func Get() -> T
+    {
+        return self.Item;
+    }
+}
+
+public struct Point
+{
+    let X: i32;
+    let Y: i32;
+}
+
+implement Point
+{
+    constructor(x: i32, y: i32)
+    {
+        self.X = x;
+        self.Y = y;
+    }
+
+    func Move(dx: i32, dy: i32)
+    {
+        self.X = self.X + dx;
+        self.Y = self.Y + dy;
+    }
+
+    func Sum() -> i32
+    {
+        return self.X + self.Y;
+    }
+}
+
+func createdAccount() -> i32
+{
+    let account = Account::new(5);
+    return account.Value;
+}
+
+func shadowedParameter() -> i32
+{
+    let account = Account::new(1);
+    return account.Shadow(9);
+}
+
+func selfMethodCall() -> i32
+{
+    let account = Account::new(10);
+    return account.Increment();
+}
+
+func selfAsValue() -> i32
+{
+    let a = Account::new(3);
+    let b = Account::new(9);
+    let c = a.AddAndReturn(b);
+    return c.Value;
+}
+
+func selfPropertyWrite() -> i32
+{
+    let account = Account::new(1);
+    return account.SetDoubled(20);
+}
+
+func genericSelf() -> string
+{
+    let holder = Holder<string>::new("ok");
+    return holder.Get();
+}
+
+func structSelf() -> i32
+{
+    let mut p = Point::new(1, 2);
+    p.Move(10, 20);
+    return p.Sum();
+}
+
+func main() { }

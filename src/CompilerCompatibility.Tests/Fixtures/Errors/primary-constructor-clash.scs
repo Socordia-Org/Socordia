@@ -1,5 +1,5 @@
 // A primary constructor parameter that names a field of the type would store the argument into itself: inside the
-// constructor the parameter hides the field, and the language has no `this.` to reach past it.
+// generated constructor the parameter hides the field, so a direct store would overwrite the argument.
 
 public class Tagged(tag: string)
 {

@@ -65,6 +65,7 @@ public sealed partial class Parser
             TokenType.Dollar => ParsePlaceholder(),
             TokenType.LessThan when Iterator.Peek(1).Type == TokenType.OpenSquare => ParseQuasiQuote(),
             TokenType.Super => ParseSuper(),
+            TokenType.Self => ParseSelf(),
             _ => InvokeExpressionParsePoint(parsePoints)
         };
 
@@ -81,6 +82,13 @@ public sealed partial class Parser
         var token = Iterator.Match(TokenType.Super);
 
         return new SuperExpression { Span = (token.Start, token.End) };
+    }
+
+    private AstNode ParseSelf()
+    {
+        var token = Iterator.Match(TokenType.Self);
+
+        return new SelfExpression { Span = (token.Start, token.End) };
     }
 
     // $name: a placeholder that is replaced during macro expansion.

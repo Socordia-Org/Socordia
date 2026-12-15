@@ -33,6 +33,12 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             return;
         }
 
+        if (node.Left is SelfExpression)
+        {
+            node.Left.AddError("'self' cannot be assigned");
+            return;
+        }
+
         // `instance.Field = value` stores into the field of that instance.
         if (node.Left is BinaryOperatorExpression { Operator: "." } member)
         {
@@ -96,25 +102,40 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         {
             instance = Utils.CreateValue(member.Left, context);
 
-            if (instance.ResultType is not TypeDefOrSpec instanceType)
+            if (instance.ResultType is ByrefType byRef)
             {
-                member.AddError($"'{member.Left}' has no field '{name}'");
-                return;
-            }
-
-            type = instanceType;
-
-            // A member of a value type is written through a pointer to the value; the value itself is only a copy. Only a
-            // variable or a parameter has storage such a pointer can refer to.
-            if (type.IsValueType)
-            {
-                if (Utils.StorageOf(member.Left, context) is not { } storage)
+                if (byRef.ElemType is not TypeDefOrSpec byRefType)
                 {
-                    member.AddError($"Cannot write to a member of '{type.Name}' here; store the value in a variable first");
+                    member.AddError($"'{member.Left}' has no field '{name}'");
                     return;
                 }
 
-                instance = storage;
+                // A byref receiver already is the pointer to the value, so the store reaches the original.
+                type = byRefType;
+            }
+            else
+            {
+                if (instance.ResultType is not TypeDefOrSpec instanceType)
+                {
+                    member.AddError($"'{member.Left}' has no field '{name}'");
+                    return;
+                }
+
+                type = instanceType;
+
+                // A member of a value type is written through a pointer to the value; the value itself is only a copy.
+                // Only a variable or a parameter has storage such a pointer can refer to.
+                if (type.IsValueType)
+                {
+                    if (Utils.StorageOf(member.Left, context) is not { } storage)
+                    {
+                        member.AddError(
+                            $"Cannot write to a member of '{type.Name}' here; store the value in a variable first");
+                        return;
+                    }
+
+                    instance = storage;
+                }
             }
         }
 

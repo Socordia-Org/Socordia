@@ -12,9 +12,8 @@ module Socordia.Base.Mixins;
 //   point.Deconstruct(x, y);
 //
 // A type with the fields `X` and `Y` gets `func Deconstruct(out __X: i32, out __Y: i32)`. The parameters carry the
-// field names with `__` in front, because a parameter hides a field of the same name inside the method, and the
-// language has no `this.` to reach past it - `out X` would make `X = X` write the parameter into itself. The position
-// is what a caller uses; the names are only what an editor shows.
+// field names with `__` in front, so the generated names never collide with the fields they fill and the body can keep
+// the short field name. The position is what a caller uses; the names are only what an editor shows.
 public mixin Deconstruct for class, struct
 {
     implement SELF

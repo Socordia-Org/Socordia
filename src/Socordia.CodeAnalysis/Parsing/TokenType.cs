@@ -261,6 +261,8 @@ public enum TokenType
 
     [Keyword("super")] Super,
 
+    [Keyword("self")] Self,
+
     [Keyword("of")] Of,
 
     [Keyword("implement")] Implement,
