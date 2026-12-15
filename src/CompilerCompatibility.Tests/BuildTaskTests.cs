@@ -75,6 +75,66 @@ public class BuildTaskTests
         Assert.DoesNotContain(engine.Warnings, warning => warning.Contains("TST001", StringComparison.Ordinal));
     }
 
+    // The logical name from the MSBuild pipeline wins over the file name, as it does for the C# compiler.
+    [Fact]
+    public void EmbeddedResource_WithLogicalName_IsStoredUnderThatName()
+    {
+        var resource = Path.Combine(Path.GetTempPath(), $"sdk_res_{Guid.NewGuid():N}.txt");
+        File.WriteAllText(resource, "logical-content");
+        try
+        {
+            var item = new Microsoft.Build.Utilities.TaskItem(resource);
+            item.SetMetadata("LogicalName", "My.Namespace.data.txt");
+            var engine = new FakeEngine();
+            var task = TaskFor("hello.scs", engine);
+            task.RootNamespace = $"ResOut{Guid.NewGuid():N}";
+            task.EmbeddedResources = [item];
+
+            Assert.True(task.Execute());
+            Assert.Equal(0, engine.ErrorCount);
+
+            var asm = System.Reflection.Assembly.LoadFrom(task.OutputPath);
+            Assert.Contains("My.Namespace.data.txt", asm.GetManifestResourceNames());
+            Assert.DoesNotContain(Path.GetFileName(resource), asm.GetManifestResourceNames());
+            using var stream = asm.GetManifestResourceStream("My.Namespace.data.txt")!;
+            Assert.Equal("logical-content", new StreamReader(stream).ReadToEnd());
+        }
+        finally
+        {
+            File.Delete(resource);
+        }
+    }
+
+    // Without a logical name the resource keeps its file name.
+    [Fact]
+    public void EmbeddedResource_WithoutLogicalName_UsesFileName()
+    {
+        var resource = Path.Combine(Path.GetTempPath(), $"sdk_res_{Guid.NewGuid():N}.bin");
+        File.WriteAllBytes(resource, [1, 2, 3]);
+        try
+        {
+            var engine = new FakeEngine();
+            var task = TaskFor("hello.scs", engine);
+            task.RootNamespace = $"ResOut{Guid.NewGuid():N}";
+            task.EmbeddedResources = [new Microsoft.Build.Utilities.TaskItem(resource)];
+
+            Assert.True(task.Execute());
+            Assert.Equal(0, engine.ErrorCount);
+
+            var asm = System.Reflection.Assembly.LoadFrom(task.OutputPath);
+            var name = Path.GetFileName(resource);
+            Assert.Contains(name, asm.GetManifestResourceNames());
+            using var stream = asm.GetManifestResourceStream(name)!;
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            Assert.Equal(new byte[] { 1, 2, 3 }, buffer.ToArray());
+        }
+        finally
+        {
+            File.Delete(resource);
+        }
+    }
+
     [Fact]
     public void SyntaxError_ReportsTaskFailure()
     {

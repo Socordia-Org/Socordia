@@ -4,7 +4,45 @@
 
     <Import Project="Socordia.CoreCompile.props"/>
 
-    <Target Name="CreateManifestResourceNames"/>
+    <!--
+        Gives every EmbeddedResource a ManifestResourceName, the same way the C# SDK does:
+        RootNamespace.SubFolder.File, or the LogicalName when the project sets one.
+    -->
+    <PropertyGroup>
+        <CreateManifestResourceNamesDependsOn></CreateManifestResourceNamesDependsOn>
+    </PropertyGroup>
+
+    <Target Name="CreateManifestResourceNames"
+            Condition="'@(EmbeddedResource)' != ''"
+            DependsOnTargets="$(CreateManifestResourceNamesDependsOn)">
+        <ItemGroup>
+            <_Temporary Remove="@(_Temporary)" />
+        </ItemGroup>
+
+        <CreateCSharpManifestResourceName
+                ResourceFiles="@(EmbeddedResource)"
+                RootNamespace="$(RootNamespace)"
+                EnableCustomCulture="$(EnableCustomCulture)"
+                UseDependentUponConvention="$(EmbeddedResourceUseDependentUponConvention)"
+                Condition="'%(EmbeddedResource.ManifestResourceName)' == '' and ('%(EmbeddedResource.WithCulture)' == 'false' or '%(EmbeddedResource.Type)' == 'Resx')">
+            <Output TaskParameter="ResourceFilesWithManifestResourceNames" ItemName="_Temporary" />
+        </CreateCSharpManifestResourceName>
+
+        <CreateCSharpManifestResourceName
+                ResourceFiles="@(EmbeddedResource)"
+                RootNamespace="$(RootNamespace)"
+                PrependCultureAsDirectory="false"
+                UseDependentUponConvention="$(EmbeddedResourceUseDependentUponConvention)"
+                Condition="'%(EmbeddedResource.ManifestResourceName)' == '' and '%(EmbeddedResource.WithCulture)' == 'true' and '%(EmbeddedResource.Type)' == 'Non-Resx'">
+            <Output TaskParameter="ResourceFilesWithManifestResourceNames" ItemName="_Temporary" />
+        </CreateCSharpManifestResourceName>
+
+        <ItemGroup>
+            <EmbeddedResource Remove="@(EmbeddedResource)" Condition="'%(EmbeddedResource.ManifestResourceName)' == ''"/>
+            <EmbeddedResource Include="@(_Temporary)" />
+            <_Temporary Remove="@(_Temporary)" />
+        </ItemGroup>
+    </Target>
 
     <Target Name="GetCoreCompileInputsOutputs">
         <ItemGroup>
@@ -42,7 +80,7 @@
                 RootNamespace="$(RootNamespace)" DebugSymbols="$(DebugSymbols)"
                 Version="$(Version)"
                 OptimizeLevel="$(OptimizeLevel)"
-                EmbeddedResources="@(EmbeddedResource)"
+                EmbeddedResources="@(_CoreCompileResourceInputs)"
                 Analyzers="@(SocordiaAnalyzer)"
                 ResolvedAnalyzers="@(ResolvedAnalyzers)"
         />

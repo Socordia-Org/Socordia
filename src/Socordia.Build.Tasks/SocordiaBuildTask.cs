@@ -15,6 +15,9 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
     protected override bool Execute(DriverSettings settings)
     {
         settings.Analyzers = [.. Analyzers.Select(item => item.ItemSpec), .. PackageAnalyzers()];
+
+        // The resources carry their logical name as metadata; they are added below, not from the plain paths.
+        settings.EmbeddedResources = [];
         var driver = Driver.Create(settings);
 
         // Referenced libraries must be loaded before compilation, so their units and types can be resolved.
@@ -25,8 +28,24 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
 
         foreach (var er in EmbeddedResources)
         {
-            var name = Path.GetFileName(er.ItemSpec);
-            driver.Compilation.Module.CreateEmbeddedResource(name, File.ReadAllBytes(er.ItemSpec));
+            // LogicalName overrides the name; without one, the compiler names the resource after its file.
+            // A compiled .resx arrives as <ManifestResourceName>.resources, so the file name is its name.
+            var name = er.GetMetadata("LogicalName");
+            if (string.IsNullOrEmpty(name))
+            {
+                name = Path.GetFileName(er.ItemSpec);
+            }
+
+            try
+            {
+                driver.Compilation.Module.CreateEmbeddedResource(name, File.ReadAllBytes(er.ItemSpec));
+            }
+            catch (Exception ex)
+            {
+                Log.LogError(null, null, null, null, 0, 0, 0, 0,
+                    $"Cannot embed resource '{er.ItemSpec}': {ex.Message}");
+                return false;
+            }
         }
 
         // Compile is async. Block here so the task reports only after the output is written.

@@ -726,3 +726,20 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - **Tests:** `DefaultImportTests.BaseUnitGroupNames_AreUsableInAConsumer` (`mass`, `length`, `pixel` als Rückgabetypen
   der geladenen Assembly), `NoDefaultImports_HidesBaseUnitGroupNames`. Suiten 408 + 163 + 121 grün.
 - **Doku:** `docs/adr/0006-unit-group-names-in-importing-modules.md` (neu).
+
+## Embedded Resources im SDK
+
+- **Verhalten:** Ein `.scsproj` nutzt `<EmbeddedResource Include="..." />` wie im C#-SDK. Der Manifest-Name ist
+  `<RootNamespace>.<Pfad in Punktschreibweise>`, `<LogicalName>` überschreibt ihn. `.resx` wird standardmäßig über
+  `**/*.resx` eingebunden, von `GenerateResource` zu `.resources` kompiliert und unter
+  `<RootNamespace>.<Name>.resources` eingebettet; kulturspezifische Dateien landen in
+  `<Kultur>/<Assembly>.resources.dll`. Der Compiler bettet `-r`/`--resource` unter dem Dateinamen ein. Gelesen wird
+  über `Assembly.GetManifestResourceStream` bzw. `ResourceManager`.
+- **Umsetzung:** `Socordia.CoreCompile.targets` definiert `CreateManifestResourceNames` wie die C#-Targets (über
+  `CreateCSharpManifestResourceName`) und übergibt `@(_CoreCompileResourceInputs)` an den Task; `SocordiaBuildTask`
+  verwendet `LogicalName` und fällt sonst auf den Dateinamen zurück; `Driver.Create` bettet die Ressourcen der
+  Kommandozeile ein.
+- **Tests:** `SdkProjectResourceTests.ProjectResources_AreNamedCompiledAndPlacedLikeTheCSharpSdk`,
+  `EmbeddedResourceTests.CommandLineResource_IsEmbeddedAndReadableByTheProgram`,
+  `BuildTaskTests.EmbeddedResource_WithLogicalName_IsStoredUnderThatName` und
+  `BuildTaskTests.EmbeddedResource_WithoutLogicalName_UsesFileName`.

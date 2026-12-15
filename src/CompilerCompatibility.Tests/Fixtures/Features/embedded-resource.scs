@@ -1,0 +1,13 @@
+import System;
+import System.IO;
+import System.Reflection;
+
+func readResource(name: string) -> string
+{
+    let asm = System.Reflection.Assembly::GetExecutingAssembly();
+    let stream = asm.GetManifestResourceStream(name);
+    let reader = System.IO.StreamReader::new(stream);
+    return reader.ReadToEnd();
+}
+
+func main() { }

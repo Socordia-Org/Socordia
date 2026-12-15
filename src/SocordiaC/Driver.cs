@@ -101,6 +101,12 @@ public class Driver
         };
         SetAttributes(module, moduleResolver, settings);
 
+        // Resources given on the command line are embedded under their file name, as `/resource:file` does.
+        foreach (var resource in settings.EmbeddedResources ?? [])
+        {
+            module.CreateEmbeddedResource(Path.GetFileName(resource), File.ReadAllBytes(resource));
+        }
+
         var compilation = new Cilica.Compilation(module, new ConsoleLogger(), new CompilationSettings());
         var optimizer = new Optimizer();
         optimizer.DefineDefaults();
