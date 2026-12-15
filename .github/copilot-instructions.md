@@ -2,6 +2,9 @@
 
 ## Ein Issue abschließen
 
+**Pflicht:** Ein fertig implementiertes Issue immer auf GitHub schließen — mit Kommentar zur Umsetzung. Steht es in
+`docs/ROADMAP.md`, den Punkt dort abhaken und den Block nach `docs/implemented.md` verschieben.
+
 Ein Issue gilt erst als abgeschlossen, wenn alle drei Schritte zusammen erledigt sind:
 
 1. **In der Roadmap abhaken** (`docs/ROADMAP.md`).
