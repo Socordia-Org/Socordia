@@ -22,6 +22,13 @@ dotnet new library -lang Socordia
 dotnet build
 ```
 
+Create an MSTest test project and run it:
+
+```shell
+dotnet new mstest -lang Socordia
+dotnet test
+```
+
 To write a project with your own analyzers, see [docs/analyzers.md](../docs/analyzers.md) and the analyzer template:
 
 ```shell
