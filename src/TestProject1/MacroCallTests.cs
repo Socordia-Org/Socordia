@@ -728,6 +728,141 @@ public class MacroCallTests : ParserTestBase
         Assert.AreEqual("bool", ((GenericTypeName)cache.Type).GenericArguments[1].ToString());
     }
 
+    [TestMethod]
+    public void SystemMacro_ConcatId_JoinsTwoIdentifiers()
+    {
+        var unit = CompilationUnit.FromText("func main() { let ab = 1; let x = #concatId(a, b); }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        var x = body.Children.OfType<VariableStatement>().Single(v => v.Name == "x");
+        Assert.AreEqual("ab", ((Identifier)x.Initializer).Name);
+    }
+
+    [TestMethod]
+    public void SystemMacro_ConcatId_RejectsNonIdentifierArgument()
+    {
+        var unit = CompilationUnit.FromText("func main() { let x = #concatId(a, 1); }");
+        Expand(unit);
+
+        Assert.IsTrue(unit.Messages.Any(m => m.ToString().Contains("concatId")));
+    }
+
+    [TestMethod]
+    public void SystemMacro_ConcatId_UsesSubstitutedIdentifierInTemplate()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro make(prefix: name) { <[ let x = #concatId($prefix, Suffix); ]>; }\n"
+            + "func main() { let FooSuffix = 1; #make(Foo); }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        var variable = body.Children.OfType<VariableStatement>().Single(v => v.Name != "FooSuffix");
+        Assert.AreEqual("FooSuffix", ((Identifier)variable.Initializer).Name);
+    }
+
+    [TestMethod]
+    public void SystemMacro_GenerateId_ProducesDistinctIdentifiers()
+    {
+        var unit = CompilationUnit.FromText(
+            "func main() { let a = #generateId(); let b = #generateId(); }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        var variables = body.Children.OfType<VariableStatement>().ToList();
+        var first = ((Identifier)variables.Single(v => v.Name == "a").Initializer).Name;
+        var second = ((Identifier)variables.Single(v => v.Name == "b").Initializer).Name;
+
+        Assert.AreNotEqual(first, second);
+        StringAssert.StartsWith(first, "id$");
+        StringAssert.StartsWith(second, "id$");
+    }
+
+    [TestMethod]
+    public void SystemMacro_Unroll_Range_RepeatsBlockForEveryValue()
+    {
+        var unit = CompilationUnit.FromText("""
+            func main() {
+                #unroll(it, 1..3) { print("It also has: " + it); }
+            }
+            """);
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        Assert.IsNull(FindOrNull<MacroCallExpression>(unit.Declarations));
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        Assert.AreEqual(3, CountNodes<CallExpression>(function, call => call.Callee.Name == "print"));
+        Assert.AreEqual(1, CountNodes<LiteralNode>(function, literal => literal.Value is int value && value == 1));
+        Assert.AreEqual(1, CountNodes<LiteralNode>(function, literal => literal.Value is int value && value == 2));
+        Assert.AreEqual(1, CountNodes<LiteralNode>(function, literal => literal.Value is int value && value == 3));
+    }
+
+    [TestMethod]
+    public void SystemMacro_Unroll_ExclusiveRange_StopsBeforeUpperBound()
+    {
+        var unit = CompilationUnit.FromText(
+            "func main() { #unroll(i, 1..<3) { use(i); } }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        Assert.AreEqual(2, CountNodes<CallExpression>(function, call => call.Callee.Name == "use"));
+        Assert.AreEqual(0, CountNodes<LiteralNode>(function, literal => literal.Value is int value && value == 3));
+    }
+
+    [TestMethod]
+    public void SystemMacro_Unroll_DescendingRange_CountsDown()
+    {
+        var unit = CompilationUnit.FromText(
+            "func main() { #unroll(i, 3..1) { print(i); } }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        Assert.AreEqual(1, CountNodes<LiteralNode>(function, literal => literal.Value is int value && value == 3));
+        Assert.AreEqual(1, CountNodes<LiteralNode>(function, literal => literal.Value is int value && value == 2));
+        Assert.AreEqual(1, CountNodes<LiteralNode>(function, literal => literal.Value is int value && value == 1));
+    }
+
+    [TestMethod]
+    public void SystemMacro_Unroll_LiteralList_UsesEveryElement()
+    {
+        var unit = CompilationUnit.FromText(
+            "func main() { #unroll(x, [10, 20]) { print(x); } }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        Assert.AreEqual(2, CountNodes<CallExpression>(function, call => call.Callee.Name == "print"));
+        Assert.AreEqual(1, CountNodes<LiteralNode>(function, literal => literal.Value is int value && value == 10));
+        Assert.AreEqual(1, CountNodes<LiteralNode>(function, literal => literal.Value is int value && value == 20));
+    }
+
+    [TestMethod]
+    public void SystemMacro_Unroll_DoesNotReplaceInsideStringLiteral()
+    {
+        var unit = CompilationUnit.FromText(
+            "func main() { #unroll(it, 1..1) { print(\"it\"); } }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        Assert.AreEqual(1, CountNodes<LiteralNode>(function, literal => literal.Value is string text && text == "it"));
+    }
+
+    [TestMethod]
+    public void SystemMacro_Unroll_NonConstantRange_IsError()
+    {
+        var unit = CompilationUnit.FromText(
+            "func main() { let start = 1; #unroll(i, start..3) { print(i); } }");
+        Expand(unit);
+
+        Assert.IsTrue(unit.Messages.Any(m => m.ToString().Contains("unroll")));
+    }
+
     private static void Expand(CompilationUnit unit)
     {
         var expander = new MacroExpander(unit.Messages, isDebug: true);

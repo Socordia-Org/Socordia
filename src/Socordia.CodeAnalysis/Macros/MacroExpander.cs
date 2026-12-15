@@ -66,8 +66,18 @@ public sealed class MacroExpander
             ["deprecated"] = ExpandDeprecated,
             ["enum_to_string"] = ExpandEnumToString,
             ["memoize"] = ExpandMemoize,
+            ["concatId"] = ExpandConcatId,
+            ["generateId"] = ExpandGenerateId,
+            ["unroll"] = ExpandUnroll,
         };
     }
+
+    // The names of the built-in macros, for completion and documentation. They cannot be declared by a program.
+    public static IReadOnlyList<string> BuiltinMacroNames { get; } =
+    [
+        "use", "nameof", "static_assert", "deprecated", "enum_to_string", "memoize",
+        "concatId", "generateId", "unroll"
+    ];
 
     // True when the build is a debug build. `DebugOnly` macros are dropped otherwise.
     public bool IsDebug => _isDebug;
@@ -776,6 +786,185 @@ public sealed class MacroExpander
 
         return [new LiteralNode(name)];
     }
+
+    // `concatId(a, b)` joins two identifiers into one: `a` and `b` become `ab`. The arguments must already be
+    // identifiers, so a non-name argument is reported at the call instead of producing broken code.
+    private List<AstNode> ExpandConcatId(MacroCallExpression call)
+    {
+        var arguments = call.Arguments.ToList();
+        if (arguments.Count != 2 || arguments[0] is not Identifier left || arguments[1] is not Identifier right)
+        {
+            AddError("Macro 'concatId' expects two identifiers.", call);
+            return [new EmptyNode()];
+        }
+
+        var name = left.Name + right.Name;
+        if (!IsIdentifier(name))
+        {
+            AddError($"Macro 'concatId' cannot join '{left.Name}' and '{right.Name}' into an identifier.", call);
+            return [new EmptyNode()];
+        }
+
+        return [new Identifier(name)];
+    }
+
+    // `generateId()` produces a fresh identifier that no other expansion or source name shares. The `$` in the name
+    // cannot be written in source, the same rule hygienic template locals follow.
+    private List<AstNode> ExpandGenerateId(MacroCallExpression call)
+    {
+        if (call.ArgumentSources.Count != 0)
+        {
+            AddError("Macro 'generateId' expects no arguments.", call);
+            return [new EmptyNode()];
+        }
+
+        return [new Identifier(_templates.FreshName("id"))];
+    }
+
+    // `#unroll(it, 1..3) { body }` pastes `body` once for every value of the range or literal list, with `it`
+    // replaced by that value in each copy. It is a statement macro, because it produces several statements.
+    private List<AstNode> ExpandUnroll(MacroCallExpression call)
+    {
+        if (call.Parent is not Block)
+        {
+            AddError("Macro 'unroll' must be used as a statement.", call);
+            return [new EmptyNode()];
+        }
+
+        var arguments = call.Arguments.ToList();
+        if (arguments.Count != 2 || arguments[0] is not Identifier variable || call.BlockSource is null)
+        {
+            AddError("Macro 'unroll' expects a name, a range or list and a block.", call);
+            return [new EmptyNode()];
+        }
+
+        if (!IsIdentifier(variable.Name))
+        {
+            AddError($"Macro 'unroll' needs an identifier for the loop variable, not '{variable.Name}'.", call);
+            return [new EmptyNode()];
+        }
+
+        var values = UnrollValues(arguments[1], call);
+        if (values is null)
+        {
+            return [new EmptyNode()];
+        }
+
+        var template = _templates.ParseFragment(call.BlockSource, call, "the block argument");
+        if (template is null)
+        {
+            return [new EmptyNode()];
+        }
+
+        var result = new List<AstNode>();
+        foreach (var value in values)
+        {
+            var block = AstCloner.Clone(template);
+            ReplaceIdentifier(block, variable.Name, value);
+            result.AddRange(TemplateInstantiator.Detach(block));
+        }
+
+        return result.Count == 0 ? [] : result;
+    }
+
+    // The values of the second unroll argument: a literal range `a..b`/`a..<b` or a literal list `[a, b, …]`.
+    // Each value is a seed node that is cloned for every occurrence of the variable in the pasted block.
+    private List<AstNode>? UnrollValues(AstNode expression, MacroCallExpression call)
+    {
+        if (expression is CollectionExpression collection)
+        {
+            var elements = collection.Elements.ToList();
+            if (elements.Count == 0)
+            {
+                return [];
+            }
+
+            return elements;
+        }
+
+        if (expression is BinaryOperatorExpression { Operator: ".." or "..<" } range
+            && TryIntValue(range.Left, out var from) && TryIntValue(range.Right, out var to))
+        {
+            var inclusive = range.Operator == "..";
+            var step = from <= to ? 1 : -1;
+            var values = new List<AstNode>();
+
+            for (long value = from; ; value += step)
+            {
+                if (inclusive)
+                {
+                    if ((step > 0 && value > to) || (step < 0 && value < to))
+                        break;
+                }
+                else if ((step > 0 && value >= to) || (step < 0 && value <= to))
+                {
+                    break;
+                }
+
+                if (value is < int.MinValue or > int.MaxValue)
+                {
+                    AddError("Macro 'unroll' range is too large.", call);
+                    return null;
+                }
+
+                values.Add(new LiteralNode((int)value));
+            }
+
+            return values;
+        }
+
+        AddError("Macro 'unroll' expects a literal range such as 1..3 or a literal list.", call);
+        return null;
+    }
+
+    private static bool TryIntValue(AstNode node, out int value)
+    {
+        switch (node)
+        {
+            case LiteralNode { Value: int number }:
+                value = number;
+                return true;
+
+            case UnaryOperatorExpression { Operator: "-", Operand: var operand }
+                when TryIntValue(operand, out var positive) && positive != int.MinValue:
+                value = -positive;
+                return true;
+
+            default:
+                value = 0;
+                return false;
+        }
+    }
+
+    // A source identifier: letters, digits and `_`, not starting with a digit.
+    private static bool IsIdentifier(string name) =>
+        name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_')
+                       && name.All(c => char.IsLetterOrDigit(c) || c == '_');
+
+    // Replaces every identifier occurrence of `name` with a clone of the value. Member names after `.`/`::` stay
+    // untouched, so `it.Field` only replaces the receiver.
+    private static void ReplaceIdentifier(AstNode node, string name, AstNode value)
+    {
+        for (var i = 0; i < node.Children.Count; i++)
+        {
+            var child = node.Children[i];
+            if (child is null)
+            {
+                continue;
+            }
+
+            if (child is Identifier identifier && identifier.Name == name && !IsMemberName(node, identifier))
+            {
+                node.Children.Replace(child, AstCloner.Clone(value));
+                continue;
+            }
+
+            ReplaceIdentifier(child, name, value);
+        }
+    }
+
+    private static bool IsMemberName(AstNode parent, Identifier identifier) =>
+        parent is BinaryOperatorExpression { Operator: "." or "::" } access && ReferenceEquals(access.Right, identifier);
 
     // Expands `use name = value { body }`. The name is taken from the binding text, so the body can use it.
     private List<AstNode> ExpandUse(MacroCallExpression call)

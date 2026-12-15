@@ -1103,3 +1103,11 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   Zuweisung); Fixture `Fixtures/Features/self.scs`.
 - **Doku:** `learn/src/extended/oop/classes.md`; Hinweise in `constructors.md`, `mixins.md` und `Deconstruct.scs`
   angepasst.
+
+## Makros `concatId`, `generateId` und `unroll` (#236)
+
+- **`#concatId(a, b)`:** Verbindet zwei Identifier zu einem neuen Identifier (`a`, `b` → `ab`). Beide Argumente müssen Identifier sein; alles andere meldet einen Fehler am Aufruf. Funktioniert auch in Makro-Templates mit `$name`-Platzhaltern.
+- **`#generateId()`:** Erzeugt bei jedem Aufruf einen frischen, eindeutigen Identifier (`id$1`, `id$2`, …). Das `$` ist wie bei hygienischen Template-Locals für Quelltext nicht schreibbar, sodass der Name nicht mit Nutzernamen kollidiert.
+- **`#unroll(name, range) { ... }`:** Fügt den Block für jeden Wert des Bereichs oder der Literalliste ein und ersetzt im Block jeden Identifier `name` durch den jeweiligen Wert. Unterstützt `1..3` (inklusive), `1..<3` (exklusiv), absteigende Bereiche (`3..1`) und Listen (`[10, 20]`); String-Literale und Membernamen nach `.`/`::` bleiben unverändert. Nicht-konstante Grenzen melden einen Fehler.
+- **Completion:** `MacroExpander.BuiltinMacroNames` wird in `MacroCompletion` angeboten; nach `#` erscheinen auch die eingebauten Makros.
+- **Tests:** `TestProject1.MacroCallTests.SystemMacro_ConcatId_*`, `SystemMacro_GenerateId_ProducesDistinctIdentifiers`, `SystemMacro_Unroll_*`; `LSP.Tests.MacroCompletionTests.AfterHash_OffersBuiltInMacros`.
