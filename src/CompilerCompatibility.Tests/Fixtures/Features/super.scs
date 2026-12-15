@@ -1,0 +1,163 @@
+// `super.Member` reaches the member of the base class, like C#'s `base.Member`: a call bypasses the override of the
+// current class, and fields and properties are read and written on the base class.
+
+public class Counter
+{
+    let Value: i32;
+}
+
+implement Counter
+{
+    constructor(value: i32)
+    {
+        Value = value;
+    }
+
+    prop Doubled: i32
+    {
+        get
+        {
+            return Value * 2;
+        }
+        set
+        {
+            Value = value / 2;
+        }
+    }
+
+    virtual func Describe() -> string
+    {
+        return "base:" + Value;
+    }
+}
+
+class LoudCounter : Counter
+{
+}
+
+implement LoudCounter
+{
+    constructor(value: i32)
+    {
+    }
+
+    override func Describe() -> string
+    {
+        return "loud(" + super.Describe() + ")";
+    }
+
+    func ReadBase() -> string
+    {
+        return super.Describe() + ":" + super.Value + ":" + super.Doubled;
+    }
+
+    func WriteBaseField(value: i32) -> i32
+    {
+        super.Value = value;
+        return super.Value;
+    }
+
+    func WriteBaseProperty(value: i32) -> i32
+    {
+        super.Doubled = value;
+        return super.Value;
+    }
+
+    func BaseHash() -> i32
+    {
+        return super.GetHashCode();
+    }
+}
+
+public class Box<T>
+{
+    let Item: T;
+}
+
+implement Box
+{
+    constructor(item: T)
+    {
+        Item = item;
+    }
+
+    func Get() -> T
+    {
+        return Item;
+    }
+}
+
+class TextBox : Box<string>
+{
+}
+
+implement TextBox
+{
+    constructor(item: string)
+    {
+    }
+
+    func Emphasized() -> string
+    {
+        return super.Get() + "!";
+    }
+}
+
+public class GenericBox<T> : Box<T>
+{
+}
+
+implement GenericBox
+{
+    constructor(item: T)
+    {
+    }
+
+    func Wrapped() -> T
+    {
+        return super.Get();
+    }
+}
+
+func describeLoud() -> string
+{
+    let counter = LoudCounter::new(21);
+    return counter.Describe();
+}
+
+func readBaseMembers() -> string
+{
+    let counter = LoudCounter::new(5);
+    return counter.ReadBase();
+}
+
+func writeBaseField() -> i32
+{
+    let counter = LoudCounter::new(1);
+    return counter.WriteBaseField(7);
+}
+
+func writeBaseProperty() -> i32
+{
+    let counter = LoudCounter::new(1);
+    return counter.WriteBaseProperty(10);
+}
+
+func emphasizedText() -> string
+{
+    let box = TextBox::new("hi");
+    return box.Emphasized();
+}
+
+func genericDerivedText() -> string
+{
+    let box = GenericBox<string>::new("ok");
+    return box.Wrapped();
+}
+
+func baseHashOf(counter: LoudCounter) -> i32
+{
+    return counter.BaseHash();
+}
+
+func main() { }

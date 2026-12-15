@@ -315,6 +315,11 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             return false;
         }
 
+        if (access.Left is SuperExpression)
+        {
+            return CreateSuperInstanceCall(context, node, access, args);
+        }
+
         var instance = Utils.CreateValue(access.Left, context);
 
         // A primitive carries the members of its runtime type, so `value.ToString()` is the `ToString` of `System.Int32`.
@@ -372,6 +377,39 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             ? context.Builder.CreateCallVirt(target, [instance, .. converted])
             : context.Builder.CreateCall(target, [instance, .. converted]);
 
+        return true;
+    }
+
+    // `super.Method(args)` looks the member up on the base class and emits a direct call, like C#'s `base.Method()`:
+    // the override of the current class is bypassed and the base implementation runs.
+    private bool CreateSuperInstanceCall(BodyCompilation context, CallExpression node, BinaryOperatorExpression access,
+        Value[] args)
+    {
+        var baseType = Utils.BaseTypeForSuper(access.Left, context);
+        if (baseType is null)
+        {
+            return true;
+        }
+
+        MethodDesc[] candidates = ApplicableCandidates(node, Utils.InstanceMethods(baseType)
+            .Where(m => m.Name == node.Callee.Name && !m.IsStatic && !m.IsConstructor), args, context, 1);
+
+        if (candidates.Length == 0)
+        {
+            node.AddError($"No matching member '{node.Callee.Name}' on base type '{baseType.Name}'");
+            return true;
+        }
+
+        var target = PickBest(candidates, [.. args.Select(a => a.ResultType)], 1)!;
+
+        if (target.Attribs.HasFlag(MethodAttributes.Abstract))
+        {
+            node.AddError($"Cannot call abstract member '{node.Callee.Name}' through 'super'");
+            return true;
+        }
+
+        var converted = Utils.ConvertArguments(target, args, 1, context);
+        CallInstruction = context.Builder.CreateCall(target, [context.Method.Body!.Args[0], .. converted]);
         return true;
     }
 

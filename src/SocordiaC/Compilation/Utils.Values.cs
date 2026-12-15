@@ -488,6 +488,7 @@ public partial class Utils
             UnaryOperatorExpression unary => CreateUnary(unary, compilation),
             BinaryOperatorExpression binary => CreateBinary(binary, compilation, expected),
             Identifier id => ConvertIdentifier(id, compilation, shouldLoad),
+            SuperExpression super => CreateSuper(super, compilation),
             // `none` has no value; only a none-returning function may return it.
             NoneLiteral => new Undef(PrimType.Void),
             CastExpression cast => CreateCast(cast, compilation),
@@ -558,6 +559,12 @@ public partial class Utils
         if (expression is LiteralNode literal)
         {
             return CreateLiteral(literal.Value).ResultType;
+        }
+
+        if (expression is SuperExpression superExpression)
+        {
+            var baseType = BaseTypeForSuper(superExpression, compilation, reportError: false);
+            return baseType is null ? PrimType.Void : baseType;
         }
 
         if (expression is Identifier id && compilation.Scope.TryGet<ScopeItem>(id.Name, out var item))
@@ -881,6 +888,13 @@ public partial class Utils
         if (binary.Operator == "::")
         {
             return CreateValue(binary.Right, compilation, expected: expected);
+        }
+
+        // `super.Member`: the member is looked up on the base class and called directly, so an override of the
+        // current class is bypassed.
+        if (binary.Operator == "." && binary.Left is SuperExpression)
+        {
+            return CreateSuperAccess(binary, compilation, expected);
         }
 
         // `array.Length` reads the length of an array, the IR operation for it.
@@ -1228,14 +1242,98 @@ public partial class Utils
         return copy;
     }
 
-    private static Value CreateMemberAccess(BinaryOperatorExpression binary, Value instance, Identifier member,
+    private static Value CreateSuper(AstNode node, BodyCompilation compilation)
+    {
+        node.AddError("'super' can only be used to access a member of the base class");
+        return new Undef(PrimType.Void);
+    }
+
+    // The base class of the type whose member is being compiled, or null when `super` is not available there.
+    internal static TypeDefOrSpec? BaseTypeForSuper(AstNode node, BodyCompilation compilation, bool reportError = true)
+    {
+        var method = compilation.Method;
+        var declaring = method.Definition.DeclaringType;
+
+        string? error = null;
+        TypeDefOrSpec? baseType = null;
+
+        if (method.IsStatic)
+        {
+            error = "'super' can only be used in an instance member";
+        }
+        else if (declaring.IsValueType || declaring.IsInterface)
+        {
+            error = "'super' can only be used in a class";
+        }
+        else
+        {
+            TypeDesc self = declaring.GenericParams.Length > 0 ? declaring.SelfType() : declaring;
+            if (self.BaseType is TypeDefOrSpec parent)
+            {
+                baseType = parent;
+            }
+        }
+
+        if (baseType is null)
+        {
+            if (reportError)
+            {
+                node.AddError(error ?? "'super' requires a base class");
+            }
+
+            return null;
+        }
+
+        return baseType;
+    }
+
+    private static Value CreateSuperAccess(BinaryOperatorExpression binary, BodyCompilation compilation,
+        TypeDesc? expected = null)
+    {
+        if (binary.Right is Identifier member)
+        {
+            return CreateSuperMemberAccess(binary, member, compilation);
+        }
+
+        if (binary.Right is IndexExpression { Array: Identifier elementMember } element)
+        {
+            var memberValue = CreateSuperMemberAccess(binary, elementMember, compilation);
+            return CreateArrayElementAccess(element, memberValue, element.Indices.ToList(), compilation);
+        }
+
+        if (binary.Right is CallExpression)
+        {
+            return CreateValue(binary.Right, compilation, expected: expected);
+        }
+
+        binary.AddError("'super' can only be used to access a member of the base class");
+        return new Undef(PrimType.Void);
+    }
+
+    private static Value CreateSuperMemberAccess(BinaryOperatorExpression binary, Identifier member,
         BodyCompilation compilation)
+    {
+        var baseType = BaseTypeForSuper(binary.Left, compilation);
+        if (baseType is null)
+        {
+            return new Undef(PrimType.Void);
+        }
+
+        return CreateMemberAccess(binary, compilation.Method.Body!.Args[0], member, compilation, baseType);
+    }
+
+    private static Value CreateMemberAccess(BinaryOperatorExpression binary, Value instance, Identifier member,
+        BodyCompilation compilation, TypeDefOrSpec? lookupType = null)
     {
         // A primitive carries the members of its runtime type, so `string.Length` is read on `System.String`.
         // A generic type is a `TypeSpec` and carries its substituted members itself.
-        var type = instance.ResultType is TypeDefOrSpec
-            ? instance.ResultType
-            : ImportRuntimeType(instance.ResultType, compilation);
+        TypeDesc? type = lookupType;
+        if (type is null)
+        {
+            type = instance.ResultType is TypeDefOrSpec
+                ? instance.ResultType
+                : ImportRuntimeType(instance.ResultType, compilation);
+        }
 
         if (type is null)
         {

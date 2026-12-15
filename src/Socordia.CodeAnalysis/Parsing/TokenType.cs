@@ -259,6 +259,8 @@ public enum TokenType
 
     [Keyword("override")] Override,
 
+    [Keyword("super")] Super,
+
     [Keyword("of")] Of,
 
     [Keyword("implement")] Implement,

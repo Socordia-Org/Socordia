@@ -1073,3 +1073,17 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   (Lens, Filter, Lokalisierung, Abschalten) und `LSP.Tests.MSTestRunnerTests` (Argumente, fehlendes Projekt).
 - **Offen:** Kein eigener `scc test`, kein Test-Explorer; Argumente von Attributen auf Nicht-Literale (z. B.
   `typeof`) werden nicht emittiert; `@DataRow`-Parametrisierung ist nicht getestet.
+
+## `super` – Zugriff auf die Basisklasse
+
+- **Syntax:** `super.Member` greift in Instanzmembern einer Klasse auf Methoden, Properties und Felder der Basisklasse
+  zu (wie `base` in C#). Methoden werden direkt (`call`, nicht virtuell) aufgerufen und umgehen damit eine
+  Überschreibung der eigenen Klasse; die implizite Basisklasse `System.Object` ist ebenfalls erreichbar.
+- **Umsetzung:** Neues Schlüsselwort `super` (`TokenType.Super`) und AST-Knoten `SuperExpression`; Auflösung und
+  Codegen in `Utils.Values` (`BaseTypeForSuper`, `CreateSuperAccess`), `CallExpressionListener` (direkter Basisaufruf,
+  Fehler bei abstrakten Basismembern) und `BinaryOperatorListener` (Feld-/Property-Zugriff und Zuweisung). In
+  statischen Membern, Strukturen und Interfaces meldet der Compiler einen Fehler.
+- **Tests:** `CompilerCompatibility.Tests.SuperTests` (Basisaufruf trotz Override, Feld/Property lesen und schreiben,
+  generische Basisklasse, geerbtes `System.Object`-Member, Fehlerfall in statischer Funktion); Fixture
+  `Fixtures/Features/super.scs`.
+- **Doku:** `learn/src/extended/oop/classes.md`.

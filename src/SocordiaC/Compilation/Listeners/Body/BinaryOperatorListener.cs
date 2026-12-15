@@ -78,25 +78,44 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             return;
         }
 
-        var instance = Utils.CreateValue(member.Left, context);
+        TypeDefOrSpec type;
+        Value instance;
 
-        if (instance.ResultType is not TypeDefOrSpec type)
+        if (member.Left is SuperExpression)
         {
-            member.AddError($"'{member.Left}' has no field '{name}'");
-            return;
-        }
-
-        // A member of a value type is written through a pointer to the value; the value itself is only a copy. Only a
-        // variable or a parameter has storage such a pointer can refer to.
-        if (type.IsValueType)
-        {
-            if (Utils.StorageOf(member.Left, context) is not { } storage)
+            var baseType = Utils.BaseTypeForSuper(member.Left, context);
+            if (baseType is null)
             {
-                member.AddError($"Cannot write to a member of '{type.Name}' here; store the value in a variable first");
                 return;
             }
 
-            instance = storage;
+            type = baseType;
+            instance = context.Method.Body!.Args[0];
+        }
+        else
+        {
+            instance = Utils.CreateValue(member.Left, context);
+
+            if (instance.ResultType is not TypeDefOrSpec instanceType)
+            {
+                member.AddError($"'{member.Left}' has no field '{name}'");
+                return;
+            }
+
+            type = instanceType;
+
+            // A member of a value type is written through a pointer to the value; the value itself is only a copy. Only a
+            // variable or a parameter has storage such a pointer can refer to.
+            if (type.IsValueType)
+            {
+                if (Utils.StorageOf(member.Left, context) is not { } storage)
+                {
+                    member.AddError($"Cannot write to a member of '{type.Name}' here; store the value in a variable first");
+                    return;
+                }
+
+                instance = storage;
+            }
         }
 
         // A missing field is the normal case here: the member may be a property, so no exception is wanted.
