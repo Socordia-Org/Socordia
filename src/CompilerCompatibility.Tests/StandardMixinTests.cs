@@ -159,10 +159,14 @@ public class StandardMixinTests
         Assert.Contains("GetHashCode", vec.GetMethods(Declared).Select(method => method.Name));
     }
 
-    private static Assembly Load() => Assembly.LoadFrom(CompilerRunner.CompileWith([
+    // The type and the free function that takes it have to come from the same compilation, so the assembly is loaded
+    // once and reused by every helper and test of this class.
+    private static readonly Lazy<Assembly> Loaded = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith([
         Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "standard-mixins.scs"),
         .. CompilerRunner.BaseMixinSources
-    ]));
+    ])));
+
+    private static Assembly Load() => Loaded.Value;
 
     private static Type LoadedType(string name) => Load().GetTypes().Single(type => type.Name == name);
 

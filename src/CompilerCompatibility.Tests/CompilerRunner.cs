@@ -54,6 +54,15 @@ public static class CompilerRunner
             psi.ArgumentList.Add(argument);
         }
 
+        // Each compilation gets a unique assembly identity unless the test names one, so several outputs can be loaded
+        // into the test process side by side. Without it all of them are called `Socordia.Output` and the second
+        // load fails with FileLoadException.
+        if (!arguments.Contains("--root-namespace"))
+        {
+            psi.ArgumentList.Add("--root-namespace");
+            psi.ArgumentList.Add($"Out{Guid.NewGuid():N}");
+        }
+
         psi.ArgumentList.Add("--output-path");
         psi.ArgumentList.Add(output);
 

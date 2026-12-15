@@ -429,19 +429,9 @@ Ziel: Breakpoints, Stepping und Locals auf der kompilierten .NET-Assembly.
 
 Abhängigkeit: PDB-Qualität aus Phase 19/20; `DebugLocations.cs` existiert.
 
-## Phase 32 – Test-Runner-Integration (geplant)
-
-Ziel: Socordia-Tests über `dotnet test` und im Editor ausführen.
-
-- Test-Attribut (`@Test`/`@TestCase`) oder Adapter-Auswahl klären; Test-Framework in `Socordia.Base`/Runtime.
-- `dotnet test`-Adapter (VSTest/Microsoft.Testing.Platform) oder eigener `scc test`; LSP-CodeLens/Test-Explorer.
-- Mindestens ein Beispielprojekt mit Entdeckung und Ausführung.
-
-Abhängigkeit: Phase 30 (Assertions), Phase 24 (CLI).
-
 ## Phase 33 – LSP-Ergänzungen (geplant)
 
-Ziel: Editorerlebnis vervollständigen; der LSP deckt bereits Semantic Tokens, Inlay-/Inline-Hints, Call-/Type-Hierarchy, CodeLens, Folding, Rename, Formatierung und die 21 Diagnosen mit Code Fixes ab.
+Ziel: Editorerlebnis vervollständigen; der LSP deckt bereits Semantic Tokens, Inlay-/Inline-Hints, Call-/Type-Hierarchy, CodeLens, Folding, Rename, Formatierung und die 22 Diagnosen mit Code Fixes ab.
 
 - Vervollständigung in Doku-Kommentaren, Cross-Assembly-Rename, „Go to Base“; Code-Fixes für alle Analyzer aus Phase 26.
 - Formatter/Refactorings aus dem LSP mit Phase 24 teilen (eine Implementierung für CLI und Editor).

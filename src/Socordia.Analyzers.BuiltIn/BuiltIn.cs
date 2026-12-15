@@ -25,5 +25,6 @@ public static class BuiltIn
         new NamingPrefixAnalyzer(),
         new InterfaceImplementationAnalyzer(),
         new BaseClassOverrideAnalyzer(),
+        new ImplementBlockAnalyzer(),
     ];
 }

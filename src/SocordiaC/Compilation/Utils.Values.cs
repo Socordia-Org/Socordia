@@ -10,6 +10,7 @@ using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
 using System.Collections.Immutable;
+using System.Reflection;
 
 namespace SocordiaC.Compilation;
 
@@ -232,7 +233,7 @@ public partial class Utils
         // A parameter the call left out takes its default value, so `withDefault(5)` fills `b: i32 = 10` itself.
         for (var index = converted.Count; index + receiverCount < parameters.Count; index++)
         {
-            if (DefaultValueOf(method, index + receiverCount) is not { } fallback)
+            if (!TryGetDefaultValue(method, index + receiverCount, out var fallback))
             {
                 break;
             }
@@ -310,20 +311,39 @@ public partial class Utils
             return false;
         }
 
-        return DefaultValueOf(method, index + receiverCount) is null;
+        return !TryGetDefaultValue(method, index + receiverCount, out _);
     }
 
-    // The literal a parameter falls back to when the call leaves it out. The definitions of the method carry it; a
-    // parameter without a literal default (`= someCall()`) stays required.
-    private static object? DefaultValueOf(MethodDesc method, int parameterIndex)
+    // The literal a parameter falls back to when the call leaves it out. Whether a parameter has a default is read from
+    // its flags, because an optional `string? message = null` carries a null default, which is a valid default and not
+    // the same as a required parameter that declares none.
+    private static bool TryGetDefaultValue(MethodDesc method, int parameterIndex, out object? value)
     {
-        if (method is not MethodDef { Params.IsDefaultOrEmpty: false } definition
-            || parameterIndex >= definition.Params.Length)
+        value = null;
+
+        // A generic method call specializes the method (`Assert::AreEqual<i32>`), so its parameters live on the
+        // definition behind the specialization.
+        MethodDef? definition = method switch
         {
-            return null;
+            MethodDef direct => direct,
+            MethodSpec spec => spec.Definition,
+            _ => null
+        };
+
+        if (definition is null || definition.Params.IsDefaultOrEmpty || parameterIndex >= definition.Params.Length)
+        {
+            return false;
         }
 
-        return definition.Params[parameterIndex].DefaultValue;
+        var parameter = definition.Params[parameterIndex];
+        if (!parameter.Attribs.HasFlag(ParameterAttributes.Optional)
+            && !parameter.Attribs.HasFlag(ParameterAttributes.HasDefault))
+        {
+            return false;
+        }
+
+        value = parameter.DefaultValue;
+        return true;
     }
 
     // Whether every argument fits, the ones beyond the fixed parameters against the element type of the array.

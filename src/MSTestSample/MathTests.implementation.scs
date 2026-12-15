@@ -1,0 +1,16 @@
+import Microsoft.VisualStudio.TestTools.UnitTesting;
+
+implement MathTests
+{
+    @TestMethod
+    func Adds()
+    {
+        Assert::AreEqual(4, 2 + 2);
+    }
+
+    @TestMethod
+    func Multiplies()
+    {
+        Assert::AreEqual(42, 6 * 7);
+    }
+}

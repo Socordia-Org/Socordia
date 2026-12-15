@@ -1033,3 +1033,43 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - **Tests:** `CompilerCompatibility.Tests.AbstractOverrideTests` (abstract/virtual über eine Basisreferenz),
   `LSP.Tests.ImplementMembersTests` (Interface, vorhandener `implement`-Block, generisches Interface,
   `System.IDisposable`, abstracte und virtuelle Basisklasse, nicht überschreibbare Methode).
+
+## SOC023 – Implement-Block in eigener Datei
+
+- **Diagnose:** `SOC023` meldet einen `implement`-Block, dessen Zieltyp in derselben Datei definiert ist; die Meldung
+  nennt die vorgeschlagene Datei `<dateiname>.implementation.scs`.
+- **Code-Fix:** Verschiebt den Block in diese Datei. Die neue Datei erhält die `module`-Deklaration und die `import`s
+  der Ausgangsdatei; der Block wird samt Zeile und der Leerzeile davor entfernt. Das `WorkspaceEdit` nutzt
+  `DocumentChanges` mit `CreateFile` und den Edits für die alte und die neue Datei (`CodeFix.NewFiles` in der
+  Analyzer-API).
+- **Tests:** `LSP.Tests.ImplementBlockTests` (Diagnose, andere Datei/externer Typ, qualifiziertes Ziel, Code-Fix mit
+  Header, `CodeActionHandler`-DocumentChanges); `Source/docs/example.editorconfig` listet `SOC023` mit Default
+  `warning`. `MSTestSample` ist entsprechend auf `MathTests.scs` und `MathTests.implementation.scs` aufgeteilt.
+
+## MSTest-Testintegration (Phase 32)
+
+- **Weg:** Statt eines eigenen Framework entscheidet sich Phase 32 für **MSTest**. Ein Socordia-Testprojekt setzt
+  `OutputType` auf `Library`, `IsTestProject` auf `true` und referenziert `Microsoft.NET.Test.Sdk`,
+  `MSTest.TestAdapter` und `MSTest.TestFramework`; die Masken `@TestClass`, `@TestMethod` (und `@DataTestMethod`)
+  werden über `import Microsoft.VisualStudio.TestTools.UnitTesting;` als CLR-Attribute emittiert. Entdeckung und
+  Ausführung laufen über MSTest/VSTest (`dotnet test`), Assertions kommen aus `Microsoft.VisualStudio.TestTools.UnitTesting.Assert`.
+- **Compiler:** `CollectImplementationsListener.CreateMethod` emittiert jetzt Annotationen von Klassen- und
+  `implement`-Methoden (`@TestMethod` ging vorher verloren). `Utils.EmitAnnotation` löst Attributtypen mit dem
+  Deklarationsknoten statt dem Annotationsknoten auf, sodass `import` im Dokument greift; es wählt den passenden
+  Konstruktor, übernimmt Konstanten-Argumente und füllt weggelassene optionale Konstruktorparameter aus ihren
+  Defaults (nötig für MSTests `TestMethodAttribute(string callerFilePath = "", int callerLineNumber = -1)`).
+  `Utils.Values` erkennt optionale Parameter an `Optional`/`HasDefault` (auch bei Default `null`) und liest Defaults
+  auch von generisch spezialisierten Methoden (`MethodSpec`, z. B. `Assert.AreEqual<T>`).
+- **Beispielprojekt:** `src/MSTestSample/MSTestSample.scsproj` mit `MathTests.scs` (`@TestClass`, zwei
+  `@TestMethod` mit `Assert::AreEqual`).
+- **Tests:** `CompilerCompatibility.Tests.MSTestIntegrationTests` kompiliert eine Socordia-Testassembly mit
+  `MSTest.TestFramework` und führt sie über den echten MSTest-Adapter/VSTest aus (Discovery, bestandener und
+  fehlgeschlagener Test, Beispielprojekt). `Socordia.Sdk` bleibt bei `0.2.1`; `MSTestSample` pinnt diese Version.
+- **Editor (LSP/VSCode-Extension):** `CodeLensHandler` zeigt „Run test“ über `@TestMethod` (Filter
+  `ClassName.MethodName`) und „Run tests“ über `@TestClass` (Filter `ClassName`), abgeschaltet über
+  `socordia.testsCodeLens.enabled`. Der Client-Befehl `socordia.runTest` ruft `workspace/executeCommand`
+  `socordia.lsp.runTest`; `ExecuteCommandHandler` führt `dotnet test <Projekt> --filter FullyQualifiedName~… --verbosity minimal`
+  über `MSTestRunner` aus und meldet das Ergebnis per `window/showMessage`. Tests: `LSP.Tests.CodeLensTests`
+  (Lens, Filter, Lokalisierung, Abschalten) und `LSP.Tests.MSTestRunnerTests` (Argumente, fehlendes Projekt).
+- **Offen:** Kein eigener `scc test`, kein Test-Explorer; Argumente von Attributen auf Nicht-Literale (z. B.
+  `typeof`) werden nicht emittiert; `@DataRow`-Parametrisierung ist nicht getestet.

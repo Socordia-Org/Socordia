@@ -10,6 +10,10 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <!-- The MSTest integration test compiles a Socordia test assembly and runs it through the MSTest adapter, so both
+         the framework and the adapter are restored for the test output folder. -->
+    <PackageReference Include="MSTest.TestAdapter" />
+    <PackageReference Include="MSTest.TestFramework" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio">
       <PrivateAssets>all</PrivateAssets>
@@ -26,5 +30,13 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+
+  <!-- MSTest.TestFramework adds an implicit `using Microsoft.VisualStudio.TestTools.UnitTesting`; this project's tests
+       are xunit, so that using makes `Assert` ambiguous with xunit's Assert. -->
+  <Target Name="RemoveMSTestImplicitUsing" BeforeTargets="GenerateGlobalUsings">
+    <ItemGroup>
+      <Using Remove="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    </ItemGroup>
+  </Target>
 
 </Project>

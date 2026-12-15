@@ -263,6 +263,10 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         Mappings.Functions.Add(function, method);
 
+        // An annotation on a member method, such as `@TestMethod` of MSTest or `@TestInitialize`, has to reach the
+        // emitted method. A free function gets its annotations from CollectFunctionsListener.
+        Utils.EmitAnnotations(function, method);
+
         if (genericParams.Length > 0)
         {
             Utils.ApplyMethodGenericConstraints(function, target, method.GenericParams);

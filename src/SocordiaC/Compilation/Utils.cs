@@ -1275,12 +1275,14 @@ public static partial class Utils
         return null;
     }
 
-    public static TypeDesc? GetTypeFromNode(TypeName node, ModuleDef module)
+    public static TypeDesc? GetTypeFromNode(TypeName node, ModuleDef module, AstNode? context = null)
     {
         if (node is NoTypeName)
         {
             return null;
         }
+
+        var lookup = context ?? node;
 
         if (node is DisjunctionTypeName disjunction)
         {
@@ -1289,8 +1291,8 @@ public static partial class Utils
 
         if (node is GenericTypeName generic)
         {
-            var resolved = ResolveGenericType(generic, module, generic, generic,
-                argument => GetTypeFromNode(argument, module));
+            var resolved = ResolveGenericType(generic, module, lookup, lookup,
+                argument => GetTypeFromNode(argument, module, context));
             if (resolved is null && !generic.Errors.Any())
             {
                 generic.AddError($"Type '{generic.QualifiedName}<{string.Join(", ", generic.GenericArguments)}>' not found");
@@ -1301,7 +1303,7 @@ public static partial class Utils
 
         if (node is ArrayTypeName array)
         {
-            var elementType = GetTypeFromNode(array.ElementType, module);
+            var elementType = GetTypeFromNode(array.ElementType, module, context);
             if (elementType is null)
             {
                 return null;
@@ -1315,7 +1317,7 @@ public static partial class Utils
 
         if (node is PointerTypeName pointer)
         {
-            var pointedType = GetTypeFromNode(pointer.Type, module);
+            var pointedType = GetTypeFromNode(pointer.Type, module, context);
             if (pointedType is null)
             {
                 return null;
@@ -1346,13 +1348,13 @@ public static partial class Utils
         if (node is SimpleTypeName declared)
         {
             // Units are created with ToPascalCase, so the name is looked up the same way.
-            if (FindSimpleType(module, node, declared.Name) is { } declaredType)
+            if (FindSimpleType(module, lookup, declared.Name) is { } declaredType)
             {
                 return declaredType;
             }
 
             // A unit group name is a type of its own: `let m: mass` is the base unit of the group.
-            if (FindUnitGroup(module, node, declared.Name) is { } group)
+            if (FindUnitGroup(module, lookup, declared.Name) is { } group)
             {
                 return group;
             }
@@ -1472,7 +1474,8 @@ public static partial class Utils
     {
         AppendAttributeToName();
 
-        var type = GetTypeFromNode(annotation.Name, entity.Module);
+        // The declaration is the lookup context, so an import in its document makes the attribute's namespace visible.
+        var type = GetTypeFromNode(annotation.Name, entity.Module, reportTo);
         if (type == null)
         {
             // The annotation is held in the declaration's properties, not among its children, so an error on the
@@ -1481,9 +1484,45 @@ public static partial class Utils
             return;
         }
 
-        var ctor = type.FindMethod(".ctor");
+        List<object?> arguments = [];
+        foreach (var child in annotation.Children)
+        {
+            if (child is not LiteralNode literal)
+            {
+                reportTo.AddError("Annotation arguments must be constants.");
+                return;
+            }
 
-        var attrib = new CustomAttrib(ctor);
+            arguments.Add(literal.Value);
+        }
+
+        // Every constructor is an instance method, so its first signature parameter is the receiver.
+        const int ConstructorReceiver = 1;
+
+        var constructor = type.Methods
+            .Where(method => method.IsConstructor && !method.IsStatic)
+            .FirstOrDefault(method => AcceptsArgumentCount(method, arguments.Count, ConstructorReceiver));
+
+        if (constructor is null)
+        {
+            reportTo.AddError($"No constructor of '{type.Name}' matches the annotation arguments");
+            return;
+        }
+
+        // A parameter the annotation leaves out takes its default, so `@TestMethod` works although the constructor of
+        // MSTest's attribute declares its caller info as optional parameters.
+        for (var index = arguments.Count; index + ConstructorReceiver < constructor.ParamSig.Count; index++)
+        {
+            if (!TryGetDefaultValue(constructor, index + ConstructorReceiver, out var fallback))
+            {
+                reportTo.AddError($"No constructor of '{type.Name}' matches the annotation arguments");
+                return;
+            }
+
+            arguments.Add(fallback);
+        }
+
+        var attrib = new CustomAttrib(constructor, [.. arguments]);
         entity.GetCustomAttribs(false).Add(attrib);
         return;
 
