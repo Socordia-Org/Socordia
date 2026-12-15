@@ -1,6 +1,6 @@
 # Socordia – Roadmap
 
-Stand: 2026-12-14 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (6 offen) und den Projektdateien der geklonten Repos.
+Stand: 2026-12-15 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (6 offen), den Projektdateien der geklonten Repos und der SDK-Analyse (Phasen 14–33).
 
 Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, socordia-templates, socordia-org.github.io, Proposals) haben **keine offenen Issues**. Die Upgrades dieser Repos (Zielframework, NuGet-Pakete) sind abgeschlossen und in [implemented.md](./implemented.md) dokumentiert.
 
@@ -277,6 +277,214 @@ Offen (noch nicht entschieden):
 - Ob generische Mixins auch `where`-Constraints auf ihren Typparametern erhalten sollen; Typparameter und
   Typargumente (`mixin Foo<T>`, `includes Foo<i32>`) sind umgesetzt.
 - Reihenfolge gegenüber [Phase 12](#phase-12--sprachfeatures-für-vollständige-net-nutzung-geplant): Mixins brauchen keine Member-Zugriffe zur Laufzeit, sind also unabhängig. Sinnvoll ist Schritt 1–3 direkt nach den Makros, Schritt 5 erst, wenn Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
+
+## Phase 14 – SDK-Release und Self-Hosting-Build der Basisbibliothek (geplant)
+
+Ziel: Das MSBuild-SDK selbst veröffentlichen und die Basisbibliothek mit dem eigenen Compiler bauen.
+
+- Release-Workflow für das Paket `Socordia.Sdk` (`Socordia.Build.Tasks/Socordia.Sdk.csproj`, Paketversion aus GitVersion); Paketversion und Compilerstand zusammenziehen.
+- Self-Hosting-Roundtrip: neues SDK-Paket veröffentlichen, `Socordia.Base.scsproj` von `Socordia.Sdk/0.2.0` auf die neue Version umstellen und damit bauen. Schließt den offenen Punkt „Paket-Build der Basisbibliothek“ aus [Phase 7](#phase-7--vordefinierte-einheiten-in-der-standardbibliothek-umgesetzt-px-offen).
+- Repository-URL im Paket (zeigt auf `furesoft/compiler-test`) auf `Socordia-Org/Socordia` bereinigen; `Socordia.Runtime.dll`-HintPath und Paketversion prüfen.
+
+Abhängigkeit: keine; Grundlage für alle SDK-Phasen (die Optionen müssen im veröffentlichten Paket landen).
+
+## Phase 15 – CI- und Release-Workflows modernisieren (geplant)
+
+Ziel: Die Workflows bauen und veröffentlichen den aktuellen Stand.
+
+- `tests.yml` und `release.yml` installieren `.NET 9.0.x`; das Projekt zielt auf `net11.0` (`Directory.Build.props`). Auf die passende SDK-Version umstellen.
+- Release-Artefaktnamen `Backc-$tag-$target` aus der Backlang-Zeit bereinigen und an Paket-/CLI-Namen (`scc`, `Socordia`) anpassen.
+- Release veröffentlicht die NuGet-Pakete (`Socordia.Sdk`, Compiler, Runtime, Analyzer) aus dem Tag; Upload-Schritt prüfen (`/**/*.nupkg`).
+- CI baut die Basisbibliothek mit dem lokalen Compiler (siehe Phase 5) und führt den Template-Rauchtest (Phase 16) aus.
+
+Abhängigkeit: Phase 14 (was veröffentlicht wird).
+
+## Phase 16 – Templates und Projektvorlagen (geplant)
+
+Ziel: `dotnet new` liefert ein sofort baufähiges Projekt.
+
+- `socordia-templates`: Console-Template auf `TargetFramework` `net11.0` und Quelldatei `program.sc` → `program.scs` umstellen (`DefaultLanguageSourceExtension` in `Socordia.Core.props` ist `.scs`).
+- Library-Template (`Class1.scs`, `Library1.scsproj`) und `socordia-templates`-README gegenprüfen; Template-Identitäten/Namen konsistent halten.
+- Veraltete Anleitung in `Socordia/src/README.md` (`dotnet new lsdk -l:Backlang -ext:.back`) durch die aktuelle `dotnet new`-Nutzung ersetzen.
+- CI-Rauchtest: Template installieren, `dotnet new console`, `dotnet build` (und `dotnet run`) prüfen.
+
+Abhängigkeit: Phase 14 (SDK-Paketversion, die das Template referenziert).
+
+## Phase 17 – Diagnose-Steuerung im Build (geplant)
+
+Ziel: MSBuild-übliche Steuerung von Warnungen und Fehlern im Compiler-Build.
+
+- `TreatWarningsAsErrors`, `WarningsAsErrors` und `NoWarn` aus den Projekt-/SDK-Eigenschaften in `SocordiaBuildTask` → `DriverSettings` durchreichen; in `Socordia.CoreCompile.targets` verdrahten.
+- CLI-Optionen `--warn-as-error` und `--nowarn` in `DriverSettings`/`Program.cs`.
+- Severity-Anhebung auf Compiler- und Analyzer-Meldungen (`PrintErrorsStage` und `AnalyzerRunner.ToMessage`) anwenden, bevor `Log.LogError`/`Log.LogWarning` fällt.
+- Tests in `BuildTaskTests`/`CompilerCompatibility.Tests` für alle drei Eigenschaften (Warnung → Fehler, unterdrückte ID).
+
+Abhängigkeit: keine.
+
+## Phase 18 – Diagnose-Unterdrückung in der Sprache (geplant)
+
+Ziel: Einzelne Meldungen lokal abschalten, ohne projektweites `NoWarn`.
+
+- Syntax festlegen: `#pragma warning disable/restore` oder Annotation `@Suppress("SOC…")`; Kollision mit `#` (Makro-Aufruf) beachten, daher ggf. Annotation wählen.
+- Parser/AST für die Unterdrückung; wirksame IDs und Gültigkeitsbereich (Datei, Block, Deklaration) festlegen.
+- Anwendung in `PrintErrorsStage` und im LSP (`DiagnosticsFilter`), dabei bleiben `.editorconfig`-Severities führend.
+- Tests: unterdrückte Diagnose verschwindet, nicht unterdrückte bleibt, Makrosyntax bleibt unberührt.
+
+Abhängigkeit: Phase 17 (gemeinsame Diagnose-Pipeline).
+
+## Phase 19 – XML-Dokumentation erzeugen (geplant)
+
+Ziel: `DocComment` als `.xml`-Datei neben der Assembly ausgeben, wie in C#.
+
+- Option `--documentation` in `DriverSettings`; MSBuild-Eigenschaft `GenerateDocumentationFile` in `Socordia.CoreCompile.props/targets` und im Task durchreichen.
+- `DocComment` (wird in `Parser.ParsePoints.cs` am `Declaration` gespeichert) für Typen, Member und Parameter in ein XML-Dokument schreiben; eigener Stage oder Erweiterung von `SaveModuleStage`.
+- Namen/IDs nach MSBuild-Konvention (Member-ID) bilden; Tests prüfen erzeugte XML.
+- Mit LSP-Hover (`LSP/Core/DocComments.cs`) abgleichen.
+
+Abhängigkeit: keine.
+
+## Phase 20 – TargetFramework und Assembly-Metadaten (geplant)
+
+Ziel: Das TFM kommt aus dem Projekt statt aus einer Konstante.
+
+- `Driver.SetAttributes` schreibt hart `TargetFrameworkAttribute(".NETCoreApp,Version=v9.0")`; Option `--target-framework` und MSBuild-Property `$(TargetFramework)` (`SocordiaBuildTask`/`Socordia.CoreCompile.targets`) durchreichen und die richtige `.NETCoreApp,Version=v…`-Zeichenkette bilden.
+- Weitere Metadaten prüfen: `AssemblyName`/`RootNamespace`, Assembly-Version aus `$(Version)`, `InformationalVersion`.
+- Test in `BuildTaskTests`: die erzeugte Assembly trägt das Projekt-TFM (`net11.0`).
+
+Abhängigkeit: Phase 14 (Paket); Grundlage für Phase 21/22.
+
+## Phase 21 – Multi-Targeting und Referenz-Assemblies (geplant)
+
+Ziel: `TargetFrameworks` und echte Reference-Assemblies unterstützen.
+
+- `Socordia.OuterBuild.targets` kennt heute nur `Publish`; Cross-Targeting-Dispatch für `Build`, `Pack` und `Test` prüfen/ergänzen.
+- Implementierungs- und Referenz-Assembly trennen; `CoreCompile.targets` kopiert derzeit die Implementierungs-DLL nach `refint/`. Compiler-Option `--emit-ref` planen.
+- Tests mit `TargetFrameworks` und einer Referenz auf eine Library (Metadaten/IL-Grenze).
+
+Abhängigkeit: Phase 20 (TFM-Metadaten).
+
+## Phase 22 – Deterministische Builds und Assembly-Signierung (geplant)
+
+Ziel: Reproduzierbare Ausgaben und stark benannte Assemblies.
+
+- Optionen `--deterministic` und `--key-file`/Signing; `AssemblyOriginatorKeyFile` steht bereits in den `CoreCompileInput`s, wird aber nicht ausgewertet.
+- Deterministischer MVID/Zeitstempel und stabile Member-Reihenfolge (Cilica-Fähigkeiten prüfen).
+- MSBuild-Eigenschaften `Deterministic`, `SignAssembly`, `AssemblyOriginatorKeyFile` im Task durchreichen.
+- Test: zwei Builds liefern byte-identische Assembly.
+
+Abhängigkeit: Phase 20.
+
+## Phase 23 – Compiler-Server und inkrementelle Kompilierung (geplant)
+
+Ziel: Wiederholungsbuilds und Editor-Analysen ohne vollständige Neukompilation.
+
+- Compiler-Prozess/-Server mit Cache je Datei/Syntaxbaum; `SocordiaBuildTask` nutzt ihn optional.
+- LSP-`DocumentParser` und Compiler-Cache teilen (heute parst der Editor getrennt, der Build kompiliert immer alle Quellen neu).
+- Analyzer nur für geänderte Dokumente ausführen.
+- Test/Messung: Build mit einer geänderten Datei kompiliert nicht alles neu.
+
+Abhängigkeit: keine; nutzt Phase 17/19.
+
+## Phase 24 – scc-CLI ausbauen (geplant)
+
+Ziel: Aus dem Datei-Compiler ein vollständiges Werkzeug machen.
+
+- `scc check` (Validierung/Analyzer ohne Ausgabe), `scc format` (Formatter-Logik aus `LSP/Handlers/DocumentFormattingHandler.cs` wiederverwenden), `scc run`, `scc watch`, `scc doc`, `scc repl`, `scc --version`.
+- Optionen aus Phase 17/19/20 (`--nowarn`, `--documentation`, `--target-framework`) teilen.
+- Exit-Codes und maschinenlesbare Ausgabe (`--error-format json`) festlegen.
+
+Abhängigkeit: Phase 17, 19, 20.
+
+## Phase 25 – Semantisches Modell für Analyzer (geplant)
+
+Ziel: Analyzer können Typen und Symbole auflösen, nicht nur Text und AST.
+
+- `AnalysisContext` (`Socordia.Analyzers.Api/IDiagnosticAnalyzer.cs`) um Typauflösung und Symbolliste erweitern (Mitglieder, Felder, Signaturen, Unit-Typen).
+- Compiler und LSP versorgen das Modell aus derselben Quelle (`SocordiaC/Compilation/Utils*`, `KnownTypes` bzw. `LSP/Core/SymbolResolver.cs`).
+- API rückwärtskompatibel halten; Tests in `LSP.Tests`.
+- Einstiegspunkt für Phase 26 und 27.
+
+Abhängigkeit: keine.
+
+## Phase 26 – Weitere Built-in-Analyzer (geplant)
+
+Ziel: Mehr Fehler früh im Build statt zur Laufzeit.
+
+- Regeln auf dem semantischen Modell: unbenutztes Feld/Typ, konstante Bedingung, Unit-Mismatch, „async ohne await“ (nach Phase 9), fehlende `notnull`-Prüfung (nach Phase 12).
+- Jede Regel mit Code-Fix, der im Editor und Build wirkt; IDs in `Socordia.Analyzers.BuiltIn/BuiltIn.cs` eintragen.
+- `.editorconfig`-Kategorie/Severity und Tests je Regel; LSP-`BuiltIn`-Liste und Compiler (`AnalyzerRunner`) bleiben synchron.
+
+Abhängigkeit: Phase 25; einzelne Regeln an Phase 9/12.
+
+## Phase 27 – Analyzer-Pakete, Templates und NuGet-Konvention (geplant)
+
+Ziel: Drittanbieter können Analyzer und Refactorings paketieren.
+
+- `dotnet new`-Templates für Analyzer- und Code-Fix-Projekte (Verträge: `IDiagnosticAnalyzer`, `ICodeFixProvider`, `IRefactoringProvider`).
+- Doku der NuGet-Konvention `analyzers/socordia/`, die `SocordiaBuildTask.PackageAnalyzers()` bereits filtert; `ResolvedAnalyzers` im SDK-Target verdrahten.
+- Schema für `<SocordiaAnalyzer>` in `Rules/Socordia.ProjectItemsSchema.xaml` ergänzen.
+
+Abhängigkeit: Phase 25 (stabile API).
+
+## Phase 28 – Source-Generatoren (geplant)
+
+Ziel: Compile-Zeit-Codeerzeugung aus Annotationen, unabhängig von Makros und Mixins.
+
+- Generator-Vertrag analog zu `IDiagnosticAnalyzer` (Assembly mit `ISourceGenerator`); Laden über Projekt-Item/NuGet.
+- Ausführung in `Driver.Compile` vor `ValidationStage` (nach Mixin-Expansion und Lowering einplanen); generierte Dateien in `DebugLocations`/Diagnosen sichtbar machen.
+- Erster Generator als Beispiel (z. B. `@Serializable`), Test über eine Assembly-Grenze.
+
+Abhängigkeit: Phase 25/27 (API und Ladeinfrastruktur).
+
+## Phase 29 – Socordia.Runtime ausbauen (geplant)
+
+Ziel: Laufzeitbausteine für neue Sprachfeatures und die Standardbibliothek.
+
+- `Result<T>`/`Sealed<T>` um Kombinatoren und `Option<T>` ergänzen; Fehler-/Null-Semantik mit Phase 12 abstimmen.
+- Hilfstypen für `async`/`await` (Phase 9), Spans/Slices und Bounds-Checks, String-Interpolation.
+- Attribute/Templates konsolidieren, API-Doku und Tests.
+
+Abhängigkeit: Phase 9/12 bei Bedarf; sonst unabhängig.
+
+## Phase 30 – Socordia.Base ausbauen (geplant)
+
+Ziel: Die Standardbibliothek über die vorhandenen 20 Mixins hinaus erweitern.
+
+- Collections/Iteratoren, JSON, Datei-I/O, Assertions für Tests; weitere Mixins nach dem Muster `Socordia.Base/Mixins/*.scs`.
+- Paket-Build der Basisbibliothek über das neue SDK (Phase 14) automatisieren.
+- Bibliotheksgrenze mitprüfen: Makros, Mixins und Units reisen über `MacroLibAttribute`/`MeasureAttribute`; Tests über eine Assembly-Grenze.
+
+Abhängigkeit: Phase 14 (Paket-Build), Phase 12/29 bei Sprachbezug.
+
+## Phase 31 – Echter Debugger (geplant)
+
+Ziel: Breakpoints, Stepping und Locals auf der kompilierten .NET-Assembly.
+
+- Den `MockRuntime` im Debug-Adapter (`VSCode-Extension/DebugAdapter`) durch einen echten Runner ersetzen; Socordia emittiert IL mit PDB (`DebugSymbols` in `SaveModuleStage`).
+- DAP-Anfragen `launch`, `setBreakpoints`, `stackTrace`, `scopes`, `variables`, `next`, `continue` auf Basis von PDB und Quelldateien umsetzen.
+- Build vor dem Launch (wie `dotnet run`) und Tests/Handprobe mit einem Fixture.
+
+Abhängigkeit: PDB-Qualität aus Phase 19/20; `DebugLocations.cs` existiert.
+
+## Phase 32 – Test-Runner-Integration (geplant)
+
+Ziel: Socordia-Tests über `dotnet test` und im Editor ausführen.
+
+- Test-Attribut (`@Test`/`@TestCase`) oder Adapter-Auswahl klären; Test-Framework in `Socordia.Base`/Runtime.
+- `dotnet test`-Adapter (VSTest/Microsoft.Testing.Platform) oder eigener `scc test`; LSP-CodeLens/Test-Explorer.
+- Mindestens ein Beispielprojekt mit Entdeckung und Ausführung.
+
+Abhängigkeit: Phase 30 (Assertions), Phase 24 (CLI).
+
+## Phase 33 – LSP-Ergänzungen (geplant)
+
+Ziel: Editorerlebnis vervollständigen; der LSP deckt bereits Semantic Tokens, Inlay-/Inline-Hints, Call-/Type-Hierarchy, CodeLens, Folding, Rename, Formatierung und die 18 Diagnosen mit Code Fixes ab.
+
+- Vervollständigung in Doku-Kommentaren, Cross-Assembly-Rename, „Go to Base“; Code-Fixes für alle Analyzer aus Phase 26.
+- Formatter/Refactorings aus dem LSP mit Phase 24 teilen (eine Implementierung für CLI und Editor).
+- `CompileDesignTime`/`MscCommandLineArgs` in `Socordia.ProjectSystem.targets` ist ein Stub; VS-Design-Time-Build versorgen.
+
+Abhängigkeit: Phase 24 (geteilte Formatierung), Phase 25 (Analyzer).
 
 ## Bekannte Fehler (Compiler)
 
