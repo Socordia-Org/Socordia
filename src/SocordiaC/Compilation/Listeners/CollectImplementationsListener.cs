@@ -192,7 +192,8 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         var returnType = Utils.GetTypeFromNode(function.Signature.ReturnType, target,
             function.Signature.ReturnType, genericParams);
-        var attributes = System.Reflection.MethodAttributes.Public;
+        var isAbstract = !isStatic && !isOperator && function.HasModifier(Modifier.Abstract);
+        var attributes = AccessOf(function);
 
         if (isStatic)
         {
@@ -230,10 +231,22 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             attributes = System.Reflection.MethodAttributes.Public;
         }
 
-        // An override reuses the slot of the member it replaces, which is what leaving out NewSlot means: the runtime
-        // looks for a virtual member of the base type with the same name and signature and overrides that one. A
-        // static member has no slot to reuse, so `override` only applies to an instance member.
-        if (!isStatic && function.HasModifier(Modifier.Override))
+        // An abstract member has no body and gives a slot that a derived override fills. A virtual member declares a
+        // new slot of its own. An override reuses the slot of the member it replaces, which is what leaving out
+        // NewSlot means: the runtime looks for a virtual member of the base type with the same name and signature and
+        // overrides that one. A static member has no slot to reuse, so override and virtual only apply to an instance
+        // member.
+        if (isAbstract)
+        {
+            attributes |= System.Reflection.MethodAttributes.Abstract | System.Reflection.MethodAttributes.Virtual
+                          | System.Reflection.MethodAttributes.HideBySig | System.Reflection.MethodAttributes.NewSlot;
+        }
+        else if (!isStatic && function.HasModifier(Modifier.Virtual))
+        {
+            attributes |= System.Reflection.MethodAttributes.Virtual
+                          | System.Reflection.MethodAttributes.HideBySig | System.Reflection.MethodAttributes.NewSlot;
+        }
+        else if (!isStatic && function.HasModifier(Modifier.Override))
         {
             attributes |= System.Reflection.MethodAttributes.Virtual
                           | System.Reflection.MethodAttributes.HideBySig;
@@ -241,7 +254,12 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         var method = target.CreateMethod(name, returnType, [.. parameters], attributes,
             genericParams.Length == 0 ? null! : genericParams);
-        method.Body = new MethodBody(method);
+
+        // An abstract member is only a signature; Cilica writes no body for it.
+        if (!isAbstract)
+        {
+            method.Body = new MethodBody(method);
+        }
 
         Mappings.Functions.Add(function, method);
 
@@ -249,6 +267,20 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         {
             Utils.ApplyMethodGenericConstraints(function, target, method.GenericParams);
         }
+    }
+
+    private static System.Reflection.MethodAttributes AccessOf(FunctionDefinition function)
+    {
+        if (function.HasModifier(Modifier.Private))
+            return System.Reflection.MethodAttributes.Private;
+
+        if (function.HasModifier(Modifier.Protected))
+            return System.Reflection.MethodAttributes.Family;
+
+        if (function.HasModifier(Modifier.Internal))
+            return System.Reflection.MethodAttributes.Assembly;
+
+        return System.Reflection.MethodAttributes.Public;
     }
 
     protected override bool ShouldListenToChildren(Driver context, ImplementationDeclaration node)

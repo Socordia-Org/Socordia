@@ -255,6 +255,8 @@ public enum TokenType
 
     [Keyword("extern")] Extern,
 
+    [Keyword("virtual")] Virtual,
+
     [Keyword("override")] Override,
 
     [Keyword("of")] Of,

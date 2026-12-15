@@ -19,14 +19,16 @@ public static class AnalyzerRunner
         var analyzers = BuiltInAnalyzers().Concat(Load(assemblyPaths)).ToList();
         var severities = new DiagnosticSeverityResolver(new EditorConfigOptionsProvider(new EditorConfigReader()));
         var messages = new List<Message>();
+        var allUnits = units.ToList();
 
-        foreach (var unit in units)
+        foreach (var unit in allUnits)
         {
             foreach (var analyzer in analyzers)
             {
                 // The editor's options of the file reach the rules. The namespace lookup is not known to the compiler yet, so a
                 // rule that needs it (missing import) is left out of the build rather than report every library type.
-                var context = new AnalysisContext(unit, _ => [], options: severities.OptionsOf(unit.Document.Name));
+                var context = new AnalysisContext(unit, _ => [], options: severities.OptionsOf(unit.Document.Name),
+                    units: allUnits);
 
                 try
                 {

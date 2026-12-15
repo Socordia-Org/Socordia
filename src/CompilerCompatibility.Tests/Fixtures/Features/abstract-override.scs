@@ -1,0 +1,38 @@
+public abstract class Animal
+{
+    public abstract func Sound() -> string;
+
+    public virtual func Kind() -> string
+    {
+        return "animal";
+    }
+}
+
+class Dog : Animal
+{
+    constructor()
+    {
+    }
+
+    override func Sound() -> string
+    {
+        return "Wuff";
+    }
+
+    override func Kind() -> string
+    {
+        return "dog";
+    }
+}
+
+func soundOf(animal: Animal) -> string
+{
+    return animal.Sound();
+}
+
+func kindOf(animal: Animal) -> string
+{
+    return animal.Kind();
+}
+
+func main() { }

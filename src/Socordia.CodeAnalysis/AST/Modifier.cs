@@ -8,6 +8,7 @@ public enum Modifier
     Protected,
     Static,
     Abstract,
+    Virtual,
     Operator,
     Override,
     Extern

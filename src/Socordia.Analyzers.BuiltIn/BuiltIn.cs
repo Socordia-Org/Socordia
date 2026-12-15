@@ -23,5 +23,7 @@ public static class BuiltIn
         new ExtraBlankLinesAnalyzer(),
         new TrailingWhitespaceAnalyzer(),
         new NamingPrefixAnalyzer(),
+        new InterfaceImplementationAnalyzer(),
+        new BaseClassOverrideAnalyzer(),
     ];
 }

@@ -1420,6 +1420,7 @@ public static partial class Utils
             attrs |= modifier switch
             {
                 Modifier.Static => TypeAttributes.Sealed | TypeAttributes.Abstract,
+                Modifier.Abstract => TypeAttributes.Abstract,
                 Modifier.Internal => TypeAttributes.NotPublic,
                 Modifier.Public => TypeAttributes.Public,
                 _ => throw new NotImplementedException()

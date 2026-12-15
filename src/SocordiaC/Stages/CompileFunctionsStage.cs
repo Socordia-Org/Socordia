@@ -20,6 +20,10 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
     {
         foreach (var (node, def) in Mappings.Functions)
         {
+            // A signature without a body (an abstract member, or an extern function) has no IL to compile.
+            if (node.Body is null)
+                continue;
+
             var builder = new IRBuilder(def.Body!.CreateBlock());
 
             var scope = ((Scope)node.Root.Tag!).CreateChildScope();
@@ -63,13 +67,6 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             
             var (sourceName, sourceText) = DebugLocations.SourceOf(context, node);
             var bodyCompilation = new BodyCompilation(context, def, builder, scope) { SourceName = sourceName, SourceText = sourceText };
-
-            if (node.Body is null)
-            {
-                // A signature without a body. A member of an interface is declared by CollectInterfacesListener and is
-                // not part of this mapping, so there is nothing to compile.
-                continue;
-            }
 
             if (def.IsConstructor)
             {

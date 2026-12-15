@@ -441,7 +441,7 @@ Abhängigkeit: Phase 30 (Assertions), Phase 24 (CLI).
 
 ## Phase 33 – LSP-Ergänzungen (geplant)
 
-Ziel: Editorerlebnis vervollständigen; der LSP deckt bereits Semantic Tokens, Inlay-/Inline-Hints, Call-/Type-Hierarchy, CodeLens, Folding, Rename, Formatierung und die 18 Diagnosen mit Code Fixes ab.
+Ziel: Editorerlebnis vervollständigen; der LSP deckt bereits Semantic Tokens, Inlay-/Inline-Hints, Call-/Type-Hierarchy, CodeLens, Folding, Rename, Formatierung und die 21 Diagnosen mit Code Fixes ab.
 
 - Vervollständigung in Doku-Kommentaren, Cross-Assembly-Rename, „Go to Base“; Code-Fixes für alle Analyzer aus Phase 26.
 - Formatter/Refactorings aus dem LSP mit Phase 24 teilen (eine Implementierung für CLI und Editor).

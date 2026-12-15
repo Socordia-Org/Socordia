@@ -23,9 +23,17 @@ public sealed record DiagnosticDescriptor(string Id, string Title, MessageSeveri
 // names a module declares.
 public sealed class AnalysisContext(CompilationUnit unit, Func<string, IEnumerable<string>> namespacesOf,
     Func<string, IEnumerable<string>>? namesInModule = null,
-    IReadOnlyDictionary<string, string>? options = null)
+    IReadOnlyDictionary<string, string>? options = null,
+    IReadOnlyList<CompilationUnit>? units = null,
+    ITypeContractProvider? types = null)
 {
     public CompilationUnit Unit { get; } = unit;
+
+    // The parsed documents of the project, the current document first when the caller supplies them.
+    public IReadOnlyList<CompilationUnit> Units { get; } = units ?? [unit];
+
+    // Resolves contracts of referenced assemblies and other documents. Null when the host cannot resolve types.
+    public ITypeContractProvider? Types { get; } = types;
 
     // The .editorconfig properties that apply to the document, keyed case-insensitively. Empty when none are set.
     public IReadOnlyDictionary<string, string> Options { get; } = options ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -39,13 +47,14 @@ public sealed class AnalysisContext(CompilationUnit unit, Func<string, IEnumerab
     public List<Finding> Findings { get; } = [];
 
     public void Report(DiagnosticDescriptor descriptor, string message, (int Start, int End) span, string? data = null,
-        AstNode? node = null)
+        AstNode? node = null, object? payload = null)
     {
-        Findings.Add(new Finding(descriptor, message, span, data, node));
+        Findings.Add(new Finding(descriptor, message, span, data, node, payload));
     }
 }
 
 // A diagnostic at a span. Data carries analyzer-specific information a fix needs, such as the namespace to import.
 // Node is the declaration the finding is about, so a fix can read its signature without searching the tree again.
+// Payload carries a typed plan for fixes that need more than one string.
 public sealed record Finding(DiagnosticDescriptor Descriptor, string Message, (int Start, int End) Span, string? Data,
-    AstNode? Node = null);
+    AstNode? Node = null, object? Payload = null);

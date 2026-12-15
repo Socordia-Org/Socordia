@@ -1010,3 +1010,26 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   Mixin-Quelltext nicht geparst wurde. Tests: `CollectionMixinTests` (6 Tests) mit Fixture
   `Fixtures/Mixins/collection-mixins.scs`; die Sprachdoku `learn/src/mixins.md` beschreibt beide. Offen bleiben
   JSON, Datei-I/O und Assertions der Stufe.
+
+## Code-Fixes für Interfaces und Basismitglieder
+
+- **Diagnosen:** `SOC020` (Interface nicht implementiert, Fehler), `SOC021` (abstract-Mitglied der Basisklasse nicht
+  überschrieben, Fehler) und `SOC022` (überschreibbares Mitglied der Basisklasse, Vorschlag). `SOC020` prüft Klassen
+  und Structs, `SOC021`/`SOC022` nur konkrete Klassen; abstrakte Klassen und `System.Object` sind ausgenommen.
+- **Vertrag:** `AnalysisContext` hat `Units` (alle geparsten Dokumente) und `Types` (`ITypeContractProvider`).
+  `Finding` trägt optional eine `Payload`; `ImplementMembersPayload` beschreibt die fehlenden Mitglieder für den Fix.
+- **Auflösung:** `SourceContracts` liest Interfaces und überschreibbare Klassenmitglieder aus dem Quelltext,
+  einschließlich geerbter Interfaces/Klassen und generischer Typeinsetzung. `WorkspaceTypeContracts` im Language Server
+  ergänzt referenzierte Assemblies per Reflection (`ClrContracts`), mit Alias-Namen (`i32`, `string`, `obj`, `none`)
+  und generischen Argumenten. Der Compiler nutzt die Quelltextauflösung über alle CompilationUnits.
+- **Code-Fixes:** `ImplementInterfaceCodeFix` erzeugt die fehlenden Interface-Methoden; `ImplementBaseClassCodeFix`
+  erzeugt `override`-Methoden für abstract- und überschreibbare Basismitglieder. Die Methoden werden in einen
+  vorhandenen `implement <Typ>`-Block oder in den Klassenrumpf eingefügt; ein Körper wird als
+  `return default(<Typ>);` bzw. leer für `none` erzeugt. Als Signaturgrundlage dienen die Vertragstypen mit
+  generischer Ersetzung.
+- **Compiler:** `virtual` ist jetzt ein Schlüsselwort und Modifier; `abstract class` und `abstract func` werden
+  emittiert (`TypeAttributes.Abstract`, `MethodAttributes.Abstract|Virtual|NewSlot`, ohne Körper). `override` bleibt
+  `Virtual` ohne `NewSlot`. `CompileFunctionsStage` überspringt körperlose Mitglieder vor dem Aufbau der IR.
+- **Tests:** `CompilerCompatibility.Tests.AbstractOverrideTests` (abstract/virtual über eine Basisreferenz),
+  `LSP.Tests.ImplementMembersTests` (Interface, vorhandener `implement`-Block, generisches Interface,
+  `System.IDisposable`, abstracte und virtuelle Basisklasse, nicht überschreibbare Methode).
