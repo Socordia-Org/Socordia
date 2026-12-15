@@ -364,7 +364,7 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
 
 ## Compiler-Fehler, behoben (aus [ROADMAP.md](./ROADMAP.md))
 
-- [x] **Schnittstelle mit einem Mitglied:** Behoben – `CollectInterfacesListener` legt jedes Mitglied als `Public | Virtual | Abstract | HideBySig | NewSlot` auf der Schnittstelle an (ohne Rumpf), und `CollectFunctionsListener` überspringt es, statt es als statische Methode in den Globals-Typ zu legen und in `CompileFunctionsStage` an `node.Children[1]` zu scheitern. `ImplementInterfacesStage.ImplementMembers` markiert die passende Methode des implementierenden Typs als `Virtual | Final | HideBySig | NewSlot`; die Runtime baut daraus die Zuordnung (kein MethodImpl-Eintrag nötig). Ein Aufruf über eine Interface-Variable geht als `CallVirt` (`CallExpressionListener`). Geprüft mit `InterfaceTests`: `IShape.Area` ist abstrakt und virtual, `Square.Area` ist über die Schnittstelle gemappt, `areaOf(shape)` liefert 36 und 81, und `implements System.IDisposable` lädt samt `Dispose`-Mapping.
+- [x] **Schnittstelle mit einem Mitglied:** Behoben – `CollectInterfacesListener` legt jedes Mitglied als `Public | Virtual | Abstract | HideBySig | NewSlot` auf der Schnittstelle an (ohne Rumpf), und `CollectFunctionsListener` überspringt es, statt es als statische Methode in den Globals-Typ zu legen und in `CompileFunctionsStage` an `node.Children[1]` zu scheitern. `ImplementInterfacesStage.ImplementMembers` markiert die passende Methode des implementierenden Typs als `Virtual | Final | HideBySig | NewSlot`; die Runtime baut daraus die Zuordnung (kein MethodImpl-Eintrag nötig). Ein Aufruf über eine Interface-Variable geht als `CallVirt` (`CallExpressionListener`). Geprüft mit `InterfaceTests`: `IShape.Area` ist abstrakt und virtual, `Square.Area` ist über die Schnittstelle gemappt, `areaOf(shape)` liefert 36 und 81, und `: System.IDisposable` lädt samt `Dispose`-Mapping.
 
 - [x] **Fehlendes Makro-Argument:** Behoben – ein Parameter darf jetzt einen Default tragen (`macro assert(condition: bool, message: string = "assertion failed")`), ein Aufruf darf ihn weglassen, und der Expander setzt die Konstante ein. Ein fehlendes Argument ohne Default wird weiterhin am Aufruf gemeldet. Damit übersetzt `Socordia.Base`, und die fünf `DefaultImportTests` laufen grün.
 
@@ -472,7 +472,7 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - [x] **`as` fragt den Laufzeittyp.** `other as Point` endete in der IR-Meldung „typeL == typeR || …“, weil `CreateCast` nur Einheiten kannte. `Utils.CreateCast` entscheidet jetzt nach der Art des Ziels: zwei Referenzen ergeben `CreateAsInstance` (der Wert selbst oder `none`), ein Referenzwert auf einen Wertetyp wird entpackt (`CreateUnboxObj`), ein Wertetyp auf `obj` wird geboxt, und `none` bleibt `none` bei einer Referenz, während `none as Point` ein Fehler ist (ein Wertetyp hat kein `none`). Der Entpackvorgang wirft „InvalidCastException“, wenn die Box einen anderen Typ hält — das ist die Semantik eines Unboxing-Casts in C#.
 - [x] **Ein Typ ist dort einsetzbar, wo seine Schnittstelle erwartet wird.** `let shape: IShape = square;` meldete „Type mismatch“, weil `ImplicitTypeCastTable.CanAssignTo` nur die Basis-Kette prüfte (`TypeDef.Inherits`) und eine Schnittstelle dort nicht auftaucht. `CanAssignTo` fragt jetzt zusätzlich `Implements`, das die Schnittstellenliste des Typs und seiner Basen durchsucht. Damit funktioniert auch ein Argument: `areaOf(square)` findet die Überladung mit `IShape`.
 - [x] **Die Schnittstellen werden vor den Rümpfen angehängt.** `Square.Interfaces` war beim Übersetzen der Funktionsrümpfe noch leer, weil `ImplementInterfacesStage` nach `CompileFunctionsStage` lief — die Zuweisung an eine Schnittstelle konnte deshalb gar nicht greifen. Die beiden Stages sind in `Driver` getauscht; `ImplementInterfacesStage` setzt nur die Schnittstellenliste und die Methodenattribute (`virtual final newslot`), braucht also keinen Rumpf. Als Nebeneffekt steht auch die Basisklasse schon fest, wenn ein Rumpf ein geerbtes Mitglied aufruft.
-- [x] **`System.IComparable` ist implementierbar.** `implements System.IComparable` mit `func CompareTo(other: obj) -> i32` und `let that = other as Sorted;` wird als echte Schnittstelle emittiert; `compareByInterface(7, 3)` liefert `4`, `compareByInterface(3, 7)` liefert `-4`. Der Aufruf über die Schnittstelle wird auf dem Laufzeittyp dispatcht. Offen bleiben nur die generischen Schnittstellen `IEquatable<T>` und `IComparable<T>` (siehe Roadmap, „Generische Typnamen“).
+- [x] **`System.IComparable` ist implementierbar.** `: System.IComparable` mit `func CompareTo(other: obj) -> i32` und `let that = other as Sorted;` wird als echte Schnittstelle emittiert; `compareByInterface(7, 3)` liefert `4`, `compareByInterface(3, 7)` liefert `-4`. Der Aufruf über die Schnittstelle wird auf dem Laufzeittyp dispatcht. Die generischen Schnittstellen `IEquatable<T>` und `IComparable<T>` werden inzwischen von den Standardmixins `Equality`/`Comparable` implementiert.
 - Tests: `CastTests` (5) prüft Entpacken, den Wurf bei falscher Box, eine Referenz derselben Art, `none` bei fehlendem Typ und das Boxen eines Wertetyps. `InterfaceFromSourceTests` (3) prüft die Zuweisung an eine Schnittstelle über Variable und Argument, `System.IComparable` mit `CompareTo(obj)` und `value as IShape` für einen Typ, der sie nicht implementiert. Dokumentiert in `learn/the-basics/data-1/casting.md` und `learn/mixins.md`.
 ## `$`-Platzhalter in Namens- und Typposition
 
@@ -628,6 +628,25 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - **LSP:** die vier Stellen, die `DiscriminatedUnionDeclaration` nannten, sind bereinigt; `MissingDocCommentTests`
   erwartet für `union` die Meldung `Union 'Shape'`.
 - **Doku:** `learn/extended/unions.md` neu geschrieben.
+
+## Memory Unions (`union Name { ... }`)
+
+- **Verhalten:** `public union Color { let value: u32 = 0; let mut R: u8 = 0; }` deklariert eine C-artige Union mit
+  überlappenden Feldern. Die Zahl nach `=` ist der `FieldOffset` (nicht der Initialwert); fehlt sie, ist der Offset
+  `0`. Felder mit gleichem Offset teilen sich Speicher, verschiedene Offsets liegen getrennt im selben Struct. Der
+  Compiler emittiert einen Werttyp mit `TypeAttributes.ExplicitLayout` und je Feld `CreateField(..., layoutOffset)`;
+  die Laufzeit sieht `LayoutKind.Explicit` und die entsprechenden `Marshal.OffsetOf`-Werte. Wie bei Structs entstehen
+  ein parameterloser Konstruktor (`Color::new()`) und ein Feld-Konstruktor (`Color::new(value, R)`); es gibt bewusst
+  kein `[Union]`-Attribut und keinen `Value`-Accessor der Typ-Union.
+- **Umsetzung:** `UnionDeclarationParser` erkennt neben `union Name(T1, T2);` die Brace-Form und liest die Mitglieder
+  über `ParsingHelpers.ParseDeclarationMembers`; `UnionDeclaration` trägt `IsMemoryUnion` und `Members`.
+  `CollectUnionsListener.EmitMemoryUnion` legt den Typ mit `Sealed | ExplicitLayout` und `ValueType`-Basis an,
+  erzeugt die Felder mit Offset aus dem Literal (nicht-negative Ganzzahl, sonst Fehler) und ruft
+  `CommonIR.GenerateCtor`/`GenerateEmptyCtor`. Nur Felder sind in einem Memory-Union-Rumpf erlaubt; Offsets müssen
+  ganzzahlige Literale sein.
+- **Tests:** `MemoryUnionTests` (3 Tests) mit Fixture `Fixtures/Features/memory-union.scs`: prüft `LayoutKind.Explicit`,
+  `Marshal.OffsetOf`, `Marshal.SizeOf`, überlappende Felder (`Whole`/`Part`) und getrennte Offsets (`Sprite`).
+
 ## Präfix-Automatik für Unit-Namen (#230, aus [ROADMAP.md](./ROADMAP.md))
 
 - **Name:** `kW`, `cm`, `mg`, `GHz` funktionieren ohne eigene Deklaration. Ein Unit-Name, der keinem deklarierten Typ
@@ -743,3 +762,177 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   `EmbeddedResourceTests.CommandLineResource_IsEmbeddedAndReadableByTheProgram`,
   `BuildTaskTests.EmbeddedResource_WithLogicalName_IsStoredUnderThatName` und
   `BuildTaskTests.EmbeddedResource_WithoutLogicalName_UsesFileName`.
+
+## Generische Typen auf der Aufrufseite
+
+- **Verhalten:** `List<string>`, `Dictionary<string, i32>`, verschachtelte Argumente (`Dictionary<string, List<i32>>`)
+  und vollqualifizierte Namen (`System.Collections.Generic.List<string>`) sind nutzbar. Die Definition wird mit
+  Arity (`List`1`) aufgelöst, die Argumente werden aufgelöst und über `TypeDef.GetSpec(...)` zu einem `TypeSpec`
+  instanziiert. Konstruktoren (`List<string>::new()`), Instanzmethoden, Properties, Indexer, Felder generischer
+  Structs, Parameter, Rückgabetypen, Felder deklarierter Typen, `default(...)`, `typeof(...)`, Casts, Arrays von
+  Generics sowie die Zuweisung an und die Implementierung von generischen Schnittstellen (`List<string>` →
+  `IEnumerable<string>`, `class Point : System.IEquatable<Point>`) funktionieren; Aufrufe über die Schnittstelle
+  dispatchen an die implementierende Methode.
+- **Umsetzung:** `GenericTypeName` trägt Namensraum und Argumente und hängt die Argumente als Kinder an (für
+  Import-/Kontextauflösung). `TypeNameParser` parst qualifizierte und verschachtelte Generics; `IdentifierParser`
+  erkennt `Type<...>::`/`Type<...>[` in Ausdrücken. `Utils.ResolveGenericType` löst Definition und Argumente auf;
+  `CallExpressionListener`, `Utils.Values`, `BinaryOperatorListener`, `DeconstructionListener`,
+  `ImplicitTypeCastTable`, `CompileFunctionsStage` und `ImplementInterfacesStage` behandeln `TypeDefOrSpec` statt nur
+  `TypeDef`.
+- **Nebenbei behoben:** `DefaultLiteral` und `TypeOfExpression` hängen ihren Typnamen an den AST (Importauflösung),
+  `typeof` emittiert seine `GetTypeFromHandle`-Instruktion, und die Modul-Typauflösung unterstützt Array-/Pointer-
+  Typen.
+- **Grenzen:** Generische Definitionen sind für Klassen, Structs, Interfaces, Funktionen, Methoden und Mixins möglich;
+  generische Unions sind noch offen (Enums sind bewusst nicht generisch). Generic methods/functions are described below.
+- **Tests:** `GenericTypeTests` (10 Tests) mit Fixture `Fixtures/Features/generic-types.scs`.
+
+## Generische Typauflösung ohne Typargumente (`List::new()`)
+
+- **Verhalten:** `List::new()`, `Dictionary::new()`, `Box::new("text")` und `Pair::new("k", 7)` leiten die
+  Typargumente ab. Der Zieltyp kommt aus der Variablendeklaration, dem Rückgabetyp oder einer Zuweisung an Variable,
+  Feld oder Property; bei einem generischen Typ aus Socordia werden sie zusätzlich aus den Konstruktorparametern und
+  Argumenttypen abgeleitet. Ohne Zieltyp und ohne Konstruktorargumente (`let list = List::new();`) meldet der Compiler,
+  dass die Typargumente nicht abgeleitet werden können.
+- **Umsetzung:** `Utils.ResolveUnboundGenericType` findet die generische Definition über
+  `FindGenericTypeDefinitions` (Arity-Namen `List`1` bis `List`16`), nutzt einen passenden erwarteten `TypeSpec` oder
+  vereinheitlicht die Konstruktorparameter (`Unify`) mit den Argumenttypen. `CallExpressionListener` erhält den
+  erwarteten Typ über `CreateValue`/`CreateCall`, `CreateBinary` reicht ihn durch `::` weiter und
+  `BinaryOperatorListener` übergibt ihn bei Zuweisungen an Variable, Feld und Property.
+- **Grenzen:** Ein Funktions- oder Methodenargument wird als Zieltyp für `List::new()` verwendet, indem
+  `CallExpressionListener` die erwarteten Parametertypen vor dem Kompilieren der Argumente bestimmt; die
+  Empfänger-Art (`Utils.TypeOf`) wird ohne Seiteneffekte in einem eigenen temporären `IRBuilder` ermittelt.
+- **Tests:** `GenericInferenceTests` (6 Tests) mit Fixture `Fixtures/Features/generic-inference.scs`.
+
+## Generische Klassen und Structs
+
+- **Verhalten:** `class Box<T>` und `struct Pair<T, U>` deklarieren Typparameter, die in Feldern, Parametern,
+  Rückgabetypen, Methoden, Properties und Primary Constructors (`class Holder<T>(value: T)`) gelten. Verwendet werden
+  sie explizit (`Box<string>::new("text")`), inferiert (`Box::new("text")`, `Pair::new("k", 7)`), verschachtelt
+  (`AutoBox<AutoBox<string>>`) und mit generierten oder geschriebenen Konstruktoren; bei Structs bleibt der
+  parameterlose Konstruktor erhalten (`Pair::new()` mit Zieltyp).
+- **Umsetzung:** `ClassDeclaration`/`StructDeclaration` tragen `TypeParameters`, die Parser lesen `<T, U>` nach dem
+  Namen. `CollectClassesListener`/`CollectStructsListener` legen die `TypeDef` mit `GenericParamType[]` und
+  Arity-Namen (`Box`1`) an. `GetTypeFromNodeImpl` und die Body-Auflösung (Variablen, `default`, `typeof`, Casts)
+  lösen Typparameter über den deklarierenden Typ auf; `CollectImplementationsListener` findet `implement Box` über die
+  generische Definition. Methoden und generierte Konstruktoren nutzen `TypeDef.SelfType()` als `this`-Typ
+  (`TypeSpec` mit eigenen Parametern), und Felder im Methodenrumpf werden über die `FieldSpec` des Self-Typs
+  referenziert, damit Cilica MemberRef-Token statt FieldDef-Token in generische Methoden schreibt.
+  `WrittenConstructorTargets` vergleicht Namen ohne Arity-Suffix.
+- **Grenzen:** Generische Unions sind noch nicht implementiert; Enums sind bewusst nicht generisch. Generische
+  Funktionen, Methoden und Mixins sowie generische Interface-Namen in Mixin-Templates sind inzwischen umgesetzt
+  (siehe unten).
+- **Tests:** `GenericDeclarationTests` (7 Tests) mit Fixture `Fixtures/Features/generic-declarations.scs`.
+
+## Generische Constraints
+
+- **Verhalten:** Generische Klassen, Structs und Interfaces können ihre Typparameter mit `where`-Klauseln einschränken:
+  `where T : class`, `where T : struct`, `where T : new()`, `where T : unmanaged`, `where T : notnull`,
+  `where T : default`, Basisklasse, Interface oder ein anderer Typparameter (`where T : U`), auch kombiniert und in
+  mehreren Klauseln (`where T : class, IMarker, new() where U : struct`). `unmanaged` prüft die Felder des
+  Typarguments; `notnull` wird als Nullable-Metadatum emittiert, `default` bleibt ohne Constraint-Metadaten.
+  Typargumente werden sowohl explizit (`ValueBox<i32>`) als auch inferiert (`ReferenceBox::new("text")`) und
+  verschachtelt geprüft; die Constraints eines äußeren Typparameters gelten für verschachtelte Verwendungen
+  (`Outer<T> where T : IMarker` darf `TaggedBox<T>` enthalten). Ungültige Kombinationen (`class` mit `struct`,
+  `struct` mit `new()`, `new()` nicht zuletzt), unbekannte Typparameter und unbekannte Constraint-Typen werden
+  gemeldet.
+- **Umsetzung:** `GenericConstraint`/`GenericConstraintClause` tragen die geparsten `where`-Klauseln;
+  `ClassDeclarationParser.ParseGenericConstraints` liest sie für Klassen, Structs und Interfaces.
+  `Utils.CreateGenericParameters` setzt die `GenericParameterAttributes` (`ReferenceTypeConstraint`,
+  `NotNullableValueTypeConstraint`, `DefaultConstructorConstraint`; bei `struct`/`unmanaged` zusätzlich der
+  `System.ValueType`-Constraint wie in C#), das `IsUnmanagedAttribute` für `unmanaged` und das `NullableAttribute`
+  für `notnull`.
+  `Utils.ApplyGenericConstraints` löst die Constraint-Typen nach dem Anlegen aller Typen auf; dabei werden
+  Typparameter über den deklarierenden Typ und Imports über die Deklaration aufgelöst.
+  `ImplementInterfacesStage.Prepare` hängt Basisklassen und Interfaces bereits im `CollectTypesStage` an, damit
+  Constraint-Prüfungen Vererbung und Interface-Implementierungen von Typen derselben Kompilierung sehen.
+  `Utils.ScheduleGenericConstraintCheck` sammelt Prüfungen, `ValidateGenericConstraintsStage` führt sie nach dem
+  Anlegen aller Felder, Methoden und generierten Konstruktoren aus (wichtig für `new()`), und
+  `TypeArgumentsSatisfyConstraints` prüft Flags und Constraint-Typen rekursiv einschließlich generischer
+  Typparameter-Constraints und der `unmanaged`-Feldprüfung.
+- **Grenzen:** Constraints an generischen Funktionen und Methoden werden ebenso angewendet und geprüft. `notnull`
+  prüft noch keine nullable Referenztypen (die Sprache kennt sie noch nicht; siehe ROADMAP als geplanter Punkt).
+  Selbstreferenzielle Constraints wie `where T : System.IComparable<T>` ersetzen die eigenen Typparameter im
+  Constraint und prüfen bei primitiven Argumenten die Interfaces des Laufzeittyps (`i32` implementiert
+  `System.IComparable<System.Int32>`).
+- **Tests:** `GenericConstraintTests` (12 Tests) mit Fixture `Fixtures/Features/generic-constraints.scs`.
+
+## Generische Interfaces
+
+- **Verhalten:** `interface IBox<T>` und `interface IPair<T, U>` deklarieren Typparameter, die in den
+  Member-Signaturen gelten. Implementierende Typen nennen konkrete Typargumente
+  (`class StringBox : IBox<string>`), geben eigene Typparameter weiter (`class TypedBox<T> : IBox<T>`) oder tragen
+  zusätzlich Constraints (`class BoundedBox<T> : IBox<T> where T : class`). Interfaces können andere Interfaces
+  erben (`interface IStringReadable : IReadable<string>`, auch generisch); geerbte Mitglieder sind über die
+  abgeleitete Schnittstelle erreichbar und werden rekursiv als implementiert markiert. Aufrufe über eine Variable
+  vom Schnittstellentyp (`IBox<i32>`) dispatchen an die Methode des implementierenden Typs.
+- **Umsetzung:** `InterfaceDeclaration` und `InterfaceDeclarationParser` tragen `TypeParameters` und
+  `GenericConstraints`; `CollectInterfacesListener` legt die `TypeDef` mit Arity-Namen (`IBox`1`) und
+  `GenericParamType[]` an und verwendet `Utils.SelfType(type)` als `self`-Empfänger der Member-Signaturen.
+  `ImplementInterfacesStage.Prepare` löst Schnittstellen- und Basisklassennamen über `Utils.ResolveGenericType` zu
+  `TypeSpec` auf und trennt Interfaces von der einen Basisklasse anhand von `IsInterface`; `ImplementInterfacesStage`
+  markiert implementierende Methoden rekursiv für geerbte Verträge. `GenericTypeName.ToString()` behält Namespace und
+  Typargumente, `MixinExpander` ersetzt `SELF` in `implements`-Listen der Mixin-Rümpfe, und die Standardmixins
+  `Equality`/`Comparable` implementieren `System.IEquatable<SELF>`/`System.IComparable<SELF>`.
+- **Grenzen:** Generische Unions sind noch offen; Enums sind bewusst nicht generisch. Mixin-Templates transportieren
+  generische Interface-Namen und eigene Typparameter auf `mixin` inzwischen vollständig (siehe unten).
+- **Tests:** `GenericInterfaceTests` (2 Tests), `StandardMixinTests` (Interface-Mapping) mit Fixture
+  `Fixtures/Features/generic-interfaces.scs`.
+
+## Generische Funktionen, Methoden und BCL-Aufrufe (A und B)
+
+- **Verhalten:** Funktionen und Methoden deklarieren Typparameter nach ihrem Namen und `where`-Klauseln nach dem
+  Rückgabetyp (`func Identity<T>(value: T) -> T where T : IMarker`). Aufrufe nennen Typargumente explizit
+  (`identity<i32>(7)`, `System.HashCode::Combine<i32, i32>(1, 2)`) oder leiten sie aus den Argumenttypen ab
+  (`identity(8)`, `System.HashCode::Combine(1, 2)`); generische Methoden von .NET-Typen wie
+  `System.HashCode.Combine<T1,T2>` und `System.Array.Empty<T>` werden über `MethodDesc.GetSpec` spezialisiert. Auch
+  generische Methoden in `implement`-Blöcken und direkt im Klassen-/Struct-Rumpf funktionieren; Typparameter gelten in
+  Signaturen, lokalen Typangaben, `default(T)`, `typeof(T)`, Casts und geschachtelten Aufrufen.
+- **Umsetzung:** `Signature`/`SignatureParser` tragen `TypeParameters` und `GenericConstraints`;
+  `Utils.CreateGenericParameters` erzeugt `GenericParamType` mit `isMethodParam: true`, `CreateMethod` erhält sie,
+  und `Utils.ApplyMethodGenericConstraints` setzt Constraint-Typen samt `where T : IMarker`/Selbstreferenzen.
+  `Utils.GetTypeFromNode` löst Methoden-Typparameter über `Mappings.Functions` und den AST-Vorfahren auf (mit
+  `MethodGenericParamsOf`); `CallExpression` trägt `TypeArguments`, `IdentifierParser` erkennt `name<T>(...)`,
+  `TypeNameParser.ParseGenericArguments` liest die Liste. `CallExpressionListener` spezialisiert explizit oder
+  inferiert per `TryUnify` (inkl. `TypeSpec`/Arrays), prüft `MethodTypeArgumentsSatisfyConstraints` und verwendet
+  `MethodDesc.GetSpec`; `MethodTypeParameters` filtert die Methoden-Typparameter von `MethodDesc.GenericParams`.
+- **Tests:** `GenericFunctionTests` (4 Tests, Fixture `Features/generic-functions.scs`) und `GenericBclMethodTests`
+  (3 Tests, Fixture `Features/generic-bcl-methods.scs`).
+
+## Generische Mixins (G)
+
+- **Verhalten:** `mixin Producer<T> for class` deklariert Typparameter, die in `implement SELF`-Blöcken, Feldern,
+  Requirements und Interfaces als normale Typnamen (`T`) verwendet werden. Ein Ziel include't den Mixin mit
+  Typargumenten (`class IntProducer includes Producer<i32>`, auch mehrere oder komplexe wie
+  `Producer<System.Collections.Generic.List<string>>`); die Typargumente werden im generierten Code, in
+  Interface-Listen und Requirements ersetzt. Fehlende oder überzählige Typargumente werden gemeldet.
+- **Umsetzung:** `MixinDeclaration` trägt `TypeParameters`; `MixinDeclarationParser` liest `<T, U>` nach dem Namen.
+  `MixinReference` trägt `TypeArguments`, `MixinReferenceParser` liest `<...>` nach dem Mixin-Namen.
+  `MixinFragmenter` erkennt Typparameter als ganze Bezeichner und erzeugt `TemplateArgument`-Fragmente (analog zu
+  `$parameter`), `MixinTemplateModel`/Renderer/Writer/Reader und das Laufzeit-`MixinTemplate` transportieren die
+  Typparameter auch in referenzierten Bibliotheken. `MixinExpander.ApplySource` bindet die Typargumente und
+  substituiert sie in Requirements/Implementations; `RenderDeclaration` schreibt die ersetzten Texte.
+- **Tests:** `GenericMixinTests` (3 Tests, Fixture `Features/generic-mixins.scs`).
+- **Grenzen:** `where`-Constraints auf Mixin-Typparametern sind noch nicht umgesetzt (Roadmap); `$properties` für
+  `Serialize(ignore_fields: bool)` bleibt offen.
+
+## Klassen-Vererbung, Mitglieder im Rumpf und Doku-Syntax
+
+- **Vererbung:** Eine `class` listet ihre Basisklasse und Interfaces wie in C# hinter `:` auf (z. B.
+  `class StringBox : BaseBox<string>, IBox<string>`); `extends` und `implements` sind keine Schlüsselwörter mehr.
+  Basisklassen können generisch sein. Felder und Methoden der Basisklasse werden über `TypeSpec`-Substitution
+  gefunden (`Utils.InstanceMethods`, `FindFieldInHierarchy`, `InstanceFieldsOf`), und generierte wie geschriebene
+  Konstruktoren rufen den passenden Basiskonstruktor zuerst auf (`CommonIR`, `CompileFunctionsStage`).
+- **Mitglieder im Klassen-/Struct-Rumpf:** `func`, `prop`, Indexer und Konstruktoren direkt im `class`-/`struct`-Rumpf
+  werden über `CollectTypeMembersListener` an den Typ gehängt (`CollectImplementationsListener.EmitMembers` ist
+  gemeinsam mit `implement`-Blöcken); `CollectFunctionsListener` sammelt sie nicht mehr als globale Funktionen.
+- **Tests:** `ClassInheritanceTests` (3 Tests, Fixture `Features/class-inheritance.scs`) und
+  `TypeBodyMemberTests` (2 Tests, Fixture `Features/type-body-members.scs`); Interface-Vererbung in
+  `GenericInterfaceTests`.
+
+## memoize mit generischen Typen, Mixin-Templates und globale Initializer
+
+- **memoize:** `MacroExpander.ExpandMemoize` akzeptiert beliebige Typnamen (auch `List<string>`, `Dictionary<…>`)
+  und schreibt den Cache als `Dictionary<{key}, {value}>`. Die Makro-Expansion erhält die Reihenfolge der ersetzten
+  Kinder korrekt (`ExpandChildren`), und nicht-literale globale Initializer werden in `CompileFunctionsStage` nach dem
+  Anlegen der Methoden in einem `.cctor` kompiliert; uninitialisierte Globals (`EmptyNode`) bleiben außen vor.
+- **Tests:** `MemoizeTests` mit Fixture `Features/memoize-generic.scs`.

@@ -31,7 +31,7 @@ Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umges
 - [ ] #198 classes, structs, unions are implemented
   - Klassen und Structs laufen (Felder, Constructoren, Methoden, Wertkopie: `StructValueTypeTests`, `FieldAccessTests`).
   - `union Name(T1, T2);` parst und wird ausgegeben (siehe [implemented.md](./implemented.md#union-of-existing-types-201-aus-roadmapmd));
-    die alte C-Form `union Name { … }` mit überlappenden Feldern gibt es nicht mehr.
+    die Memory-Union-Form `union Name { … }` mit überlappenden Feldern (`FieldOffset`) ist ebenfalls umgesetzt.
   - [ ] Mustervergleich (`switch`) über Socordia-DUs
   - [ ] Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe
   - Hinweis: Die C#-`case`-Syntax ist im .NET-11-SDK noch nicht verfügbar. Socordia behält seine eigene Syntax (`type X = | Name(feld: typ)`).
@@ -233,14 +233,17 @@ Wiederherstellen (Code existiert, ist aber auskommentiert):
 
 Neue Features:
 - Lambdas und Closures (`x => x + 1`, `Func<T>`, `Action`).
-- Nullable Referenztypen (`T?`, `?.`, `??`, `??=`).
+- Nullable Referenztypen (`T?`, `?.`, `??`, `??=`) und **`notnull`-Durchsetzung**: `notnull` wird derzeit nur als
+  `NullableAttribute`-Metadatum emittiert; Typargumente und Zuweisungen werden noch nicht gegen Nullbarkeit geprüft.
+  Geplant sind nullable Typangaben mit Flussanalyse, Null-Operatoren (`?.`, `??`, `??=`) und die Ablehnung nullable
+  Referenztypen als Typargument für `notnull`-Constraints.
 - Iteratoren (`yield return`, `yield break`).
 - Records mit `with`-Ausdruck und Primärkonstruktor.
 - Indexer (`this[int i]`).
 - `using`-Deklaration ohne Block für `IDisposable`.
 - Bereiche und Indizes (`..`, `^1`).
 - Varianz bei Generics (`in`/`out`).
-- Erweiterte Generic-Constraints (`new()`, `class`, `struct`).
+- Generische Unions (`union Option<T>(...)`). Enums sind bewusst nicht generisch.
 - Default-Methoden in Interfaces.
 - `ref struct`, `Span<T>`, `ref`-Locals.
 - `readonly struct` und `readonly`-Member.
@@ -270,23 +273,17 @@ Offen aus den abgeschlossenen Schritten:
 - Offen aus Schritt 4: der Sprung **auf** einem generierten Mitglied, wenn das Mixin aus einer referenzierten Bibliothek kommt. Sein Quelltext reist als Zeichenkette im `MacroLibAttribute` der Assembly; es gibt also keine Datei, in die der Editor springen könnte. Hover zeigt für diesen Fall Signatur und `From mixin 'Name'`. Für ein Mixin, das im Projekt selbst liegt, springen Hover und Definition zur Deklaration, ebenso der Name in `includes`.
 
 Offen (noch nicht entschieden):
-- Ob ein `mixin` generisch werden soll; die Sprache hat derzeit keine Typparameter, also entfällt es vorerst.
 - Ob `requires` auch Signaturen prüft (Mitglied vorhanden) oder zunächst nur Schnittstellen.
+- Ob generische Mixins auch `where`-Constraints auf ihren Typparametern erhalten sollen; Typparameter und
+  Typargumente (`mixin Foo<T>`, `includes Foo<i32>`) sind umgesetzt.
 - Reihenfolge gegenüber [Phase 12](#phase-12--sprachfeatures-für-vollständige-net-nutzung-geplant): Mixins brauchen keine Member-Zugriffe zur Laufzeit, sind also unabhängig. Sinnvoll ist Schritt 1–3 direkt nach den Makros, Schritt 5 erst, wenn Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
 
 ## Bekannte Fehler (Compiler)
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).
 
-- [ ] **Member im Klassenrumpf:** Ein `func` oder `prop`, das direkt im Rumpf einer `class`/`struct` steht, hängt
-  nicht am Typ. Das `func` wird geparst und dann wie eine freie Funktion gesammelt, sodass `p.Get()` „No matching
-  member 'Get' on 'Pipe'" meldet und der Rumpf die Felder nicht sieht; ein `prop` bricht schon beim Sammeln mit
-  „No value for property with key Modifiers" ab. Felder (`let X: i32;`) im Rumpf funktionieren, und ein Mitglied in
-  einem `implement`-Block ist der Weg, der übersetzt (siehe #204).
-
 - [ ] **Property ohne Metadaten-Eintrag:** Eine Property wird über ihre Accessoren (`get_X`, `set_X`) emittiert, aber nicht als Property-Zeile in den Metadaten: `Cilica.AsmIO.PropertyDef` hat nur einen internen Konstruktor, und `TypeDef` bietet keine Methode, eine Property anzulegen. Für Socordia-Code ist die Property vollständig nutzbar; ein C#- oder Reflection-Consumer sieht nur `get_X`/`set_X`. Behoben werden kann das erst mit einer öffentlichen API in Cilica.
 
-- [ ] **Generische Typnamen:** `GenericTypeName` wird geparst, aber nirgends aufgelöst; `implements System.IEquatable<Point>` kompiliert und erzeugt trotzdem keine Schnittstelle. Deshalb sind die generischen BCL-Schnittstellen und `System.HashCode.Add<T>`/`Combine` nicht nutzbar.
 - [ ] **Keine Zero-Extension unsignierter Ganzzahlen:** Der Emitter von Cilica kann `u8`, `u16` und `u32` nicht in einen breiteren Ganzzahltyp erweitern; der Versuch endet in „Operation is not valid due to the current state of the object“. `ImplicitTypeCastTable.CanEmitWidening` bietet diese Umwandlung deshalb gar nicht erst an: `let wide: i64 = small;` mit `small: u32` meldet „Type mismatch“, und `u8 + i16` meldet „they have no common type“. In die Fließkommatypen (`f32`, `f64`) funktioniert die Erweiterung. Behebbar erst mit einer Korrektur in Cilica.
 - [ ] **Keine ausdrückliche Verengung:** Es gibt keinen Cast, der eine breite Zahl in eine schmale umwandelt. `as` wandelt Einheiten, Referenzen und Boxen um, aber keine Zahl in eine andere, und eine Umwandlungsfunktion wie `i32(x)` ist nicht umgesetzt; ein Wert, der nicht passt, ist deshalb ein Fehler ohne Ausweg.
 
