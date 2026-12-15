@@ -32,24 +32,35 @@ public static class ImplicitTypeCastTable
         }
 
         // A derived type fits the base it derives from: `MemoryStream` into a `Stream` parameter. An interface is not
-        // part of that chain, so it is looked for in the interface list of the type and of its bases.
-        return from is TypeDef { IsValueType: false } declared
+        // part of that chain, so it is looked for in the interface list of the type and of its bases. A generic type is
+        // a `TypeSpec`, which carries its substituted bases and interfaces itself.
+        return from is TypeDefOrSpec declared && !declared.IsValueType
                && (declared.Inherits(target) || Implements(declared, target));
     }
 
-    // True when the type or one of its bases declares the interface.
-    public static bool Implements(TypeDef type, TypeDesc target)
+    // True when the type or one of its bases declares the interface, directly or through an inherited interface.
+    public static bool Implements(TypeDesc type, TypeDesc target) =>
+        Implements(type, target, new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance));
+
+    private static bool Implements(TypeDesc type, TypeDesc target, HashSet<TypeDesc> visited)
     {
-        for (var current = type; current is not null; current = current.BaseType as TypeDef)
+        if (type is not TypeDefOrSpec current || !visited.Add(current))
         {
-            if (current.Interfaces.Any(item => item == target
-                                               || (item.Name == target.Name && item.Namespace == target.Namespace)))
+            return false;
+        }
+
+        foreach (var item in current.Interfaces)
+        {
+            if (item == target
+                || (item is not TypeSpec && target is not TypeSpec
+                    && item.Name == target.Name && item.Namespace == target.Namespace)
+                || Implements(item, target, visited))
             {
                 return true;
             }
         }
 
-        return false;
+        return current.BaseType is { } baseType && Implements(baseType, target, visited);
     }
 
     // A number of one type fits a wider one without losing anything. The table below is the implicit numeric
@@ -69,7 +80,7 @@ public static class ImplicitTypeCastTable
         target == PrimType.Object && from switch
         {
             PrimType primitive => primitive.IsValueType,
-            TypeDef declared => declared.IsValueType,
+            TypeDefOrSpec declared => declared.IsValueType,
             _ => false
         };
 

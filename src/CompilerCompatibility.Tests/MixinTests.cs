@@ -355,7 +355,7 @@ public class MixinTests
                 let Field: i32;
             }
 
-            class Point implements IComparable includes Equality
+            class Point : IComparable includes Equality
             {
                 let X: i32;
             }

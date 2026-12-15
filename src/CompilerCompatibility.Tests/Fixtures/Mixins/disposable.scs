@@ -1,7 +1,7 @@
 // `Disposable` makes the type claim `System.IDisposable` and generates a `Dispose` that forwards the call to every
 // field, so a type that holds resources does not write the method itself.
 
-public class Inner implements System.IDisposable
+public class Inner : System.IDisposable
 {
     let Id: i32;
 }
@@ -22,7 +22,7 @@ public class Outer includes Disposable
 /// <summary>
 /// TODO: describe Quiet.
 /// </summary>
-public class Quiet implements System.IDisposable
+public class Quiet : System.IDisposable
 {
     let Id: i32;
 }

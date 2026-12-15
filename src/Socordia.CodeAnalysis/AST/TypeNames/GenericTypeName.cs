@@ -2,10 +2,27 @@ namespace Socordia.CodeAnalysis.AST.TypeNames;
 
 public class GenericTypeName : SimpleTypeName
 {
-    public GenericTypeName(string name, List<TypeName> genericArguments) : base(name)
+    public GenericTypeName(string name, List<TypeName> genericArguments)
+        : this(string.Empty, name, genericArguments)
     {
-        Properties.Set(nameof(GenericArguments), genericArguments);
     }
 
+    public GenericTypeName(string @namespace, string name, List<TypeName> genericArguments) : base(name)
+    {
+        Properties.Set(nameof(Namespace), @namespace);
+        Properties.Set(nameof(GenericArguments), genericArguments);
+
+        foreach (var genericArgument in genericArguments)
+        {
+            Children.Add(genericArgument);
+        }
+    }
+
+    public string Namespace => Properties.GetOrThrow<string>(nameof(Namespace));
+
+    public string QualifiedName => Namespace.Length == 0 ? Name : $"{Namespace}.{Name}";
+
     public List<TypeName> GenericArguments => Properties.GetOrThrow<List<TypeName>>(nameof(GenericArguments));
+
+    public override string ToString() => $"{QualifiedName}<{string.Join(", ", GenericArguments)}>";
 }

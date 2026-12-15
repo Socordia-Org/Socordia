@@ -1,0 +1,214 @@
+public interface IMarker
+{
+    func Mark() -> i32;
+}
+
+public class Tagged : IMarker
+{
+}
+
+implement Tagged
+{
+    func Mark() -> i32
+    {
+        return 5;
+    }
+}
+
+class Empty
+{
+}
+
+class BaseThing
+{
+    let X: i32;
+}
+
+class DerivedThing : BaseThing
+{
+}
+
+class ReferenceBox<T> where T : class
+{
+    let Value: T;
+}
+
+class ValueBox<T> where T : struct
+{
+    let Value: T;
+}
+
+class NewBox<T> where T : new()
+{
+    let Value: T;
+}
+
+class TaggedBox<T> where T : IMarker
+{
+    let Value: T;
+}
+
+class PairConstraint<T, U> where T : U
+{
+    let Value: T;
+}
+
+struct StructBox<T> where T : struct
+{
+    let Value: T;
+}
+
+struct ManagedPair
+{
+    let Name: string;
+}
+
+struct UnmanagedPair
+{
+    let X: i32;
+    let Y: f64;
+}
+
+class UnmanagedBox<T> where T : unmanaged
+{
+    let Value: T;
+}
+
+class NotNullBox<T> where T : notnull
+{
+    let Value: T;
+}
+
+class DefaultBox<T> where T : default
+{
+    let Value: T;
+}
+
+class UnmanagedOuter<T> where T : unmanaged
+{
+    let Box: UnmanagedBox<T>;
+}
+
+class BaseBox<T> where T : BaseThing
+{
+    let Value: T;
+}
+
+class SelfComparableBox<T> where T : System.IComparable<T>
+{
+    let Value: T;
+}
+
+class TaggedNewBox<T> where T : class, IMarker, new()
+{
+    let Value: T;
+}
+
+class MultiClauseBox<T, U> where T : class where U : struct
+{
+    let First: T;
+    let Second: U;
+}
+
+class Outer<T> where T : IMarker
+{
+    let Box: TaggedBox<T>;
+}
+
+class Holder
+{
+    let Ref: ReferenceBox<string>;
+    let Value: ValueBox<i32>;
+    let New: NewBox<Empty>;
+    let Tagged: TaggedBox<Tagged>;
+    let Pair: PairConstraint<Tagged, IMarker>;
+    let Base: BaseBox<DerivedThing>;
+    let Struct: StructBox<i32>;
+    let TaggedNew: TaggedNewBox<Tagged>;
+    let Multi: MultiClauseBox<string, i32>;
+    let OuterValue: Outer<Tagged>;
+    let Unmanaged: UnmanagedBox<UnmanagedPair>;
+    let NotNull: NotNullBox<string>;
+    let Default: DefaultBox<i32>;
+    let UnmanagedOuter: UnmanagedOuter<UnmanagedPair>;
+}
+
+func refBox() -> string
+{
+    let box = ReferenceBox::new("ref");
+    return box.Value;
+}
+
+func valueBox() -> i32
+{
+    let box = ValueBox::new(7);
+    return box.Value;
+}
+
+func newBox() -> Empty
+{
+    let box: NewBox<Empty> = NewBox::new(Empty::new());
+    return box.Value;
+}
+
+func taggedBox() -> i32
+{
+    let box = TaggedBox::new(Tagged::new());
+    return box.Value.Mark();
+}
+
+func pairConstraint() -> i32
+{
+    let pair = PairConstraint<Tagged, IMarker>::new(Tagged::new());
+    return pair.Value.Mark();
+}
+
+func baseBox() -> DerivedThing
+{
+    let box: BaseBox<DerivedThing> = BaseBox::new(DerivedThing::new(1));
+    return box.Value;
+}
+
+func structBox() -> i32
+{
+    let box = StructBox::new(9);
+    return box.Value;
+}
+
+func outerBox() -> i32
+{
+    let outer: Outer<Tagged> = Outer<Tagged>::new(TaggedBox<Tagged>::new(Tagged::new()));
+    return outer.Box.Value.Mark();
+}
+
+func unmanagedBox() -> i32
+{
+    let box = UnmanagedBox::new(7);
+    return box.Value;
+}
+
+func unmanagedOuter() -> i32
+{
+    let outer: UnmanagedOuter<i32> = UnmanagedOuter<i32>::new(UnmanagedBox<i32>::new(4));
+    return outer.Box.Value;
+}
+
+func notNullBox() -> string
+{
+    let box = NotNullBox::new("text");
+    return box.Value;
+}
+
+func defaultBox() -> i32
+{
+    let box = DefaultBox::new(3);
+    return box.Value;
+}
+
+func selfComparableBox() -> i32
+{
+    let box = SelfComparableBox<i32>::new(8);
+    return box.Value;
+}
+
+func main() { }

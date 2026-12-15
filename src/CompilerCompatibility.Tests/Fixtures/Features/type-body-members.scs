@@ -1,0 +1,54 @@
+class Counter
+{
+    let Value: i32;
+
+    constructor(value: i32)
+    {
+        Value = value;
+    }
+
+    func Add(amount: i32)
+    {
+        Value = Value + amount;
+    }
+
+    func Get() -> i32
+    {
+        return Value;
+    }
+
+    prop Double: i32 => Value * 2;
+
+    prop Stored: i32
+    {
+        get;
+        set;
+    }
+}
+
+struct Point
+{
+    let X: i32;
+    let Y: i32;
+
+    func Sum() -> i32
+    {
+        return X + Y;
+    }
+}
+
+func counterValue() -> i32
+{
+    let counter = Counter::new(2);
+    counter.Add(3);
+    counter.Stored = 10;
+    return counter.Get() + counter.Double + counter.Stored;
+}
+
+func pointSum() -> i32
+{
+    let point = Point::new(4, 5);
+    return point.Sum();
+}
+
+func main() { }

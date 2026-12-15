@@ -5,6 +5,7 @@ namespace Socordia.CodeAnalysis.Mixins.Templates;
 // type that includes the mixin.
 public sealed record MixinTemplateModel(
     string Name,
+    IReadOnlyList<string> TypeParameters,
     IReadOnlyList<string> TargetKinds,
     IReadOnlyList<MixinParameterTemplate> Parameters,
     IReadOnlyList<string> Requirements,

@@ -1,0 +1,28 @@
+func hashCodeCombineExplicit() -> i32
+{
+    return System.HashCode::Combine<i32, i32>(1, 2);
+}
+
+func hashCodeCombineInferred() -> i32
+{
+    return System.HashCode::Combine(1, 2);
+}
+
+func hashCodeCombineStrings() -> i32
+{
+    return System.HashCode::Combine("first", "second");
+}
+
+func arrayEmptyExplicit() -> i32
+{
+    let values: i32[] = System.Array::Empty<i32>();
+    return values.Length;
+}
+
+func arrayEmptyStrings() -> i32
+{
+    let values: string[] = System.Array::Empty<string>();
+    return values.Length;
+}
+
+func main() { }

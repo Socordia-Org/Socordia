@@ -1,0 +1,100 @@
+import System.Collections.Generic;
+
+class Bag
+{
+    let Items: List<i32>;
+}
+
+implement Bag
+{
+    constructor()
+    {
+        Items = List::new();
+    }
+
+    func Add(value: i32)
+    {
+        Items.Add(value);
+    }
+
+    func Count() -> i32
+    {
+        return Items.Count;
+    }
+}
+
+func listDeclaration() -> i32
+{
+    let numbers: List<i32> = List::new();
+    numbers.Add(10);
+    numbers.Add(32);
+    return numbers[0] + numbers[1];
+}
+
+func createList() -> List<string>
+{
+    return List::new();
+}
+
+func listReturn() -> string
+{
+    let list: List<string> = createList();
+    list.Add("returned");
+    return list[0];
+}
+
+func dictionary() -> i32
+{
+    let map: Dictionary<string, i32> = Dictionary::new();
+    map["x"] = 42;
+    return map["x"];
+}
+
+func assignment() -> i32
+{
+    let mut list: List<i32> = List<i32>::new();
+    list = List::new();
+    list.Add(9);
+    return list.Count;
+}
+
+func bagCount() -> i32
+{
+    let bag = Bag::new();
+    bag.Add(1);
+    bag.Add(2);
+    return bag.Count();
+}
+
+func consumeList(items: List<i32>) -> i32
+{
+    items.Add(7);
+    return items.Count;
+}
+
+func inferredFromArgument() -> i32
+{
+    return consumeList(List::new());
+}
+
+class Sink
+{
+    let Unused: i32;
+}
+
+implement Sink
+{
+    func Size(items: List<i32>) -> i32
+    {
+        items.Add(3);
+        return items.Count;
+    }
+}
+
+func inferredFromMethodArgument() -> i32
+{
+    let sink = Sink::new(0);
+    return sink.Size(List::new());
+}
+
+func main() { }

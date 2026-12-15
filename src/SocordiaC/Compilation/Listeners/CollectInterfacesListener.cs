@@ -12,14 +12,19 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
     protected override void ListenToNode(Driver context, InterfaceDeclaration node)
     {
         var ns = context.GetNamespaceOf(node);
+        var genericParameters = Utils.CreateGenericParameters(node.TypeParameters, node.GenericConstraints);
+        var typeName = Utils.TypeDefinitionName(node.Name, genericParameters.Length);
+
         // An interface has no base type and no `BeforeFieldInit`: both make the emitted type unloadable, so the
         // flags of a class are reduced to the ones an interface may carry.
-        var type = context.Compilation.Module.CreateType(ns, node.Name,
+        var type = context.Compilation.Module.CreateType(ns, typeName,
             Utils.GetTypeModifiers(node) & ~TypeAttributes.BeforeFieldInit
-            | TypeAttributes.Interface | TypeAttributes.Abstract);
+            | TypeAttributes.Interface | TypeAttributes.Abstract,
+            null!, genericParameters.Length == 0 ? null! : genericParameters);
 
         // An interface must not name a base type. Creating a type fills in Object, so the base type is cleared.
         type.SetBaseType(null!);
+        Mappings.Types[node] = type;
 
         Utils.EmitAnnotations(node, type);
         EmitMembers(node, type, context.Compilation);
@@ -32,11 +37,13 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
         foreach (var member in node.Children.OfType<FunctionDefinition>())
         {
             // The receiver is declared like the one of a member of a class, so both signatures end up the same.
-            var parameters = new List<ParamDef> { new(new TypeSig(type), "self") };
+            var parameters = new List<ParamDef> { new(new TypeSig(Utils.SelfType(type)), "self") };
+            var genericParams = Utils.CreateGenericParameters(member.Signature.TypeParameters,
+                member.Signature.GenericConstraints, isMethodParam: true);
 
             foreach (var param in member.Signature.Parameters)
             {
-                var paramType = Utils.GetTypeFromNode(param.Type, type);
+                var paramType = Utils.GetTypeFromNode(param.Type, type, param.Type, genericParams);
                 var paramAttribs = ParameterAttributes.None;
 
                 if (param.IsOut)
@@ -55,11 +62,18 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
                 parameters.Add(paramDef);
             }
 
-            var returnType = Utils.GetTypeFromNode(member.Signature.ReturnType, type);
+            var returnType = Utils.GetTypeFromNode(member.Signature.ReturnType, type,
+                member.Signature.ReturnType, genericParams);
             var attributes = MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Abstract
                              | MethodAttributes.HideBySig | MethodAttributes.NewSlot;
 
-            type.CreateMethod(member.Signature.Name.Name, returnType, [.. parameters], attributes);
+            var method = type.CreateMethod(member.Signature.Name.Name, returnType, [.. parameters], attributes,
+                genericParams.Length == 0 ? null! : genericParams);
+
+            if (genericParams.Length > 0)
+            {
+                Utils.ApplyMethodGenericConstraints(member, type, method.GenericParams);
+            }
         }
     }
 }

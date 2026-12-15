@@ -36,12 +36,12 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         // `instance.Field = value` stores into the field of that instance.
         if (node.Left is BinaryOperatorExpression { Operator: "." } member)
         {
-            EmitMemberStore(context, member, Utils.CreateValue(node.Right, context));
+            EmitMemberStore(context, member, node.Right);
             return;
         }
 
-        var lvalue = context.Scope.GetFromNode(node.Left);
-        var rvalue = Utils.CreateValue(node.Right, context);
+        var lvalue = context.Scope.GetFromNode(node.Left) as ScopeItem;
+        var rvalue = Utils.CreateValue(node.Right, context, expected: lvalue?.Type);
 
         if (lvalue is FieldScopeItem field)
         {
@@ -70,7 +70,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
     }
 
     // Resolves the field on the type of the instance on the left and stores the value into it.
-    private static void EmitMemberStore(BodyCompilation context, BinaryOperatorExpression member, Value value)
+    private static void EmitMemberStore(BodyCompilation context, BinaryOperatorExpression member, AstNode valueNode)
     {
         if (member.Right is not Identifier name)
         {
@@ -80,7 +80,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         var instance = Utils.CreateValue(member.Left, context);
 
-        if (instance.ResultType is not TypeDef type)
+        if (instance.ResultType is not TypeDefOrSpec type)
         {
             member.AddError($"'{member.Left}' has no field '{name}'");
             return;
@@ -100,19 +100,22 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         }
 
         // A missing field is the normal case here: the member may be a property, so no exception is wanted.
-        var field = type.FindField(name.Name, false);
+        var field = Utils.FindFieldInHierarchy(type, name.Name);
 
         if (field is not null)
         {
+            var value = Utils.CreateValue(valueNode, context, expected: field.Type);
             context.Builder.CreateFieldStore(field, instance, Utils.ConvertTo(value, field.Type, context));
             return;
         }
 
         // A property is written through its setter, which takes the receiver and the value.
-        var setter = type.Methods.FirstOrDefault(m => m.Name == "set_" + name.Name && m.ParamSig.Count == 2);
+        var setter = Utils.InstanceMethods(type).FirstOrDefault(m =>
+            m.Name == "set_" + name.Name && m.ParamSig.Count == 2 && !m.IsStatic);
 
         if (setter is not null)
         {
+            var value = Utils.CreateValue(valueNode, context, expected: setter.ParamSig[1].Type);
             context.Builder.CreateCall(setter, instance, Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
             return;
         }

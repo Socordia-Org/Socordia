@@ -175,8 +175,6 @@ public enum TokenType
 
     [Keyword("mut")] Mutable,
 
-    [Keyword("extends")] Extends,
-
     [Keyword("implements")] Implements,
 
     [Keyword("includes")] Includes,

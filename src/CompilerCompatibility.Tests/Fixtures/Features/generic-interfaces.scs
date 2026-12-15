@@ -1,0 +1,127 @@
+// A generic interface declares type parameters that its members use, and an implementing class can supply a
+// concrete type argument. Calls through the interface dispatch on the concrete implementation.
+
+interface IBox<T>
+{
+    func Get() -> T;
+}
+
+class StringBox : IBox<string>
+{
+}
+
+implement StringBox
+{
+    func Get() -> string
+    {
+        return "boxed";
+    }
+}
+
+class TypedBox<T> : IBox<T>
+{
+    let Value: T;
+}
+
+implement TypedBox
+{
+    func Get() -> T
+    {
+        return Value;
+    }
+}
+
+interface IPair<T, U>
+{
+    func First() -> T;
+    func Second() -> U;
+}
+
+class PairImpl : IPair<i32, string>
+{
+}
+
+implement PairImpl
+{
+    func First() -> i32
+    {
+        return 1;
+    }
+
+    func Second() -> string
+    {
+        return "two";
+    }
+}
+
+class BoundedBox<T> : IBox<T> where T : class
+{
+    let Value: T;
+}
+
+implement BoundedBox
+{
+    func Get() -> T
+    {
+        return Value;
+    }
+}
+
+func interfaceBox() -> string
+{
+    let box: IBox<string> = StringBox::new();
+    return box.Get();
+}
+
+func interfacePair() -> i32
+{
+    let pair: IPair<i32, string> = PairImpl::new();
+    return pair.First();
+}
+
+func genericClassInterface() -> i32
+{
+    let box: IBox<i32> = TypedBox<i32>::new(9);
+    return box.Get();
+}
+
+func boundedBox() -> string
+{
+    let box: IBox<string> = BoundedBox<string>::new("bounded");
+    return box.Get();
+}
+
+interface IReadable<T>
+{
+    func Read() -> T;
+}
+
+interface IStringReadable : IReadable<string>
+{
+}
+
+class ReadBox : IStringReadable
+{
+}
+
+implement ReadBox
+{
+    func Read() -> string
+    {
+        return "read";
+    }
+}
+
+func inheritedInterface() -> string
+{
+    let readable: IStringReadable = ReadBox::new();
+    return readable.Read();
+}
+
+func inheritedBaseInterface() -> string
+{
+    let readable: IReadable<string> = ReadBox::new();
+    return readable.Read();
+}
+
+func main() { }

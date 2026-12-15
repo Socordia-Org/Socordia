@@ -1,0 +1,134 @@
+public interface IMarker
+{
+    func Mark() -> i32;
+}
+
+public class Tagged : IMarker
+{
+}
+
+implement Tagged
+{
+    func Mark() -> i32
+    {
+        return 5;
+    }
+}
+
+func identity<T>(value: T) -> T
+{
+    return value;
+}
+
+func constrainedValue<T>(value: T) -> T where T : IMarker
+{
+    return value;
+}
+
+func typedLocal<T>(value: T) -> T
+{
+    let copy: T = value;
+    return copy;
+}
+
+func pairSecond<A, B>(first: A, second: B) -> B where A : class
+{
+    return second;
+}
+
+func chained<T>(value: T) -> T
+{
+    return identity<T>(value);
+}
+
+func explicitIdentity() -> i32
+{
+    return identity<i32>(7);
+}
+
+func inferredIdentity() -> i32
+{
+    return identity(8);
+}
+
+func explicitString() -> string
+{
+    return identity<string>("explicit");
+}
+
+func inferredString() -> string
+{
+    return identity("inferred");
+}
+
+func constrained() -> Tagged
+{
+    return constrainedValue(Tagged::new());
+}
+
+func constrainedExplicit() -> Tagged
+{
+    return constrainedValue<Tagged>(Tagged::new());
+}
+
+func typedLocalCall() -> string
+{
+    return typedLocal("local");
+}
+
+func multipleTypeParameters() -> string
+{
+    return pairSecond("ignored", "second");
+}
+
+func chainedCall() -> i32
+{
+    return chained(9);
+}
+
+class Container
+{
+    func Inside<T>(value: T) -> T
+    {
+        return value;
+    }
+}
+
+implement Container
+{
+    func Echo<T>(value: T) -> T
+    {
+        return value;
+    }
+
+    func Wrapped<T>(value: T) -> T where T : IMarker
+    {
+        return value;
+    }
+}
+
+func instanceMethodExplicit() -> i32
+{
+    let container = Container::new();
+    return container.Echo<i32>(42);
+}
+
+func instanceMethodInferred() -> i32
+{
+    let container = Container::new();
+    return container.Echo(43);
+}
+
+func classBodyMethod() -> string
+{
+    let container = Container::new();
+    return container.Inside("inside");
+}
+
+func instanceConstrained() -> Tagged
+{
+    let container = Container::new();
+    return container.Wrapped(Tagged::new());
+}
+
+func main() { }

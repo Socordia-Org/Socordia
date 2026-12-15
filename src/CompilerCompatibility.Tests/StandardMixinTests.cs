@@ -62,6 +62,20 @@ public class StandardMixinTests
         Assert.Equal(false, operatorInequality.Invoke(null, [point12, samePoint]));
     }
 
+    // `Equality` and `Comparable` declare the generic BCL interfaces, and the generated members implement them.
+    [Fact]
+    public void EqualityAndComparable_ImplementTheGenericBclInterfaces()
+    {
+        var (_, point) = Compile();
+        var equatable = typeof(IEquatable<>).MakeGenericType(point);
+        var comparable = typeof(IComparable<>).MakeGenericType(point);
+
+        Assert.Contains(equatable, point.GetInterfaces());
+        Assert.Contains(comparable, point.GetInterfaces());
+        Assert.Equal("Equals", Assert.Single(point.GetInterfaceMap(equatable).TargetMethods).Name);
+        Assert.Equal("CompareTo", Assert.Single(point.GetInterfaceMap(comparable).TargetMethods).Name);
+    }
+
     [Fact]
     public void CompareTo_OrdersByTheFirstFieldThatDiffers()
     {

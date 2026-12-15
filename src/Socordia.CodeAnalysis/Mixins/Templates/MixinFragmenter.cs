@@ -21,7 +21,7 @@ public static class MixinFragmenter
     private const string SelfMarker = "SELF";
 
     public static IReadOnlyList<TemplateFragment> Fragmentize(string code, IReadOnlyCollection<string> parameters,
-        bool inRule = false)
+        bool inRule = false, IReadOnlyCollection<string>? typeParameters = null)
     {
         var fragments = new List<TemplateFragment>();
         var text = new StringBuilder();
@@ -37,7 +37,7 @@ public static class MixinFragmenter
                 continue;
             }
 
-            var marker = MarkerAt(code, index, parameters, inRule);
+            var marker = MarkerAt(code, index, parameters, inRule, typeParameters);
 
             if (marker is null)
             {
@@ -64,7 +64,7 @@ public static class MixinFragmenter
 
     // The marker at the position, or null when the position holds plain code. `End` is the first character after it.
     private static (TemplateFragment Fragment, int End)? MarkerAt(string code, int index,
-        IReadOnlyCollection<string> parameters, bool inRule)
+        IReadOnlyCollection<string> parameters, bool inRule, IReadOnlyCollection<string>? typeParameters)
     {
         // `my$fields` is part of an identifier, not a marker. The other markers are read even after a letter, because
         // `__$field` names a parameter after a field.
@@ -81,7 +81,7 @@ public static class MixinFragmenter
 
                 if (open >= 0 && MixinSourceText.MatchingBrace(code, open) is var close && close > open)
                 {
-                    var body = Fragmentize(code[(open + 1)..close], parameters);
+                    var body = Fragmentize(code[(open + 1)..close], parameters, inRule, typeParameters);
 
                     return (new TemplateFieldLoop(separator ?? string.Empty, body), close + 1);
                 }
@@ -120,6 +120,16 @@ public static class MixinFragmenter
             {
                 if (StartsAt(code, index, "$" + parameter) && IdentifierEnd(code, index + parameter.Length + 1))
                     return (new TemplateArgument(parameter), index + parameter.Length + 1);
+            }
+        }
+
+        if (typeParameters is not null)
+        {
+            foreach (var typeParameter in typeParameters)
+            {
+                if (!partOfName && StartsAt(code, index, typeParameter)
+                                && IdentifierEnd(code, index + typeParameter.Length))
+                    return (new TemplateArgument(typeParameter), index + typeParameter.Length);
             }
         }
 

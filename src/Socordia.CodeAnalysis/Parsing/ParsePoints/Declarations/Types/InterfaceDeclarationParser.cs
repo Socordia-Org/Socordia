@@ -13,6 +13,7 @@ public sealed class InterfaceDeclarationParser : IParsePoint
         var keywordToken = iterator.Prev;
 
         var nameToken = iterator.Match(TokenType.Identifier);
+        var typeParameters = ClassDeclarationParser.ParseTypeParameters(parser);
         var inheritances = new List<TypeName>();
 
         if (iterator.ConsumeIfMatch(TokenType.Colon))
@@ -26,8 +27,10 @@ public sealed class InterfaceDeclarationParser : IParsePoint
         while (iterator.ConsumeIfMatch(TokenType.Includes))
             includes.AddRange(MixinReferenceParser.ParseList(parser));
 
+        var genericConstraints = ClassDeclarationParser.ParseGenericConstraints(parser);
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
 
-        return new InterfaceDeclaration(nameToken.Text, inheritances, members, includes);
+        return new InterfaceDeclaration(nameToken.Text, inheritances, members, includes, typeParameters,
+            genericConstraints);
     }
 }

@@ -1,14 +1,22 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
-// Reads a mixin reference of an `includes` clause, such as `Equality` or `Serialize(ignore_fields: true)`.
+// Reads a mixin reference of an `includes` clause, such as `Equality`, `Serialize(ignore_fields: true)` or
+// `Boxed<i32>`.
 public sealed class MixinReferenceParser : IParsePoint
 {
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
         var nameToken = iterator.Match(TokenType.Identifier);
+        var typeArguments = new List<TypeName>();
+        if (iterator.IsMatch(TokenType.LessThan))
+        {
+            typeArguments = TypeNameParser.ParseGenericArguments(parser);
+        }
+
         var arguments = new List<MixinArgument>();
 
         if (iterator.ConsumeIfMatch(TokenType.OpenParen))
@@ -33,7 +41,7 @@ public sealed class MixinReferenceParser : IParsePoint
             iterator.Match(TokenType.CloseParen);
         }
 
-        return new MixinReference(nameToken.Text, arguments)
+        return new MixinReference(nameToken.Text, arguments, typeArguments)
         {
             Span = (nameToken.Start, iterator.Prev.End)
         };

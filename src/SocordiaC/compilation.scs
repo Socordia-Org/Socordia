@@ -58,13 +58,13 @@ func internal_type(): Hello
 
 }
 
-class MyClass implements ILixou
+class MyClass : ILixou
 {
 
 }
 
 
-internal class Hello extends System.Text.StringBuilder
+internal class Hello : System.Text.StringBuilder
 {
 
 }

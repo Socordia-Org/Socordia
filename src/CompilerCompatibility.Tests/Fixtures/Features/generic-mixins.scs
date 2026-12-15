@@ -1,0 +1,100 @@
+mixin Producer<T> for class, struct
+{
+    implement SELF
+    {
+        func Produce(value: T) -> T
+        {
+            return value;
+        }
+
+        func DefaultValue() -> T
+        {
+            return default(T);
+        }
+    }
+}
+
+mixin Stored<T> for class
+{
+    let StoredValue: T;
+
+    implement SELF
+    {
+        func ReadStored() -> T
+        {
+            return StoredValue;
+        }
+    }
+}
+
+mixin Pairer<T, U> for class
+{
+    implement SELF
+    {
+        func FirstOf(first: T, second: U) -> T
+        {
+            return first;
+        }
+    }
+}
+
+class IntProducer includes Producer<i32>
+{
+}
+
+class TextProducer includes Producer<string>
+{
+}
+
+class IntStore includes Stored<i32>
+{
+}
+
+class PairHolder includes Pairer<i32, string>
+{
+}
+
+class GenericArgumentHolder includes Producer<System.Collections.Generic.List<string>>
+{
+}
+
+func intProduce() -> i32
+{
+    let producer = IntProducer::new();
+    return producer.Produce(11);
+}
+
+func stringProduce() -> string
+{
+    let producer = TextProducer::new();
+    return producer.Produce("generic-mixin");
+}
+
+func defaultFromMixin() -> i32
+{
+    let producer = IntProducer::new();
+    return producer.DefaultValue();
+}
+
+func storedValue() -> i32
+{
+    let store = IntStore::new(17);
+    return store.ReadStored();
+}
+
+func pairMixin() -> i32
+{
+    let holder = PairHolder::new();
+    return holder.FirstOf(3, "ignored");
+}
+
+func genericArgumentMixin() -> i32
+{
+    let holder = GenericArgumentHolder::new();
+    let list: System.Collections.Generic.List<string> = System.Collections.Generic.List<string>::new();
+    list.Add("item");
+    let result: System.Collections.Generic.List<string> = holder.Produce(list);
+    return result.Count;
+}
+
+func main() { }

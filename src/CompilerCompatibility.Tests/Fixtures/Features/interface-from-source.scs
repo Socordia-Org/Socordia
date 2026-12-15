@@ -6,7 +6,7 @@ interface IShape
     func Area() -> i32;
 }
 
-class Square implements IShape
+class Square : IShape
 {
     let Size: i32;
 }
@@ -44,7 +44,7 @@ func areaOfShape(shape: IShape) -> i32
 }
 
 // An interface of the runtime, implemented with a member that takes an `obj`.
-public class Sorted implements System.IComparable
+public class Sorted : System.IComparable
 {
     let Value: i32;
 }

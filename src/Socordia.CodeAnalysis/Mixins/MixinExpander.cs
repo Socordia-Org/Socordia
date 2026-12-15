@@ -404,6 +404,20 @@ public sealed class MixinExpander(List<Message> messages)
         var template = mixin.Template;
         var arguments = new Dictionary<string, string>(StringComparer.Ordinal);
 
+        if (reference.TypeArguments.Count != template.TypeParameters.Count)
+        {
+            messages.Add(Message.Error(
+                $"Mixin '{reference.Name}' expects {template.TypeParameters.Count} type argument(s), " +
+                $"but {reference.TypeArguments.Count} were given."));
+            return null;
+        }
+
+        for (var index = 0; index < template.TypeParameters.Count; index++)
+        {
+            var argument = reference.TypeArguments[index];
+            arguments[template.TypeParameters[index]] = SourceOf(argument, documentText) ?? argument.ToString();
+        }
+
         for (var index = 0; index < template.Parameters.Count; index++)
         {
             var parameter = template.Parameters[index];
@@ -494,7 +508,8 @@ public sealed class MixinExpander(List<Message> messages)
             text.Append(" for ").AppendJoin(", ", template.TargetKinds);
 
         foreach (var requirement in template.Requirements)
-            text.Append(" requires ").Append(requirement).Append(';');
+            text.Append(" requires ")
+                .Append(ReplaceTypeParameters(requirement, template.TypeParameters, arguments)).Append(';');
 
         text.AppendLine().AppendLine("{");
 
@@ -502,7 +517,11 @@ public sealed class MixinExpander(List<Message> messages)
             text.Append("    ").AppendLine(annotation);
 
         if (template.Implementations.Count > 0)
-            text.Append("    implements ").AppendJoin(", ", template.Implementations).AppendLine(";");
+            text.Append("    implements ")
+                .AppendJoin(", ", template.Implementations.Select(implementation =>
+                    ReplaceTypeParameters(implementation.Replace("SELF", targetName), template.TypeParameters,
+                        arguments)))
+                .AppendLine(";");
 
         var context = new RenderContext(targetName, arguments, fields, template.Rules, mixinName, null, null);
 
@@ -663,6 +682,49 @@ public sealed class MixinExpander(List<Message> messages)
             : null;
 
     private sealed record MixinField(string Name, string TypeName);
+
+    private static string ReplaceTypeParameters(string text, IReadOnlyList<string> typeParameters,
+        IReadOnlyDictionary<string, string> arguments)
+    {
+        if (typeParameters.Count == 0)
+        {
+            return text;
+        }
+
+        var builder = new System.Text.StringBuilder(text.Length);
+        var index = 0;
+
+        while (index < text.Length)
+        {
+            var matched = false;
+
+            if (index == 0 || !MixinSourceText.TextPart(text[index - 1]))
+            {
+                foreach (var typeParameter in typeParameters)
+                {
+                    if (index + typeParameter.Length <= text.Length
+                        && string.CompareOrdinal(text, index, typeParameter, 0, typeParameter.Length) == 0
+                        && (index + typeParameter.Length == text.Length
+                            || !MixinSourceText.TextPart(text[index + typeParameter.Length]))
+                        && arguments.TryGetValue(typeParameter, out var value))
+                    {
+                        builder.Append(value);
+                        index += typeParameter.Length;
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!matched)
+            {
+                builder.Append(text[index]);
+                index++;
+            }
+        }
+
+        return builder.ToString();
+    }
 
     // The text a node was written as, or null when it carries no position.
     private static string? SourceOf(AstNode node, string documentText)

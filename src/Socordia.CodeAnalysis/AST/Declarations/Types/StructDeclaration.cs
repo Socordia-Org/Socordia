@@ -9,5 +9,8 @@ public class StructDeclaration(
     List<TypeName> inheritances,
     List<AstNode> members,
     List<MixinReference>? includes = null,
-    List<ParameterDeclaration>? primaryParameters = null)
-    : ClassDeclaration(name, baseType, inheritances, members, includes, primaryParameters);
+    List<ParameterDeclaration>? primaryParameters = null,
+    List<string>? typeParameters = null,
+    List<GenericConstraintClause>? genericConstraints = null)
+    : ClassDeclaration(name, baseType, inheritances, members, includes, primaryParameters, typeParameters,
+        genericConstraints);

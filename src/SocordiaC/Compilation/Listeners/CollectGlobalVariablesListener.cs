@@ -29,6 +29,10 @@ public class CollectGlobalVariablesListener : Listener<Driver, AstNode, Variable
         {
             context.GlobalInitializers.Add((field, Utils.CreateLiteral(literal.Value)));
         }
+        else if (node.Initializer is not EmptyNode)
+        {
+            context.GlobalInitializerNodes.Add((field, node));
+        }
     }
 
     protected override bool ShouldListenToChildren(Driver context, VariableStatement node)

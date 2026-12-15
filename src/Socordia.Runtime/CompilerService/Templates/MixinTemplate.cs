@@ -7,6 +7,7 @@ namespace Socordia.Core.CompilerService.Templates;
 // another compilation reads it instead of the source.
 public sealed class MixinTemplate(
     string name,
+    string[] typeParameters,
     MixinKinds kinds,
     MixinParameter[] parameters,
     string[] requirements,
@@ -16,6 +17,8 @@ public sealed class MixinTemplate(
     MixinRule[] rules)
 {
     public string Name { get; } = name;
+
+    public string[] TypeParameters { get; } = typeParameters;
 
     // The kinds of type the `for` clause names, or Any.
     public MixinKinds Kinds { get; } = kinds;
@@ -44,6 +47,8 @@ public sealed class MixinTemplate(
         var text = new StringBuilder();
 
         text.Append("mixin ").Append(Name);
+        if (TypeParameters.Length > 0)
+            text.Append('<').AppendJoin(", ", TypeParameters).Append('>');
 
         if (Parameters.Length > 0)
             text.Append('(').AppendJoin(", ", Parameters.Select(Parameter)).Append(')');
@@ -58,6 +63,8 @@ public sealed class MixinTemplate(
 
         text.AppendLine().AppendLine("{");
 
+        var typeParameters = TypeParameters.ToHashSet(StringComparer.Ordinal);
+
         foreach (var annotation in Annotations)
             text.Append("    ").AppendLine(annotation);
 
@@ -65,12 +72,12 @@ public sealed class MixinTemplate(
             text.Append("    implements ").AppendJoin(", ", Implementations).AppendLine(";");
 
         foreach (var member in Members)
-            text.Append("    ").AppendLine(Render(member.Body));
+            text.Append("    ").AppendLine(Render(member.Body, typeParameters));
 
         foreach (var rule in Rules)
         {
             text.Append("    $rule(").AppendJoin(", ", [rule.Side, .. rule.Types]).Append(')')
-                .Append(" { ").Append(Render(rule.Code)).AppendLine(" }");
+                .Append(" { ").Append(Render(rule.Code, typeParameters)).AppendLine(" }");
         }
 
         text.Append('}');
@@ -84,14 +91,17 @@ public sealed class MixinTemplate(
             : $"{parameter.Name}: {parameter.Type}";
 
     // The fragments as the code they were read from.
-    private static string Render(IEnumerable<Fragment> body) =>
+    private static string Render(IEnumerable<Fragment> body,
+        IReadOnlyCollection<string>? typeParameters = null) =>
         string.Concat(body.Select(fragment => fragment switch
         {
             Literal literal => literal.Text,
             SelfType => "SELF",
+            Argument argument when typeParameters is not null && typeParameters.Contains(argument.Parameter) =>
+                argument.Parameter,
             Argument argument => "$" + argument.Parameter,
             FieldLoop loop => "$fields" + (loop.Separator.Length > 0 ? "(\"" + loop.Separator + "\")" : "")
-                                           + " { " + Render(loop.Body) + " }",
+                                           + " { " + Render(loop.Body, typeParameters) + " }",
             FieldName => "$field",
             FieldType => "$fieldType",
             ElementType => "$elementType",

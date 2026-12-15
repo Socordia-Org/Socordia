@@ -1,0 +1,179 @@
+import System.Collections.Generic;
+
+func sumViaIndex() -> i32
+{
+    let numbers: List<i32> = List<i32>::new();
+    numbers.Add(10);
+    numbers.Add(32);
+    return numbers[0] + numbers[1];
+}
+
+func firstText() -> string
+{
+    let text = List<string>::new();
+    text.Add("hello");
+    return text[0];
+}
+
+func count() -> i32
+{
+    let list = List<string>::new();
+    list.Add("a");
+    return list.Count;
+}
+
+func qualified() -> System.Collections.Generic.List<string>
+{
+    let list = System.Collections.Generic.List<string>::new();
+    list.Add("qualified");
+    return list;
+}
+
+func dictPutGet() -> i32
+{
+    let map: Dictionary<string, i32> = Dictionary<string, i32>::new();
+    map["x"] = 42;
+    return map["x"];
+}
+
+func pairKey() -> string
+{
+    let pair: KeyValuePair<string, i32> = KeyValuePair<string, i32>::new("k", 7);
+    return pair.Key;
+}
+
+func pairValue(pair: KeyValuePair<string, i32>) -> i32
+{
+    return pair.Value;
+}
+
+func pairValueThroughParameter() -> i32
+{
+    return pairValue(KeyValuePair<string, i32>::new("k", 7));
+}
+
+func toInterface() -> IEnumerable<string>
+{
+    let list: List<string> = List<string>::new();
+    list.Add("via-interface");
+    let items: IEnumerable<string> = list;
+    return items;
+}
+
+func defaultList() -> List<string>
+{
+    return default(List<string>);
+}
+
+func typeOfList() -> System.Type
+{
+    return typeof(List<string>);
+}
+
+func countItems(items: List<string>) -> i32
+{
+    return items.Count;
+}
+
+func countThroughParameter() -> i32
+{
+    let list = List<string>::new();
+    list.Add("one");
+    list.Add("two");
+    return countItems(list);
+}
+
+func nestedGeneric() -> i32
+{
+    let index: Dictionary<string, List<i32>> = Dictionary<string, List<i32>>::new();
+    let numbers: List<i32> = List<i32>::new();
+    numbers.Add(5);
+    index["five"] = numbers;
+    let found: List<i32> = index["five"];
+    return found[0];
+}
+
+func listArray() -> i32
+{
+    let lists: List<string>[] = List<string>[2];
+    let first: List<string> = List<string>::new();
+    first.Add("array");
+    lists[0] = first;
+    let loaded: List<string> = lists[0];
+    return loaded.Count;
+}
+
+func castFromObject(value: obj) -> List<string>
+{
+    return value as List<string>;
+}
+
+class Bag
+{
+    let Items: List<string>;
+}
+
+implement Bag
+{
+    constructor()
+    {
+        Items = List<string>::new();
+    }
+
+    func Add(name: string)
+    {
+        Items.Add(name);
+    }
+
+    func Count() -> i32
+    {
+        return Items.Count;
+    }
+}
+
+func bagCount() -> i32
+{
+    let bag = Bag::new();
+    bag.Add("one");
+    bag.Add("two");
+    return bag.Count();
+}
+
+class Point : System.IEquatable<Point>
+{
+    let X: i32;
+    let Y: i32;
+}
+
+implement Point
+{
+    constructor(x: i32, y: i32)
+    {
+        X = x;
+        Y = y;
+    }
+
+    func Equals(other: Point) -> bool
+    {
+        if (X != other.X) { return false; }
+        if (Y != other.Y) { return false; }
+        return true;
+    }
+}
+
+func equalViaGenericInterface(left: System.IEquatable<Point>, right: Point) -> bool
+{
+    return left.Equals(right);
+}
+
+func pointsEqual() -> bool
+{
+    return equalViaGenericInterface(Point::new(1, 2), Point::new(1, 2));
+}
+
+func pointsDifferent() -> bool
+{
+    return equalViaGenericInterface(Point::new(1, 2), Point::new(2, 1));
+}
+
+func main() { }

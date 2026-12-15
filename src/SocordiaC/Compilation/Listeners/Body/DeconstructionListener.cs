@@ -38,7 +38,9 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
             context.Builder.Emit(instruction);
         }
 
-        var type = value.ResultType as TypeDef ?? Utils.ImportRuntimeType(value.ResultType, context);
+        var type = value.ResultType is TypeDefOrSpec
+            ? value.ResultType
+            : Utils.ImportRuntimeType(value.ResultType, context);
 
         if (type is null)
         {

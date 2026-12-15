@@ -29,13 +29,23 @@ public static partial class Utils
             ["decimal"] = "System.Decimal"
         }.ToImmutableDictionary();
 
-    public static TypeDesc? GetTypeFromNode(TypeName node, TypeDef containingType)
-    {
-        var resolvedType = GetTypeFromNodeImpl(node, containingType);
+    public static TypeDesc? GetTypeFromNode(TypeName node, TypeDef containingType) =>
+        GetTypeFromNode(node, containingType, node);
 
-        if (resolvedType == null)
+    public static TypeDesc? GetTypeFromNode(TypeName node, TypeDef containingType, AstNode lookupNode) =>
+        GetTypeFromNode(node, containingType, lookupNode, null);
+
+    public static TypeDesc? GetTypeFromNode(TypeName node, TypeDef containingType, AstNode lookupNode,
+        IReadOnlyList<GenericParamType>? methodParams)
+    {
+        var resolvedType = GetTypeFromNodeImpl(node, containingType, lookupNode, null, methodParams);
+
+        if (resolvedType == null && !node.Errors.Any())
         {
-            node.AddError($"Type '{node}' not found");
+            var displayName = node is GenericTypeName generic
+                ? $"{generic.QualifiedName}<{string.Join(", ", generic.GenericArguments)}>"
+                : node.ToString();
+            node.AddError($"Type '{displayName}' not found");
         }
 
         return resolvedType ?? PrimType.Void;
@@ -43,35 +53,42 @@ public static partial class Utils
 
     // The same lookup without reporting a miss, for a place that only tries to read the left side as a type.
     public static TypeDesc? TryGetTypeFromNode(TypeName node, TypeDef containingType) =>
-        GetTypeFromNodeImpl(node, containingType);
+        GetTypeFromNodeImpl(node, containingType, node);
+
+    public static TypeDesc? TryGetTypeFromNode(TypeName node, TypeDef containingType, AstNode lookupNode) =>
+        GetTypeFromNodeImpl(node, containingType, lookupNode);
+
+    public static TypeDesc? TryGetTypeFromNode(TypeName node, TypeDef containingType, AstNode lookupNode,
+        AstNode reportNode) =>
+        GetTypeFromNodeImpl(node, containingType, lookupNode, reportNode);
+
+    public static TypeDesc? TryGetTypeFromNode(TypeName node, TypeDef containingType, AstNode lookupNode,
+        AstNode reportNode, IReadOnlyList<GenericParamType>? methodParams) =>
+        GetTypeFromNodeImpl(node, containingType, lookupNode, reportNode, methodParams);
 
     // An expression that names a type: plainly (`Box`), qualified (`Lib.Box`) or a primitive (`i32`). Used where a name
     // is read as a type instead of a value, by `Type::member(...)` and by `T[n]`.
     public static TypeDesc? ResolveTypeName(AstNode node, BodyCompilation compilation)
     {
-        TypeName? name = node switch
-        {
-            Identifier identifier => new SimpleTypeName(identifier.Name),
-            BinaryOperatorExpression { Operator: "." } qualified => new QualifiedTypeName(qualified),
-            _ => null
-        };
+        var name = TypeNameOf(node);
 
         if (name is null)
         {
             return null;
         }
 
-        if (name is SimpleTypeName simple && TypeDeducer.TypenameTable.TryGetValue(simple.Name, out var primitive))
+        if (name is SimpleTypeName simple && name is not GenericTypeName
+            && TypeDeducer.TypenameTable.TryGetValue(simple.Name, out var primitive))
         {
             return primitive;
         }
 
         var containing = compilation.Builder.Method.Definition.DeclaringType;
-        var resolved = TryGetTypeFromNode(name, containing);
+        var resolved = TryGetTypeFromNode(name, containing, node, node, compilation.Method.GenericParams);
 
         // `Box::new(...)` with a `Box` from a referenced library: the name built from the expression has no document
         // of its own, so the imports are asked through the expression's node.
-        if (resolved is null && name is SimpleTypeName simpleName
+        if (resolved is null && name is SimpleTypeName simpleName && name is not GenericTypeName
             && FindInReferences(containing.Module, node, simpleName.Name) is { } fromReferences)
         {
             return fromReferences;
@@ -80,17 +97,31 @@ public static partial class Utils
         return resolved;
     }
 
-    private static TypeDesc? GetTypeFromNodeImpl(TypeName node, TypeDef containingType)
+    // A type name read from an expression, for the places that need the name rather than the resolved type.
+    public static TypeName? TypeNameOf(AstNode node) => node switch
     {
+        GenericTypeName generic => generic,
+        Identifier identifier => new SimpleTypeName(identifier.Name),
+        BinaryOperatorExpression { Operator: "." } qualified => new QualifiedTypeName(qualified),
+        _ => null
+    };
+
+    private static TypeDesc? GetTypeFromNodeImpl(TypeName node, TypeDef containingType, AstNode? lookupNode = null,
+        AstNode? reportNode = null, IReadOnlyList<GenericParamType>? methodParams = null)
+    {
+        lookupNode ??= node;
+        methodParams ??= MethodGenericParamsOf(lookupNode);
+
         if (node is UnitTypeName unitTypeName)
         {
             // The declared unit (`unit cm` is `Cm`) or the one the prefix pass built (`unit kW` is `KiloWatt`).
-            var unitType = GetTypeFromNodeImpl(unitTypeName.Unit, containingType) as TypeDef
+            var unitType = GetTypeFromNodeImpl(unitTypeName.Unit, containingType, lookupNode, reportNode,
+                methodParams) as TypeDef
                            ?? FindPrefixedUnit(unitTypeName, unitTypeName.WrittenUnit,
                                name => containingType.Module.FindType(containingType.Namespace, name)
                                        ?? FindInModuleByName(containingType.Module, name)
-                                       ?? FindInReferences(containingType.Module, unitTypeName, name))
-                           ?? FindUnitGroup(containingType.Module, unitTypeName, unitTypeName.WrittenUnit);
+                                       ?? FindInReferences(containingType.Module, lookupNode, name))
+                           ?? FindUnitGroup(containingType.Module, lookupNode, unitTypeName.WrittenUnit);
             if (unitType == null)
             {
                 return null;
@@ -105,12 +136,18 @@ public static partial class Utils
             return unitType;
         }
 
+        if (node is GenericTypeName generic)
+        {
+            return ResolveGenericType(generic, containingType.Module, lookupNode, reportNode ?? node,
+                argument => GetTypeFromNodeImpl(argument, containingType, lookupNode, reportNode, methodParams));
+        }
+
         if (node is SimpleTypeName id)
         {
-            var rootTag = ((Scope)node.Root.Tag);
+            var rootTag = (lookupNode ?? node).Root.Tag as Scope;
             if (rootTag is not null && rootTag!.TryGetTypeAlias(id.Name, out var alias))
             {
-                return GetTypeFromNodeImpl(alias!, containingType);
+                return GetTypeFromNodeImpl(alias!, containingType, lookupNode, reportNode, methodParams);
             }
 
             if (Primities.TryGetValue(id.Name, out var prim))
@@ -125,16 +162,32 @@ public static partial class Utils
                 return containingType.Module.Resolver.FindType(runtimeName);
             }
 
-            var type = containingType.Module.FindType(containingType.Namespace, id.Name)
-                       ?? FindInModuleByName(containingType.Module, id.Name)
-                       ?? FindInReferences(containingType.Module, node, id.Name);
+            // A method's own type parameter is in scope in its signature and body. It shadows a type parameter with
+            // the same name, the way C# resolves it.
+            if (methodParams?.FirstOrDefault(parameter => parameter.Name == id.Name) is { } methodParameter)
+            {
+                return methodParameter;
+            }
+
+            // A type parameter of a generic class or struct is in scope for its fields, members and bodies.
+            if (containingType.GenericParams.FirstOrDefault(parameter => parameter.Name == id.Name) is { } typeParameter)
+            {
+                return typeParameter;
+            }
+
+            // Type names are stored with their PascalCase form, the same way `FindSimpleType` looks them up. Units
+            // and aliases are written lowercase, so a recursive alias such as `mass` -> `g` reaches `G`.
+            var lookupName = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(id.Name));
+            var type = containingType.Module.FindType(containingType.Namespace, lookupName)
+                       ?? FindInModuleByName(containingType.Module, lookupName)
+                       ?? FindInReferences(containingType.Module, lookupNode, lookupName);
             if (type != null)
             {
                 return type;
             }
 
             // A unit group name is a type of its own: `let m: mass` is the base unit of the group.
-            if (FindUnitGroup(containingType.Module, node, id.Name) is { } group)
+            if (FindUnitGroup(containingType.Module, lookupNode, id.Name) is { } group)
             {
                 return group;
             }
@@ -163,7 +216,8 @@ public static partial class Utils
         }
         else if (node is ArrayTypeName arr)
         {
-            var elementType = GetTypeFromNodeImpl(arr.ElementType, containingType);
+            var elementType = GetTypeFromNodeImpl(arr.ElementType, containingType, lookupNode, reportNode,
+                methodParams);
             if (elementType == null)
             {
                 return null;
@@ -179,7 +233,7 @@ public static partial class Utils
         }
         else if (node is PointerTypeName ptr)
         {
-            var type = GetTypeFromNodeImpl(ptr.Type, containingType);
+            var type = GetTypeFromNodeImpl(ptr.Type, containingType, lookupNode, reportNode, methodParams);
             if (type != null)
             {
                 return ptr.Kind switch
@@ -192,6 +246,758 @@ public static partial class Utils
         }
 
         return null;
+    }
+
+    private static IReadOnlyList<GenericParamType>? MethodGenericParamsOf(AstNode? node)
+    {
+        for (var current = node; current is not null;)
+        {
+            if (current is FunctionDefinition function && Mappings.Functions.TryGetValue(function, out var method)
+                && method is { IsGeneric: true })
+            {
+                return method.GenericParams;
+            }
+
+            if (current is RootBlock)
+            {
+                break;
+            }
+
+            AstNode parent;
+            try
+            {
+                parent = current.Parent;
+            }
+            catch (InvalidOperationException)
+            {
+                // A type name stored in a property list (base type, interface, type argument) has no parent chain.
+                break;
+            }
+
+            current = parent;
+        }
+
+        return null;
+    }
+
+    // Instantiates a generic type of the runtime or a reference: `List<string>` looks up `List`1` and asks the
+    // definition for the spec with the resolved arguments. The arguments are substituted in the members by Cilica.
+    private static TypeDesc? ResolveGenericType(GenericTypeName node, ModuleDef module, AstNode lookupNode,
+        AstNode reportNode, Func<TypeName, TypeDesc?> resolveArgument)
+    {
+        var name = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(node.Name));
+        var definitionName = $"{name}`{node.GenericArguments.Count}";
+        var definition = FindGenericTypeDefinition(module, lookupNode, node.Namespace, definitionName);
+
+        if (definition is null)
+        {
+            return null;
+        }
+
+        var arguments = ImmutableArray.CreateBuilder<TypeDesc>(node.GenericArguments.Count);
+
+        foreach (var argument in node.GenericArguments)
+        {
+            var resolved = resolveArgument(argument);
+            if (resolved is null)
+            {
+                return null;
+            }
+
+            arguments.Add(resolved);
+        }
+
+        var resolvedArguments = arguments.ToImmutable();
+        ScheduleGenericConstraintCheck(definition, resolvedArguments, reportNode);
+
+        try
+        {
+            return definition.GetSpec(resolvedArguments);
+        }
+        catch (Exception ex)
+        {
+            node.AddError($"Generic type '{node.QualifiedName}' cannot be instantiated: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static TypeDef? FindGenericTypeDefinition(ModuleDef module, AstNode lookupNode, string @namespace,
+        string name)
+    {
+        if (@namespace.Length > 0)
+        {
+            return module.FindType(@namespace, name)
+                   ?? module.Resolver.FindType($"{@namespace}.{name}") as TypeDef;
+        }
+
+        return module.FindType(RootNamespace, name)
+               ?? FindInModuleNamespace(module, lookupNode, name)
+               ?? FindInModuleByName(module, name)
+               ?? FindInReferences(module, lookupNode, name);
+    }
+
+    // Generic definitions have the arity in their metadata name (`List`1`). When the source omits the type arguments,
+    // the definition is found by trying the arities for the written name.
+    public static IReadOnlyList<TypeDef> FindGenericTypeDefinitions(ModuleDef module, AstNode lookupNode,
+        TypeName node, int? arity = null)
+    {
+        var (ns, writtenName) = SplitTypeName(node);
+        if (writtenName.Length == 0)
+        {
+            return [];
+        }
+
+        var name = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(writtenName));
+        var definitions = new List<TypeDef>();
+        var seen = new HashSet<TypeDef>(ReferenceEqualityComparer.Instance);
+
+        for (var count = arity ?? 1; count <= (arity ?? 16); count++)
+        {
+            var definition = FindGenericTypeDefinition(module, lookupNode, ns, $"{name}`{count}");
+            if (definition is not null && definition.GenericParams.Length > 0 && seen.Add(definition))
+            {
+                definitions.Add(definition);
+            }
+        }
+
+        return definitions;
+    }
+
+    private static (string Namespace, string Name) SplitTypeName(TypeName node) => node switch
+    {
+        GenericTypeName generic => (generic.Namespace, generic.Name),
+        QualifiedTypeName qualified when qualified.Type is SimpleTypeName simple => (qualified.Namespace, simple.Name),
+        SimpleTypeName simple => (string.Empty, simple.Name),
+        _ => (string.Empty, string.Empty)
+    };
+
+    public static bool TypeNameMatchesDefinition(TypeDef definition, TypeName node)
+    {
+        var (ns, writtenName) = SplitTypeName(node);
+        var name = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(writtenName));
+
+        return StripTypeArity(definition.Name) == name
+               && (ns.Length == 0 || definition.Namespace == ns);
+    }
+
+    public static string TypeDefinitionName(string name, int typeParameterCount) =>
+        typeParameterCount == 0 ? name : $"{name}`{typeParameterCount}";
+
+    public static string StripTypeArity(string name)
+    {
+        var tick = name.IndexOf('`');
+        return tick < 0 ? name : name[..tick];
+    }
+
+    public static GenericParamType[] CreateGenericParameters(IReadOnlyList<string> names,
+        IReadOnlyList<GenericConstraintClause>? clauses = null, bool isMethodParam = false)
+    {
+        IReadOnlyList<GenericConstraintClause> declaredClauses = clauses ?? [];
+
+        return [.. names.Select((name, index) =>
+        {
+            var attributes = GenericParameterAttributes.None;
+            foreach (var clause in declaredClauses.Where(clause => clause.Parameter == name))
+            {
+                var kinds = clause.Constraints.Select(constraint => constraint.Kind).ToHashSet();
+                if (kinds.Contains(GenericConstraintKind.Struct) || kinds.Contains(GenericConstraintKind.Unmanaged))
+                {
+                    // C# emits `struct` and `unmanaged` as non-nullable value types that can be constructed and adds
+                    // the `System.ValueType` constraint to the constraint table. `unmanaged` additionally gets the
+                    // `IsUnmanagedAttribute` custom attribute.
+                    attributes |= GenericParameterAttributes.NotNullableValueTypeConstraint
+                                  | GenericParameterAttributes.DefaultConstructorConstraint;
+                }
+                else
+                {
+                    if (kinds.Contains(GenericConstraintKind.Class))
+                    {
+                        attributes |= GenericParameterAttributes.ReferenceTypeConstraint;
+                    }
+
+                    if (kinds.Contains(GenericConstraintKind.New))
+                    {
+                        attributes |= GenericParameterAttributes.DefaultConstructorConstraint;
+                    }
+                }
+            }
+
+            return new GenericParamType(index, isMethodParam, name, attributes,
+                ImmutableArray<GenericParamConstraint>.Empty);
+        })];
+    }
+
+    // Reads the `where` clauses of a class or struct onto its generic parameters. Resolving the constraint types needs
+    // the type definition and its type parameters, so it runs after every type of the compilation exists.
+    public static void ApplyGenericConstraints(ClassDeclaration declaration, TypeDef type) =>
+        ApplyGenericConstraints(declaration, type.GenericParams, declaration.GenericConstraints, type, type.Name, null);
+
+    public static void ApplyMethodGenericConstraints(FunctionDefinition declaration, TypeDef containingType,
+        IReadOnlyList<GenericParamType> parameters) =>
+        ApplyGenericConstraints(declaration, parameters, declaration.Signature.GenericConstraints, containingType,
+            declaration.Signature.Name.Name, parameters);
+
+    private static void ApplyGenericConstraints(AstNode declaration, IReadOnlyList<GenericParamType> genericParameters,
+        IReadOnlyList<GenericConstraintClause> genericConstraints, TypeDef type, string ownerName,
+        IReadOnlyList<GenericParamType>? methodParams)
+    {
+        if (genericParameters.Count == 0)
+        {
+            return;
+        }
+
+        var module = type.Module;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var clause in genericConstraints)
+        {
+            if (!seen.Add(clause.Parameter))
+            {
+                declaration.AddError($"Type parameter '{clause.Parameter}' has more than one constraint clause");
+                continue;
+            }
+
+            var parameter = genericParameters.FirstOrDefault(candidate => candidate.Name == clause.Parameter);
+            if (parameter is null)
+            {
+                declaration.AddError($"Type parameter '{clause.Parameter}' is not declared by '{ownerName}'");
+                continue;
+            }
+
+            var hasStruct = clause.Constraints.Any(constraint => constraint.Kind == GenericConstraintKind.Struct);
+            var hasUnmanaged = clause.Constraints.Any(constraint => constraint.Kind == GenericConstraintKind.Unmanaged);
+            var hasClass = clause.Constraints.Any(constraint => constraint.Kind == GenericConstraintKind.Class);
+            var hasNotNull = clause.Constraints.Any(constraint => constraint.Kind == GenericConstraintKind.NotNull);
+            var newIndex = clause.Constraints.FindIndex(constraint => constraint.Kind == GenericConstraintKind.New);
+            var valueTypeLike = hasStruct || hasUnmanaged;
+
+            if (valueTypeLike && hasClass)
+            {
+                declaration.AddError($"Type parameter '{clause.Parameter}' cannot have both 'class' and 'struct' constraints");
+            }
+
+            if (hasStruct && hasUnmanaged)
+            {
+                declaration.AddError($"Type parameter '{clause.Parameter}' cannot have both 'struct' and 'unmanaged' constraints");
+            }
+
+            if (valueTypeLike && newIndex >= 0)
+            {
+                declaration.AddError($"Type parameter '{clause.Parameter}' cannot combine 'struct' and 'new()' constraints");
+            }
+
+            if (newIndex >= 0 && newIndex != clause.Constraints.Count - 1)
+            {
+                declaration.AddError($"The 'new()' constraint of '{clause.Parameter}' must be the last constraint");
+            }
+
+            var constraints = ImmutableArray.CreateBuilder<GenericParamConstraint>();
+            if (valueTypeLike)
+            {
+                var valueType = module.Resolver.Import(typeof(ValueType));
+                constraints.Add(new GenericParamConstraint(new TypeSig(valueType), []));
+            }
+
+            if (hasUnmanaged)
+            {
+                AddGenericParameterAttribute(module, parameter, typeof(System.Runtime.CompilerServices.IsUnmanagedAttribute),
+                    []);
+            }
+
+            if (hasNotNull)
+            {
+                AddGenericParameterAttribute(module, parameter, typeof(System.Runtime.CompilerServices.NullableAttribute),
+                    [PrimType.Byte], (byte)1);
+            }
+
+            foreach (var item in clause.Constraints)
+            {
+                if (item.Kind != GenericConstraintKind.Type || item.Type is null)
+                {
+                    continue;
+                }
+
+                var resolved = TryGetTypeFromNode(item.Type, type, declaration, declaration, methodParams);
+                if (resolved is null)
+                {
+                    declaration.AddError(
+                        $"Constraint type '{item.Type}' for type parameter '{clause.Parameter}' was not found");
+                    continue;
+                }
+
+                if (valueTypeLike && resolved is not TypeDefOrSpec { IsInterface: true })
+                {
+                    declaration.AddError(
+                        $"The '{(hasUnmanaged ? "unmanaged" : "struct")}' constraint of '{clause.Parameter}' cannot be combined with '{item.Type}'");
+                }
+                else if (hasClass && resolved is TypeDefOrSpec { IsValueType: true })
+                {
+                    declaration.AddError(
+                        $"The 'class' constraint of '{clause.Parameter}' cannot be combined with value type '{item.Type}'");
+                }
+
+                constraints.Add(new GenericParamConstraint(new TypeSig(resolved), []));
+            }
+
+            parameter.Constraints = constraints.ToImmutable();
+        }
+    }
+
+    private static void AddGenericParameterAttribute(ModuleDef module, GenericParamType parameter,
+        System.Type attributeType, TypeSig[] constructorParameters, params object[] arguments)
+    {
+        var imported = module.Resolver.Import(attributeType);
+        var constructor = imported.FindMethod(".ctor", new MethodSig(PrimType.Void, constructorParameters));
+        var attribute = new CustomAttrib(constructor, [.. arguments]);
+        var attributes = parameter.CustomAttribs?.ToList() ?? [];
+        attributes.Add(attribute);
+        parameter.CustomAttribs = attributes;
+    }
+
+    private static readonly List<(TypeDef Definition, ImmutableArray<TypeDesc> Arguments, AstNode ReportNode)>
+        PendingGenericConstraintChecks = [];
+
+    public static void ClearGenericConstraintChecks() => PendingGenericConstraintChecks.Clear();
+
+    public static void ValidatePendingGenericConstraints()
+    {
+        var checks = PendingGenericConstraintChecks.ToList();
+        PendingGenericConstraintChecks.Clear();
+
+        foreach (var (definition, arguments, reportNode) in checks)
+        {
+            TypeArgumentsSatisfyConstraints(definition, arguments, reportNode);
+        }
+    }
+
+    private static void ScheduleGenericConstraintCheck(TypeDef definition, ImmutableArray<TypeDesc> arguments,
+        AstNode reportNode)
+    {
+        if (definition.GenericParams.Length == 0)
+        {
+            return;
+        }
+
+        PendingGenericConstraintChecks.Add((definition, arguments, reportNode));
+    }
+
+    // Checks the type arguments against the constraints of a generic definition when it is instantiated.
+    private static bool TypeArgumentsSatisfyConstraints(TypeDef definition, IReadOnlyList<TypeDesc> arguments,
+        AstNode reportNode) =>
+        TypeArgumentsSatisfyConstraints(definition.GenericParams, arguments, definition.Module, definition.Name,
+            reportNode,
+            parameter => !parameter.IsMethodParam && parameter.Index >= 0 && parameter.Index < arguments.Count
+                ? arguments[parameter.Index]
+                : null);
+
+    public static IReadOnlyList<GenericParamType> MethodTypeParameters(MethodDesc method) =>
+        [.. method.GenericParams.OfType<GenericParamType>().Where(parameter => parameter.IsMethodParam)];
+
+    // Checks the explicit or inferred type arguments of a generic method call against its `where` clauses.
+    public static bool MethodTypeArgumentsSatisfyConstraints(MethodDesc method, IReadOnlyList<TypeDesc> arguments,
+        ModuleDef module, AstNode? reportNode) =>
+        TypeArgumentsSatisfyConstraints(MethodTypeParameters(method), arguments, module, method.Name, reportNode,
+            parameter => parameter.IsMethodParam && parameter.Index >= 0 && parameter.Index < arguments.Count
+                ? arguments[parameter.Index]
+                : null);
+
+    private static bool TypeArgumentsSatisfyConstraints(IReadOnlyList<GenericParamType> parameters,
+        IReadOnlyList<TypeDesc> arguments, ModuleDef module, string ownerName, AstNode? reportNode,
+        Func<GenericParamType, TypeDesc?> bind)
+    {
+        for (var index = 0; index < parameters.Count && index < arguments.Count; index++)
+        {
+            var parameter = parameters[index];
+            var argument = arguments[index];
+
+            if (parameter.Attribs.HasFlag(GenericParameterAttributes.ReferenceTypeConstraint)
+                && !IsReferenceTypeArgument(argument))
+            {
+                reportNode?.AddError($"Type argument '{argument.Name}' for type parameter '{parameter.Name}' of " +
+                                    $"'{ownerName}' violates the 'class' constraint");
+                return false;
+            }
+
+            var isUnmanaged = HasGenericParameterAttribute(parameter, "System.Runtime.CompilerServices",
+                "IsUnmanagedAttribute");
+
+            if (parameter.Attribs.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint)
+                && !IsValueTypeArgument(argument))
+            {
+                var constraintName = isUnmanaged ? "unmanaged" : "struct";
+                reportNode?.AddError($"Type argument '{argument.Name}' for type parameter '{parameter.Name}' of " +
+                                    $"'{ownerName}' violates the '{constraintName}' constraint");
+                return false;
+            }
+
+            if (isUnmanaged && !IsUnmanagedTypeArgument(argument))
+            {
+                reportNode?.AddError($"Type argument '{argument.Name}' for type parameter '{parameter.Name}' of " +
+                                    $"'{ownerName}' violates the 'unmanaged' constraint");
+                return false;
+            }
+
+            if (parameter.Attribs.HasFlag(GenericParameterAttributes.DefaultConstructorConstraint)
+                && !HasPublicParameterlessConstructor(argument))
+            {
+                reportNode?.AddError($"Type argument '{argument.Name}' for type parameter '{parameter.Name}' of " +
+                                    $"'{ownerName}' violates the 'new()' constraint");
+                return false;
+            }
+
+            foreach (var constraint in parameter.Constraints)
+            {
+                var constraintType = constraint.Sig.Type;
+
+                // `struct` carries `System.ValueType` as its constraint in the metadata; the flag above already
+                // checked the value type requirement.
+                if (parameter.Attribs.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint)
+                    && IsSystemValueType(constraintType))
+                {
+                    continue;
+                }
+
+                if (!ArgumentSatisfiesConstraint(argument, constraintType, module, bind))
+                {
+                    reportNode?.AddError($"Type argument '{argument.Name}' for type parameter '{parameter.Name}' of " +
+                                        $"'{ownerName}' violates the constraint '{constraintType.Name}'");
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ArgumentSatisfiesConstraint(TypeDesc argument, TypeDesc constraintType, ModuleDef module,
+        Func<GenericParamType, TypeDesc?> bind)
+    {
+        constraintType = SubstituteConstraintTypeParameters(constraintType, bind);
+
+        return SatisfiesTypeConstraint(argument, constraintType, module);
+    }
+
+    // `where T : IComparable<T>` stores the constraint with the generic parameter of the definition. At the
+    // instantiation the actual type arguments take its place, so `IComparable<T>` becomes `IComparable<i32>`.
+    private static TypeDesc SubstituteConstraintTypeParameters(TypeDesc type, Func<GenericParamType, TypeDesc?> bind)
+    {
+        switch (type)
+        {
+            case GenericParamType parameter when bind(parameter) is { } replacement:
+                return replacement;
+
+            case TypeSpec spec:
+            {
+                var changed = false;
+                var replaced = ImmutableArray.CreateBuilder<TypeDesc>(spec.GenericParams.Count);
+
+                foreach (var argument in spec.GenericParams)
+                {
+                    var substituted = SubstituteConstraintTypeParameters(argument, bind);
+                    changed |= !ReferenceEquals(substituted, argument);
+                    replaced.Add(substituted);
+                }
+
+                return changed ? spec.Definition.GetSpec(replaced.ToImmutable()) : spec;
+            }
+
+            default:
+                return type;
+        }
+    }
+
+    private static bool SatisfiesTypeConstraint(TypeDesc argument, TypeDesc constraintType, ModuleDef module)
+    {
+        if (argument == constraintType)
+        {
+            return true;
+        }
+
+        if (argument is GenericParamType parameter)
+        {
+            return GenericParameterSatisfiesConstraint(parameter, constraintType);
+        }
+
+        if (constraintType == PrimType.Object && IsReferenceTypeArgument(argument))
+        {
+            return true;
+        }
+
+        if (argument is TypeDefOrSpec declared
+            && (declared.Inherits(constraintType) || ImplicitTypeCastTable.Implements(declared, constraintType)))
+        {
+            return true;
+        }
+
+        // A primitive is not a TypeDef, so its runtime type carries the interfaces it implements (`i32` implements
+        // `System.IComparable<i32>`).
+        if (ImportRuntimeType(argument, module) is TypeDefOrSpec runtime
+            && (runtime.Inherits(constraintType) || ImplicitTypeCastTable.Implements(runtime, constraintType)))
+        {
+            return true;
+        }
+
+        return ImplicitTypeCastTable.CanAssignTo(argument, constraintType);
+    }
+
+    private static bool GenericParameterSatisfiesConstraint(GenericParamType parameter, TypeDesc constraintType,
+        HashSet<GenericParamType>? visited = null)
+    {
+        visited ??= [];
+        if (parameter == constraintType)
+        {
+            return true;
+        }
+
+        if (!visited.Add(parameter))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (constraintType is GenericParamType target)
+            {
+                return parameter.Constraints.Any(constraint =>
+                    constraint.Sig.Type is GenericParamType other
+                    && GenericParameterSatisfiesConstraint(other, target, visited));
+            }
+
+            if (constraintType == PrimType.Object && GenericParameterImpliesReference(parameter, []))
+            {
+                return true;
+            }
+
+            if (IsSystemValueType(constraintType)
+                && parameter.Attribs.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint))
+            {
+                return true;
+            }
+
+            foreach (var constraint in parameter.Constraints)
+            {
+                var type = constraint.Sig.Type;
+                if (type == constraintType)
+                {
+                    return true;
+                }
+
+                if (type is GenericParamType other)
+                {
+                    if (GenericParameterSatisfiesConstraint(other, constraintType, visited))
+                    {
+                        return true;
+                    }
+                }
+                else if (type is TypeDefOrSpec declared
+                         && (declared.Inherits(constraintType) || ImplicitTypeCastTable.Implements(declared, constraintType)))
+                {
+                    return true;
+                }
+                else if (ImplicitTypeCastTable.CanAssignTo(type, constraintType))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            visited.Remove(parameter);
+        }
+    }
+
+    private static bool GenericParameterImpliesReference(GenericParamType parameter, HashSet<GenericParamType> visited)
+    {
+        if (!visited.Add(parameter))
+        {
+            return false;
+        }
+
+        if (parameter.Attribs.HasFlag(GenericParameterAttributes.ReferenceTypeConstraint))
+        {
+            return true;
+        }
+
+        if (parameter.Attribs.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint))
+        {
+            return false;
+        }
+
+        return parameter.Constraints.Any(constraint =>
+        {
+            var type = constraint.Sig.Type;
+            return type is TypeDefOrSpec declared
+                       ? !declared.IsValueType && !declared.IsInterface
+                       : type is GenericParamType other && GenericParameterImpliesReference(other, visited);
+        });
+    }
+
+    private static bool IsReferenceTypeArgument(TypeDesc type) => type switch
+    {
+        GenericParamType parameter => GenericParameterImpliesReference(parameter, []),
+        PrimType primitive => !primitive.IsValueType,
+        TypeDefOrSpec declared => !declared.IsValueType,
+        ArrayType or MDArrayType => true,
+        _ => false
+    };
+
+    private static bool IsValueTypeArgument(TypeDesc type) => type switch
+    {
+        PrimType primitive => primitive.IsValueType,
+        TypeDefOrSpec declared => declared.IsValueType,
+        GenericParamType parameter => parameter.Attribs.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint),
+        _ => false
+    };
+
+    private static bool HasPublicParameterlessConstructor(TypeDesc type)
+    {
+        if (IsValueTypeArgument(type))
+        {
+            return true;
+        }
+
+        if (type is GenericParamType parameter)
+        {
+            return parameter.Attribs.HasFlag(GenericParameterAttributes.DefaultConstructorConstraint);
+        }
+
+        if (type is not TypeDefOrSpec declared || declared.IsInterface)
+        {
+            return false;
+        }
+
+        return declared.Methods.Any(method => method.IsConstructor && !method.IsStatic
+                                             && method.ParamSig.Count == 1
+                                             && (method.Attribs & MethodAttributes.MemberAccessMask)
+                                             == MethodAttributes.Public);
+    }
+
+    private static bool IsSystemValueType(TypeDesc type) =>
+        type is TypeDefOrSpec { Namespace: "System", Name: "ValueType" };
+
+    private static bool HasGenericParameterAttribute(GenericParamType parameter, string @namespace, string name) =>
+        parameter.CustomAttribs.Any(attribute =>
+            attribute.Type is { } attributeType
+            && attributeType.Namespace == @namespace
+            && attributeType.Name == name);
+
+    private static bool IsUnmanagedTypeArgument(TypeDesc type) =>
+        IsUnmanagedTypeArgument(type, new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance));
+
+    private static bool IsUnmanagedTypeArgument(TypeDesc type, HashSet<TypeDesc> visited)
+    {
+        switch (type)
+        {
+            case PrimType primitive:
+                return primitive.IsValueType;
+            case GenericParamType parameter:
+                if (HasGenericParameterAttribute(parameter, "System.Runtime.CompilerServices", "IsUnmanagedAttribute"))
+                {
+                    return true;
+                }
+
+                return parameter.Constraints.Any(constraint =>
+                    constraint.Sig.Type is GenericParamType other && IsUnmanagedTypeArgument(other, visited));
+            case PointerType:
+                return true;
+            case TypeDefOrSpec declared:
+                if (!declared.IsValueType)
+                {
+                    return false;
+                }
+
+                if (!visited.Add(declared))
+                {
+                    return true;
+                }
+
+                return declared.Fields.Where(field => !field.IsStatic)
+                    .All(field => IsUnmanagedTypeArgument(field.Type, visited));
+            default:
+                return false;
+        }
+    }
+
+    // The instance methods a type offers: its own first, then the ones of its base class or of the interfaces it
+    // inherits. A call through a derived class or interface therefore finds the inherited members.
+    public static IEnumerable<MethodDesc> InstanceMethods(TypeDesc type)
+    {
+        var result = new List<MethodDesc>();
+        CollectInstanceMethods(type, result, new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance));
+        return result;
+    }
+
+    private static void CollectInstanceMethods(TypeDesc type, List<MethodDesc> result, HashSet<TypeDesc> visited)
+    {
+        if (type is not TypeDefOrSpec declared || !visited.Add(declared))
+        {
+            return;
+        }
+
+        result.AddRange(declared.Methods);
+
+        if (declared.IsInterface)
+        {
+            foreach (var inherited in declared.Interfaces.OfType<TypeDefOrSpec>())
+            {
+                CollectInstanceMethods(inherited, result, visited);
+            }
+        }
+        else if (declared.BaseType is { } baseType)
+        {
+            CollectInstanceMethods(baseType, result, visited);
+        }
+    }
+
+    // A field declared on the type or inherited from a base class.
+    public static FieldDesc? FindFieldInHierarchy(TypeDesc type, string name)
+    {
+        var visited = new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance);
+
+        for (TypeDesc? current = type; current is TypeDefOrSpec declared && visited.Add(declared);
+             current = declared.BaseType)
+        {
+            if (declared.FindField(name, false) is { } field)
+            {
+                return field;
+            }
+        }
+
+        return null;
+    }
+
+    // The fields of a type and its bases, with the substitutions of a generic type applied to the inherited ones.
+    public static IReadOnlyList<FieldDesc> InstanceFieldsOf(TypeDesc type)
+    {
+        var result = new List<FieldDesc>();
+        var visited = new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance);
+
+        for (TypeDesc? current = type; current is TypeDefOrSpec declared && visited.Add(declared);
+             current = declared.BaseType)
+        {
+            result.AddRange(declared.Fields);
+        }
+
+        return result;
+    }
+
+    // The type of `this` inside a generic type definition: the definition with its own parameters substituted.
+    public static TypeDesc SelfType(this TypeDef type)
+    {
+        if (type.GenericParams.Length == 0)
+        {
+            return type;
+        }
+
+        var arguments = ImmutableArray.CreateBuilder<TypeDesc>(type.GenericParams.Length);
+        foreach (var parameter in type.GenericParams)
+        {
+            arguments.Add(parameter);
+        }
+
+        return type.GetSpec(arguments.ToImmutable());
     }
 
     // Set once by the driver. Units are created in this namespace, so declared unit names are looked up here.
@@ -479,6 +1285,48 @@ public static partial class Utils
         if (node is DisjunctionTypeName disjunction)
         {
             return DisjunctionTypes.GetOrCreate(disjunction, module);
+        }
+
+        if (node is GenericTypeName generic)
+        {
+            var resolved = ResolveGenericType(generic, module, generic, generic,
+                argument => GetTypeFromNode(argument, module));
+            if (resolved is null && !generic.Errors.Any())
+            {
+                generic.AddError($"Type '{generic.QualifiedName}<{string.Join(", ", generic.GenericArguments)}>' not found");
+            }
+
+            return resolved;
+        }
+
+        if (node is ArrayTypeName array)
+        {
+            var elementType = GetTypeFromNode(array.ElementType, module);
+            if (elementType is null)
+            {
+                return null;
+            }
+
+            return array.Dimensions == 1
+                ? elementType.CreateArray()
+                : new MDArrayType(elementType, array.Dimensions,
+                    ImmutableArray<int>.Empty, ImmutableArray<int>.Empty, ImmutableArray<TypeModifier>.Empty);
+        }
+
+        if (node is PointerTypeName pointer)
+        {
+            var pointedType = GetTypeFromNode(pointer.Type, module);
+            if (pointedType is null)
+            {
+                return null;
+            }
+
+            return pointer.Kind switch
+            {
+                PointerKind.Transient => pointedType.CreatePointer(),
+                PointerKind.Reference => pointedType.CreateByref(),
+                _ => throw new InvalidOperationException("Invalid pointerkind")
+            };
         }
 
         if (node is SimpleTypeName id)

@@ -9,7 +9,10 @@ public class CollectClassesListener : Listener<Driver, AstNode, ClassDeclaration
     protected override void ListenToNode(Driver context, ClassDeclaration node)
     {
         var ns = context.GetNamespaceOf(node);
-        var type = context.Compilation.Module.CreateType(ns, node.Name, Utils.GetTypeModifiers(node));
+        var genericParameters = Utils.CreateGenericParameters(node.TypeParameters, node.GenericConstraints);
+        var typeName = Utils.TypeDefinitionName(node.Name, genericParameters.Length);
+        var type = context.Compilation.Module.CreateType(ns, typeName, Utils.GetTypeModifiers(node), null!,
+            genericParameters.Length == 0 ? null! : genericParameters);
 
         Mappings.Types[node] = type;
 

@@ -54,12 +54,28 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             }
         }
 
+        // Base types and interfaces are attached before constraints and fields are resolved, so a constraint check can
+        // see that a type argument implements an interface or derives from a class of this compilation.
+        ImplementInterfacesStage.Prepare(context);
+
+        // The `where` clauses are resolved once every type exists, because a constraint may name a type declared
+        // further down and may use the type parameters of the same declaration.
+        var constrained = new HashSet<TypeDef>();
+        foreach (var (declaration, type) in Mappings.Types)
+        {
+            if (type.GenericParams.Length > 0 && constrained.Add(type))
+            {
+                Utils.ApplyGenericConstraints(declaration, type);
+            }
+        }
+
         // The fields are created once every type of the compilation exists, so a field may name a type that is declared
         // further down in the file. Two declarations can point at one type, which is filled once.
         var filled = new HashSet<TypeDef>();
         foreach (var (declaration, type) in Mappings.Types)
         {
-            if (declaration is ClassDeclaration or StructDeclaration && filled.Add(type))
+            if (declaration is not InterfaceDeclaration
+                && declaration is ClassDeclaration or StructDeclaration && filled.Add(type))
             {
                 Utils.CreateInstanceFields(type, declaration);
             }
@@ -70,6 +86,8 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             .With(new CollectGlobalVariablesListener())
             .With(new CollectConversionMethodsListener())
             .With(new CollectImplementationsListener())
+            .With(new CollectClassMembersListener())
+            .With(new CollectStructMembersListener())
             .ToListener();
 
         // A macro's quoted body is a template, not code of this module: its `let` is no global variable.
@@ -80,8 +98,6 @@ public class CollectTypesStage : IHandler<Driver, Driver>
                 secondPhasePipeline.Listen(context, decl);
             }
         }
-
-        EmitGlobalInitializers(context);
 
         EmitModuleInitializer(context);
 
@@ -97,18 +113,18 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         var written = WrittenConstructorTargets(context);
 
         var handled = new HashSet<TypeDef>();
-        foreach (var (declaration, type) in Mappings.Types)
+        foreach (var (declaration, type) in Mappings.Types.OrderBy(pair => InheritanceDepth(pair.Value)).ToList())
         {
             // Several declarations can point at one type, and a type is handled once.
-            if (!handled.Add(type))
+            if (!handled.Add(type) || type.IsInterface)
             {
                 continue;
             }
 
-            if (!written.Contains(type.Name))
+            if (!written.Contains(Utils.StripTypeArity(type.Name)))
             {
                 // A field the compiler created for an auto property does not make the type constructible with values.
-                if (type.Fields.Any(field => !field.IsStatic && !CommonIR.IsGeneratedBackingField(field.Name)))
+                if (CommonIR.NeedsFieldsConstructor(type))
                 {
                     CommonIR.GenerateCtor(type);
                 }
@@ -126,6 +142,21 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         }
 
         return await next.Invoke(context);
+    }
+
+    // The base types have to be constructed before a derived type asks for their constructor.
+    private static int InheritanceDepth(TypeDef type)
+    {
+        var depth = 0;
+        var visited = new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance);
+
+        for (TypeDesc? current = type.BaseType; current is TypeDefOrSpec declared && visited.Add(declared);
+             current = declared.BaseType)
+        {
+            depth++;
+        }
+
+        return depth;
     }
 
     // The names of the types whose constructor is written in the source. A constructor a mixin generated carries no
@@ -167,29 +198,6 @@ public class CollectTypesStage : IHandler<Driver, Driver>
 
             foreach (var descendant in Descendants(child))
                 yield return descendant;
-        }
-    }
-
-    // Stores each literal global's value in a static constructor of its owning Globals type.
-    private static void EmitGlobalInitializers(Driver context)
-    {
-        foreach (var group in context.GlobalInitializers.GroupBy(i => i.Field.DeclaringType))
-        {
-            var cctor = group.Key.CreateMethod(".cctor", new TypeSig(PrimType.Void), [],
-                System.Reflection.MethodAttributes.Static | System.Reflection.MethodAttributes.SpecialName
-                | System.Reflection.MethodAttributes.RTSpecialName);
-            cctor.AddCompilerGeneratedAttribute(context.Compilation);
-            cctor.Body = new MethodBody(cctor);
-
-            var builder = new IRBuilder(cctor.Body.CreateBlock());
-            foreach (var (field, value) in group)
-            {
-                // Static fields take no instance operand.
-                builder.CreateFieldStore(field, null!, value);
-            }
-
-            builder.Emit(new ReturnInst());
-            cctor.ILBody = ILGenerator.GenerateCode(cctor.Body);
         }
     }
 

@@ -14,31 +14,12 @@ public sealed class SignatureParser
 
         var nameToken = ParsingHelpers.AnyName(iterator);
         var name = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
+        var typeParameters = ClassDeclarationParser.ParseTypeParameters(parser);
 
         AstNode? returnType = new SimpleTypeName("none");
         iterator.Match(TokenType.OpenParen);
 
         var parameters = ParameterDeclarationParser.ParseList(parser);
-
-        var generics = new List<AstNode>();
-        while (iterator.IsMatch(TokenType.Where))
-        {
-            iterator.NextToken();
-            var genericName = LNode.Id(iterator.Match(TokenType.Identifier).Text);
-            iterator.Match(TokenType.Colon);
-            var bases = new List<AstNode>();
-            do
-            {
-                if (iterator.IsMatch(TokenType.Comma))
-                {
-                    iterator.NextToken();
-                }
-
-                bases.Add(TypeNameParser.Parse(parser));
-            } while (iterator.IsMatch(TokenType.Comma));
-
-            //generics.Add(LNode.Call(Symbols.Where, LNode.List(genericName, LNode.Call(CodeSymbols.Base, bases))));
-        }
 
         if (iterator.ConsumeIfMatch(TokenType.Arrow))
         {
@@ -49,7 +30,10 @@ public sealed class SignatureParser
             returnType = TypeNameParser.ParseUnion(parser);
         }
 
-        return new Signature(name, returnType, parameters, generics)
+        var genericConstraints = ClassDeclarationParser.ParseGenericConstraints(parser);
+        var generics = new List<AstNode>();
+
+        return new Signature(name, returnType, parameters, generics, typeParameters, genericConstraints)
         {
             Span = (nameToken.Start, parser.Iterator.Prev.End)
         };

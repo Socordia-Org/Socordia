@@ -13,23 +13,25 @@ public static class MixinTemplateModelBuilder
     {
         var parameters = mixin.Parameters.ToList();
         var names = parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.Ordinal);
+        var typeParameters = mixin.TypeParameters;
 
         return new MixinTemplateModel(
             mixin.Name,
+            typeParameters,
             mixin.TargetKinds,
             [.. parameters.Select(parameter => new MixinParameterTemplate(parameter.Name, parameter.Type.ToString(),
-                DefaultOf(parameter, documentText, names)))],
+                DefaultOf(parameter, documentText, names, typeParameters)))],
             [.. mixin.Requirements.Select(requirement => requirement.ToString())],
             [.. mixin.Implementations.Select(implementation => implementation.ToString())],
             [.. mixin.Annotations.Select(MixinSourceText.AnnotationText)],
-            [.. MembersOf(mixin, documentText, names)],
+            [.. MembersOf(mixin, documentText, names, typeParameters)],
             [.. MixinSourceText.RulesOf(SourceOf(mixin, documentText))
                 .Select(rule => new MixinRuleTemplate(rule.Side, rule.Types,
-                    MixinFragmenter.Fragmentize(rule.Code, names, inRule: true)))]);
+                    MixinFragmenter.Fragmentize(rule.Code, names, inRule: true, typeParameters)))]);
     }
 
     private static IEnumerable<MixinMemberTemplate> MembersOf(MixinDeclaration mixin, string documentText,
-        IReadOnlyCollection<string> parameters)
+        IReadOnlyCollection<string> parameters, IReadOnlyCollection<string> typeParameters)
     {
         foreach (var member in mixin.Members)
         {
@@ -37,15 +39,15 @@ public static class MixinTemplateModelBuilder
                 continue;
 
             yield return new MixinMemberTemplate(KindOf(member),
-                MixinFragmenter.Fragmentize(SourceOf(member, documentText), parameters));
+                MixinFragmenter.Fragmentize(SourceOf(member, documentText), parameters, typeParameters: typeParameters));
         }
     }
 
     // A default is written in the mixin's own document, so its text stands where the parameter is declared.
     private static IReadOnlyList<TemplateFragment> DefaultOf(ParameterDeclaration parameter, string documentText,
-        IReadOnlyCollection<string> parameters) =>
+        IReadOnlyCollection<string> parameters, IReadOnlyCollection<string> typeParameters) =>
         parameter.DefaultValue is { } value
-            ? MixinFragmenter.Fragmentize(SourceOf(value, documentText), parameters)
+            ? MixinFragmenter.Fragmentize(SourceOf(value, documentText), parameters, typeParameters: typeParameters)
             : [];
 
     private static string KindOf(AstNode member) => member switch

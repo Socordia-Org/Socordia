@@ -29,6 +29,9 @@ public class Driver
     public List<CompilationUnit> Trees { get; set; } = [];
     public List<(FieldDef Field, Value Value)> GlobalInitializers { get; } = [];
 
+    // Globals whose initializer is not a literal. They are compiled into the type initializer once all methods exist.
+    public List<(FieldDef Field, Socordia.CodeAnalysis.AST.Statements.VariableStatement Node)> GlobalInitializerNodes { get; } = [];
+
     // The units this compilation synthesized from prefixed names (`kW` as `KiloWatt`), and the ones whose group accepts
     // a prefix. A compilation owns its own units, so two programs never see each other's.
     public PrefixedUnits PrefixedUnits { get; } = new();
@@ -89,6 +92,7 @@ public class Driver
         // from its types, so both caches belong to this compilation.
         Utils.ForgetReferenceNamespaces();
         Utils.ForgetUnitGroups();
+        Utils.ClearGenericConstraintChecks();
 
         var version = ToFullVersion(settings.Version);
         Utils.RootNamespace = settings.RootNamespace ?? string.Empty;
@@ -186,6 +190,7 @@ public class Driver
                 cfg.Add<ImplementInterfacesStage>();
                 cfg.Add<CompileFunctionsStage>();
                 cfg.Add<ApplyRulesStage>();
+                cfg.Add<ValidateGenericConstraintsStage>();
                 cfg.Add<PrintErrorsStage>();
 
                 cfg.When(_ => Settings.ShouldOptimize, _ => {

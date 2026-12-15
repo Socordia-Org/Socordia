@@ -9,11 +9,15 @@ public static class MixinTemplateRenderer
     public static string ToSource(MixinTemplateModel template)
     {
         var text = new StringBuilder();
+        var typeParameters = template.TypeParameters.ToHashSet(StringComparer.Ordinal);
 
         text.Append("mixin ").Append(template.Name);
+        if (template.TypeParameters.Count > 0)
+            text.Append('<').AppendJoin(", ", template.TypeParameters).Append('>');
 
         if (template.Parameters.Count > 0)
-            text.Append('(').AppendJoin(", ", template.Parameters.Select(Parameter)).Append(')');
+            text.Append('(').AppendJoin(", ", template.Parameters.Select(parameter => Parameter(parameter, typeParameters)))
+                .Append(')');
 
         if (template.TargetKinds.Count > 0)
             text.Append(" for ").AppendJoin(", ", template.TargetKinds);
@@ -30,21 +34,24 @@ public static class MixinTemplateRenderer
             text.Append("    implements ").AppendJoin(", ", template.Implementations).AppendLine(";");
 
         foreach (var member in template.Members)
-            text.Append("    ").AppendLine(Render(member.Body));
+            text.Append("    ").AppendLine(Render(member.Body, typeParameters));
 
         text.Append('}');
 
         return text.ToString();
     }
 
-    public static string Render(IReadOnlyList<TemplateFragment> body) =>
+    public static string Render(IReadOnlyList<TemplateFragment> body,
+        IReadOnlyCollection<string>? typeParameters = null) =>
         string.Concat(body.Select(fragment => fragment switch
         {
             TemplateLiteral literal => literal.Text,
             TemplateSelf => "SELF",
+            TemplateArgument argument when typeParameters is not null && typeParameters.Contains(argument.Parameter) =>
+                argument.Parameter,
             TemplateArgument argument => "$" + argument.Parameter,
             TemplateFieldLoop loop => "$fields" + (loop.Separator.Length > 0 ? "(\"" + loop.Separator + "\")" : "")
-                                                     + "{ " + Render(loop.Body) + " }",
+                                                     + "{ " + Render(loop.Body, typeParameters) + " }",
             TemplateFieldName => "$field",
             TemplateFieldType => "$fieldType",
             TemplateElementType => "$elementType",
@@ -53,12 +60,13 @@ public static class MixinTemplateRenderer
             _ => string.Empty
         }));
 
-    private static string Parameter(MixinParameterTemplate parameter)
+    private static string Parameter(MixinParameterTemplate parameter,
+        IReadOnlyCollection<string>? typeParameters = null)
     {
         var text = $"{parameter.Name}: {parameter.Type}";
 
         return parameter.Default.Count > 0
-            ? text + " = " + Render(parameter.Default)
+            ? text + " = " + Render(parameter.Default, typeParameters)
             : text;
     }
 }

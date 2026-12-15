@@ -73,7 +73,6 @@ public sealed class TypeNameParser
         {
             var nameToken = iterator.Match(TokenType.Identifier);
             var typename = nameToken.Text;
-            var args = new List<TypeName>();
 
             typeNode = new SimpleTypeName(typename) { Span = (nameToken.Start, nameToken.End) };
 
@@ -90,24 +89,33 @@ public sealed class TypeNameParser
                 typeNode = new QualifiedTypeName((SimpleTypeName)typeNode);
             }
 
-            if (iterator.IsMatch(TokenType.Star))
+            var isGeneric = false;
+            while (true)
             {
-                iterator.NextToken();
-                typeNode = new PointerTypeName(typeNode, PointerKind.Transient);
-            }
-
-            if (iterator.IsMatch(TokenType.Ampersand))
-            {
-                iterator.NextToken();
-                typeNode = new PointerTypeName(typeNode, PointerKind.Reference);
-            }
-            else if (iterator.IsMatch(TokenType.OpenSquare))
-            {
-                typeNode = ParseArrayType(iterator, typeNode);
-            }
-            else if (iterator.IsMatch(TokenType.LessThan))
-            {
-                typeNode = ParseGenericType(iterator, parser, typename, args);
+                if (iterator.IsMatch(TokenType.Star))
+                {
+                    iterator.NextToken();
+                    typeNode = new PointerTypeName(typeNode, PointerKind.Transient);
+                }
+                else if (iterator.IsMatch(TokenType.Ampersand))
+                {
+                    iterator.NextToken();
+                    typeNode = new PointerTypeName(typeNode, PointerKind.Reference);
+                }
+                else if (iterator.IsMatch(TokenType.OpenSquare)
+                         && iterator.Peek(1).Type is TokenType.CloseSquare or TokenType.Comma)
+                {
+                    typeNode = ParseArrayType(iterator, typeNode);
+                }
+                else if (!isGeneric && iterator.IsMatch(TokenType.LessThan))
+                {
+                    typeNode = ParseGenericType(iterator, parser, typeNode);
+                    isGeneric = true;
+                }
+                else
+                {
+                    break;
+                }
             }
         }
         else if (iterator.IsMatch(TokenType.None))
@@ -202,29 +210,49 @@ public sealed class TypeNameParser
         return typeNode;
     }
 */
-    private static TypeName ParseGenericType(TokenIterator iterator, Parser parser, string typename,
-        List<TypeName> args)
+    public static List<TypeName> ParseGenericArguments(Parser parser)
     {
-        TypeName typeNode;
-        iterator.NextToken();
+        var iterator = parser.Iterator;
+        var args = new List<TypeName>();
+        iterator.Match(TokenType.LessThan);
 
         while (!iterator.IsMatch(TokenType.GreaterThan) && !iterator.AtEnd)
         {
-            if (iterator.IsMatch(TokenType.Identifier))
-            {
-                args.Add(Parse(parser));
-            }
+            var position = iterator.Position;
+            args.Add(Parse(parser));
 
-            if (!iterator.IsMatch(TokenType.GreaterThan))
+            if (iterator.IsMatch(TokenType.Comma))
             {
-                iterator.Match(TokenType.Comma);
+                iterator.NextToken();
+            }
+            else if (!iterator.IsMatch(TokenType.GreaterThan))
+            {
+                if (iterator.Position == position)
+                {
+                    iterator.NextToken();
+                }
+                else
+                {
+                    iterator.Match(TokenType.Comma);
+                }
             }
         }
 
         iterator.Match(TokenType.GreaterThan);
+        return args;
+    }
 
-        typeNode = new GenericTypeName(typename, args);
-        return typeNode;
+    private static TypeName ParseGenericType(TokenIterator iterator, Parser parser, TypeName baseName)
+    {
+        var args = ParseGenericArguments(parser);
+
+        if (baseName is QualifiedTypeName qualified)
+        {
+            var typeName = qualified.Type is SimpleTypeName simple ? simple.Name : qualified.Type.ToString();
+            return new GenericTypeName(qualified.Namespace, typeName, args);
+        }
+
+        return new GenericTypeName(baseName.ToString(), args);
     }
 
     private static TypeName ParseArrayType(TokenIterator iterator, TypeName elementType)

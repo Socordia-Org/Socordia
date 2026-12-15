@@ -7,6 +7,7 @@ namespace Socordia.Core.CompilerService.Templates;
 // code is made of is part of the object graph.
 public sealed class MixinTemplateBuilder
 {
+    private readonly List<string> _typeParameters = [];
     private readonly List<MixinParameter> _parameters = [];
     private readonly List<string> _requirements = [];
     private readonly List<string> _implementations = [];
@@ -27,6 +28,8 @@ public sealed class MixinTemplateBuilder
 
     // The value of `MixinKinds`: an `int`, so the compiler writes it as a plain number.
     public void Kinds(int kinds) => _kinds = (MixinKinds)kinds;
+
+    public void TypeParameter(string name) => _typeParameters.Add(name);
 
     public void Parameter(string name, string type, string defaultValue) =>
         _parameters.Add(new MixinParameter(name, type,
@@ -89,8 +92,8 @@ public sealed class MixinTemplateBuilder
     {
         FinishMember();
 
-        return new MixinTemplate(_name, _kinds, [.. _parameters], [.. _requirements], [.. _implementations],
-            [.. _annotations], [.. _members], [.. _rules]);
+        return new MixinTemplate(_name, [.. _typeParameters], _kinds, [.. _parameters], [.. _requirements],
+            [.. _implementations], [.. _annotations], [.. _members], [.. _rules]);
     }
 
     private static string[] SplitTypes(string types) =>

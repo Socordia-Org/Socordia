@@ -1,0 +1,65 @@
+class BaseBox<T>
+{
+    let Value: T;
+}
+
+implement BaseBox
+{
+    constructor(value: T)
+    {
+        Value = value;
+    }
+
+    func Get() -> T
+    {
+        return Value;
+    }
+}
+
+class StringBox : BaseBox<string>
+{
+}
+
+class LabeledBox : BaseBox<string>
+{
+    let Label: string;
+}
+
+class NamedBox : BaseBox<string>
+{
+    let Name: string;
+}
+
+implement NamedBox
+{
+    constructor(value: string, name: string)
+    {
+        Name = name;
+    }
+}
+
+func inheritedValue() -> string
+{
+    let box = StringBox::new("inherited");
+    return box.Value;
+}
+
+func inheritedMethod() -> string
+{
+    let box = StringBox::new("called");
+    return box.Get();
+}
+
+func derivedFields() -> string
+{
+    let box = LabeledBox::new("base", "label");
+    return box.Value + ":" + box.Label;
+}
+
+func writtenDerivedConstructor() -> string
+{
+    let box = NamedBox::new("written", "named");
+    return box.Value + ":" + box.Name;
+}
+
+func main() { }

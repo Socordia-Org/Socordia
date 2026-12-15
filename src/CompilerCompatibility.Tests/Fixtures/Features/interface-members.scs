@@ -6,7 +6,7 @@ interface IShape
     func Area() -> i32;
 }
 
-class Square implements IShape
+class Square : IShape
 {
     let Size: i32;
 }
@@ -30,7 +30,7 @@ func areaOf(shape: IShape) -> i32
 }
 
 // An interface of the runtime, with the member it declares. The assembly has to load for this to be a type at all.
-public class Resource implements System.IDisposable
+public class Resource : System.IDisposable
 {
     let Id: i32;
 }

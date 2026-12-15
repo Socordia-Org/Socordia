@@ -13,6 +13,7 @@ public sealed class ClassDeclarationParser : IParsePoint
         var keywordToken = iterator.Prev;
 
         var nameToken = iterator.Match(TokenType.Identifier);
+        var typeParameters = ParseTypeParameters(parser);
 
         // A primary constructor looks like C#'s: the parameters follow the type's name.
         var primaryParameters = new List<ParameterDeclaration>();
@@ -31,33 +32,92 @@ public sealed class ClassDeclarationParser : IParsePoint
                 TokenType.Comma, false);
         }
 
-        var implementsParsed = false;
-        var extendsParsed = false;
-
-        while (iterator.IsMatch(TokenType.Implements) || iterator.IsMatch(TokenType.Extends) ||
-               iterator.IsMatch(TokenType.Includes))
+        while (iterator.IsMatch(TokenType.Includes))
         {
-            if (iterator.Current.Type == TokenType.Implements && !implementsParsed)
-            {
-                iterator.NextToken();
-                inheritances = ParsingHelpers.ParseSeperated(parser, TokenType.OpenCurly, TypeNameParser.Parse,
-                    TokenType.Comma, false);
-                implementsParsed = true;
-            }
-            else if (iterator.Current.Type == TokenType.Extends && !extendsParsed)
-            {
-                iterator.NextToken();
-                baseType = TypeNameParser.Parse(parser);
-                extendsParsed = true;
-            }
-            else if (iterator.Current.Type == TokenType.Includes)
-            {
-                iterator.NextToken();
-                includes.AddRange(MixinReferenceParser.ParseList(parser));
-            }
+            iterator.NextToken();
+            includes.AddRange(MixinReferenceParser.ParseList(parser));
         }
 
+        var genericConstraints = ParseGenericConstraints(parser);
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
-        return new ClassDeclaration(nameToken.Text, baseType, inheritances, members, includes, primaryParameters);
+        return new ClassDeclaration(nameToken.Text, baseType, inheritances, members, includes, primaryParameters,
+            typeParameters, genericConstraints);
+    }
+
+    // `<T, U>` between the name of a class or struct and its primary constructor or body.
+    internal static List<string> ParseTypeParameters(Parser parser)
+    {
+        var iterator = parser.Iterator;
+        var result = new List<string>();
+
+        if (!iterator.ConsumeIfMatch(TokenType.LessThan))
+            return result;
+
+        while (!iterator.IsMatch(TokenType.GreaterThan) && !iterator.AtEnd)
+        {
+            var parameter = iterator.Match(TokenType.Identifier);
+            result.Add(parameter.Text);
+
+            if (!iterator.ConsumeIfMatch(TokenType.Comma))
+                break;
+        }
+
+        iterator.Match(TokenType.GreaterThan);
+        return result;
+    }
+
+    // `where T : class, IDisposable, new() where U : struct` after the type header and before the body.
+    internal static List<GenericConstraintClause> ParseGenericConstraints(Parser parser)
+    {
+        var iterator = parser.Iterator;
+        var clauses = new List<GenericConstraintClause>();
+
+        while (iterator.ConsumeIfMatch(TokenType.Where))
+        {
+            var parameter = iterator.Match(TokenType.Identifier);
+            var clause = new GenericConstraintClause(parameter.Text);
+            iterator.Match(TokenType.Colon);
+
+            do
+            {
+                if (iterator.ConsumeIfMatch(TokenType.Class))
+                {
+                    clause.Constraints.Add(new GenericConstraint(GenericConstraintKind.Class));
+                }
+                else if (iterator.ConsumeIfMatch(TokenType.Struct))
+                {
+                    clause.Constraints.Add(new GenericConstraint(GenericConstraintKind.Struct));
+                }
+                else if (iterator.IsMatch(TokenType.Identifier)
+                         && iterator.Current.Text is "unmanaged" or "notnull")
+                {
+                    var keyword = iterator.NextToken().Text;
+                    clause.Constraints.Add(new GenericConstraint(keyword == "unmanaged"
+                        ? GenericConstraintKind.Unmanaged
+                        : GenericConstraintKind.NotNull));
+                }
+                else if (iterator.IsMatch(TokenType.Identifier) && iterator.Current.Text == "new"
+                         && iterator.Peek(1).Type == TokenType.OpenParen)
+                {
+                    iterator.NextToken();
+                    iterator.Match(TokenType.OpenParen);
+                    iterator.Match(TokenType.CloseParen);
+                    clause.Constraints.Add(new GenericConstraint(GenericConstraintKind.New));
+                }
+                else if (iterator.ConsumeIfMatch(TokenType.Default))
+                {
+                    clause.Constraints.Add(new GenericConstraint(GenericConstraintKind.Default));
+                }
+                else
+                {
+                    clause.Constraints.Add(new GenericConstraint(TypeNameParser.Parse(parser)));
+                }
+            }
+            while (iterator.ConsumeIfMatch(TokenType.Comma));
+
+            clauses.Add(clause);
+        }
+
+        return clauses;
     }
 }

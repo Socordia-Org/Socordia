@@ -11,23 +11,27 @@ namespace SocordiaC.Compilation.Listeners;
 
 public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefinition>
 {
-    private TypeDesc GetReturnType(FunctionDefinition node, TypeDef type)
+    private TypeDesc GetReturnType(FunctionDefinition node, TypeDef type,
+        IReadOnlyList<GenericParamType> methodParams)
     {
-        return Utils.GetTypeFromNode(node.Signature.ReturnType, type);
+        return Utils.GetTypeFromNode(node.Signature.ReturnType, type, node.Signature.ReturnType, methodParams);
     }
 
     protected override void ListenToNode(Driver context, FunctionDefinition node)
     {
-        // A member of an interface is a signature only, and CollectInterfacesListener declares it on the interface
-        // itself. Without this it would become a static method of the globals type, with no body to compile.
-        if (node.Parent is InterfaceDeclaration)
+        // A member of an interface is a signature only, a member in a class/struct body belongs to that type, and a
+        // member of an `implement` block is declared by CollectImplementationsListener. Without this they would become
+        // static methods of the globals type.
+        if (node.Parent is ClassDeclaration or PropertyDeclaration or IndexerDeclaration or ImplementationDeclaration)
         {
             return;
         }
 
         var attrs = GetModifiers(node);
         var type = context.GetGlobalsType(context.GetNamespaceOf(node));
-        var parameters = GetParameters(node, type, context);
+        var genericParams = Utils.CreateGenericParameters(node.Signature.TypeParameters,
+            node.Signature.GenericConstraints, isMethodParam: true);
+        var parameters = GetParameters(node, type, context, genericParams);
 
         var name = node.Signature.Name.Name;
 
@@ -38,9 +42,14 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
             attrs |= MethodAttributes.SpecialName;
         }
 
-        var returnType = GetReturnType(node, type);
+        var returnType = GetReturnType(node, type, genericParams);
         var method = type.CreateMethod(name,
-            returnType, [.. parameters], attrs);
+            returnType, [.. parameters], attrs, genericParams.Length == 0 ? null! : genericParams);
+
+        if (genericParams.Length > 0)
+        {
+            Utils.ApplyMethodGenericConstraints(node, type, method.GenericParams);
+        }
 
         if (!node.Modifiers.Contains(Modifier.Extern))
         {
@@ -102,14 +111,15 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
         context.ModuleInitializers.Add(method);
     }
 
-    private IEnumerable<ParamDef> GetParameters(FunctionDefinition node, TypeDef type, Driver context)
+    private IEnumerable<ParamDef> GetParameters(FunctionDefinition node, TypeDef type, Driver context,
+        IReadOnlyList<GenericParamType> methodParams)
     {
         var result = new List<ParamDef>();
 
         foreach (var param in node.Signature.Parameters)
         {
             var attribs = GetParameterAttributes(param);
-            var paramType = Utils.GetTypeFromNode(param.Type, type);
+            var paramType = Utils.GetTypeFromNode(param.Type, type, param.Type, methodParams);
 
             if (param.IsOut)
             {

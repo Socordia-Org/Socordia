@@ -94,6 +94,9 @@ public static class MixinTemplateWriter
         Text("Name", model.Name);
         Call("Kinds", ConstInt.CreateI((int)KindsOf(mixin)));
 
+        foreach (var typeParameter in model.TypeParameters)
+            Text("TypeParameter", typeParameter);
+
         foreach (var parameter in model.Parameters)
         {
             Call("Parameter", ConstString.Create(parameter.Name), ConstString.Create(parameter.Type),

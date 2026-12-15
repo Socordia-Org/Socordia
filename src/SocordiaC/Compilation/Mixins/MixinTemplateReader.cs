@@ -83,6 +83,7 @@ public static class MixinTemplateReader
     // types, so a mixin of a library is handled like one of the compilation.
     private static MixinTemplateModel ModelOf(MixinTemplate template) =>
         new(template.Name,
+            template.TypeParameters,
             [.. MixinKindNames.Of(template.Kinds)],
             [.. template.Parameters.Select(parameter => new MixinParameterTemplate(parameter.Name, parameter.Type,
                 Fragments(parameter.DefaultValue)))],

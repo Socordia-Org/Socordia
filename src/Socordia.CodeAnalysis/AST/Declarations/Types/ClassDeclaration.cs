@@ -7,17 +7,27 @@ public class ClassDeclaration : Declaration
 {
     public ClassDeclaration(string name, TypeName? baseType, List<TypeName> inheritances,
         List<AstNode> members, List<MixinReference>? includes = null,
-        List<ParameterDeclaration>? primaryParameters = null)
+        List<ParameterDeclaration>? primaryParameters = null, List<string>? typeParameters = null,
+        List<GenericConstraintClause>? genericConstraints = null)
     {
         Properties.Set(nameof(Name), name);
         Properties.Set(nameof(Implementations), inheritances);
         Properties.Set(nameof(BaseType), baseType);
         Properties.Set(nameof(Includes), includes);
         Properties.Set(nameof(PrimaryParameters), primaryParameters ?? []);
+        Properties.Set(nameof(TypeParameters), typeParameters ?? []);
+        Properties.Set(nameof(GenericConstraints), genericConstraints ?? []);
         Children.Add(members);
     }
 
     public string Name => Properties.GetOrThrow<string>(nameof(Name));
+
+    // The type parameters of `class Box<T>` / `struct Pair<T, U>`, in declaration order.
+    public List<string> TypeParameters => Properties.GetOrThrow<List<string>>(nameof(TypeParameters));
+
+    // The `where` clauses of a generic class or struct, one per written clause.
+    public List<GenericConstraintClause> GenericConstraints =>
+        Properties.GetOrThrow<List<GenericConstraintClause>>(nameof(GenericConstraints));
 
     public TypeName? BaseType => Properties.GetOrThrow<TypeName>(nameof(BaseType))!;
 

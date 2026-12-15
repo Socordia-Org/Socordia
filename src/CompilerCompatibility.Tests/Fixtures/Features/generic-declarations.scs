@@ -1,0 +1,140 @@
+class AutoBox<T>
+{
+    let Value: T;
+}
+
+implement AutoBox
+{
+    func Get() -> T
+    {
+        return Value;
+    }
+}
+
+class ExplicitBox<T>
+{
+    let Value: T;
+}
+
+implement ExplicitBox
+{
+    constructor(value: T)
+    {
+        Value = value;
+    }
+
+    func Set(value: T)
+    {
+        Value = value;
+    }
+
+    func Get() -> T
+    {
+        return Value;
+    }
+}
+
+class MultiBox<T, U>
+{
+    let First: T;
+    let Second: U;
+}
+
+class Holder<T>(value: T)
+{
+}
+
+struct Pair<T, U>
+{
+    let First: T;
+    let Second: U;
+}
+
+implement Pair
+{
+    func GetFirst() -> T
+    {
+        return First;
+    }
+
+    func GetSecond() -> U
+    {
+        return Second;
+    }
+
+    func SetFirst(value: T)
+    {
+        First = value;
+    }
+}
+
+func autoBoxExplicit() -> string
+{
+    let box = AutoBox<string>::new("explicit");
+    return box.Value;
+}
+
+func autoBoxInferred() -> string
+{
+    let box = AutoBox::new("inferred");
+    return box.Get();
+}
+
+func autoBoxTarget() -> i32
+{
+    let box: AutoBox<i32> = AutoBox::new(42);
+    return box.Get();
+}
+
+func autoBoxNested() -> string
+{
+    let inner: AutoBox<string> = AutoBox<string>::new("inner");
+    let outer: AutoBox<AutoBox<string>> = AutoBox<AutoBox<string>>::new(inner);
+    return outer.Value.Value;
+}
+
+func explicitBox() -> i32
+{
+    let box = ExplicitBox::new(1);
+    box.Set(42);
+    return box.Get();
+}
+
+func multiBox() -> string
+{
+    let box = MultiBox::new("a", 7);
+    return box.First;
+}
+
+func pairExplicit() -> i32
+{
+    let pair = Pair<string, i32>::new("x", 3);
+    return pair.GetSecond();
+}
+
+func pairInferred() -> string
+{
+    let pair = Pair::new("y", 4);
+    return pair.GetFirst();
+}
+
+func pairDefault() -> i32
+{
+    let pair: Pair<string, i32> = Pair::new();
+    return pair.Second;
+}
+
+func pairSet() -> string
+{
+    let pair = Pair<string, i32>::new("a", 1);
+    pair.SetFirst("changed");
+    return pair.GetFirst();
+}
+
+func holderValue() -> string
+{
+    let holder = Holder<string>::new("held");
+    return holder.value;
+}
+
+func main() { }

@@ -5,6 +5,7 @@ using Cilica.IR.Utils;
 using Flo;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.Compilation;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
@@ -34,7 +35,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 // instance) rejects it. The value is copied into a local at entry, which provides the pointer. An `out`
                 // parameter is a pointer already and keeps its argument.
                 if (node.Body is not null && !parameter.IsOut
-                    && arg.ResultType is TypeDef { IsValueType: true } structType)
+                    && arg.ResultType is TypeDefOrSpec { IsValueType: true } structType)
                 {
                     var slot = def.Body.CreateVar(structType, arg.Name);
                     builder.CreateStore(slot, arg);
@@ -45,9 +46,12 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 scope.Add(parameter);
             }
 
-            // The fields of the declaring type are in scope, so a member can read and assign them by name.
+            // The fields of the declaring type are in scope, so a member can read and assign them by name. Inside a
+            // generic type the fields are reached through the spec with its own parameters, which is what the field
+            // tokens of the method body have to reference.
             var declaringType = def.Definition.DeclaringType;
-            foreach (var field in declaringType.Fields)
+            var fieldOwner = declaringType.GenericParams.Length > 0 ? declaringType.SelfType() : declaringType;
+            foreach (var field in Utils.InstanceFieldsOf(fieldOwner))
             {
                 if (field.IsStatic || !def.IsStatic)
                 {
@@ -65,6 +69,11 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 // A signature without a body. A member of an interface is declared by CollectInterfacesListener and is
                 // not part of this mapping, so there is nothing to compile.
                 continue;
+            }
+
+            if (def.IsConstructor)
+            {
+                EmitBaseConstructorCall(def, bodyCompilation);
             }
 
             if (!node.Body.HasChildren)
@@ -105,13 +114,133 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             def.ILBody = ILGenerator.GenerateCode(def.Body);
         }
 
+        EmitGlobalInitializers(context);
+
         return await next.Invoke(context);
+    }
+
+    // Stores each global's value in a static constructor of its owning Globals type. Literals are constants from the
+    // collection; other initializers are compiled here, once constructors and methods exist.
+    private static void EmitGlobalInitializers(Driver context)
+    {
+        var types = new List<TypeDef>();
+        foreach (var (field, _) in context.GlobalInitializers)
+        {
+            if (!types.Any(type => ReferenceEquals(type, field.DeclaringType)))
+            {
+                types.Add(field.DeclaringType);
+            }
+        }
+
+        foreach (var (field, _) in context.GlobalInitializerNodes)
+        {
+            if (!types.Any(type => ReferenceEquals(type, field.DeclaringType)))
+            {
+                types.Add(field.DeclaringType);
+            }
+        }
+
+        foreach (var type in types)
+        {
+            var cctor = type.CreateMethod(".cctor", new TypeSig(PrimType.Void), [],
+                MethodAttributes.Static | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);
+            cctor.AddCompilerGeneratedAttribute(context.Compilation);
+            cctor.Body = new Cilica.IR.MethodBody(cctor);
+
+            var builder = new IRBuilder(cctor.Body.CreateBlock());
+
+            foreach (var (field, value) in context.GlobalInitializers
+                         .Where(item => ReferenceEquals(item.Field.DeclaringType, type)))
+            {
+                // Static fields take no instance operand.
+                builder.CreateFieldStore(field, null!, value);
+            }
+
+            var pending = context.GlobalInitializerNodes
+                .Where(item => ReferenceEquals(item.Field.DeclaringType, type)).ToList();
+            if (pending.Count > 0)
+            {
+                var firstNode = pending[0].Node;
+                var scope = ((Scope)firstNode.Root.Tag!).CreateChildScope();
+                foreach (var field in type.Fields.Where(field => field.IsStatic))
+                {
+                    scope.Add(new FieldScopeItem { Name = field.Name, Field = field });
+                }
+
+                var bodyCompilation = new BodyCompilation(context, cctor, builder, scope);
+                foreach (var (field, node) in pending)
+                {
+                    var value = Utils.CreateValue(node.Initializer, bodyCompilation, expected: field.Type);
+                    if (value is Instruction { Block: null } instruction)
+                    {
+                        builder.Emit(instruction);
+                    }
+
+                    if (value.ResultType != field.Type)
+                    {
+                        if (!ImplicitTypeCastTable.CanAssignTo(value.ResultType, field.Type))
+                        {
+                            node.Initializer.AddError(
+                                $"Type mismatch: declared '{field.Type.Name}' but value is '{value.ResultType.Name}'");
+                            continue;
+                        }
+
+                        value = Utils.ConvertTo(value, field.Type, bodyCompilation);
+                    }
+
+                    builder.CreateFieldStore(field, null!, value);
+                }
+            }
+
+            builder.Emit(new ReturnInst());
+            cctor.ILBody = ILGenerator.GenerateCode(cctor.Body);
+        }
     }
 
     private static bool IsTerminated(BasicBlock block)
     {
         var last = block.Last;
         return last is ReturnInst or ThrowInst or BranchInst;
+    }
+
+    // A constructor written in the source calls the constructor of its base class first, the way the runtime expects.
+    // The base constructor with the same parameter count is used when it exists, so the arguments pass through.
+    private static void EmitBaseConstructorCall(MethodDef def, BodyCompilation compilation)
+    {
+        if (!def.IsConstructor || def.IsStatic || def.IsStaticConstructor)
+        {
+            return;
+        }
+
+        var declaring = def.Definition.DeclaringType;
+        if (declaring.IsValueType || declaring.IsInterface || declaring.BaseType is not TypeDefOrSpec baseType
+            || (baseType.Namespace == "System" && (baseType.Name == "Object" || baseType.Name == "ValueType")))
+        {
+            return;
+        }
+
+        var constructors = baseType.Methods.Where(method => method.IsConstructor && !method.IsStatic).ToList();
+        if (constructors.Count == 0)
+        {
+            return;
+        }
+
+        var baseCtor = constructors.FirstOrDefault(method => method.ParamSig.Count == def.ParamSig.Count)
+                       ?? constructors.OrderBy(method => Math.Abs(method.ParamSig.Count - def.ParamSig.Count))
+                           .ThenBy(method => method.ParamSig.Count).First();
+
+        var arguments = new List<Value> { def.Body.Args[0] };
+        for (var index = 1; index < baseCtor.ParamSig.Count; index++)
+        {
+            var parameterType = baseCtor.ParamSig[index].Type;
+            Value argument = index < def.Body.Args.Length
+                             && ImplicitTypeCastTable.CanAssignTo(def.Body.Args[index].ResultType, parameterType)
+                ? Utils.ConvertTo(def.Body.Args[index], parameterType, compilation)
+                : compilation.Builder.CreateDefaultOf(parameterType);
+            arguments.Add(argument);
+        }
+
+        compilation.Builder.CreateCall(baseCtor, [.. arguments]);
     }
 
     private void EmitParameterNullChecks(IRBuilder builder, FunctionDefinition node, Driver driver)

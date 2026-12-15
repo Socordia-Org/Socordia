@@ -46,10 +46,10 @@ public class MixinParsingTests
     }
 
     [Fact]
-    public void Includes_MayFollowImplements()
+    public void Includes_MayFollowInterfaces()
     {
         var type = Parse<ClassDeclaration>("""
-            class Point implements IComparable includes Equality
+            class Point : IComparable includes Equality
             {
                 let X: i32;
             }

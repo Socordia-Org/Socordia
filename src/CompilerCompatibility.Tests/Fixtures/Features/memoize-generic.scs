@@ -1,0 +1,17 @@
+import System.Collections.Generic;
+
+func countWords(words: List<string>) -> i32
+{
+    #memoize();
+    return words.Count;
+}
+
+func names(seed: string) -> List<string>
+{
+    #memoize();
+    let result: List<string> = List<string>::new();
+    result.Add(seed);
+    return result;
+}
+
+func main() { }

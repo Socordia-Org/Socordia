@@ -15,25 +15,39 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 {
     protected override void ListenToNode(Driver context, ImplementationDeclaration node)
     {
-        var type = Utils.GetTypeFromNode(node.Target, context.Compilation.Module);
-        if (type is not TypeDef target)
+        var target = Utils.FindGenericTypeDefinitions(context.Compilation.Module, node.Target, node.Target)
+            .FirstOrDefault();
+
+        if (target is null)
+        {
+            var resolved = Utils.GetTypeFromNode(node.Target, context.Compilation.Module);
+            target = resolved as TypeDef;
+        }
+
+        if (target is null)
         {
             node.Target.AddError($"Type '{node.Target}' not found");
             return;
         }
 
-        foreach (var member in node.Members)
+        EmitMembers(target, node.Members, context.Compilation);
+    }
+
+    // Declares the members written in an `implement` block or directly in a class/struct body on the target type.
+    internal static void EmitMembers(TypeDef target, IEnumerable<AstNode> members, Cilica.Compilation compilation)
+    {
+        foreach (var member in members)
         {
             if (member is FunctionDefinition function)
             {
-                CreateMethod(target, function, function.Signature.Name.Name, context.Compilation);
+                CreateMethod(target, function, function.Signature.Name.Name, compilation);
             }
             else if (member is IndexerDeclaration indexer)
             {
                 // Accessors are already named get_Item and set_Item and carry their index parameters.
                 if (indexer.Getter is not null)
                 {
-                    CreateMethod(target, indexer.Getter, "get_Item", context.Compilation);
+                    CreateMethod(target, indexer.Getter, "get_Item", compilation);
                 }
 
                 if (indexer.Setter is not null)
@@ -144,6 +158,8 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             OperatorNames.TryGetCilName(name, out cilName);
         }
 
+        var genericParams = Utils.CreateGenericParameters(function.Signature.TypeParameters,
+            function.Signature.GenericConstraints, isMethodParam: true);
         var parameters = new List<ParamDef>();
 
         // A static member has no receiver, so its declared parameters are the whole signature.
@@ -154,7 +170,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         foreach (var param in function.Signature.Parameters)
         {
-            var paramType = Utils.GetTypeFromNode(param.Type, target);
+            var paramType = Utils.GetTypeFromNode(param.Type, target, param.Type, genericParams);
             System.Reflection.ParameterAttributes paramAttribs = 0;
 
             // An `out` parameter hands an address to the caller, like the one of a free function.
@@ -174,7 +190,8 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             parameters.Add(paramDef);
         }
 
-        var returnType = Utils.GetTypeFromNode(function.Signature.ReturnType, target);
+        var returnType = Utils.GetTypeFromNode(function.Signature.ReturnType, target,
+            function.Signature.ReturnType, genericParams);
         var attributes = System.Reflection.MethodAttributes.Public;
 
         if (isStatic)
@@ -222,10 +239,16 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                           | System.Reflection.MethodAttributes.HideBySig;
         }
 
-        var method = target.CreateMethod(name, returnType, [.. parameters], attributes);
+        var method = target.CreateMethod(name, returnType, [.. parameters], attributes,
+            genericParams.Length == 0 ? null! : genericParams);
         method.Body = new MethodBody(method);
 
         Mappings.Functions.Add(function, method);
+
+        if (genericParams.Length > 0)
+        {
+            Utils.ApplyMethodGenericConstraints(function, target, method.GenericParams);
+        }
     }
 
     protected override bool ShouldListenToChildren(Driver context, ImplementationDeclaration node)
@@ -234,7 +257,11 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     }
 
     // A value type is reached through a managed pointer to `this`, a class through its reference. A field store is only
-    // valid through a pointer, so a member of a struct has to take the pointer as its receiver.
-    private static TypeSig ReceiverOf(TypeDef target) =>
-        new(target.IsValueType ? target.CreateByref() : target);
+    // valid through a pointer, so a member of a struct has to take the pointer as its receiver. A generic type uses
+    // the spec with its own parameters as the type of `this`.
+    private static TypeSig ReceiverOf(TypeDef target)
+    {
+        var self = target.SelfType();
+        return new TypeSig(target.IsValueType ? self.CreateByref() : self);
+    }
 }

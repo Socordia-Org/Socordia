@@ -6,11 +6,13 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
+using System.Collections.Immutable;
 using System.Reflection;
 
 namespace SocordiaC.Compilation.Listeners.Body;
 
-public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation, AstNode, CallExpression>
+public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
+    : Listener<BodyCompilation, AstNode, CallExpression>
 {
     // The value of the call, or an instruction that still has to be emitted. Null when the call was reported as an
     // error, in which case the caller stands in `none`.
@@ -18,7 +20,11 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
     protected override void ListenToNode(BodyCompilation context, CallExpression node)
     {
-        Value[] args = [.. node.Arguments.Select(arg => Utils.CreateValue(arg, context))];
+        // A parameter type of the target function gives an argument such as `List::new()` its type arguments.
+        var expectedArguments = ExpectedArgumentTypes(context, node);
+        Value[] args = [.. node.Arguments.Select((arg, index) =>
+            Utils.CreateValue(arg, context,
+                expected: expectedArguments is { } expected && index < expected.Length ? expected[index] : null))];
 
         // An argument that is itself a call is an instruction of its own, so it is attached to the block before the call
         // that reads its value. Without this the value stays unattached and the IR rejects it.
@@ -59,6 +65,103 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             : $"Function {node.Callee} not found");
     }
 
+    // The parameter types a call is likely to receive, found from its name and argument count before the arguments
+    // themselves are compiled. The receiver is not evaluated, so finding its type has no side effects.
+    private static TypeDesc?[]? ExpectedArgumentTypes(BodyCompilation context, CallExpression node)
+    {
+        var count = node.Arguments.Count();
+
+        if (node.Parent is BinaryOperatorExpression access && ReferenceEquals(access.Right, node))
+        {
+            if (access.Operator == "::")
+            {
+                var type = ResolveType(access.Left, context);
+                if (type is null)
+                {
+                    return null;
+                }
+
+                if (node.Callee.Name == "new")
+                {
+                    return ExpectedParameters(type.Methods
+                        .Where(m => m.IsConstructor && Utils.AcceptsArgumentCount(m, count, 1)), count, 1);
+                }
+
+                return ExpectedParameters(ExpectedCandidates(node, type.Methods
+                    .Where(m => m.Name == node.Callee.Name && m.IsStatic && Utils.AcceptsArgumentCount(m, count, 0)),
+                    context), count, 0);
+            }
+
+            if (access.Operator == ".")
+            {
+                var receiver = Utils.TypeOf(access.Left, context);
+                var type = receiver is TypeDefOrSpec ? receiver : Utils.ImportRuntimeType(receiver, context);
+
+                return type is null
+                    ? null
+                    : ExpectedParameters(ExpectedCandidates(node, Utils.InstanceMethods(type)
+                        .Where(m => m.Name == node.Callee.Name && !m.IsStatic && !m.IsConstructor
+                                    && Utils.AcceptsArgumentCount(m, count, 1)), context), count, 1);
+            }
+        }
+
+        var containing = context.Builder.Method.Definition.DeclaringType;
+        var candidates = containing.Methods
+            .Where(m => m.Name == node.Callee.Name && m.IsStatic && Utils.AcceptsArgumentCount(m, count, 0))
+            .ToList();
+
+        if (candidates.Count == 0)
+        {
+            var module = context.Driver.Compilation.Module;
+            candidates = [.. Utils.VisibleNamespaces(node)
+                .Select(ns => module.Resolver.FindType($"{ns}.Globals"))
+                .OfType<TypeDef>()
+                .SelectMany(type => type.Methods.Where(m => m.Name == node.Callee.Name && m.IsStatic
+                                                             && Utils.AcceptsArgumentCount(m, count, 0)))];
+        }
+
+        return ExpectedParameters(ExpectedCandidates(node, candidates, context), count, 0);
+    }
+
+    private static IEnumerable<MethodDesc> ExpectedCandidates(CallExpression node,
+        IEnumerable<MethodDesc> methods, BodyCompilation context)
+    {
+        foreach (var method in methods)
+        {
+            var genericParameters = Utils.MethodTypeParameters(method);
+            if (genericParameters.Count == 0)
+            {
+                if (node.TypeArguments.Count == 0)
+                {
+                    yield return method;
+                }
+
+                continue;
+            }
+
+            if (node.TypeArguments.Count == 0)
+            {
+                continue;
+            }
+
+            if (SpecializeExplicit(node, method, context, reportErrors: false) is { } specialized)
+            {
+                yield return specialized;
+            }
+        }
+    }
+
+    private static TypeDesc?[]? ExpectedParameters(IEnumerable<MethodDesc> methods, int count, int receiverCount)
+    {
+        var method = methods.FirstOrDefault();
+        if (method is null || method.ParamSig.Count < count + receiverCount)
+        {
+            return null;
+        }
+
+        return [.. Enumerable.Range(0, count).Select(index => method.ParamSig[index + receiverCount].Type)];
+    }
+
     protected override void AfterListenToNode(BodyCompilation context, CallExpression node)
     {
         if (CallInstruction is null)
@@ -75,7 +178,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
     private bool CreateStaticContainingTypeCalls(BodyCompilation context, CallExpression node, Value[] args)
     {
-        var candidates = GetStaticMethodCandidates(node, args, context.Builder.Method.Definition.DeclaringType);
+        var candidates = GetStaticMethodCandidates(node, args, context.Builder.Method.Definition.DeclaringType, context);
 
         // A free function of a referenced library stands in the `Globals` type of that library's namespace. The type of
         // the program is asked first, so its own function wins over one of a library with the same name.
@@ -105,7 +208,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         return [.. Utils.VisibleNamespaces(node)
             .Select(ns => module.Resolver.FindType($"{ns}.Globals"))
             .OfType<TypeDef>()
-            .SelectMany(type => GetStaticMethodCandidates(node, args, type))];
+            .SelectMany(type => GetStaticMethodCandidates(node, args, type, context))];
     }
 
     private bool CreatePrintCalls(BodyCompilation context, CallExpression node, Value[] args)
@@ -139,9 +242,27 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
 
         var type = ResolveType(access.Left, context);
 
+        if (type is null && node.Callee.Name == "new" && Utils.TypeNameOf(access.Left) is not GenericTypeName)
+        {
+            type = Utils.ResolveUnboundGenericType(access.Left, context, expected, args);
+        }
+
         if (type is null)
         {
-            access.AddError($"'{access.Left}' is not a type");
+            if (!access.Left.Errors.Any())
+            {
+                var typeName = Utils.TypeNameOf(access.Left);
+                if (node.Callee.Name == "new" && typeName is not null && typeName is not GenericTypeName
+                    && Utils.FindGenericTypeDefinitions(context.Driver.Compilation.Module, access.Left, typeName).Count > 0)
+                {
+                    access.AddError($"The type arguments of '{access.Left}' cannot be inferred here; write them explicitly");
+                }
+                else
+                {
+                    access.AddError($"'{access.Left}' is not a type");
+                }
+            }
+
             return true;
         }
 
@@ -168,7 +289,7 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             return true;
         }
 
-        var candidates = GetStaticMethodCandidates(node, args, type);
+        var candidates = GetStaticMethodCandidates(node, args, type, context);
 
         if (candidates.Length == 0)
         {
@@ -197,7 +318,10 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         var instance = Utils.CreateValue(access.Left, context);
 
         // A primitive carries the members of its runtime type, so `value.ToString()` is the `ToString` of `System.Int32`.
-        var type = instance.ResultType as TypeDef ?? Utils.ImportRuntimeType(instance.ResultType, context);
+        // A generic type is a `TypeSpec`, which is a `TypeDefOrSpec` and carries its instantiated members itself.
+        var type = instance.ResultType is TypeDefOrSpec
+            ? instance.ResultType
+            : Utils.ImportRuntimeType(instance.ResultType, context);
 
         if (type is null)
         {
@@ -211,10 +335,8 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
             return false;
         }
 
-        MethodDesc[] candidates = [.. type.Methods
-            .Where(m => m.Name == node.Callee.Name && !m.IsStatic && !m.IsConstructor)
-            .Where(m => Utils.AcceptsArgumentCount(m, args.Length, 1))
-            .Where(m => Utils.AcceptsArguments(m, args, 1))];
+        MethodDesc[] candidates = ApplicableCandidates(node, Utils.InstanceMethods(type)
+            .Where(m => m.Name == node.Callee.Name && !m.IsStatic && !m.IsConstructor), args, context, 1);
 
         if (candidates.Length == 0)
         {
@@ -263,9 +385,9 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
         return storage;
     }
 
-    // The left side of `::` names a type, either plainly (`Box`) or qualified (`Lib.Box`).
-    private static TypeDef? ResolveType(AstNode left, BodyCompilation context) =>
-        Utils.ResolveTypeName(left, context) as TypeDef;
+    // The left side of `::` names a type, either plainly (`Box`), qualified (`Lib.Box`) or generic (`List<string>`).
+    private static TypeDesc? ResolveType(AstNode left, BodyCompilation context) =>
+        Utils.ResolveTypeName(left, context);
 
     // A constructor's signature carries the receiver first, so one more parameter than arguments is expected.
     private static MethodDesc? FindConstructor(TypeDesc type, Value[] args)
@@ -295,12 +417,203 @@ public class CallExpressionListener(bool shouldEmit) : Listener<BodyCompilation,
                ?? candidates[0];
     }
 
-    private static MethodDesc[] GetStaticMethodCandidates(CallExpression node, IReadOnlyList<Value> args, TypeDesc type)
+    private static MethodDesc[] GetStaticMethodCandidates(CallExpression node, IReadOnlyList<Value> args, TypeDesc type,
+        BodyCompilation context)
     {
-        return [.. type.Methods
-            .Where(m => m.Name == node.Callee.Name && m.IsStatic)
-            .Where(m => Utils.AcceptsArgumentCount(m, args.Count, 0))
-            .Where(m => Utils.AcceptsArguments(m, args, 0))];
+        return ApplicableCandidates(node, type.Methods
+            .Where(m => m.Name == node.Callee.Name && m.IsStatic), args, context, 0);
+    }
+
+    private static MethodDesc[] ApplicableCandidates(CallExpression node, IEnumerable<MethodDesc> methods,
+        IReadOnlyList<Value> args, BodyCompilation context, int receiverCount)
+    {
+        var result = new List<MethodDesc>();
+
+        foreach (var method in methods)
+        {
+            if (!Utils.AcceptsArgumentCount(method, args.Count, receiverCount))
+            {
+                continue;
+            }
+
+            var genericParameters = Utils.MethodTypeParameters(method);
+            MethodDesc? candidate = method;
+
+            if (genericParameters.Count > 0)
+            {
+                candidate = node.TypeArguments.Count > 0
+                    ? SpecializeExplicit(node, method, context, reportErrors: false)
+                    : SpecializeInferred(node, method, args, context, receiverCount, reportErrors: false);
+            }
+            else if (node.TypeArguments.Count > 0)
+            {
+                candidate = null;
+            }
+
+            if (candidate is not null && Utils.AcceptsArguments(candidate, args, receiverCount))
+            {
+                result.Add(candidate);
+            }
+        }
+
+        return [.. result];
+    }
+
+    private static MethodDesc? SpecializeExplicit(CallExpression node, MethodDesc method, BodyCompilation context,
+        bool reportErrors)
+    {
+        var genericParameters = Utils.MethodTypeParameters(method);
+        if (genericParameters.Count == 0 || genericParameters.Count != node.TypeArguments.Count)
+        {
+            return null;
+        }
+
+        var containingType = context.Builder.Method.Definition.DeclaringType;
+        var resolved = ImmutableArray.CreateBuilder<TypeDesc>(genericParameters.Count);
+
+        foreach (var argumentNode in node.TypeArguments)
+        {
+            var type = Utils.TryGetTypeFromNode(argumentNode, containingType, node, node,
+                context.Method.GenericParams);
+            if (type is null)
+            {
+                if (reportErrors)
+                {
+                    node.AddError($"Type argument '{argumentNode}' was not found");
+                }
+
+                return null;
+            }
+
+            resolved.Add(type);
+        }
+
+        var arguments = resolved.ToImmutable();
+
+        if (!Utils.MethodTypeArgumentsSatisfyConstraints(method, arguments, containingType.Module,
+                reportErrors ? node : null))
+        {
+            return null;
+        }
+
+        try
+        {
+            return method.GetSpec(arguments);
+        }
+        catch (InvalidOperationException ex)
+        {
+            if (reportErrors)
+            {
+                node.AddError($"Cannot specialize generic function '{method.Name}': {ex.Message}");
+            }
+
+            return null;
+        }
+    }
+
+    private static MethodDesc? SpecializeInferred(CallExpression node, MethodDesc method, IReadOnlyList<Value> args,
+        BodyCompilation context, int receiverCount, bool reportErrors)
+    {
+        var genericParameters = Utils.MethodTypeParameters(method);
+        if (genericParameters.Count == 0)
+        {
+            return method;
+        }
+
+        var inferred = new Dictionary<int, TypeDesc>();
+        var parameters = method.ParamSig.Skip(receiverCount).ToList();
+
+        for (var i = 0; i < parameters.Count && i < args.Count; i++)
+        {
+            if (args[i] is Undef || !TryUnify(parameters[i].Type, args[i].ResultType, genericParameters.Count,
+                    inferred))
+            {
+                if (reportErrors)
+                {
+                    node.AddError($"Cannot infer the type arguments of '{method.Name}'; write them explicitly");
+                }
+
+                return null;
+            }
+        }
+
+        var resolved = ImmutableArray.CreateBuilder<TypeDesc>(genericParameters.Count);
+        for (var index = 0; index < genericParameters.Count; index++)
+        {
+            if (!inferred.TryGetValue(index, out var type))
+            {
+                if (reportErrors)
+                {
+                    node.AddError($"Cannot infer type parameter '{genericParameters[index].Name}' of " +
+                                  $"'{method.Name}'; write the type arguments explicitly");
+                }
+
+                return null;
+            }
+
+            resolved.Add(type);
+        }
+
+        var arguments = resolved.ToImmutable();
+        if (!Utils.MethodTypeArgumentsSatisfyConstraints(method, arguments,
+                context.Builder.Method.Definition.DeclaringType.Module, reportErrors ? node : null))
+        {
+            return null;
+        }
+
+        try
+        {
+            return method.GetSpec(arguments);
+        }
+        catch (InvalidOperationException ex)
+        {
+            if (reportErrors)
+            {
+                node.AddError($"Cannot specialize generic function '{method.Name}': {ex.Message}");
+            }
+
+            return null;
+        }
+    }
+
+    private static bool TryUnify(TypeDesc parameterType, TypeDesc argumentType, int methodParameterCount,
+        Dictionary<int, TypeDesc> inferred)
+    {
+        switch (parameterType)
+        {
+            case GenericParamType { IsMethodParam: true } parameter
+                when parameter.Index >= 0 && parameter.Index < methodParameterCount:
+                if (inferred.TryGetValue(parameter.Index, out var existing))
+                {
+                    return existing == argumentType;
+                }
+
+                inferred[parameter.Index] = argumentType;
+                return true;
+
+            case GenericParamType:
+                return true;
+
+            case TypeSpec parameterSpec when argumentType is TypeSpec argumentSpec
+                                             && ReferenceEquals(parameterSpec.Definition, argumentSpec.Definition)
+                                             && parameterSpec.GenericParams.Count == argumentSpec.GenericParams.Count:
+                for (var i = 0; i < parameterSpec.GenericParams.Count; i++)
+                {
+                    if (!TryUnify(parameterSpec.GenericParams[i], argumentSpec.GenericParams[i],
+                            methodParameterCount, inferred))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+
+            case ArrayType parameterArray when argumentType is ArrayType argumentArray:
+                return TryUnify(parameterArray.ElemType, argumentArray.ElemType, methodParameterCount, inferred);
+
+            default:
+                return true;
+        }
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, CallExpression node)

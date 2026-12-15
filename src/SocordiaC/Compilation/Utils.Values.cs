@@ -1,12 +1,15 @@
 using Cilica.AsmIO;
 using Cilica.IR;
+using Cilica.IR.Utils;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
+using System.Collections.Immutable;
 
 namespace SocordiaC.Compilation;
 
@@ -14,24 +17,141 @@ public partial class Utils
 {
     private static Value CreateTypeOf(TypeOfExpression typeOf, BodyCompilation compilation)
     {
-        var type = GetTypeFromNode(typeOf.Type, compilation.Driver.Compilation.Module)!;
+        var type = GetTypeFromNode(typeOf.Type, compilation.Method.Definition.DeclaringType, typeOf.Type,
+            compilation.Method.GenericParams)!;
 
         var ldToken = compilation.Builder.Emit(new CilIntrinsic.LoadHandle(compilation.Method.Module.Resolver, type));
 
         var typeType = compilation.Builder.Resolver.Import(typeof(Type));
         var fromTokenMethod = typeType.FindMethod("GetTypeFromHandle")!;
 
-        return new CallInst(fromTokenMethod, [ldToken]);
+        return Emitted(new CallInst(fromTokenMethod, [ldToken]), compilation);
     }
 
-    private static Value CreateCall(CallExpression call, BodyCompilation compilation)
+    private static Value CreateCall(CallExpression call, BodyCompilation compilation, TypeDesc? expected = null)
     {
-        var listener = new CallExpressionListener(false);
+        var listener = new CallExpressionListener(false, expected);
         listener.Listen(compilation, call);
 
         // An unknown function or a mismatched overload is reported at the call itself. The call has no value then, so
         // `none` stands in and the statements around it keep compiling instead of failing on a missing value.
         return listener.CallInstruction ?? new Undef(PrimType.Void);
+    }
+
+    // `List::new()` or `Box::new(value)` without written type arguments: use the expected type when it names the same
+    // generic type, or infer the arguments from the constructor parameters and the argument types.
+    public static TypeDesc? ResolveUnboundGenericType(AstNode typeNode, BodyCompilation compilation,
+        TypeDesc? expected, Value[] args)
+    {
+        var name = TypeNameOf(typeNode);
+        if (name is null)
+        {
+            return null;
+        }
+
+        var module = compilation.Driver.Compilation.Module;
+
+        if (expected is TypeSpec expectedSpec && expectedSpec.Definition.GenericParams.Length > 0
+            && TypeNameMatchesDefinition(expectedSpec.Definition, name))
+        {
+            return expectedSpec;
+        }
+
+        var definitionArity = expected is TypeSpec spec && TypeNameMatchesDefinition(spec.Definition, name)
+            ? spec.Definition.GenericParams.Length
+            : (int?)null;
+
+        foreach (var definition in FindGenericTypeDefinitions(module, typeNode, name, definitionArity))
+        {
+            if (InferFromConstructor(definition, args) is { } arguments)
+            {
+                ScheduleGenericConstraintCheck(definition, arguments, typeNode);
+                return definition.GetSpec(arguments);
+            }
+        }
+
+        return null;
+    }
+
+    private static ImmutableArray<TypeDesc>? InferFromConstructor(TypeDef definition, Value[] args)
+    {
+        if (definition.GenericParams.Length == 0 || args.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (var constructor in definition.Methods.Where(method =>
+                     method.IsConstructor && method.ParamSig.Count == args.Length + 1))
+        {
+            var inferred = new TypeDesc?[definition.GenericParams.Length];
+            var fits = true;
+
+            for (var index = 0; index < args.Length; index++)
+            {
+                if (!Unify(definition, constructor.ParamSig[index + 1].Type, args[index].ResultType, inferred))
+                {
+                    fits = false;
+                    break;
+                }
+            }
+
+            if (!fits || inferred.Any(argument => argument is null))
+            {
+                continue;
+            }
+
+            var result = ImmutableArray.CreateBuilder<TypeDesc>(inferred.Length);
+            foreach (var argument in inferred)
+            {
+                result.Add(argument!);
+            }
+
+            return result.ToImmutable();
+        }
+
+        return null;
+    }
+
+    private static bool Unify(TypeDef definition, TypeDesc pattern, TypeDesc actual, TypeDesc?[] inferred)
+    {
+        if (pattern is GenericParamType parameter && !parameter.IsMethodParam
+            && parameter.Index < definition.GenericParams.Length)
+        {
+            if (inferred[parameter.Index] is null)
+            {
+                inferred[parameter.Index] = actual;
+                return true;
+            }
+
+            return inferred[parameter.Index] == actual;
+        }
+
+        if (pattern is ArrayType patternArray && actual is ArrayType actualArray)
+        {
+            return Unify(definition, patternArray.ElemType, actualArray.ElemType, inferred);
+        }
+
+        if (pattern is ByrefType patternByref && actual is ByrefType actualByref)
+        {
+            return Unify(definition, patternByref.ElemType, actualByref.ElemType, inferred);
+        }
+
+        if (pattern is TypeSpec patternSpec && actual is TypeSpec actualSpec
+            && patternSpec.Definition == actualSpec.Definition
+            && patternSpec.GenericParams.Count == actualSpec.GenericParams.Count)
+        {
+            for (var index = 0; index < patternSpec.GenericParams.Count; index++)
+            {
+                if (!Unify(definition, patternSpec.GenericParams[index], actualSpec.GenericParams[index], inferred))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return pattern == actual || ImplicitTypeCastTable.CanAssignTo(actual, pattern);
     }
 
     // Converts a value to the type the place expects: a widening number, a box into `obj`, a derived reference that
@@ -292,7 +412,8 @@ public partial class Utils
     {
         var type = def.Type is null
             ? expected
-            : GetTypeFromNode(def.Type, compilation.Driver.Compilation.Module);
+            : GetTypeFromNode(def.Type, compilation.Method.Definition.DeclaringType, def.Type,
+                compilation.Method.GenericParams);
 
         if (type is null)
         {
@@ -342,10 +463,10 @@ public partial class Utils
                 ? CreateDecimalLiteral(number, compilation)
                 : CreateLiteral(literal.Value),
             DefaultLiteral def => CreateDefault(def, compilation, expected),
-            CallExpression call => CreateCall(call, compilation),
+            CallExpression call => CreateCall(call, compilation, expected),
             TypeOfExpression typeOf => CreateTypeOf(typeOf, compilation),
             UnaryOperatorExpression unary => CreateUnary(unary, compilation),
-            BinaryOperatorExpression binary => CreateBinary(binary, compilation),
+            BinaryOperatorExpression binary => CreateBinary(binary, compilation, expected),
             Identifier id => ConvertIdentifier(id, compilation, shouldLoad),
             // `none` has no value; only a none-returning function may return it.
             NoneLiteral => new Undef(PrimType.Void),
@@ -430,22 +551,21 @@ public partial class Utils
             }
         }
 
-        var position = compilation.Builder.Block;
         var scratch = compilation.Builder.Method.CreateBlock();
-        compilation.Builder.SetPosition(scratch);
         try
         {
-            var value = CreateValue(expression, compilation);
+            var scratchBuilder = new IRBuilder(scratch);
+            var scratchCompilation = compilation with { Builder = scratchBuilder };
+            var value = CreateValue(expression, scratchCompilation);
             if (value is Instruction { Block: null } instruction)
             {
-                compilation.Builder.Emit(instruction);
+                scratchBuilder.Emit(instruction);
             }
 
             return value.ResultType;
         }
         finally
         {
-            compilation.Builder.SetPosition(position);
             scratch.Remove();
         }
     }
@@ -523,9 +643,9 @@ public partial class Utils
     // Finds the indexer method on a user type. get_Item takes the indices; set_Item takes the indices and the value.
     private static MethodDesc? FindIndexer(TypeDesc type, string name, int parameterCount)
     {
-        // Only a type of the module has members. A primitive has none, and asking it for them throws.
-        // ParamSig counts the receiver of an instance method, so the caller's count includes it.
-        if (type is not TypeDef declared)
+        // A primitive has no members; a declared or generic type carries them. ParamSig counts the receiver of an
+        // instance method, so the caller's count includes it.
+        if (type is not TypeDefOrSpec declared)
         {
             return null;
         }
@@ -540,9 +660,10 @@ public partial class Utils
         var indexNodes = index.Indices.ToList();
 
         // The left side is read as an array first. Only a plain name that is not in scope as a value can be a type, so
-        // a variable that happens to be called like a type keeps being indexed.
-        var named = index.Array is Identifier && LeftmostName(index.Array) is { } root
-                    && !compilation.Scope.TryGet<ScopeItem>(root, out _);
+        // a variable that happens to be called like a type keeps being indexed. A generic type name is always a type.
+        var named = index.Array is GenericTypeName
+                    || (index.Array is Identifier && LeftmostName(index.Array) is { } root
+                        && !compilation.Scope.TryGet<ScopeItem>(root, out _));
 
         if (named && indexNodes.Count == 1 && ResolveTypeName(index.Array, compilation) is { } elementType)
         {
@@ -733,12 +854,13 @@ public partial class Utils
         return CompileTimeTexts.TryGetValue(value, out text!);
     }
 
-    private static Value CreateBinary(BinaryOperatorExpression binary, BodyCompilation compilation)
+    private static Value CreateBinary(BinaryOperatorExpression binary, BodyCompilation compilation,
+        TypeDesc? expected = null)
     {
         // `Type::member`: the call on the right already resolved against the type on the left.
         if (binary.Operator == "::")
         {
-            return CreateValue(binary.Right, compilation);
+            return CreateValue(binary.Right, compilation, expected: expected);
         }
 
         // `array.Length` reads the length of an array, the IR operation for it.
@@ -779,7 +901,7 @@ public partial class Utils
         // `instance.Member(...)`: the call on the right already resolved against the instance on the left.
         if (binary.Operator == "." && binary.Right is CallExpression)
         {
-            return CreateValue(binary.Right, compilation);
+            return CreateValue(binary.Right, compilation, expected: expected);
         }
 
         var left = CreateValue(binary.Left, compilation);
@@ -874,9 +996,9 @@ public partial class Utils
     {
         var value = CreateValue(cast.Value, compilation);
 
-        // Units are found in the namespace of the cast, the same way parameter types are.
-        var globals = compilation.Driver.GetGlobalsType(compilation.Driver.GetNamespaceOf(cast));
-        var target = GetTypeFromNode(cast.Type, globals);
+        // Type parameters of the declaring type are in scope, just like in the method signature.
+        var target = GetTypeFromNode(cast.Type, compilation.Method.Definition.DeclaringType, cast.Type,
+            compilation.Method.GenericParams);
 
         if (value.ResultType is TypeDef source && source.IsUnitType() && target is TypeDef targetUnit
             && targetUnit.IsUnitType() && source != targetUnit)
@@ -943,7 +1065,7 @@ public partial class Utils
     private static bool IsReference(TypeDesc type) => type switch
     {
         PrimType primitive => !primitive.IsValueType,
-        TypeDef declared => !declared.IsValueType,
+        TypeDefOrSpec declared => !declared.IsValueType,
         _ => true
     };
 
@@ -1090,7 +1212,10 @@ public partial class Utils
         BodyCompilation compilation)
     {
         // A primitive carries the members of its runtime type, so `string.Length` is read on `System.String`.
-        var type = instance.ResultType is TypeDef declared ? declared : ImportRuntimeType(instance.ResultType, compilation);
+        // A generic type is a `TypeSpec` and carries its substituted members itself.
+        var type = instance.ResultType is TypeDefOrSpec
+            ? instance.ResultType
+            : ImportRuntimeType(instance.ResultType, compilation);
 
         if (type is null)
         {
@@ -1105,7 +1230,7 @@ public partial class Utils
         }
 
         // A missing field is the normal case here: the member may be a property, so no exception is wanted.
-        var field = type.FindField(member.Name, false);
+        var field = FindFieldInHierarchy(type, member.Name);
 
         if (field is not null)
         {
@@ -1113,7 +1238,8 @@ public partial class Utils
         }
 
         // A property is read through its getter, which is a method of the type with the receiver as its only parameter.
-        var getter = type.Methods.FirstOrDefault(m => m.Name == "get_" + member.Name && m.ParamSig.Count == 1);
+        var getter = InstanceMethods(type).FirstOrDefault(m =>
+            m.Name == "get_" + member.Name && m.ParamSig.Count == 1 && !m.IsStatic);
 
         if (getter is not null)
         {
@@ -1134,8 +1260,12 @@ public partial class Utils
             return value;
         }
 
-        var type = value.ResultType as TypeDef ?? ImportRuntimeType(value.ResultType, compilation);
-        var toString = type?.Methods.FirstOrDefault(m => m.Name == "ToString" && m.ParamSig.Count == 1);
+        var type = value.ResultType is TypeDefOrSpec
+            ? value.ResultType
+            : ImportRuntimeType(value.ResultType, compilation);
+        var toString = type is not null
+            ? InstanceMethods(type).FirstOrDefault(m => m.Name == "ToString" && m.ParamSig.Count == 1)
+            : null;
 
         if (toString is null)
         {
@@ -1158,7 +1288,10 @@ public partial class Utils
 
     // The type of the runtime that a primitive stands for, so its members can be looked up. `string` has no fields and
     // methods of its own, `System.String` has.
-    public static TypeDesc? ImportRuntimeType(TypeDesc type, BodyCompilation compilation)
+    public static TypeDesc? ImportRuntimeType(TypeDesc type, BodyCompilation compilation) =>
+        ImportRuntimeType(type, compilation.Driver.Compilation.Module);
+
+    public static TypeDesc? ImportRuntimeType(TypeDesc type, ModuleDef module)
     {
         var clr = type.Name switch
         {
@@ -1181,7 +1314,7 @@ public partial class Utils
             _ => null
         };
 
-        return clr is null ? null : compilation.Driver.Compilation.Module.Resolver.Import(clr);
+        return clr is null ? null : module.Resolver.Import(clr);
     }
 
     private static Value CreateBinaryValues(BinaryOperatorExpression binary, Value left, Value right, BodyCompilation compilation)
@@ -1295,11 +1428,11 @@ public partial class Utils
         // A value of a declared type reaches the IR only through an operator of that type. Without one, `+` and its
         // siblings have no meaning here, so the expression is reported instead of failing the IR verification later.
         // Two reference types still compare by reference, which the IR can do.
-        if (left.ResultType is TypeDef || right.ResultType is TypeDef)
+        if (left.ResultType is TypeDefOrSpec || right.ResultType is TypeDefOrSpec)
         {
             var byReference = binary.Operator is "==" or "!="
-                              && left.ResultType is TypeDef { IsValueType: false }
-                              && right.ResultType is TypeDef { IsValueType: false };
+                              && left.ResultType is TypeDefOrSpec { IsValueType: false }
+                              && right.ResultType is TypeDefOrSpec { IsValueType: false };
 
             if (!byReference)
             {

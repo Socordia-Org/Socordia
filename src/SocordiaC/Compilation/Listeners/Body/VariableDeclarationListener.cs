@@ -19,12 +19,13 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
         if (node.Type is not NoTypeName)
         {
             // Aliases are resolved here because the module-level lookup has no scope to find them in.
-            var declaredName = node.Type is SimpleTypeName simple ? simple : null;
+            var declaredName = node.Type is SimpleTypeName simple && node.Type is not GenericTypeName ? simple : null;
             var declaredNode = declaredName != null && context.Scope.TryGetTypeAlias(declaredName.Name, out var alias)
                 ? alias!
                 : node.Type;
 
-            declared = Utils.GetTypeFromNode(declaredNode, context.Driver.Compilation.Module)!;
+            declared = Utils.GetTypeFromNode(declaredNode, context.Method.Definition.DeclaringType, declaredNode,
+                context.Method.GenericParams)!;
         }
 
         var value = Utils.CreateValue(node.Initializer, context, expected: declared);

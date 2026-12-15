@@ -323,20 +323,22 @@ public sealed class MacroExpander
             return;
         }
 
-        // A call is expanded while it is still in the tree, because some expansions look at its parent. The
-        // results are placed afterwards.
-        var result = new List<AstNode?>(children.Count);
+        // A call is expanded while it is still in the tree, because some expansions look at its parent. A macro may
+        // also change its siblings, for example `memoize` inserting a check and moving the return into a cache store.
+        // Replacements are therefore collected per call and the children that the expansion left in place are kept in
+        // order, without re-adding the ones it removed.
+        var replacementsByCall = new Dictionary<AstNode, IReadOnlyList<AstNode?>>(ReferenceEqualityComparer.Instance);
         foreach (var child in children)
         {
             // A typed call is left as it is: the body compilation expands it once the argument's type is known.
             if (child is not MacroCallExpression call || IsTypedCall(call))
             {
-                if (child is not null and not MacroCallExpression)
+                if (child is not null and not MacroCallExpression
+                    && node.Children.Any(candidate => ReferenceEquals(candidate, child)))
                 {
                     ExpandNode(child, depth);
                 }
 
-                result.Add(child);
                 continue;
             }
 
@@ -359,14 +361,24 @@ public sealed class MacroExpander
 
             var expandedStatements = holder.Children.ToList();
             holder.Children.Clear();
-            result.AddRange(expandedStatements);
+            replacementsByCall[call] = expandedStatements;
         }
 
-        // The node's own expansion may have changed its children, for example by `memoize` inserting a check.
-        // Children that are not part of the original list keep their place at the front.
-        var added = node.Children.Where(c => c is not null && !children.Contains(c)).ToList();
+        var rebuilt = new List<AstNode?>(node.Children.Count);
+        foreach (var child in node.Children)
+        {
+            if (child is not null && replacementsByCall.TryGetValue(child, out var expanded))
+            {
+                rebuilt.AddRange(expanded);
+            }
+            else
+            {
+                rebuilt.Add(child);
+            }
+        }
+
         node.Children.Clear();
-        node.Children.Add(added.Concat(result.Where(c => c is not null)).Cast<AstNode>());
+        node.Children.Add(rebuilt.Where(c => c is not null).Cast<AstNode>());
     }
 
     // `defer { d } rest` becomes `try { rest } finally { d }`, so `d` also runs when `rest` returns, throws or breaks.
@@ -624,16 +636,16 @@ public sealed class MacroExpander
             owner = owner.Parent;
         }
 
-        // The key and value types come from the signature. Only simple type names such as i32 or string are supported.
+        // The key and value types come from the signature. Any type name that has a source form can be used, including
+        // generic ones such as `List<i32>`.
         if (owner is not FunctionDefinition function || function.Body is null
             || function.Signature.Parameters.Count() != 1
-            || function.Signature.Parameters.Single().Type is not SimpleTypeName keyType
-            || keyType is GenericTypeName
-            || function.Signature.ReturnType is not SimpleTypeName valueType
-            || valueType is GenericTypeName
-            || valueType.Name == "none")
+            || function.Signature.Parameters.Single().Type is not { } keyType
+            || keyType is SimpleTypeName { Name: "none" } or NoTypeName
+            || function.Signature.ReturnType is not { } valueType
+            || valueType is SimpleTypeName { Name: "none" } or NoTypeName)
         {
-            AddError("Macro 'memoize' must be used inside a function with one parameter and a simple return type.", call);
+            AddError("Macro 'memoize' must be used inside a function with one parameter and a result.", call);
             return [new EmptyNode()];
         }
 
@@ -657,7 +669,7 @@ public sealed class MacroExpander
         if (_root is not null)
         {
             var global = _templates.ParseDeclaration<VariableStatement>(
-                $"let {cache}: Dictionary<{keyType.Name}, {valueType.Name}> = Dictionary::new();", call);
+                $"let {cache}: Dictionary<{keyType}, {valueType}> = Dictionary::new();", call);
             if (global is not null)
             {
                 _root.Children.Add(global);
