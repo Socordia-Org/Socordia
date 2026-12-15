@@ -1,6 +1,7 @@
 ﻿using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Core;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
@@ -10,6 +11,12 @@ public sealed class UnionDeclarationParser : IParsePoint
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
         var nameToken = iterator.Match(TokenType.Identifier);
+
+        if (iterator.IsMatch(TokenType.OpenCurly))
+        {
+            var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
+            return new UnionDeclaration(nameToken.Text, [], members, isMemoryUnion: true);
+        }
 
         iterator.Match(TokenType.OpenParen);
 

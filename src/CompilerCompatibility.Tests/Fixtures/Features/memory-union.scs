@@ -1,0 +1,40 @@
+public union Number {
+    let Whole: i32 = 0;
+    let mut Part: i16 = 0;
+}
+
+public union Sprite {
+    let Full: i32 = 0;
+    let mut Left: i16 = 0;
+    let mut Right: i16 = 2;
+}
+
+func overlappingWritePart() -> i32
+{
+    let mut number = Number::new();
+    number.Part = 18s;
+    return number.Whole;
+}
+
+func overlappingWriteWhole() -> i16
+{
+    let mut number = Number::new();
+    number.Whole = 258;
+    return number.Part;
+}
+
+func explicitOffsetKeepsOtherFieldZero() -> i16
+{
+    let mut sprite = Sprite::new();
+    sprite.Right = 9s;
+    return sprite.Left;
+}
+
+func explicitOffsetReadsWrittenField() -> i16
+{
+    let mut sprite = Sprite::new();
+    sprite.Right = 9s;
+    return sprite.Right;
+}
+
+func main() { }

@@ -5,6 +5,7 @@ using Cilica.IR.Utils;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.Compilation;
 using System.Reflection;
 using MethodBody = Cilica.IR.MethodBody;
@@ -18,6 +19,12 @@ public class CollectUnionsListener : Listener<Driver, AstNode, UnionDeclaration>
 {
     protected override void ListenToNode(Driver context, UnionDeclaration node)
     {
+        if (node.IsMemoryUnion)
+        {
+            EmitMemoryUnion(context, node);
+            return;
+        }
+
         var module = context.Compilation.Module;
         var objectType = module.Resolver.SysTypes.Object;
 
@@ -75,8 +82,76 @@ public class CollectUnionsListener : Listener<Driver, AstNode, UnionDeclaration>
         Utils.EmitAnnotations(node, type);
     }
 
-    // `Args` holds the declared parameters, so a method that reads its own fields takes `this` like a constructor.\n    private static ParamDef This(TypeDef type) => new(new TypeSig(type.CreateByref()), "this");\n\n    // `Args` holds the declared parameters, so a method that reads its own fields declares `this` like a constructor.
+    // `Args` holds the declared parameters, so a method that reads its own fields takes `this` like a constructor.
     private static ParamDef This(TypeDef type) => new(new TypeSig(type.CreateByref()), "this");
+
+    // `union Color { let value: u32 = 0; let mut R: u8 = 0; }`: a struct with explicit layout whose fields all sit at
+    // the offsets written after `=` (offset 0 when none is written). The fields therefore overlap in memory.
+    private static void EmitMemoryUnion(Driver context, UnionDeclaration node)
+    {
+        var module = context.Compilation.Module;
+        var type = module.CreateType(context.GetNamespaceOf(node), node.Name,
+            GetModifiers(node) | TypeAttributes.Sealed | TypeAttributes.ExplicitLayout);
+        type.SetBaseType(context.KnownTypes.ValueType);
+
+        var instanceFields = 0;
+
+        foreach (var member in node.Members)
+        {
+            var fieldType = Utils.GetTypeFromNode(member.Type, type);
+            var isStatic = member.HasModifier(Modifier.Static);
+            var offset = isStatic ? -1 : FieldOffset(member);
+            var attributes = FieldAttributes.Public | (isStatic ? FieldAttributes.Static : 0);
+
+            type.CreateField(member.Name, new TypeSig(fieldType), attributes, null, offset, null);
+
+            if (!isStatic)
+            {
+                instanceFields++;
+            }
+        }
+
+        if (instanceFields > 0)
+        {
+            CommonIR.GenerateCtor(type);
+        }
+
+        CommonIR.GenerateEmptyCtor(type);
+
+        Utils.EmitAnnotations(node, type);
+    }
+
+    // The field offset is the initializer of a memory-union field: `let value: u32 = 0;`. A missing initializer means
+    // offset 0, so every field of a plain union overlaps.
+    private static int FieldOffset(VariableStatement field)
+    {
+        if (field.Initializer is EmptyNode)
+        {
+            return 0;
+        }
+
+        var value = Utils.GetLiteralValue(field.Initializer);
+        long? offset = value switch
+        {
+            int i => i,
+            uint u => u,
+            long l => l,
+            ulong ul when ul <= int.MaxValue => (long)ul,
+            short s => s,
+            ushort us => us,
+            byte b => b,
+            sbyte sb => sb,
+            _ => null
+        };
+
+        if (offset is null or < 0 or > int.MaxValue)
+        {
+            field.AddError("The offset of a memory union field must be a non-negative integer literal");
+            return 0;
+        }
+
+        return (int)offset.Value;
+    }
 
     // A generated method has no source, so its body is written here and its IL generated right away.
     private static void Generate(MethodDef method, Action<IRBuilder> emit)
@@ -89,7 +164,7 @@ public class CollectUnionsListener : Listener<Driver, AstNode, UnionDeclaration>
         method.ILBody = ILGenerator.GenerateCode(method.Body);
     }
 
-    private TypeAttributes GetModifiers(Declaration node)
+    private static TypeAttributes GetModifiers(Declaration node)
     {
         var attrs = TypeAttributes.Public;
 
