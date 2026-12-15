@@ -193,7 +193,7 @@ public sealed partial class Parser
         // The name may be a keyword such as `typeof`, since `#` already marks it as a macro.
         var nameToken = Iterator.Current;
         Iterator.NextToken();
-        var name = new Identifier(nameToken.Text);
+        var name = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
 
         var arguments = new List<AstNode>();
         var sources = new List<string>();

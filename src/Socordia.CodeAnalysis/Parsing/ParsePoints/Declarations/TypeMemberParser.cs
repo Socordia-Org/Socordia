@@ -86,13 +86,14 @@ public sealed class TypeMemberParser : IParsePoint
     {
         iterator.Match(TokenType.Property);
 
-        var name = ParsingHelpers.Name(iterator).Text;
+        var nameToken = ParsingHelpers.Name(iterator);
+        var name = nameToken.Text;
 
         iterator.Match(TokenType.Colon);
 
         var type = TypeNameParser.Parse(parser);
 
-        var signature = new Signature(new Identifier(name), type, [], []);
+        var signature = new Signature(new Identifier(name) { Span = (nameToken.Start, nameToken.End) }, type, [], []);
 
         // `prop X: i32 => 1;` is a getter whose body is the expression, like a function written with an arrow. The
         // function form uses `->`, so both arrows are accepted here.
