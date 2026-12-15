@@ -188,7 +188,7 @@ public class FeatureTests
     public void ReferencedLibraryUnit_IsUsableFromConsumer()
     {
         var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "base-units.scs");
-        var library = CompilerRunner.Compile(source, null, null, "SocordiaTestBase");
+        var library = CompilerRunner.CompileLibrary(source, "SocordiaTestBase");
         var consumer = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "uses-base-units.scs");
 
         var dll = CompilerRunner.Compile(consumer, library, "SocordiaTestBase", null);
@@ -201,7 +201,7 @@ public class FeatureTests
     public void ConversionRuleFromReferencedLibrary_IsUsedByConsumer()
     {
         var reference = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "length-library.scs");
-        var library = CompilerRunner.Compile(reference, null, null, "Socordia.Base");
+        var library = CompilerRunner.CompileLibrary(reference, "Socordia.Base");
         var consumer = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "converts-across-library.scs");
 
         var dll = CompilerRunner.Compile(consumer, library, "Socordia.Base", null);
@@ -214,7 +214,7 @@ public class FeatureTests
     public void MassAndTimeRules_FromReferencedLibrary_AreUsedByConsumer()
     {
         var reference = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "mass-time-library.scs");
-        var library = CompilerRunner.Compile(reference, null, null, "Socordia.Base");
+        var library = CompilerRunner.CompileLibrary(reference, "Socordia.Base");
         var consumer = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "converts-mass-time.scs");
 
         var dll = CompilerRunner.Compile(consumer, library, "Socordia.Base", null);

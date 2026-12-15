@@ -18,7 +18,7 @@ public class ReferencedFunctionTests
             public func sum(...values: i32) -> i32 { return values[0] + values[1] + values[2]; }
 
             public func setFive(out x: i32) { x = 5; }
-            """)], "--root-namespace", "Lib"));
+            """)], "--root-namespace", "Lib", "--output-type", "Library"));
 
     private static string Source(string text)
     {
@@ -52,7 +52,7 @@ public class ReferencedFunctionTests
     }
 
     private static object? Run(string program, string method) =>
-        Invoke(CompilerRunner.Compile(Source(program), Library.Value, "Lib", null), method);
+        Invoke(CompilerRunner.Compile(Source(program + "\nfunc main() { }"), Library.Value, "Lib", null), method);
 
     [Fact]
     public void LibraryFunction_IsCallable()
@@ -95,7 +95,7 @@ public class ReferencedFunctionTests
     [Fact]
     public void LibraryFunction_WithoutReferenceNamespace_IsNotFound()
     {
-        var program = Source("""func probe() -> i32 { return triple(4); }""");
+        var program = Source("""func probe() -> i32 { return triple(4); } func main() { }""");
 
         var error = Assert.Throws<InvalidOperationException>(() =>
             CompilerRunner.CompileWith([program], "--reference", Library.Value));

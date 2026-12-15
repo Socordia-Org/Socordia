@@ -15,3 +15,5 @@ func fromKilograms(): unit g {
     let m: mass = 2<kg>;
     return m;
 }
+
+func main() { }

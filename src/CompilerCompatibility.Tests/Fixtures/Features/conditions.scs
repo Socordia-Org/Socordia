@@ -211,3 +211,5 @@ func deadInsideBlock(value: bool) -> i32
 
     return 0;
 }
+
+func main() { }

@@ -20,3 +20,5 @@ func boilingFahrenheitInKelvin(): unit K {
     let k: unit K = f;
     return k;
 }
+
+func main() { }

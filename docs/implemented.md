@@ -929,6 +929,19 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   `TypeBodyMemberTests` (2 Tests, Fixture `Features/type-body-members.scs`); Interface-Vererbung in
   `GenericInterfaceTests`.
 
+## Entry Point und OutputType
+
+- **Verhalten:** Ein Projekt, das nicht als Library gebaut wird (`OutputType` ungleich `Library`, CLI-Default `Exe`),
+  muss eine freie Funktion `main` deklarieren; sonst meldet der Compiler
+  „Missing entry point: a project that is not a library must declare a free function 'main'.“ Eine Library
+  (`.scsproj` mit `<OutputType>Library</OutputType>` bzw. MSBuild-Default, CLI `--output-type Library` oder
+  `--library`) benötigt kein `main`. `main` muss eine freie Funktion sein; Methoden in Klassen, Structs, Interfaces
+  oder `implement`-Blöcken zählen nicht. Die freie `main` wird als `Module.EntryPoint` gesetzt.
+- **Umsetzung:** `DriverSettings.OutputType`/`IsLibrary`; `CollectFunctionsListener` prüft `RootBlock`, `IsStatic` und
+  den Namen `main`; `ValidateEntryPointStage` prüft nach `CompileFunctionsStage`; `SocordiaBuildTask.OutputType` und
+  `Socordia.CoreCompile.targets` reichen `$(OutputType)` durch.
+- **Tests:** `EntryPointTests` (6 Tests), `BuildTaskTests.EmptySource_*`.
+
 ## memoize mit generischen Typen, Mixin-Templates und globale Initializer
 
 - **memoize:** `MacroExpander.ExpandMemoize` akzeptiert beliebige Typnamen (auch `List<string>`, `Dictionary<…>`)

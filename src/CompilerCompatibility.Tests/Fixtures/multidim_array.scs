@@ -1,3 +1,5 @@
 func read(arr: i32[,]) -> i32 {
     return arr[1, 2];
 }
+
+func main() { }

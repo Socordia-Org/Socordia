@@ -56,7 +56,7 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
             method.Body = new MethodBody(method);
         }
 
-        if (type.Name == "Functions" && method is { IsStatic: true, Name: "main" })
+        if (node.Parent is RootBlock && method is { IsStatic: true, Name: "main" })
         {
             context.Compilation.Module.EntryPoint = method;
         }

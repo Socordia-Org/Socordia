@@ -28,6 +28,11 @@ public static class CompilerRunner
             "*.scs", SearchOption.AllDirectories)
     ];
 
+    // Compiles a source as a library, which needs no entry point.
+    public static string CompileLibrary(string sourceFile, string? rootNamespace = null) =>
+        CompileWith([sourceFile], "--output-type", "Library",
+            "--root-namespace", rootNamespace ?? $"Out{Guid.NewGuid():N}");
+
     // Compiles several sources with the given extra compiler arguments and returns the output path.
     public static string CompileWith(IEnumerable<string> sources, params string[] arguments)
     {

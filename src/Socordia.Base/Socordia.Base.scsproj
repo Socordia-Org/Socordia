@@ -1,6 +1,7 @@
 <Project Sdk="Socordia.Sdk/0.2.0">
 
     <PropertyGroup>
+        <OutputType>Library</OutputType>
         <TargetFramework>net11.0</TargetFramework>
         <AssemblyName>Socordia.Base</AssemblyName>
         <RootNamespace>Socordia.Base</RootNamespace>

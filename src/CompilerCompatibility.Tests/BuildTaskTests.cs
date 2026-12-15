@@ -155,13 +155,24 @@ public class BuildTaskTests
     }
 
     [Fact]
-    public void EmptySource_IsAValidProgram_WithoutErrors()
+    public void EmptySource_IsAValidLibrary_WithoutErrors()
     {
-        // An empty file has no declarations, which is a valid program. It must not be reported as an error.
+        // An empty file has no declarations, which is a valid library. It needs no entry point.
+        var engine = new FakeEngine();
+        var task = TaskFor("empty.scs", engine);
+        task.OutputType = "Library";
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+    }
+
+    [Fact]
+    public void EmptySource_IsNotAValidProgram_WithoutMain()
+    {
         var engine = new FakeEngine();
 
-        Assert.True(TaskFor("empty.scs", engine).Execute());
-        Assert.Equal(0, engine.ErrorCount);
+        Assert.False(TaskFor("empty.scs", engine).Execute());
+        Assert.Contains("main", engine.LastError);
     }
 }
 

@@ -21,3 +21,4 @@ func wattsInKiloWatts(watts: unit W): unit kW
 func milliWatt(): unit mW { return 5<mW>; }
 
 func megaWatt(): unit MW { return 5<MW>; }
+func main() { }

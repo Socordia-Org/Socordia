@@ -16,7 +16,7 @@ public class MixinTypeTests
     // same way - both would otherwise be one assembly identity.
     private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(
         CompilerRunner.CompileWith([Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "marker.scs")],
-            "--root-namespace", "MixinTypeTestOut")));
+            "--root-namespace", "MixinTypeTestOut", "--output-type", "Library")));
 
     private static Type Named(string name) => Compiled.Value.GetTypes().Single(type => type.Name == name);
 
@@ -99,8 +99,8 @@ public class MixinTypeTests
     [Fact]
     public void MixinOfALibrary_IsAppliedWithoutItsSource()
     {
-        var library = CompilerRunner.Compile(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "library.scs"), null, null, "MixinLib");
+        var library = CompilerRunner.CompileLibrary(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "library.scs"), "MixinLib");
 
         var consumer = CompilerRunner.Compile(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "consumer.scs"), library, "MixinLib",
@@ -122,8 +122,8 @@ public class MixinTypeTests
     [Fact]
     public void Library_DoesNotCarryTheMixinSource()
     {
-        var library = CompilerRunner.Compile(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "library.scs"), null, null, "MixinSourceLib");
+        var library = CompilerRunner.CompileLibrary(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "library.scs"), "MixinSourceLib");
 
         var source = Assembly.LoadFrom(library).GetCustomAttributesData()
             .Where(data => data.AttributeType.Name == "MacroLibAttribute")

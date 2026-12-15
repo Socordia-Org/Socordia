@@ -189,6 +189,7 @@ public class Driver
                 // attributes, which needs no body.
                 cfg.Add<ImplementInterfacesStage>();
                 cfg.Add<CompileFunctionsStage>();
+                cfg.Add<ValidateEntryPointStage>();
                 cfg.Add<ApplyRulesStage>();
                 cfg.Add<ValidateGenericConstraintsStage>();
                 cfg.Add<PrintErrorsStage>();

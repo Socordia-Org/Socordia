@@ -95,3 +95,5 @@ func writeValue(box: Box, value: i32)
 {
     box.Value = value;
 }
+
+func main() { }

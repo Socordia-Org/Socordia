@@ -10,7 +10,8 @@ namespace CompilerCompatibility.Tests;
 public class DefaultImportTests
 {
     private static readonly Lazy<string> BaseLibrary = new(() =>
-        CompilerRunner.CompileWith(CompilerRunner.BaseLibrarySources, "--root-namespace", "Socordia.Base"));
+        CompilerRunner.CompileWith(CompilerRunner.BaseLibrarySources, "--root-namespace", "Socordia.Base",
+            "--output-type", "Library"));
 
     private static string Source(string text)
     {

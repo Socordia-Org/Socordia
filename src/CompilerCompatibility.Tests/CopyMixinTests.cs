@@ -11,7 +11,7 @@ public class CopyMixinTests
         CompilerRunner.CompileWith([
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "copy.scs"),
             Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Mixins", "Copy.scs")
-        ], "--root-namespace", "CopyMixinTestOut")));
+        ], "--root-namespace", "CopyMixinTestOut", "--output-type", "Library")));
 
     private static Type Named(string name) => Compiled.Value.GetTypes().Single(type => type.Name == name);
 

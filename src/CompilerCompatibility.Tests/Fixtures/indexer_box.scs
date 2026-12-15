@@ -21,3 +21,5 @@ func read(b: Box) -> i32 {
 func write(b: Box, v: i32) {
     b[4] = v;
 }
+
+func main() { }

@@ -27,7 +27,7 @@ public class ImportTests
                 return 42;
             }
             """)],
-        "--root-namespace", "Lib.Sub.Deep");
+        "--root-namespace", "Lib.Sub.Deep", "--output-type", "Library");
 
     private static string Program(string imports) => Source($$"""
         import {{imports}}

@@ -1,3 +1,5 @@
 func write(arr: i32[,], value: i32) {
     arr[1, 2] = value;
 }
+
+func main() { }

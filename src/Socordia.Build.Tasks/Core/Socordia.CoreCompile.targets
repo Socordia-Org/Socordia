@@ -80,6 +80,7 @@
                 RootNamespace="$(RootNamespace)" DebugSymbols="$(DebugSymbols)"
                 Version="$(Version)"
                 OptimizeLevel="$(OptimizeLevel)"
+                OutputType="$(OutputType)"
                 EmbeddedResources="@(_CoreCompileResourceInputs)"
                 Analyzers="@(SocordiaAnalyzer)"
                 ResolvedAnalyzers="@(ResolvedAnalyzers)"

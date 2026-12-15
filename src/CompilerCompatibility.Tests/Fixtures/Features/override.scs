@@ -24,3 +24,5 @@ implement Hashed
         return 8;
     }
 }
+
+func main() { }

@@ -24,6 +24,16 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("no-default-imports", HelpText = "Do not import Socordia.Base, Socordia.Base.Units, Socordia.Base.Macros and Socordia.Base.Mixins.")]
     public bool NoDefaultImports { get; set; }
 
+    // The kind of output, as MSBuild's OutputType: a library needs no entry point, every other project must declare a
+    // free function `main`.
+    [CommandLine.Option("output-type", Default = "Exe", HelpText = "Output type: Exe (requires a free function main) or Library.")]
+    public string OutputType { get; set; } = "Exe";
+
+    [CommandLine.Option("library", HelpText = "Compile as a library, same as --output-type Library.")]
+    public bool Library { get; set; }
+
+    public bool IsLibrary => Library || string.Equals(OutputType, "Library", StringComparison.OrdinalIgnoreCase);
+
     // The referenced namespaces with the default imports added, unless they are turned off.
     public IEnumerable<string> EffectiveReferenceNamespaces()
     {

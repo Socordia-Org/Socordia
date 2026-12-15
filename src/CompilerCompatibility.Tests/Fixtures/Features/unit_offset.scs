@@ -14,3 +14,5 @@ func offsetPlus(): unit K {
     let a: unit K = 300<K>;
     return 10 + a;
 }
+
+func main() { }
