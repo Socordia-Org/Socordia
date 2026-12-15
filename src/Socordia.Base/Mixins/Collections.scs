@@ -1,0 +1,52 @@
+module Socordia.Base.Mixins;
+
+// `includes Collection<i32>(Items)` treats the array field named by the argument as a fixed-size collection. It adds
+// `Count`, `IsEmpty`, `At`, `Put`, `First` and `Last`; the array itself stays the storage and keeps its `Length`.
+//
+// The type argument is the element type of the array:
+//
+//   class Bag includes Collection<i32>(Items) {
+//       let Items: i32[];
+//   }
+//
+// The field is named by a compile-time argument, so one mixin works for any array field. The array is read through a
+// local, because an index on a `$` placeholder is not parsed.
+public mixin Collection<T>(items: name) for class, struct
+{
+    implement SELF
+    {
+        prop Count: i32
+        {
+            get { return $items.Length; }
+        }
+
+        prop IsEmpty: bool
+        {
+            get { return $items.Length == 0; }
+        }
+
+        func At(index: i32) -> T
+        {
+            let items = $items;
+            return items[index];
+        }
+
+        func Put(index: i32, value: T)
+        {
+            let items = $items;
+            items[index] = value;
+        }
+
+        func First() -> T
+        {
+            let items = $items;
+            return items[0];
+        }
+
+        func Last() -> T
+        {
+            let items = $items;
+            return items[items.Length - 1];
+        }
+    }
+}

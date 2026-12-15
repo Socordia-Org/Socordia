@@ -25,9 +25,15 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
         settings.EmbeddedResources = [];
         var driver = Driver.Create(settings);
 
-        // Referenced libraries must be loaded before compilation, so their units and types can be resolved.
+        // Referenced libraries must be loaded before compilation, so their units and types can be resolved. The
+        // runtime's targeting-pack reference assemblies are skipped: the compiler resolves the runtime through its
+        // trusted search paths, and loading the reference assemblies would shadow the primitive types Cilica writes
+        // into attributes (encoding an enum then turns into a field of an unsupported kind).
         foreach (var reference in ReferencePaths)
         {
+            if (IsFrameworkReference(reference.ItemSpec))
+                continue;
+
             driver.ModuleResolver.Load(reference.ItemSpec);
         }
 
@@ -90,6 +96,17 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
         // MSBuild treats a task that returns true as success, so report failure when errors were logged.
         return !Log.HasLoggedErrors;
     }
+    // A reference assembly from the runtime's targeting pack. Its types share identity with the runtime types but would
+    // be resolved as declared types instead of primitives when loaded into the compiler's resolver.
+    private static bool IsFrameworkReference(string path)
+    {
+        var normalized = path.Replace('\\', '/');
+
+        return normalized.Contains("/packs/Microsoft.NETCore.App.Ref/", StringComparison.OrdinalIgnoreCase)
+               || normalized.Contains("/packs/Microsoft.WindowsDesktop.App.Ref/", StringComparison.OrdinalIgnoreCase)
+               || normalized.Contains("/packs/Microsoft.AspNetCore.App.Ref/", StringComparison.OrdinalIgnoreCase);
+    }
+
     // The analyzers a package ships for Socordia: they sit in the analyzers/socordia folder of the package. Analyzers of
     // other languages (C#, VB) are not loaded, since their rules do not describe Socordia code.
     private IEnumerable<string> PackageAnalyzers() =>

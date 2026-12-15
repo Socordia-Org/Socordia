@@ -15,6 +15,11 @@
         <DebugSymbols Condition="'$(DebugSymbols)' == ''">$(Configuration.StartsWith('Debug'))</DebugSymbols>
     </PropertyGroup>
 
+    <!-- Analyzer packages ship their assembly under analyzers/socordia/; the SDK adds that pack item when this is true. -->
+    <PropertyGroup>
+        <IsAnalyzer Condition="'$(IsAnalyzer)' == ''">false</IsAnalyzer>
+    </PropertyGroup>
+
     <!-- Analyzer assemblies a project lists with <SocordiaAnalyzer Include="...dll" />. Nothing is listed by default. -->
 
 </Project>

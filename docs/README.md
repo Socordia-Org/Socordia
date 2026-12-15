@@ -1,9 +1,10 @@
-# Dokumentation
+# Documentation
 
-- [ROADMAP.md](./ROADMAP.md): offene Arbeit am Compiler.
-- [implemented.md](./implemented.md): umgesetzte Punkte aus den Roadmaps.
-- [adr/](./adr): Architekturentscheidungen.
+- [ROADMAP.md](./ROADMAP.md): open compiler work.
+- [implemented.md](./implemented.md): completed items from the roadmaps.
+- [analyzers.md](./analyzers.md): analyzer packages, the `analyzers/socordia/` convention and the `.editorconfig` severities.
+- [adr/](./adr): architecture decisions.
 
-## Regel für Roadmaps
+## Roadmap rule
 
-Wenn ein Punkt in einer Roadmap umgesetzt ist, wird er sofort aus der Roadmap entfernt und in [implemented.md](./implemented.md) eingetragen. Eine Roadmap führt nur offene Arbeit. Ein abgehakter Punkt (`- [x]`) bleibt nicht in einer Roadmap stehen.
+When an item in a roadmap is implemented, remove it from the roadmap immediately and record it in [implemented.md](./implemented.md). A roadmap lists only open work. A checked-off item (`- [x]`) does not stay in a roadmap.

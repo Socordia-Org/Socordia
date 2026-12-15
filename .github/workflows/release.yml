@@ -33,7 +33,7 @@ jobs:
     - name: Install .NET Core
       uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: 9.0.x
+        dotnet-version: 11.0.x
         include-prerelease: true
 
     - name: Build
@@ -41,7 +41,7 @@ jobs:
       run: |
         # Define some variables for things we need
         tag=$(git describe --tags --abbrev=0)
-        release_name="Backc-$tag-${{ matrix.target }}"
+        release_name="Socordia-$tag-${{ matrix.target }}"
 
         # Build everything
         dotnet publish src/SocordiaC/SocordiaC.csproj --runtime "${{ matrix.target }}" -p:PublishSingleFile=true -c Release -o "$release_name"
@@ -55,6 +55,6 @@ jobs:
     - name: Publish
       uses: softprops/action-gh-release@v2
       with:
-        files: "Backc*"
+        files: "Socordia*"
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

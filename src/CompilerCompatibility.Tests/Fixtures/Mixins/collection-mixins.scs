@@ -1,0 +1,64 @@
+class IntBag includes Collection<i32>(Items)
+{
+    let Items: i32[];
+}
+
+class IntCursor includes Iterator<i32>(Items)
+{
+    let Items: i32[];
+}
+
+func bagCount() -> i32
+{
+    let bag = IntBag::new([1, 2, 3]);
+    return bag.Count;
+}
+
+func bagIsEmpty() -> bool
+{
+    let bag = IntBag::new([1, 2, 3]);
+    return bag.IsEmpty;
+}
+
+func bagEmpty() -> bool
+{
+    let bag = IntBag::new(System.Array::Empty<i32>());
+    return bag.IsEmpty;
+}
+
+func bagFirstAndLast() -> i32
+{
+    let bag = IntBag::new([4, 5, 6]);
+    return bag.First() * 100 + bag.Last();
+}
+
+func bagAtAndPut() -> i32
+{
+    let bag = IntBag::new([1, 2, 3]);
+    bag.Put(1, 9);
+    return bag.At(1) * 10 + bag.At(2);
+}
+
+func cursorSum() -> i32
+{
+    let cursor = IntCursor::new([1, 2, 3]);
+    let mut total = 0;
+
+    while (cursor.HasNext())
+    {
+        total = total + cursor.Next();
+    }
+
+    return total;
+}
+
+func cursorReset() -> i32
+{
+    let cursor = IntCursor::new([4, 5]);
+    let first = cursor.Next();
+    cursor.Reset();
+    let again = cursor.Next();
+    return first * 10 + again;
+}
+
+func main() { }

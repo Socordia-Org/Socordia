@@ -1,0 +1,45 @@
+module Socordia.Base.Mixins;
+
+// `includes Iterator<i32>(Items)` walks the array field named by the argument with a cursor. It adds the cursor field
+// `__cursor` and a constructor `new(values: T[])` that stores the array and starts at zero, plus `Reset`, `HasNext`
+// and `Next`:
+//
+//   class Cursor includes Iterator<i32>(Items) {
+//       let Items: i32[];
+//   }
+//
+//   let cursor = Cursor::new([1, 2, 3]);
+//   while (cursor.HasNext()) { let value = cursor.Next(); }
+//
+// The field is named by a compile-time argument, so one mixin works for any array field.
+public mixin Iterator<T>(items: name) for class, struct
+{
+    implement SELF
+    {
+        let mut __cursor: i32;
+
+        constructor(values: T[])
+        {
+            $items = values;
+            __cursor = 0;
+        }
+
+        func Reset() -> none
+        {
+            __cursor = 0;
+        }
+
+        func HasNext() -> bool
+        {
+            return __cursor < $items.Length;
+        }
+
+        func Next() -> T
+        {
+            let items = $items;
+            let value: T = items[__cursor];
+            __cursor = __cursor + 1;
+            return value;
+        }
+    }
+}

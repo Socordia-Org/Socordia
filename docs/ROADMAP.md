@@ -1,6 +1,6 @@
 # Socordia – Roadmap
 
-Stand: 2026-12-15 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (6 offen), den Projektdateien der geklonten Repos und der SDK-Analyse (Phasen 14–33).
+Stand: 2026-12-15 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (6 offen), den Projektdateien der geklonten Repos und der SDK-Analyse.
 
 Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, socordia-templates, socordia-org.github.io, Proposals) haben **keine offenen Issues**. Die Upgrades dieser Repos (Zielframework, NuGet-Pakete) sind abgeschlossen und in [implemented.md](./implemented.md) dokumentiert.
 
@@ -12,10 +12,6 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 ### 4.1 Sprachfeatures (Compiler)
 
-- [ ] #182 Define multiple variables with one single line (Feature)
-  - `let (x, y) = p;` arbeitet über `Deconstruct` (siehe [implemented.md](./implemented.md#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd)). Was fehlt, sind die beiden anderen Formen des Issues:
-    `let (x, y) = (1, 2);` (Tupel-Ausdruck, siehe „Bekannte Fehler“) und `let (x, y) = 42;` (beide Namen mit demselben
-    Wert) — beide melden noch einen Fehler.
 - [ ] #183 Is Pattern for ranges (Feature)
 - [ ] #218 working unit of measure types
   - Stand nach unit_group-Arbeit: Einheiten in Socordia.Base (SI) sind mit Gruppen verknüpft; Gruppen als Typ und Umrechnung auf die Basiseinheit laufen (Test `UnitGroup_ConvertsToBaseUnit`). Das Issue selbst bleibt offen, bis `Measurement::Parse` und der Module-Initializer umgesetzt sind.
@@ -28,13 +24,9 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd).
 
-- [ ] #198 classes, structs, unions are implemented
-  - Klassen und Structs laufen (Felder, Constructoren, Methoden, Wertkopie: `StructValueTypeTests`, `FieldAccessTests`).
-  - `union Name(T1, T2);` parst und wird ausgegeben (siehe [implemented.md](./implemented.md#union-of-existing-types-201-aus-roadmapmd));
-    die Memory-Union-Form `union Name { … }` mit überlappenden Feldern (`FieldOffset`) ist ebenfalls umgesetzt.
-  - [ ] Mustervergleich (`switch`) über Socordia-DUs
-  - [ ] Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe
-  - Hinweis: Die C#-`case`-Syntax ist im .NET-11-SDK noch nicht verfügbar. Socordia behält seine eigene Syntax (`type X = | Name(feld: typ)`).
+- Mustervergleich (`switch`) über Socordia-DUs (offener Teil aus #198, Issue geschlossen)
+- Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe (offener Teil aus #198)
+- Hinweis: Die C#-`case`-Syntax ist im .NET-11-SDK noch nicht verfügbar. Socordia behält seine eigene Syntax (`type X = | Name(feld: typ)`).
 
 ### 4.3 Infrastruktur und Tooling
 
@@ -138,9 +130,6 @@ Das Pixel, der Unit-Marker und die Gruppennamen in importierenden Modulen sind i
 
 **Offen:**
 
-- **Paket-Build der Basisbibliothek.** `Socordia.Base.scsproj` baut gegen das veröffentlichte `Socordia.Sdk/0.2.0`,
-  dessen Compiler `prefixed` noch nicht kennt. Bis ein neues SDK-Paket erscheint, bauen nur die Tests die Bibliothek
-  mit dem lokalen Compiler (`CompilerRunner.BaseLibrarySources`).
 - Die Regeln selbst hängen an Phase 6 und deren vier offenen Punkten.
 
 ## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (geplant)
@@ -278,38 +267,6 @@ Offen (noch nicht entschieden):
   Typargumente (`mixin Foo<T>`, `includes Foo<i32>`) sind umgesetzt.
 - Reihenfolge gegenüber [Phase 12](#phase-12--sprachfeatures-für-vollständige-net-nutzung-geplant): Mixins brauchen keine Member-Zugriffe zur Laufzeit, sind also unabhängig. Sinnvoll ist Schritt 1–3 direkt nach den Makros, Schritt 5 erst, wenn Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
 
-## Phase 14 – SDK-Release und Self-Hosting-Build der Basisbibliothek (geplant)
-
-Ziel: Das MSBuild-SDK selbst veröffentlichen und die Basisbibliothek mit dem eigenen Compiler bauen.
-
-- Release-Workflow für das Paket `Socordia.Sdk` (`Socordia.Build.Tasks/Socordia.Sdk.csproj`, Paketversion aus GitVersion); Paketversion und Compilerstand zusammenziehen.
-- Self-Hosting-Roundtrip: neues SDK-Paket veröffentlichen, `Socordia.Base.scsproj` von `Socordia.Sdk/0.2.0` auf die neue Version umstellen und damit bauen. Schließt den offenen Punkt „Paket-Build der Basisbibliothek“ aus [Phase 7](#phase-7--vordefinierte-einheiten-in-der-standardbibliothek-umgesetzt-px-offen).
-- Repository-URL im Paket (zeigt auf `furesoft/compiler-test`) auf `Socordia-Org/Socordia` bereinigen; `Socordia.Runtime.dll`-HintPath und Paketversion prüfen.
-
-Abhängigkeit: keine; Grundlage für alle SDK-Phasen (die Optionen müssen im veröffentlichten Paket landen).
-
-## Phase 15 – CI- und Release-Workflows modernisieren (geplant)
-
-Ziel: Die Workflows bauen und veröffentlichen den aktuellen Stand.
-
-- `tests.yml` und `release.yml` installieren `.NET 9.0.x`; das Projekt zielt auf `net11.0` (`Directory.Build.props`). Auf die passende SDK-Version umstellen.
-- Release-Artefaktnamen `Backc-$tag-$target` aus der Backlang-Zeit bereinigen und an Paket-/CLI-Namen (`scc`, `Socordia`) anpassen.
-- Release veröffentlicht die NuGet-Pakete (`Socordia.Sdk`, Compiler, Runtime, Analyzer) aus dem Tag; Upload-Schritt prüfen (`/**/*.nupkg`).
-- CI baut die Basisbibliothek mit dem lokalen Compiler (siehe Phase 5) und führt den Template-Rauchtest (Phase 16) aus.
-
-Abhängigkeit: Phase 14 (was veröffentlicht wird).
-
-## Phase 16 – Templates und Projektvorlagen (geplant)
-
-Ziel: `dotnet new` liefert ein sofort baufähiges Projekt.
-
-- `socordia-templates`: Console-Template auf `TargetFramework` `net11.0` und Quelldatei `program.sc` → `program.scs` umstellen (`DefaultLanguageSourceExtension` in `Socordia.Core.props` ist `.scs`).
-- Library-Template (`Class1.scs`, `Library1.scsproj`) und `socordia-templates`-README gegenprüfen; Template-Identitäten/Namen konsistent halten.
-- Veraltete Anleitung in `Socordia/src/README.md` (`dotnet new lsdk -l:Backlang -ext:.back`) durch die aktuelle `dotnet new`-Nutzung ersetzen.
-- CI-Rauchtest: Template installieren, `dotnet new console`, `dotnet build` (und `dotnet run`) prüfen.
-
-Abhängigkeit: Phase 14 (SDK-Paketversion, die das Template referenziert).
-
 ## Phase 17 – Diagnose-Steuerung im Build (geplant)
 
 Ziel: MSBuild-übliche Steuerung von Warnungen und Fehlern im Compiler-Build.
@@ -420,11 +377,14 @@ Abhängigkeit: Phase 25; einzelne Regeln an Phase 9/12.
 
 Ziel: Drittanbieter können Analyzer und Refactorings paketieren.
 
-- `dotnet new`-Templates für Analyzer- und Code-Fix-Projekte (Verträge: `IDiagnosticAnalyzer`, `ICodeFixProvider`, `IRefactoringProvider`).
-- Doku der NuGet-Konvention `analyzers/socordia/`, die `SocordiaBuildTask.PackageAnalyzers()` bereits filtert; `ResolvedAnalyzers` im SDK-Target verdrahten.
-- Schema für `<SocordiaAnalyzer>` in `Rules/Socordia.ProjectItemsSchema.xaml` ergänzen.
+- Offen: Schema für `<SocordiaAnalyzer>` in `Rules/Socordia.ProjectItemsSchema.xaml` ergänzen.
+- Offen: `dotnet new`-Template auch für reine Refactoring-Anbieter (`IRefactoringProvider`) erwägen.
 
-Abhängigkeit: Phase 25 (stabile API).
+Umgesetzt sind die Analyzer-/Code-Fix-Vorlage in Socordia-Quelltext, die `.editorconfig`-Dateivorlage, die Property
+`IsAnalyzer` (packt automatisch nach `analyzers/socordia/`) und die Dokumentation in
+[analyzers.md](./analyzers.md); sie stehen in [implemented.md](./implemented.md#sdk-phasen-und-teile-von-phase-27-und-30).
+
+Abhängigkeit: Phase 25 (stabile API) für weitere Vorlagen und das Schema.
 
 ## Phase 28 – Source-Generatoren (geplant)
 
@@ -448,13 +408,16 @@ Abhängigkeit: Phase 9/12 bei Bedarf; sonst unabhängig.
 
 ## Phase 30 – Socordia.Base ausbauen (geplant)
 
-Ziel: Die Standardbibliothek über die vorhandenen 20 Mixins hinaus erweitern.
+Ziel: Die Standardbibliothek über die vorhandenen Mixins hinaus erweitern.
 
-- Collections/Iteratoren, JSON, Datei-I/O, Assertions für Tests; weitere Mixins nach dem Muster `Socordia.Base/Mixins/*.scs`.
-- Paket-Build der Basisbibliothek über das neue SDK (Phase 14) automatisieren.
+- Offen: JSON, Datei-I/O und Assertions für Tests; weitere Mixins nach dem Muster `Socordia.Base/Mixins/*.scs`.
 - Bibliotheksgrenze mitprüfen: Makros, Mixins und Units reisen über `MacroLibAttribute`/`MeasureAttribute`; Tests über eine Assembly-Grenze.
 
-Abhängigkeit: Phase 14 (Paket-Build), Phase 12/29 bei Sprachbezug.
+Die Collection-/Iterator-Mixins (`Collection<T>(field)`, `Iterator<T>(field)`) sind umgesetzt und stehen in
+[implemented.md](./implemented.md#sdk-phasen-und-teile-von-phase-27-und-30). Der Paket-Build der Basisbibliothek läuft
+über den Self-Hosting-Workflow der SDK-Phase 14.
+
+Abhängigkeit: Phase 12/29 bei Sprachbezug.
 
 ## Phase 31 – Echter Debugger (geplant)
 

@@ -187,6 +187,10 @@ Offen (beim Update gefunden, braucht eine eigene Änderung):
 
 Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch die offenen.
 
+- [x] #182 Define multiple variables with one single line (Feature)
+  - Alle drei Formen laufen: `let (x, y) = p;` über `Deconstruct`, `let (x, y) = (1, 2);` über ein Tupel-Literal und
+    `let (x, y) = 42;` kopiert denselben Wert in alle Namen (`DeconstructionTests`, 10 Tests inklusive Fehlerfälle).
+  - Issue am 2026-12-15 geschlossen.
 - [x] #195 for loop is implemented
   - `for x in a..b` und `for x in a..b { … }` laufen über eine Range; `break`, `continue`, Sprungmarken, verschachtelte
     Schleifen, typisierte Laufvariable und ein Rumpf ohne Klammern sind abgedeckt (`ForLoopTests`, 14 Fälle). Details
@@ -199,6 +203,13 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
   - Eine Unit wird als eigener Typ mit einem Rohwertfeld `value__` ausgegeben (`FeatureTests.UnitOffset_WithNumber_KeepsUnit`
     liest den Wert über dieses Feld), und die Regeln rechnen zwischen Units um (`MixedUnitAddition_ConvertsWithRule`,
     `TransitiveConversion_ChainsRulesThroughMiddleUnit`).
+- [x] #198 classes, structs, unions are implemented
+  - Klassen und Structs laufen (Felder, Constructoren, Methoden, Wertkopie: `StructValueTypeTests`, `FieldAccessTests`).
+  - `union Name(T1, T2);` parst und wird ausgegeben (siehe
+    [`Union of existing types`](#union-of-existing-types-201-aus-roadmapmd)); die Memory-Union-Form `union Name { … }`
+    mit überlappenden Feldern (`FieldOffset`) ist ebenfalls umgesetzt (`MemoryUnionTests`).
+  - Issue am 2026-12-15 geschlossen. Die offenen Teile (`switch` über DUs, Abgleich mit C#-Union-Metadaten) stehen
+    weiter in der [ROADMAP.md](./ROADMAP.md).
 - [x] #199 free functions are implemented
   - Eine freie Funktion steht als statische Methode im `Globals`-Typ ihrer Kompilation; Details unter
     [Freie Funktionen](#freie-funktionen-199-aus-roadmapmd).
@@ -949,3 +960,53 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   Kinder korrekt (`ExpandChildren`), und nicht-literale globale Initializer werden in `CompileFunctionsStage` nach dem
   Anlegen der Methoden in einem `.cctor` kompiliert; uninitialisierte Globals (`EmptyNode`) bleiben außen vor.
 - **Tests:** `MemoizeTests` mit Fixture `Features/memoize-generic.scs`.
+
+## SDK-Phasen und Teile von Phase 27 und 30
+
+- **SDK-Release und Self-Hosting (Phase 14 und der offene Punkt „Paket-Build der Basisbibliothek“ aus Phase 7):**
+  `src/Directory.Build.props` schaltet GitVersion für das Projekt `Socordia.Sdk` ab, damit dessen eigene Version
+  `0.2.1` gilt. `Socordia.Sdk.csproj` packt den Ordner `Core` mit der Schreibweise, die `Sdk.targets` importiert
+  (`..\Core\...`). `Socordia.Base.scsproj` referenziert `Socordia.Sdk/0.2.1` und den Runtime-HintPath dazu.
+  `.github/workflows/sdk-release.yml` packt das SDK, legt es als lokalen NuGet-Feed an, baut `Socordia.Base` mit
+  dem neuen Paket (Self-Hosting-Roundtrip) und veröffentlicht das Paket, wenn `NUGET_API_KEY` gesetzt ist. Lokal
+  geprüft: `dotnet pack` erzeugt `Socordia.Sdk.0.2.1.nupkg` mit `Tasks/bin/Socordia.Build.Tasks.dll`; der Feed-Build
+  von `Socordia.Base` endet mit 0 Fehlern.
+- **CI (Phase 15):** `tests.yml` und `release.yml` installieren `11.0.x` (das Projekt zielt auf `net11.0`);
+  Release-Artefakte heißen `Socordia-$tag-$target`, die Veröffentlichung sucht `Socordia*`. Offen bleibt der
+  NuGet-Upload im Tag-Release von `release.yml` (er lud nur Artefakte hoch; das SDK-Paket veröffentlicht jetzt
+  `sdk-release.yml`).
+- **Templates (Phase 16):** Console-Template auf `net11.0`, Quelldatei `program.scs` statt `program.sc`;
+  `template.json` nutzt `sourceName: ConsoleApp1` statt `Socordia`, weil sonst auch `Socordia.Sdk` in
+  `<projectname>.Sdk` umbenannt wurde. Console-, Library- und Analyzer-Template pinnen `Socordia.Sdk/0.2.1`.
+  `src/README.md` beschreibt `dotnet new install Socordia.Templates`, `dotnet new console -lang Socordia` und
+  `dotnet new library -lang Socordia`. Neue Dateivorlage `socordia-editorconfig` liefert eine `.editorconfig` mit
+  Formatierungs-, Benennungs- und Diagnoseschweregrad-Vorgaben; die drei Projekt-Templates enthalten sie.
+  Template-Paket gepackt und in einer eigenen Hive installiert: die vier Vorlagen werden gelistet, `dotnet new
+  socordia-analyzer -n MyAnalyzer` und `dotnet new console -lang Socordia -n MyApp` erzeugen Projekte mit
+  `Socordia.Sdk/0.2.1` und `.scs`-Quellen.
+- **Analyzer-Vorlage in Socordia und `IsAnalyzer` (Teile von Phase 27):** Das Template `socordia-analyzer` besteht
+  aus `Analyzer1.scsproj`, `Analyzer1Analyzer.scs` und `Analyzer1CodeFix.scs` (Beispielregel `SOC900`: fehlender
+  Zeilenumbruch, mit Code-Fix). Die Property `IsAnalyzer` (Default `false` in `Socordia.CoreCompile.props`) fügt in
+  `Socordia.CoreCompile.targets` automatisch `<None Include="$(TargetPath)" Pack="true"
+  PackagePath="analyzers/socordia/"/>` hinzu. Das erzeugte Paket enthält `analyzers/socordia/Analyzer1.dll`; der
+  Compiler meldet mit `--analyzer` die Regel `SOC900`. Vertrag, Paketkonvention und `.editorconfig`-Schweregrade
+  stehen in `docs/analyzers.md` und sind in `docs/README.md` verlinkt. Die Vorlage zeigt Grenzen der Sprache:
+  optionale C#-Konstruktorparameter werden nicht ergänzt (`default(Nullable<ConfiguredSeverity>)`), Enum-Werte über
+  `System.Enum::Parse<T>("…")`, und `text.EndsWith("\n")` stürzte zur Laufzeit ab (stattdessen `Substring`).
+- **Compiler (Behebung für Referenzen und Vorlagen):** `ImplementInterfacesStage.Prepare` löst Schnittstellennamen
+  über den Deklarationsknoten auf, damit `import` aus der Datei greift (vorher waren die Namen als Property-Liste
+  nicht Teil des AST-Pfads), und behält das `Void`-Platzhalter-Ergebnis von `GetTypeFromNode` nicht mehr als
+  Basisklasse (vorher Cast-Ausnahme). Test:
+  `InterfaceImportTests.InterfaceOfReferencedLibrary_IsFoundThroughImport` (ohne `--reference-namespace`).
+  `SocordiaBuildTask` filtert Targeting-Pack-Referenzen (`packs/Microsoft.NETCore.App.Ref`,
+  `Microsoft.WindowsDesktop.App.Ref`, `Microsoft.AspNetCore.App.Ref`) aus dem Laden in den `ModuleResolver`; ihr
+  Laden ließ Cilica Attribute mit Enum-Argument (`MixinAttribute`) mit `NotSupportedException` abbrechen. Grenze:
+  Wer eine solche Referenz-Assembly per CLI-`--reference` lädt, trifft die Cilica-Grenze weiterhin.
+- **Collection-/Iterator-Mixins (Teil von Phase 30):** `Socordia.Base/Mixins/Collections.scs` bringt
+  `Collection<T>(items)` (`Count`, `IsEmpty`, `At`, `Put`, `First`, `Last`),
+  `Socordia.Base/Mixins/Iterator.scs` bringt `Iterator<T>(items)` (Cursor-Feld `__cursor`, Konstruktor
+  `new(values: T[])`, `Reset`, `HasNext`, `Next`). Beide arbeiten auf einem Array-Feld, dessen Name als
+  Compile-Time-Argument übergeben wird; der Zugriff läuft über einen lokalen Alias, weil `$items[index]` im
+  Mixin-Quelltext nicht geparst wurde. Tests: `CollectionMixinTests` (6 Tests) mit Fixture
+  `Fixtures/Mixins/collection-mixins.scs`; die Sprachdoku `learn/src/mixins.md` beschreibt beide. Offen bleiben
+  JSON, Datei-I/O und Assertions der Stufe.

@@ -19,19 +19,24 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
 
             foreach (var impl in node.Implementations)
             {
-                var t = Utils.GetTypeFromNode(impl, type);
+                // The declaration is the lookup node: the interface names are a property list, not children of the
+                // tree, so only through the declaration do the imports of the document reach them.
+                var t = Utils.GetTypeFromNode(impl, type, node);
 
-                if (t is null)
+                if (t is not TypeDefOrSpec resolved)
                 {
-                    impl.AddError($"The type '{impl}' was not found");
+                    // GetTypeFromNode reports a missing type itself. The Void placeholder it returns must not become
+                    // a base type below.
+                    continue;
                 }
-                else if (t.IsInterface)
+
+                if (resolved.IsInterface)
                 {
-                    type.Interfaces.Add(t);
+                    type.Interfaces.Add(resolved);
                 }
                 else if (!type.IsValueType && !type.IsInterface && !hasBaseType)
                 {
-                    type.SetBaseType((TypeDefOrSpec)t);
+                    type.SetBaseType(resolved);
                     hasBaseType = true;
                 }
                 else if (!type.IsValueType && !type.IsInterface)

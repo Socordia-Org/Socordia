@@ -27,9 +27,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <!-- Project Rule Definitions -->
-        <Content Include="**\*.xaml" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"/>
-        <None Include=".\core\**" Pack="true" PackagePath="core\"/>
+        <!-- The folder is Core, and Sdk.targets imports ..\Core\..., so the package path keeps that casing. -->
+        <None Include=".\Core\**" Pack="true" PackagePath="Core\"/>
         <None Include=".\Tasks\**" Pack="true" PackagePath="Tasks\"/>
         <None Include=".\Sdk\**" Pack="true" PackagePath="Sdk\"/>
         <None Include="bin\$(Configuration)\$(TargetFramework)\*.dll" Pack="true" PackagePath="Tasks\bin\"/>

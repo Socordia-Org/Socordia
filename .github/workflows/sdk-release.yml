@@ -1,0 +1,61 @@
+name: Release Socordia SDK
+
+on:
+  push:
+    tags:
+    - "sdk-v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+
+jobs:
+  sdk:
+    name: Socordia SDK
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Install .NET Core
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 11.0.x
+        include-prerelease: true
+
+    - name: Build SDK
+      run: dotnet build src/Socordia.Build.Tasks/Socordia.Sdk.csproj --configuration Release
+
+    - name: Pack SDK
+      run: dotnet pack src/Socordia.Build.Tasks/Socordia.Sdk.csproj --configuration Release --no-build --output artifacts/packages
+
+    - name: Self-hosting roundtrip (build Socordia.Base with the new SDK)
+      shell: bash
+      run: |
+        # The freshly packed SDK is consumed from the local feed, so the roundtrip does not depend on nuget.org
+        # having the new version yet.
+        dotnet nuget add source "$PWD/artifacts/packages" --name socordia-local
+        dotnet restore src/Socordia.Base/Socordia.Base.scsproj \
+          --source "$PWD/artifacts/packages" \
+          --source https://api.nuget.org/v3/index.json
+        dotnet build src/Socordia.Base/Socordia.Base.scsproj --configuration Release --no-restore
+
+    - name: Publish SDK package
+      shell: bash
+      env:
+        NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      run: |
+        for package in artifacts/packages/Socordia.Sdk.*.nupkg; do
+          case "$package" in
+            *.symbols.nupkg) continue ;;
+          esac
+
+          if [ -n "$NUGET_API_KEY" ]; then
+            dotnet nuget push "$package" \
+              --source https://api.nuget.org/v3/index.json \
+              --api-key "$NUGET_API_KEY" \
+              --skip-duplicate
+          else
+            echo "NUGET_API_KEY is not set; skipping the push of $package."
+          fi
+        done

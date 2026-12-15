@@ -4,6 +4,12 @@
 
     <Import Project="Socordia.CoreCompile.props"/>
 
+    <!-- An analyzer package carries its assembly under analyzers/socordia/, where SocordiaBuildTask picks it up and
+         ignores analyzers of other languages. The project only sets <IsAnalyzer>true</IsAnalyzer>. -->
+    <ItemGroup Condition="'$(IsAnalyzer)' == 'true'">
+        <None Include="$(TargetPath)" Pack="true" PackagePath="analyzers/socordia/"/>
+    </ItemGroup>
+
     <!--
         Gives every EmbeddedResource a ManifestResourceName, the same way the C# SDK does:
         RootNamespace.SubFolder.File, or the LogicalName when the project sets one.
