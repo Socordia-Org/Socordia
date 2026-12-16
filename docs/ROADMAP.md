@@ -172,10 +172,10 @@ Ziel: Die Sprache soll die Fähigkeiten von .NET vollständig abdecken. Erweiter
   `get`-/`set`-Properties siehe [bekannte Fehler](#bekannte-fehler-compiler).
 - Bitfield: Codegen und Laufzeitverhalten für die bereits geparste Deklaration.
 - Lambdas und Closures (`x => x + 1`, `Func<T>`, `Action`).
-- Nullable Referenztypen (`T?`, `?.`, `??`, `??=`) und **`notnull`-Durchsetzung**: `notnull` wird derzeit nur als
+- Nullable Referenztypen (`T?`) und **`notnull`-Durchsetzung**: `notnull` wird derzeit nur als
   `NullableAttribute`-Metadatum emittiert; Typargumente und Zuweisungen werden noch nicht gegen Nullbarkeit geprüft.
-  Geplant sind nullable Typangaben mit Flussanalyse, Null-Operatoren (`?.`, `??`, `??=`) und die Ablehnung nullable
-  Referenztypen als Typargument für `notnull`-Constraints.
+  Geplant sind nullable Typangaben mit Flussanalyse, Null-Operatoren (`!.`, `??`, `??=`) und die Ablehnung
+  von Nullable-Referenztypen als Typargument für `notnull`-Constraints. Siehe auch Phase 12.12.
 - Iteratoren (`yield return`, `yield break`).
 - Records und `with`-Ausdrücke; die bereits unterstützten Primärkonstruktoren dafür wiederverwenden.
 - `using`-Deklaration ohne Block für `IDisposable`.
@@ -581,6 +581,47 @@ später einen überprüfbaren Vertrag definieren, ohne fremden IL-Code im Compil
 Abnahme: gleiche Werte zur Lauf- und Compile-Zeit, Wiederverwendung einer Bedingung in Type Tags
 und `#static_assert`, Diagnose für nichtkonstante Argumente und verbotene Operationen.
 
+### 12.12 – Postfix-Unpack `?` und nullbedingter Zugriff `!.` (geplant)
+
+**`wert?` ist ein eigener, überladbarer Postfix-Operator.** Er bindet enger als binäre Operatoren und
+wertet seinen Operanden genau einmal aus. `maybe? + 1` bedeutet also `(maybe?) + 1`. Benutzertypen
+deklarieren `operator func unpacking(wert: Typ) -> U` nach dem vorhandenen Muster für Operatoren;
+die CLR-Zuordnung `op_Unpacking` bleibt bestehen. Fehlt eine passende Überladung, meldet der Compiler
+den Fehler am `?`. Im Typkontext bleibt `T?` die Nullable-Schreibweise.
+
+```sc
+let user = found_user?;      // Option<User> -> User
+let text = read_result?;     // Result<string> -> string
+```
+
+Für `Option<T>` und `Result<T>` liefert `?` im Erfolgsfall den enthaltenen Wert `T`. Der Operator
+ist kein boolescher Präsenztest und kehrt nicht implizit aus der umgebenden Funktion zurück.
+Empfehlung für leere Optionen und fehlgeschlagene Ergebnisse: explizit fehlschlagen, statt einen
+Standardwert zu liefern. Der genaue Exception-Vertrag bleibt mit den Bibliothekstypen abzustimmen.
+`Result<T>` hat heute ein boolesches `op_Unpacking`; der Wechsel zur Wert-Rückgabe ist eine
+Vertragsänderung. Vor der Freigabe klären, wie bestehende Aufrufer migrieren und wie Präsenz
+bzw. Erfolg künftig separat geprüft wird.
+
+**`empfänger!.Member` ist der nicht überladbare nullbedingte Zugriff**, entsprechend `?.` in C#.
+Er wertet den Empfänger einmal aus. Ist er `none`, werden der Memberzugriff und seine Aufrufargumente
+übersprungen, und das Ergebnis ist `none`. Andernfalls läuft der Zugriff normal. Bei Werttyp-
+Ergebnissen wird der Typ nullable. Eine ununterbrochene Zugriffskette wird ab dem Nulltreffer
+übersprungen; jeder weitere möglicherweise nullbare Empfänger braucht seinen eigenen `!.`-Zugriff.
+
+```sc
+let name = user!.Profile!.DisplayName ?? "Unbekannt";
+let length = user!.GetLabel(load_locale()).Length;
+```
+
+Im zweiten Beispiel wird `load_locale()` nur aufgerufen, wenn `user` vorhanden ist. `!.` ist
+ein eigenes Token, kein Präfix-`!` vor einem Punkt. `?.` ist in Socordia kein Nulloperator.
+Zunächst lesende Zugriffe und Methodenaufrufe unterstützen; nullbedingte Zuweisungen separat planen.
+
+**Abnahme:** Fixtures für Standard-Unpack und eine eigene Überladung, fehlende Überladung, den
+Unterschied zu `T?` sowie gemischte Zugriffe wie `(found_user?)!.Name`. Für `!.` mit Nebenwirkungen
+nachweisen, dass der Empfänger genau einmal und die Aufrufargumente bei `none` gar nicht ausgewertet
+werden. Das LSP bietet nach `!.` dieselben Member wie nach `.` am nicht-nullbaren Empfängertyp an.
+
 ## Phase 13 – Mixins (offene Erweiterungen)
 
 Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
@@ -813,7 +854,8 @@ Abhängigkeit: Phase 25/27 (API und Ladeinfrastruktur).
 
 Ziel: Laufzeitbausteine für neue Sprachfeatures und die Standardbibliothek.
 
-- `Result<T>`/`Sealed<T>` um Kombinatoren und `Option<T>` ergänzen; Fehler-/Null-Semantik mit Phase 12 abstimmen.
+- `Result<T>`/`Sealed<T>` um Kombinatoren und `Option<T>` ergänzen; den Unpack-Vertrag für `Result<T>` und
+  `Option<T>` nach Phase 12.12 festlegen.
 - Hilfstypen für `async`/`await` (Phase 9) und String-Interpolation. Span/Slice verwendet die .NET-Typen und
   deren Grenzprüfungen (Phase 12.1), keine eigenen Laufzeittypen.
 - Attribute/Templates konsolidieren, API-Doku und Tests.
