@@ -122,19 +122,70 @@ Abhängigkeit: keine harte. Die Phase ist unabhängig von den Unit-Regeln.
 
 ## Phase 8 – Type Tags (geplant, später)
 
-Ziel: Compile-Time-Prüfungen an Typen binden, z. B. `NonZero i32` oder `Positive f32`. Ein Wert, der die Bedingung verletzt, ist ein Typfehler.
+Ziel: Wertebedingungen direkt am Typ ausdrücken und zur Compile-Zeit prüfen. Die folgende Syntax ist geplant,
+noch nicht verfügbar.
 
-Standardmäßig sollen in der Basisbibliothek mehrere Tags verfügbar sein (z. B. `NonZero`, `Positive`, `NonNegative`).
+### Tags verwenden und kombinieren
 
-Entschieden:
-- Syntax: Tag als Präfix vor dem Typ (`NonZero i32`).
-- Prüfung nur bei Compile-Zeit-Werten. Laufzeitwerte werden nicht geprüft und bekommen keinen Prüfpunkt. Ein Compile-Zeit-Wert, der die Bedingung verletzt, ist ein Compilerfehler.
+Tag-Namen werden kleingeschrieben; mehrteilige Namen verwenden Unterstriche. Ein oder mehrere Tags stehen
+mit Leerzeichen vor demselben Basistyp. Das gilt für Variablen, Felder, Parameter und Rückgabewerte:
 
-- Zuweisbarkeit: Ein Tag-Typ ist dem Basistyp zuweisbar (`NonZero i32` → `i32`, eine sichere Verengung). Die Gegenrichtung (`i32` → `NonZero i32`) gilt nur für Compile-Zeit-Werte, die geprüft werden (`let x: NonZero i32 = 5;`). Ein Laufzeitwert ist ein Compilerfehler.
+```sc
+let retries: non_negative i32 = 3;
+let batch_size: positive even i32 = 8;
 
-Offen: keine.
+func default_scale() -> finite positive f32
+{
+    return 1.5;
+}
 
-Abhängigkeit: Phase 7 (Standardbibliothek), da die Tags dort ausgeliefert werden.
+func divide(value: i32, divisor: non_zero i32) -> i32
+{
+    return value / divisor;
+}
+```
+
+Alle angegebenen Bedingungen müssen gelten: `positive even i32` akzeptiert `8`, aber weder `3` noch `-2`.
+Die Reihenfolge ist egal (`positive even i32` und `even positive i32` sind derselbe Typ). Doppelte Tags
+wie `even even i32` sind nicht erlaubt.
+
+Ein bereits getaggter Wert kann an seinen Basistyp oder an denselben Basistyp mit weniger der vorhandenen Tags
+übergeben werden (`positive even i32` → `even i32` → `i32`). Einen fehlenden Tag darf ein Wert nur dazubekommen,
+wenn er zur Compile-Zeit bekannt ist und alle geforderten Bedingungen erfüllt. Deshalb ist `divide(12, 3)`
+zulässig, `divide(12, 0)` dagegen ein Compilerfehler. Ein ungetaggter Laufzeitwert ist ebenfalls nicht zulässig;
+es gibt keine implizite Laufzeitprüfung. Aus einem Tag werden keine weiteren Tags implizit abgeleitet.
+
+### Eigene Tags deklarieren
+
+Vorgeschlagene Form: `tag name(wert: Basistyp) where Bedingung;`. Die Deklaration benennt einen konkreten
+Basistyp; der Wertparameter gilt nur in der booleschen Bedingung.
+
+```sc
+tag port(value: i32) where value >= 1 && value <= 65535;
+
+let http_port: port i32 = 8080;
+let even_port: port even i32 = 8080;
+```
+
+### Standard-Tags in `Socordia.Base`
+
+| Tag | Zulässige Basistypen | Bedingung |
+| --- | --- | --- |
+| `non_zero` | Ganzzahlen, `decimal`, `f32`, `f64` | Nicht null, auch nicht `-0.0`; kein `NaN` |
+| `positive` | Ganzzahlen, `decimal`, `f32`, `f64` | Größer als null |
+| `non_negative` | Vorzeichenbehaftete Ganzzahlen, `decimal`, `f32`, `f64` | Größer oder gleich null |
+| `negative` | Vorzeichenbehaftete Ganzzahlen, `decimal`, `f32`, `f64` | Kleiner als null |
+| `non_positive` | Vorzeichenbehaftete Ganzzahlen, `decimal`, `f32`, `f64` | Kleiner oder gleich null |
+| `even` | Ganzzahlen | Ohne Rest durch zwei teilbar |
+| `odd` | Ganzzahlen | Nicht ohne Rest durch zwei teilbar |
+| `finite` | `f32`, `f64` | Weder `NaN` noch positive oder negative Unendlichkeit |
+| `non_empty` | `string` | Enthält mindestens ein Zeichen; Leerzeichen zählen mit |
+
+Vorzeichenbedingungen allein schließen Unendlichkeit nicht aus. `finite positive f32` fordert beides:
+einen endlichen und einen positiven Wert.
+
+Offen bleibt die Schreibweise für Tags an Arrays: `non_zero i32[]` könnte entweder den Elementtyp oder das
+Array selbst meinen. Der Entwurf legt diese Form deshalb noch nicht fest.
 
 ## Phase 10 – Pattern Matching (geplant, später)
 
