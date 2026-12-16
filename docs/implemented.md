@@ -1119,3 +1119,24 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - **Assembly-Name und Version:** Der Name kommt aus `RootNamespace`, die Version aus `$(Version)` (`ToFullVersion`). Beides war bereits umgesetzt und ist hier nur bestätigt.
 - **`InformationalVersion` bleibt unbeschrieben:** Kein Verbraucher im Compiler oder in den Tests liest es. Wird es gebraucht, kommt es als eigener Schritt dazu.
 - **Tests:** `BuildTaskTests.FrameworkName_FromMoniker_WritesTheRuntimeName` (Theory mit net11.0, net8.0, leer, netstandard2.0) und `BuildTaskTests.TargetFramework_FromProject_IsWrittenToTheAssembly` (liest das Attribut aus der erzeugten DLL).
+
+## XML-Dokumentation erzeugen (Phase 19)
+
+Ziel: `DocComment` als `.xml`-Datei neben der Assembly ausgeben, wie in C#.
+
+- Option `--documentation` in `DriverSettings`; MSBuild-Eigenschaft `GenerateDocumentationFile` in `Socordia.CoreCompile.props/targets` und im Task durchreichen.
+- `DocComment` (wird in `Parser.ParsePoints.cs` am `Declaration` gespeichert) für Typen, Member und Parameter in ein XML-Dokument schreiben; eigener Stage oder Erweiterung von `SaveModuleStage`.
+- Namen/IDs nach MSBuild-Konvention (Member-ID) bilden; Tests prüfen erzeugte XML.
+- Mit LSP-Hover (`LSP/Core/DocComments.cs`) abgleichen.
+
+Abhängigkeit: keine.
+
+
+- **Option und Stage:** `--documentation` in `DriverSettings`; `DocumentationStage` schreibt nach dem Speichern der Assembly nur bei Erfolg eine `.xml`-Datei neben der DLL.
+- **Member-IDs:** `T:` für Typen, `M:` für freie Funktionen und Methoden in Klassen (`M:Ns.Box.Get()`). Primitive Parameter stehen mit ihrem .NET-Namen (`System.Int32`) wie beim C#-Compiler.
+- **Summary und Parameter:** `<summary>` und `<param name="…">` werden unter der Member-ID geschrieben.
+- **Parser:** Doku-Kommentare an Typmitgliedern werden angenommen (`TypeMemberParser`).
+- **MSBuild:** `GenerateDocumentationFile` läuft über `Socordia.CoreCompile.targets` in den Task; `CopySocordiaDocumentationFile` kopiert die Datei neben die Assembly.
+- **LSP-Abgleich:** Hover und XML lesen beide aus `DocCommentOrDefault`. Die Summary stimmt überein; der Hover zeigt zusätzlich alle übrigen Tags.
+- **Tests:** `BuildTaskTests.Documentation_WithSwitch_WritesSummaryUnderMemberId` (Member-IDs, Summary, Param-Texte, Ausschluss undokumentierter Funktionen).
+- **Grenze:** Verschachtelte Typen werden nur auf einer Ebene dokumentiert (Typ und seine direkten Funktionen).

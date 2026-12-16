@@ -64,6 +64,17 @@ public sealed class DocumentationStage : IHandler<Driver, Driver>
         var member = document.CreateElement("member");
         member.SetAttribute("name", id);
         member.AppendChild(document.CreateElement("summary")).InnerText = summary;
+
+        // Each `param` of the comment is written under its name, as the C# compiler does.
+        var root = declaration.DocCommentOrDefault!.Document.DocumentElement!;
+        foreach (XmlElement param in root.SelectNodes("param")!.OfType<XmlElement>())
+        {
+            var paramElement = document.CreateElement("param");
+            paramElement.SetAttribute("name", param.GetAttribute("name"));
+            paramElement.InnerText = param.InnerText.Trim();
+            member.AppendChild(paramElement);
+        }
+
         members.AppendChild(member);
     }
 }

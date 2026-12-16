@@ -49,6 +49,10 @@ public class BuildTaskTests
         // Primitive parameters are written with their .NET names, and a class method under its class.
         var add = xml.SelectSingleNode($"//member[@name='M:{ns}.Add(System.Int32,System.Int32)']/summary");
         Assert.Equal("Adds the two values.", add?.InnerText);
+        var paramA = xml.SelectSingleNode($"//member[@name='M:{ns}.Add(System.Int32,System.Int32)']/param[@name='a']");
+        Assert.Equal("The first value.", paramA?.InnerText);
+        var paramB = xml.SelectSingleNode($"//member[@name='M:{ns}.Add(System.Int32,System.Int32)']/param[@name='b']");
+        Assert.Equal("The second value.", paramB?.InnerText);
         var get = xml.SelectSingleNode($"//member[@name='M:{ns}.Box.Get()']/summary");
         Assert.Equal("Returns the stored value.", get?.InnerText);
         Assert.Null(xml.SelectSingleNode($"//member[contains(@name,'Helper')]"));

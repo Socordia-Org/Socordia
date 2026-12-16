@@ -289,17 +289,6 @@ Ziel: Einzelne Meldungen lokal abschalten, ohne projektweites `NoWarn`.
 
 Abhängigkeit: Phase 17 (gemeinsame Diagnose-Pipeline).
 
-## Phase 19 – XML-Dokumentation erzeugen (geplant)
-
-Ziel: `DocComment` als `.xml`-Datei neben der Assembly ausgeben, wie in C#.
-
-- Option `--documentation` in `DriverSettings`; MSBuild-Eigenschaft `GenerateDocumentationFile` in `Socordia.CoreCompile.props/targets` und im Task durchreichen.
-- `DocComment` (wird in `Parser.ParsePoints.cs` am `Declaration` gespeichert) für Typen, Member und Parameter in ein XML-Dokument schreiben; eigener Stage oder Erweiterung von `SaveModuleStage`.
-- Namen/IDs nach MSBuild-Konvention (Member-ID) bilden; Tests prüfen erzeugte XML.
-- Mit LSP-Hover (`LSP/Core/DocComments.cs`) abgleichen.
-
-Abhängigkeit: keine.
-
 ## Phase 21 – Multi-Targeting und Referenz-Assemblies (geplant)
 
 Ziel: `TargetFrameworks` und echte Reference-Assemblies unterstützen.

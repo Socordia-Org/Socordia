@@ -1,4 +1,6 @@
 /// <summary>Adds the two values.</summary>
+/// <param name="a">The first value.</param>
+/// <param name="b">The second value.</param>
 func Add(a: i32, b: i32) -> i32 {
     return a + b;
 }
