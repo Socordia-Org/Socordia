@@ -381,10 +381,13 @@ Abhängigkeit: keine.
 
 Ziel: Einzelne Meldungen lokal abschalten, ohne projektweites `NoWarn`.
 
-- Syntax festlegen: `#pragma warning disable/restore` oder Annotation `@Suppress("SOC…")`; Kollision mit `#` (Makro-Aufruf) beachten, daher ggf. Annotation wählen.
-- Parser/AST für die Unterdrückung; wirksame IDs und Gültigkeitsbereich (Datei, Block, Deklaration) festlegen.
+- **Syntax:** `@Supress("SOC900")` als Annotation an der betroffenen Deklaration. Das Stringliteral bezeichnet eine
+  Diagnose-ID; kein `#pragma`. Datei- und Blockunterdrückung sind nicht Teil dieses Entwurfs.
+- Bestehenden Parser und AST für Annotationen verwenden. IDs prüfen und die Unterdrückung auf Diagnosen
+  innerhalb der annotierten Deklaration beschränken.
 - Anwendung in `PrintErrorsStage` und im LSP (`DiagnosticsFilter`), dabei bleiben `.editorconfig`-Severities führend.
-- Tests: unterdrückte Diagnose verschwindet, nicht unterdrückte bleibt, Makrosyntax bleibt unberührt.
+- Tests: Die angegebene Diagnose verschwindet innerhalb der Deklaration, bleibt außerhalb sichtbar, und andere
+  Diagnose-IDs sind nicht betroffen. Build und LSP verhalten sich gleich.
 
 Abhängigkeit: Phase 17 (gemeinsame Diagnose-Pipeline).
 
