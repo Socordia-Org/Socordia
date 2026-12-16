@@ -4,6 +4,7 @@ public enum Modifier
 {
     Public,
     Private,
+    Async,
     Internal,
     Protected,
     Static,

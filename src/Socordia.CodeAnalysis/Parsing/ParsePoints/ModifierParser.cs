@@ -9,6 +9,7 @@ public sealed class ModifierParser
         new Dictionary<TokenType, Modifier>
         {
             { TokenType.Static, Modifier.Static },
+            { TokenType.Async, Modifier.Async },
             { TokenType.Public, Modifier.Public },
             { TokenType.Protected, Modifier.Protected },
             { TokenType.Private, Modifier.Private },

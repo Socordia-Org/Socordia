@@ -18,6 +18,8 @@ widersprüchlich.
 
 ## C#-Stil
 
+- **Jede Klasse in eine eigene Datei.** Jede Klasse und jeder eigene Typ (auch `record`, `struct`, `enum`)
+  bekommt eine eigene `.cs`-Datei mit passendem Namen; keine Sammeldateien mit mehreren Typen.
 - **Immer Collection-Expressions statt `ToArray()`.** `x.ToArray()` wird zu `[.. x]`, `seq.Select(f).ToArray()`
   zu `[.. seq.Select(f)]`. Gilt auch für `ToList()` und `new T[] { ... }`.
   - Fehlt der Zieltyp (`var`), den Typ hinschreiben: `Value[] args = [.. ...];`.

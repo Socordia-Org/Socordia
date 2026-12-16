@@ -40,7 +40,12 @@ public static partial class Utils
     {
         var resolvedType = GetTypeFromNodeImpl(node, containingType, lookupNode, null, methodParams);
 
-        if (resolvedType == null && !node.Errors.Any())
+        // A unit name that is not declared has no type to fall back to, so it is reported as the unit it was written as.
+        if (resolvedType == null && node is UnitTypeName unknownUnit && !unknownUnit.Errors.Any())
+        {
+            unknownUnit.AddError($"Unit '{unknownUnit.WrittenUnit}' is not defined");
+        }
+        else if (resolvedType == null && !node.Errors.Any())
         {
             var displayName = node is GenericTypeName generic
                 ? $"{generic.QualifiedName}<{string.Join(", ", generic.GenericArguments)}>"
@@ -124,6 +129,9 @@ public static partial class Utils
                            ?? FindUnitGroup(containingType.Module, lookupNode, unitTypeName.WrittenUnit);
             if (unitType == null)
             {
+                // Without an error here a typo such as `unit kmm` would produce no diagnostic at all.
+                if (!unitTypeName.Errors.Any())
+                    unitTypeName.AddError($"Unit '{unitTypeName.WrittenUnit}' is not defined");
                 return null;
             }
 
@@ -1364,8 +1372,13 @@ public static partial class Utils
         {
             // `unit cm*cm` is the composite type the collector declared as `Cm2`; `unit kW` is the prefixed type the
             // prefix pass built as `KiloWatt`.
-            return FindUnitType(module, unitTypeName, unitTypeName.Unit.Name, unitTypeName.WrittenUnit)
-                   ?? throw new Exception($"cannot get type {node} from node");
+            if (FindUnitType(module, unitTypeName, unitTypeName.Unit.Name, unitTypeName.WrittenUnit) is { } unitType)
+                return unitType;
+
+            // Without an error here a typo such as `unit kmm` would surface only as an IR verification failure.
+            if (!unitTypeName.Errors.Any())
+                unitTypeName.AddError($"Unit '{unitTypeName.WrittenUnit}' is not defined");
+            throw new Exception($"Unit '{unitTypeName.WrittenUnit}' is not defined");
         }
 
         if (node is QualifiedTypeName qname)
@@ -1425,6 +1438,8 @@ public static partial class Utils
                 Modifier.Abstract => TypeAttributes.Abstract,
                 Modifier.Internal => TypeAttributes.NotPublic,
                 Modifier.Public => TypeAttributes.Public,
+                // Validated on functions; on a type it is reported by the language feature stage.
+                Modifier.Async => 0,
                 _ => throw new NotImplementedException()
             };
         }

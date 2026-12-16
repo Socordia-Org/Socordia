@@ -1111,3 +1111,64 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - **`#unroll(name, range) { ... }`:** Fügt den Block für jeden Wert des Bereichs oder der Literalliste ein und ersetzt im Block jeden Identifier `name` durch den jeweiligen Wert. Unterstützt `1..3` (inklusive), `1..<3` (exklusiv), absteigende Bereiche (`3..1`) und Listen (`[10, 20]`); String-Literale und Membernamen nach `.`/`::` bleiben unverändert. Nicht-konstante Grenzen melden einen Fehler.
 - **Completion:** `MacroExpander.BuiltinMacroNames` wird in `MacroCompletion` angeboten; nach `#` erscheinen auch die eingebauten Makros.
 - **Tests:** `TestProject1.MacroCallTests.SystemMacro_ConcatId_*`, `SystemMacro_GenerateId_ProducesDistinctIdentifiers`, `SystemMacro_Unroll_*`; `LSP.Tests.MacroCompletionTests.AfterHash_OffersBuiltInMacros`.
+
+## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (aus ROADMAP.md)
+
+- **Syntax:** `async func Name(...): Task`, `Task<T>`, `ValueTask` oder `ValueTask<T>` markiert eine
+  Runtime-Async-Methode. `await <Ausdruck>` ist ein Präfix-Ausdruck (auch als Ausdruck-Statement) und bindet enger
+  als binäre Operatoren. In einer `async`-Funktion liefert `return` den Ergebniswert von `Task<T>`/`ValueTask<T>` bzw.
+  keinen Wert bei `Task`/`ValueTask`; `return;` wird unterstützt.
+- **Umsetzung:** `Modifier.Async`/`TokenType.Async`/`TokenType.Await` und `AwaitExpression` im Parser/AST.
+  `RuntimeAsync` setzt `MethodImplAttributes.Async` (`0x2000`), prüft die Rückgabetypen und erzeugt Aufrufe an
+  `System.Runtime.CompilerServices.AsyncHelpers.Await` (`Task`/`ValueTask` bzw. die generische Überladung).
+  `ReturnStatementListener`, `IfStatementListener`, `ThrowStatementListener` und `CompileFunctionsStage` verwenden
+  für den logischen Rückgabewert den Ergebnistyp der Task/ValueTask-Signatur. Da Cilica den IR-Verifier gegen die
+  deklarierte Signatur prüft, wird für die IL-Erzeugung vorübergehend der logische Rückgabetyp gesetzt und danach die
+  Metadaten-Signatur wiederhergestellt.
+- **Nebenfix:** `ReturnStatementListener` behandelt ein nacktes `return;` (`EmptyNode`) als wertloses `none`, statt in
+  `Utils.CreateValue` mit `NotImplementedException` abzubrechen. Das war für `Task`/`ValueTask`-Funktionen mit
+  vorzeitigem Rückgabewert nötig.
+- **Diagnosen:** Der Compiler meldet eigene Fehler für `async` ohne Körper (abstract/extern), für `return <Wert>` in
+  `Task`/`ValueTask`-Funktionen und für `return;`/`return none;` in `Task<T>`/`ValueTask<T>`-Funktionen, statt an
+  Cilicas IR-Verifier zu scheitern. Zusätzlich warnt der Built-in-Analyzer `SOC024` vor `async`-Funktionen ohne
+  `await` (siehe unten).
+- **Tests:** `CompilerCompatibility.Tests.AsyncAwaitTests` (Ausführung aller vier Rückgabetypen auf .NET 11, gesetztes
+  `MethodImplAttributes.Async`, Suspension über `Task::Delay`, Ziel-Framework-Fehler unter `net10.0`, ungültiger
+  TFM-Name, `await` außerhalb von `async`, ungültiger async-Rückgabetyp, `await` auf Nicht-Task, Rückgabewert in
+  `Task`, fehlender Rückgabewert in `Task<T>`, `async` ohne Körper, `async` auf Nicht-Funktion); Fixture
+  `Fixtures/Features/async-await.scs` und Fehlerfixtures `Fixtures/Errors/async-target-framework.scs`,
+  `async-invalid-return.scs`, `await-outside-async.scs`, `await-non-task.scs`, `async-task-return-value.scs`,
+  `async-task-result-no-value.scs`, `async-without-body.scs`, `async-modifier-non-function.scs`. `BuildTaskTests` prüft
+  die TFM-Durchreichung und das Feature-Gate über MSBuild.
+- **Grenzen:** `async` ist nur auf Funktionen erlaubt; die Rückgabe muss `Task`, `Task<T>`, `ValueTask` oder
+  `ValueTask<T>` sein. Das Feature setzt ein Zielframework ab `net11.0` voraus; die Laufzeit muss die .NET-11-
+  Runtime-Async-API (`AsyncHelpers`) bereitstellen.
+
+## SOC024 – Async-Funktion ohne await (Teil von Phase 26)
+
+- **Diagnose:** `SOC024` warnt (Default `warning`, Kategorie `Usage`) bei einer `async`-Funktion mit Körper, die kein
+  `await` enthält: `Async function '<Name>' does not await; remove 'async' or await a task.` Funktionen ohne Körper
+  (`abstract`/`extern`) überlässt die Regel dem Compiler-Fehler aus Phase 9.
+- **Umsetzung:** `AsyncWithoutAwaitAnalyzer` in `src/Socordia.Analyzers.BuiltIn/Diagnostics/`, registriert in
+  `BuiltIn.cs`; der Schweregrad ist über `socordia_diagnostic.SOC024.severity` in `.editorconfig` steuerbar. Der
+  Eintrag steht in `VSCode-Extension/Source/docs/example.editorconfig`.
+- **Tests:** `CompilerCompatibility.Tests.AnalyzerRunnerTests` (Warnung im Build, kein Fund bei `await`),
+  `LSP.Tests.AsyncRulesTests` (Fund, kein Fund bei `await`, Registrierung im `AnalyzerRegistry`);
+  `EditorConfigSeverityTests` prüft den Default in der Beispiel-`.editorconfig`.
+
+## Sprachfeatures mit Mindest-Target-Framework (Phase 20)
+
+- **Modell:** `TargetFrameworkVersion` parst Moniker wie `net11.0` und `.NETCoreApp,Version=v11.0`. `LanguageFeatures`
+  ist die zentrale Liste der Features mit Mindestversion; aktuell `AsyncAwait` mit Minimum `net11.0`.
+  `LanguageFeatureStage` prüft die kompilierte Zielversion gegen die deklarierten Features und meldet z. B.
+  `async/await requires target framework net11.0 or later (current target framework: net10.0).`
+- **Konfiguration:** CLI-Option `--target-framework` (Default `net11.0`) und die MSBuild-Eigenschaft
+  `$(TargetFramework)` werden über `DriverSettings`/`SocordiaBuildTask` an den Compiler gereicht. Die Assembly-Metadaten
+  (`TargetFrameworkAttribute`) verwenden dieselbe Version. Normale Sprache bleibt für ältere Ziele wie `net10.0`
+  kompilierbar; nur Features mit höherem Minimum werden abgelehnt.
+- **Neues Feature mit Minimum:** Eintrag in `LanguageFeatures` (Name + `TargetFrameworkVersion`), Prüfung in
+  `LanguageFeatureStage` an der passenden AST-Stelle und ein `BuildTaskTests`-Fall, der das Fehlen unterhalb und das
+  Funktionieren ab der Mindestversion belegt.
+- **Tests:** `BuildTaskTests.TargetFramework_Net10_AllowsNormalCode_AndWritesMetadata`,
+  `TargetFramework_Net10_RejectsAsyncAwait`, `TargetFramework_Net11_CompilesAsyncAwait_AndWritesMetadata` sowie
+  `AsyncAwaitTests`.

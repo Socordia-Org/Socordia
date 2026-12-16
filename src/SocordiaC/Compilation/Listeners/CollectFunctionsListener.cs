@@ -178,6 +178,8 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
                 Modifier.Internal => MethodAttributes.Assembly,
                 Modifier.Public => MethodAttributes.Public,
                 Modifier.Operator => MethodAttributes.Public | MethodAttributes.Static,
+                // `async` is a method implementation flag, applied when the method body is compiled.
+                Modifier.Async => 0,
                 _ => throw new NotImplementedException()
             };
         }

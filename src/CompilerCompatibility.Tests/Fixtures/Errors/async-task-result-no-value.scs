@@ -1,0 +1,6 @@
+async func answer(): System.Threading.Tasks.Task<i32> {
+    return;
+}
+
+func main() {
+}

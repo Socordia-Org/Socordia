@@ -21,6 +21,7 @@ public class Driver
 
     public required KnownAttributes KnownAttributes { get; set; }
     public required KnownTypes KnownTypes { get; set; }
+    public TargetFrameworkVersion TargetFramework { get; private init; } = TargetFrameworkVersion.Default;
 
     private Dictionary<string, TypeDef> _functionTypes { get; } = new();
 
@@ -95,6 +96,7 @@ public class Driver
         Utils.ClearGenericConstraintChecks();
 
         var version = ToFullVersion(settings.Version);
+        var targetFramework = TargetFrameworkVersion.ParseOrDefault(settings.TargetFramework);
         Utils.RootNamespace = settings.RootNamespace ?? string.Empty;
         var module = moduleResolver.Create(settings.RootNamespace, version);
         // The emitted assembly otherwise has an empty name, which the runtime rejects.
@@ -103,7 +105,7 @@ public class Driver
         {
             Version = version
         };
-        SetAttributes(module, moduleResolver, settings);
+        SetAttributes(module, moduleResolver, targetFramework);
 
         // Resources given on the command line are embedded under their file name, as `/resource:file` does.
         foreach (var resource in settings.EmbeddedResources ?? [])
@@ -123,16 +125,17 @@ public class Driver
             Optimizer = optimizer,
             KnownAttributes = new KnownAttributes(moduleResolver),
             KnownTypes = new KnownTypes(moduleResolver),
-            ModuleResolver = moduleResolver
+            ModuleResolver = moduleResolver,
+            TargetFramework = targetFramework
         };
     }
 
-    private static void SetAttributes(ModuleDef module, ModuleResolver moduleResolver, DriverSettings settings)
+    private static void SetAttributes(ModuleDef module, ModuleResolver moduleResolver, TargetFrameworkVersion targetFramework)
     {
-        var targetFramework = new CustomAttrib(moduleResolver.Import(typeof(TargetFrameworkAttribute))
-            .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [".NETCoreApp,Version=v9.0"]);
+        var attribute = new CustomAttrib(moduleResolver.Import(typeof(TargetFrameworkAttribute))
+            .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [targetFramework.ToAttributeValue()]);
 
-        module.GetCustomAttribs(true).Add(targetFramework);
+        module.GetCustomAttribs(true).Add(attribute);
     }
 
     // Stores the macro source in the module, so a program that references this assembly can use its macros.
@@ -190,6 +193,7 @@ public class Driver
                 // interface parameter already sees the interface. Attaching them only sets the list and the method
                 // attributes, which needs no body.
                 cfg.Add<ImplementInterfacesStage>();
+                cfg.Add<LanguageFeatureStage>();
                 cfg.Add<CompileFunctionsStage>();
                 cfg.Add<ValidateEntryPointStage>();
                 cfg.Add<ApplyRulesStage>();

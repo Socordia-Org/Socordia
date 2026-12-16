@@ -484,6 +484,7 @@ public partial class Utils
                 : CreateLiteral(literal.Value),
             DefaultLiteral def => CreateDefault(def, compilation, expected),
             CallExpression call => CreateCall(call, compilation, expected),
+            AwaitExpression awaitExpression => RuntimeAsync.CreateAwait(awaitExpression, compilation),
             TypeOfExpression typeOf => CreateTypeOf(typeOf, compilation),
             UnaryOperatorExpression unary => CreateUnary(unary, compilation),
             BinaryOperatorExpression binary => CreateBinary(binary, compilation, expected),

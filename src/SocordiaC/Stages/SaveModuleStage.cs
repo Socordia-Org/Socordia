@@ -1,4 +1,5 @@
 ﻿using Flo;
+using SocordiaC.Compilation;
 
 namespace SocordiaC.Stages;
 
@@ -11,6 +12,11 @@ public sealed class SaveModuleStage : IHandler<Driver, Driver>
         {
             context.AddMacroAttribute();
             context.Compilation.Module.Save(context.Settings.OutputPath, context.Settings.DebugSymbols);
+
+            if (context.Settings.DebugSymbols)
+            {
+                PortablePdbLocals.Extend(context, context.Settings.OutputPath);
+            }
         }
 
         return await next.Invoke(context);

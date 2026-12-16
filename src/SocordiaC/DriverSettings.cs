@@ -24,6 +24,10 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("no-default-imports", HelpText = "Do not import Socordia.Base, Socordia.Base.Units, Socordia.Base.Macros and Socordia.Base.Mixins.")]
     public bool NoDefaultImports { get; set; }
 
+    // The target framework of the output. Language features that need a newer runtime are rejected for older targets.
+    [CommandLine.Option("target-framework", Default = "net11.0", HelpText = "Target framework of the output, for example net11.0.")]
+    public string TargetFramework { get; set; } = "net11.0";
+
     // The kind of output, as MSBuild's OutputType: a library needs no entry point, every other project must declare a
     // free function `main`.
     [CommandLine.Option("output-type", Default = "Exe", HelpText = "Output type: Exe (requires a free function main) or Library.")]

@@ -60,7 +60,9 @@ public class CollectConversionMethodsListener : Listener<Driver, AstNode, RulesD
             builder.Emit(new ReturnInst(builder.CreateDefaultOf(method.ReturnType)));
         }
 
-        method.ILBody = ILGenerator.GenerateCode(method.Body);
+        var sequencePoints = DebugLocations.SequencePointsFor(context, method, sourceName, sourceText);
+        method.ILBody = ILGenerator.GenerateCode(method.Body, sequencePoints);
+        sequencePoints?.BuildAndReplace();
     }
 
     private static bool IsTerminated(BasicBlock block)

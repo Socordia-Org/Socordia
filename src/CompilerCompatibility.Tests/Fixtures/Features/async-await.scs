@@ -1,0 +1,30 @@
+async func fortyTwo(): System.Threading.Tasks.Task<i32> {
+    return 42;
+}
+
+async func addOne(value: i32): System.Threading.Tasks.Task<i32> {
+    let result = await fortyTwo();
+    return result + value;
+}
+
+async func waitAndReturn(value: i32): System.Threading.Tasks.Task<i32> {
+    await System.Threading.Tasks.Task::Delay(1);
+    return value;
+}
+
+async func waitOnly(): System.Threading.Tasks.Task {
+    await System.Threading.Tasks.Task::Delay(1);
+    return;
+}
+
+async func valueTaskOnly(): System.Threading.Tasks.ValueTask {
+    await System.Threading.Tasks.Task::Delay(1);
+    return;
+}
+
+async func valueTaskResult(): System.Threading.Tasks.ValueTask<i32> {
+    return 7;
+}
+
+func main() {
+}

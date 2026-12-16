@@ -183,6 +183,15 @@ public class FeatureTests
         Assert.Contains("without a conversion rule", ex.Message);
     }
 
+    // A unit name that is not declared is reported at the unit, so a typo does not compile silently.
+    [Fact]
+    public void UndefinedUnit_Typo_IsCompilerError()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unit-undefined-typo.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("Unit 'kmm' is not defined", ex.Message);
+    }
+
     // A unit declared in a referenced library must be usable from a consumer that references it.
     [Fact]
     public void ReferencedLibraryUnit_IsUsableFromConsumer()

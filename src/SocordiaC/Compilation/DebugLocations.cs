@@ -1,5 +1,5 @@
 using Cilica.AsmIO;
-
+using Cilica.CodeGen.Cil;
 using Socordia.CodeAnalysis.AST;
 using SocordiaC.Compilation;
 
@@ -21,6 +21,23 @@ public static class DebugLocations
         var (endLine, endColumn) = LineAndColumn(text, span.End);
 
         return new DebugSourceLocation(DocumentFor(fileName), startLine, endLine, startColumn, endColumn);
+    }
+
+    // Cilica's SequencePointBuilder reads the method's original document from the method's debug symbols. A newly
+    // compiled method has none yet, so it falls back to an empty document and every sequence point without an
+    // explicit document change ends up in that empty document. Giving the method its document before generating
+    // code keeps the points in the source file.
+    public static SequencePointBuilder? SequencePointsFor(Driver driver, MethodDef method, string sourceName,
+        string sourceText)
+    {
+        if (!driver.Settings.DebugSymbols || sourceText.Length == 0 || sourceName.Length == 0)
+            return null;
+
+        var document = DocumentFor(sourceName);
+        method.Module.GetDebugSymbols(create: true)?.SetMethodSymbols(method,
+            new MethodDebugSymbols { Document = document, SequencePoints = [] });
+
+        return new SequencePointBuilder(method);
     }
 
     private static DebugSourceDocument DocumentFor(string fileName)

@@ -132,25 +132,6 @@ Das Pixel, der Unit-Marker und die Gruppennamen in importierenden Modulen sind i
 
 - Die Regeln selbst hängen an Phase 6 und deren vier offenen Punkten.
 
-## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (geplant)
-
-Ziel: `async` und `await` in Socordia, abgebildet auf die Runtime-Async-Unterstützung von .NET 11.
-
-Belegt:
-- Cilica stellt `MethodDesc.IsRuntimeAsync` bereit. Die Runtime schreibt den async-Körper und die Rückgabekonvention um, und dieses Feld zeigt es an.
-
-Nicht belegt, vor der Umsetzung zu klären:
-- Wie ein Socordia-`async`-Körper auf die Runtime-Async-Konvention abgebildet wird. Die Bibliothek beschreibt nur das Feld, nicht den Ablauf.
-- Die Sprache hat heute keine async-Syntax. Es gibt weder Schlüsselwort noch Parser-Punkt.
-
-Schritte:
-1. Syntax festlegen: `async func` und `await <Ausdruck>`.
-2. Prüfen, ob `IsRuntimeAsync` für eine Methode mit Socordia-Körper gesetzt werden kann, mit einem Probe-Test gegen die Laufzeit.
-3. Parser, AST und Codegen für `await`.
-4. Fixture (Erfolgsfall) und Fehlerfälle (`await` außerhalb von `async`).
-
-Abhängigkeit: keine harte. Die Phase ist unabhängig von den Unit-Regeln.
-
 ## Phase 8 – Type Tags (geplant, später)
 
 Ziel: Compile-Time-Prüfungen an Typen binden, z. B. `NonZero i32` oder `Positive f32`. Ein Wert, der die Bedingung verletzt, ist ein Typfehler.
@@ -300,13 +281,17 @@ Ziel: `DocComment` als `.xml`-Datei neben der Assembly ausgeben, wie in C#.
 
 Abhängigkeit: keine.
 
-## Phase 20 – TargetFramework und Assembly-Metadaten (geplant)
+## Phase 20 – TargetFramework und Assembly-Metadaten (teilweise umgesetzt)
 
 Ziel: Das TFM kommt aus dem Projekt statt aus einer Konstante.
 
-- `Driver.SetAttributes` schreibt hart `TargetFrameworkAttribute(".NETCoreApp,Version=v9.0")`; Option `--target-framework` und MSBuild-Property `$(TargetFramework)` (`SocordiaBuildTask`/`Socordia.CoreCompile.targets`) durchreichen und die richtige `.NETCoreApp,Version=v…`-Zeichenkette bilden.
-- Weitere Metadaten prüfen: `AssemblyName`/`RootNamespace`, Assembly-Version aus `$(Version)`, `InformationalVersion`.
-- Test in `BuildTaskTests`: die erzeugte Assembly trägt das Projekt-TFM (`net11.0`).
+Umgesetzt:
+- [x] `Driver.SetAttributes` schreibt nicht mehr hart `TargetFrameworkAttribute(".NETCoreApp,Version=v9.0")`. Die Option `--target-framework` (Default `net11.0`) und die MSBuild-Property `$(TargetFramework)` (`SocordiaBuildTask`/`Socordia.CoreCompile.targets`) werden durchgereicht und bilden die `.NETCoreApp,Version=v…`-Zeichenkette.
+- [x] Sprachfeatures mit Mindest-TFM: `TargetFrameworkVersion`/`LanguageFeatures`/`LanguageFeatureStage` lehnen Features ab, deren Mindestversion über dem Zielframework liegt (`async`/`await` benötigt `net11.0`). Siehe [implemented.md](./implemented.md#sprachfeatures-mit-mindest-target-framework-phase-20).
+- [x] Test in `BuildTaskTests`: die erzeugte Assembly trägt das Projekt-TFM (`net10.0`/`net11.0`).
+
+Offen:
+- [ ] Weitere Metadaten prüfen: `AssemblyName`/`RootNamespace`, Assembly-Version aus `$(Version)`, `InformationalVersion`.
 
 Abhängigkeit: Phase 14 (Paket); Grundlage für Phase 21/22.
 
@@ -354,20 +339,30 @@ Abhängigkeit: Phase 17, 19, 20.
 
 ## Phase 25 – Semantisches Modell für Analyzer (geplant)
 
-Ziel: Analyzer können Typen und Symbole auflösen, nicht nur Text und AST.
+Ziel: Analyzer können Typen und Symbole auflösen, nicht nur Text und AST. Die Phase liefert das Modell und die ersten Regeln, die es zwingend brauchen.
 
-- `AnalysisContext` (`Socordia.Analyzers.Api/IDiagnosticAnalyzer.cs`) um Typauflösung und Symbolliste erweitern (Mitglieder, Felder, Signaturen, Unit-Typen).
+Semantisches Modell:
+- `AnalysisContext` (`Socordia.Analyzers.Api/IDiagnosticAnalyzer.cs`) um ein optionales semantisches Modell erweitern: Typauflösung (inklusive generischer Instanzen und Unit-Typen), Symbolliste (Typen, Funktionen, Felder, Properties, Parameter, lokale Variablen), Member-Zugriffe, Signaturen und Konstantenwerte.
 - Compiler und LSP versorgen das Modell aus derselben Quelle (`SocordiaC/Compilation/Utils*`, `KnownTypes` bzw. `LSP/Core/SymbolResolver.cs`).
-- API rückwärtskompatibel halten; Tests in `LSP.Tests`.
+- API rückwärtskompatibel halten: die neue Eigenschaft ist optional, bestehende Analyzer laufen unverändert weiter. Tests in `LSP.Tests` und `CompilerCompatibility.Tests`.
 - Einstiegspunkt für Phase 26 und 27.
 
-Abhängigkeit: keine.
+Analyzer, die das semantische Modell nutzen (in Phase 25 einplanen):
+- **Unbenutztes Feld / unbenutzter Typ:** Referenzen über Symbolauflösung statt über Namensgleichheit, auch über mehrere Dokumente eines Projekts.
+- **Konstante Bedingung:** `if`/`while`/`for` mit compilezeitlich konstanter Bedingung; benötigt den semantischen Konstantenwert und die Typauflösung.
+- **Unit-Mismatch:** Typen inklusive Unit-Typen auflösen und die Konvertierungsregeln gegen das semantische Modell prüfen.
+- **Fehlende `notnull`-Prüfung:** Nullable- und Vertragssemantik aus dem Modell auswerten (Abhängigkeit: Phase 12).
+- **Async/await-Semantik:** Typ des `await`-Operanden (`Task`/`ValueTask`) und Rückgabetyp von `async`-Funktionen auflösen, damit dieselben Diagnosen wie im Compiler auch als Analyzer im Editor erscheinen. Die rein syntaktische Regel `async` ohne `await` (`SOC024`) bleibt davon getrennt.
+
+Jede Regel bekommt eine ID in `Socordia.Analyzers.BuiltIn/BuiltIn.cs`, einen `.editorconfig`-Default samt Kategorie, einen passenden Code-Fix für Editor und Build und Tests. LSP-`BuiltIn`-Liste und Compiler (`AnalyzerRunner`) bleiben synchron.
+
+Abhängigkeit: keine; die `notnull`-Regel zusätzlich Phase 12.
 
 ## Phase 26 – Weitere Built-in-Analyzer (geplant)
 
 Ziel: Mehr Fehler früh im Build statt zur Laufzeit.
 
-- Regeln auf dem semantischen Modell: unbenutztes Feld/Typ, konstante Bedingung, Unit-Mismatch, „async ohne await“ (nach Phase 9), fehlende `notnull`-Prüfung (nach Phase 12).
+- Weitere Built-in-Analyzer ergänzend zu den semantikbasierten Regeln aus Phase 25; `async` ohne `await` ist als `SOC024` umgesetzt (siehe [implemented.md](./implemented.md)).
 - Jede Regel mit Code-Fix, der im Editor und Build wirkt; IDs in `Socordia.Analyzers.BuiltIn/BuiltIn.cs` eintragen.
 - `.editorconfig`-Kategorie/Severity und Tests je Regel; LSP-`BuiltIn`-Liste und Compiler (`AnalyzerRunner`) bleiben synchron.
 

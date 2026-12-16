@@ -20,6 +20,12 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
     {
         foreach (var (node, def) in Mappings.Functions)
         {
+            if (node.HasModifier(Modifier.Async) && node.Body is not null
+                && RuntimeAsync.TryGetResultType(def.ReturnType, out _))
+            {
+                def.ImplAttribs |= RuntimeAsync.AsyncMethodImpl;
+            }
+
             // A signature without a body (an abstract member, or an extern function) has no IL to compile.
             if (node.Body is null)
                 continue;
@@ -66,19 +72,26 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             EmitParameterNullChecks(builder, node, context);
             
             var (sourceName, sourceText) = DebugLocations.SourceOf(context, node);
-            var bodyCompilation = new BodyCompilation(context, def, builder, scope) { SourceName = sourceName, SourceText = sourceText };
+            var bodyCompilation = new BodyCompilation(context, def, builder, scope)
+            {
+                SourceName = sourceName,
+                SourceText = sourceText,
+                IsExpressionBody = node.IsExpressionBody
+            };
 
             if (def.IsConstructor)
             {
                 EmitBaseConstructorCall(def, bodyCompilation);
             }
 
+            var effectiveReturnType = RuntimeAsync.EffectiveReturnType(def);
+
             if (!node.Body.HasChildren)
             {
                 // A body-less function must still return a value matching its signature.
-                builder.Emit(def.ReturnType == PrimType.Void
+                builder.Emit(effectiveReturnType == PrimType.Void
                     ? new ReturnInst()
-                    : new ReturnInst(builder.CreateDefaultOf(def.ReturnType)));
+                    : new ReturnInst(builder.CreateDefaultOf(effectiveReturnType)));
             }
             else
             {
@@ -95,20 +108,50 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                     }
                 }
 
-                if (node.IsExpressionBody && def.ReturnType == PrimType.Void)
+                if (node.IsExpressionBody && effectiveReturnType == PrimType.Void)
                 {
-                    var ret = (ReturnInst)bodyCompilation.Method.Body!.EntryBlock.First;
-                    ret.ReplaceWith(ret.Value!);
+                    if (bodyCompilation.Method.Body!.EntryBlock.First is ReturnInst { Value: not null } ret)
+                    {
+                        ret.ReplaceWith(ret.Value);
+                    }
                 }
 
                 // Only close the block if the body did not already end it (for example with a throw or return).
-                if (def.ReturnType == PrimType.Void && !IsTerminated(builder.Block))
+                if (effectiveReturnType == PrimType.Void && !IsTerminated(builder.Block))
                 {
                     builder.Emit(new ReturnInst());
                 }
             }
 
-            def.ILBody = ILGenerator.GenerateCode(def.Body);
+            // The sequence point builder turns each instruction's debug location into a sequence point and
+            // attaches the method's debug symbols. Without it the locations are dropped and no PDB is written.
+            var sequencePoints = DebugLocations.SequencePointsFor(context, def, sourceName, sourceText);
+
+            // Cilica verifies the IR against the method's declared return type. Runtime-async methods return
+            // Task/ValueTask in metadata, while their IL `ret` carries the awaited result (or nothing). Verify and
+            // emit with the logical return type, then restore the metadata signature before the module is saved.
+            var declaredReturn = def.ReturnParam.Sig;
+            TypeDesc awaitedResult = PrimType.Void;
+            var useLogicalReturn = RuntimeAsync.IsRuntimeAsync(def)
+                                   && RuntimeAsync.TryGetResultType(def.ReturnType, out awaitedResult);
+            if (useLogicalReturn)
+            {
+                def.ReturnParam.Sig = new TypeSig(awaitedResult);
+            }
+
+            try
+            {
+                def.ILBody = ILGenerator.GenerateCode(def.Body, sequencePoints);
+            }
+            finally
+            {
+                if (useLogicalReturn)
+                {
+                    def.ReturnParam.Sig = declaredReturn;
+                }
+            }
+
+            sequencePoints?.BuildAndReplace();
         }
 
         EmitGlobalInitializers(context);

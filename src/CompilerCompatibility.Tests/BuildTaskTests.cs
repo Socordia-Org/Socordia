@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -133,6 +135,54 @@ public class BuildTaskTests
         {
             File.Delete(resource);
         }
+    }
+
+    // The project's TargetFramework reaches the compiler: normal code can target net10.0 and the assembly carries
+    // that framework in its metadata instead of a hard-coded value.
+    [Fact]
+    public void TargetFramework_Net10_AllowsNormalCode_AndWritesMetadata()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("hello.scs", engine);
+        task.TargetFramework = "net10.0";
+        task.RootNamespace = $"TfmOut{Guid.NewGuid():N}";
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+
+        var attribute = Assembly.LoadFrom(task.OutputPath).GetCustomAttribute<TargetFrameworkAttribute>();
+        Assert.NotNull(attribute);
+        Assert.Equal(".NETCoreApp,Version=v10.0", attribute.FrameworkName);
+    }
+
+    // Language features with a minimum target framework are rejected by the build task when the project targets less.
+    [Fact]
+    public void TargetFramework_Net10_RejectsAsyncAwait()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("Features/async-await.scs", engine);
+        task.TargetFramework = "net10.0";
+        task.OutputType = "Library";
+
+        Assert.False(task.Execute());
+        Assert.Contains("async/await requires target framework net11.0 or later", engine.LastError);
+    }
+
+    [Fact]
+    public void TargetFramework_Net11_CompilesAsyncAwait_AndWritesMetadata()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("Features/async-await.scs", engine);
+        task.TargetFramework = "net11.0";
+        task.OutputType = "Library";
+        task.RootNamespace = $"TfmAsyncOut{Guid.NewGuid():N}";
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+
+        var attribute = Assembly.LoadFrom(task.OutputPath).GetCustomAttribute<TargetFrameworkAttribute>();
+        Assert.NotNull(attribute);
+        Assert.Equal(".NETCoreApp,Version=v11.0", attribute.FrameworkName);
     }
 
     [Fact]

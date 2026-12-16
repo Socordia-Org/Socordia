@@ -15,12 +15,17 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     public string SourceName { get; init; } = string.Empty;
     public string SourceText { get; init; } = string.Empty;
 
+    // An expression-bodied function returns its single expression. For a `none` return type that expression is evaluated
+    // for its effect, as in a statement, rather than being rejected as a returned value.
+    public bool IsExpressionBody { get; init; }
+
     public static readonly CompositeListener<BodyCompilation, AstNode> Listener =
         CompositeListener<BodyCompilation, AstNode>.Build()
             .With(new VariableDeclarationListener())
             .With(new DeconstructionListener())
             .With(new BlockStatementListener())
             .With(new CallExpressionListener(true))
+            .With(new AwaitExpressionListener())
             .With(new TypedMacroListener())
             .With(new BinaryOperatorListener())
             .With(new ContinueListener())
