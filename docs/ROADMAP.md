@@ -444,6 +444,143 @@ kann die beschriebene Berechnung stattfinden.
   nachweisen, dass `IQueryable<T>` einen Tree erhält und sich nicht unbemerkt lokal auswertet.
   Im LSP Lambda-Parameter aus dem erwarteten Delegate-Typ ableiten.
 
+### 12.6 – Nominale Werttypen mit `newtype` (geplant)
+
+```sc
+public newtype CustomerId = i64;
+public newtype OrderId = i64;
+
+let customer = CustomerId::new(42);
+let raw = customer.Value;
+```
+
+`newtype` deklariert einen eigenständigen CLR-Wertetyp mit schreibgeschütztem `Value`, keinen Typalias.
+Weder der Basistyp noch ein anderer `newtype` mit demselben Basistyp ist implizit zuweisbar. Konstruktion
+und Auslesen sind explizit; Operatoren des Basistyps werden nicht automatisch übernommen. Anders als
+ein Type Tag bezeichnet ein `newtype` einen fachlich anderen Typ, ohne eine Wertebedingung zu prüfen.
+Der CLR-Standardwert bleibt zulässig; ein `newtype` garantiert beispielsweise nicht, dass eine ID von `0` verschieden ist.
+
+Zunächst konkrete normale Werttypen als Basis unterstützen und die .NET-Darstellung mit
+[`readonly struct`](#122--readonly-struct-und-readonly-member-geplant) abstimmen. Abnahme: Zwei IDs
+mit gleicher Basis sind auch für einen C#-Aufrufer unterschiedliche Typen und wählen verschiedene
+Überladungen; eine Verwechslung wird am Argument diagnostiziert.
+
+### 12.7 – `@MustUse` für Rückgabewerte (geplant)
+
+```sc
+@MustUse
+func normalize_name(name: string) -> string
+{
+    return name.Trim();
+}
+
+let normalized = normalize_name(input);
+_ = normalize_name(input);
+```
+
+Ein Aufruf als eigenständige Anweisung ohne Verwendung seines Ergebnisses erzeugt eine Warnung.
+Zuweisung, Weitergabe und Rückgabe gelten als Verwendung; `_ = …` verwirft das Ergebnis bewusst
+und unterdrückt die Warnung, ohne die Auswertung zu überspringen. `_` bleibt ein normaler Name, wenn
+er an dieser Stelle bereits gebunden ist. Die Annotation ist zunächst nur auf aufrufbaren Membern
+und freien Funktionen mit Rückgabewert zulässig, nicht auf `none`.
+
+Die Annotation als .NET-Metadatum ausgeben und auch über Assembly-Grenzen beachten. Die Warnung
+erhält eine stabile ID und ist in Build und LSP gleich konfigurierbar. Abnahme: ignorierter Aufruf,
+explizites Verwerfen und Verwendung als Argument; Diagnose auch beim Aufruf einer referenzierten
+Socordia-Bibliothek.
+
+### 12.8 – Benannte Argumente (geplant)
+
+```sc
+connect(host: server, timeout: 5<s>);
+connect(server, timeout: 5<s>);
+```
+
+`name: ausdruck` bindet an den tatsächlichen Parameternamen, auch bei importierten .NET-Methoden und
+Konstruktoren. Zunächst Positionsargumente vor benannten Argumenten verlangen; benannte Argumente
+dürfen untereinander umsortiert werden. Optionale Parameter dürfen ausgelassen werden.
+Pro Überladung zuerst Namen und Positionen auf Parameter abbilden, dann mit den bestehenden Regeln
+Typen, Konvertierungen und generische Inferenz prüfen. Ausdrücke trotzdem in Quellreihenfolge und
+genau einmal auswerten. Bei `params` steht das benannte Argument für das ganze Array.
+
+Unbekannte Namen, doppelte Belegung und fehlende Pflichtargumente gezielt melden. Parameter-Completion
+zeigt nur noch freie, zur Kandidatenmenge passende Namen. Abnahme: argumentbasierte Überladungswahl,
+umgeordnete Argumente mit Seiteneffekten und optionale Parameter aus einer C#-Assembly.
+
+### 12.9 – Pflichtmember bei der Konstruktion (geplant)
+
+```sc
+public class Endpoint
+{
+    public required prop Host: string { get; init; }
+}
+
+let endpoint = Endpoint::new() { Host = "localhost" };
+```
+
+`init` legt fest, **wann** geschrieben werden darf; `required` verlangt, **dass** beim Erzeugen
+geschrieben wird. Die Objektinitialisierung folgt dem Konstruktoraufruf, führt ihn nur einmal aus
+und wertet die Einträge in Quellreihenfolge aus. Zunächst Klassen unterstützen: sichtbare,
+schreibbare Instanzfelder und Properties mit `init` oder `set`, einschließlich geerbter
+Pflichtmember. Typfehler, doppelte Einträge und jedes fehlende Pflichtmember am Erzeugungsausdruck
+melden. `required` garantiert für sich weder Nicht-null noch einen von `default` verschiedenen Wert.
+
+Anfangs müssen Aufrufer alle Pflichtmember initialisieren, außer der gewählte Konstruktor erfüllt
+bereits den .NET-Vertrag `SetsRequiredMembersAttribute`. Für Socordia-Konstruktoren den Marker
+erst nach einer Prüfung aller normal abschließenden Pfade emittieren; keinen Schluss aus einzelnen
+Zuweisungen ziehen. Abhängigkeit: `init`, CLR-Property-Metadaten und Objektinitialisierung. Abnahme:
+fehlende, geerbte und vollständig initialisierte Member sowie C#-Interop in beide Richtungen;
+Completion bietet fehlende Pflichtmember zuerst an.
+
+### 12.10 – Statische Interface-Verträge (geplant)
+
+```sc
+public interface IZero<T>
+{
+    static abstract func Zero() -> T;
+}
+
+func zero_of<T>() -> T where T : IZero<T>
+{
+    return T::Zero();
+}
+```
+
+Implementierende Typen nennen die Schnittstelle wie gewohnt nach `:`. Die statische Methode muss
+mit ihrer vollständig aufgelösten Signatur passen; eine gleichnamige Instanzmethode reicht nicht.
+Aufrufe wie `T::Zero()` sind an den Generic-Constraint gebunden und werden an den konkreten Typ
+weitergeleitet, nicht über eine Instanz, Reflection oder einen Interface-Typ ohne konkreten Empfänger.
+
+Zuerst statische abstrakte Methoden implementieren, danach Operatoren und Properties für
+.NET Generic Math. Statische Default-Implementierungen sind ein eigener Schritt. Abnahme:
+Socordia und C# deklarieren und konsumieren denselben Vertrag; fehlende Member, Signaturfehler
+und Aufrufe ohne passenden Constraint ergeben gezielte Diagnosen.
+
+### 12.11 – Compile-Zeit-Funktionen mit `const func` (geplant)
+
+```sc
+const func is_port(value: i32) -> bool
+{
+    return value >= 1 && value <= 65535;
+}
+
+tag port(value: i32) where is_port(value);
+```
+
+`const func` erlaubt die Auswertung in einem Kontext, der einen Compile-Zeit-Wert verlangt, etwa
+in Type-Tag-Bedingungen oder `#static_assert`. Dort müssen die Argumente zur Compile-Zeit bekannt
+sein. Außerhalb solcher Kontexte bleibt dieselbe Funktion normal zur Laufzeit aufrufbar.
+Zunächst lokale Bindungen, Verzweigungen, primitive Operationen und Aufrufe anderer `const func`
+unterstützen. Kein I/O, keine Zeit/Zufall, kein Zugriff auf veränderlichen globalen Zustand
+und keine beliebigen .NET-Aufrufe während des Builds. Schleifen und Rekursion zunächst ablehnen.
+
+Konstantenauswertung verwendet dieselben Regeln für Typen, Kurzschluss und Überlauf wie der
+normale Aufruf. Nicht auswertbare Aufrufe im konstanten Kontext melden, nie stillschweigend zur
+Laufzeit auswerten. Zunächst Funktionen aus derselben Kompilation unterstützen; für Paketgrenzen
+später einen überprüfbaren Vertrag definieren, ohne fremden IL-Code im Compiler auszuführen.
+Abnahme: gleiche Werte zur Lauf- und Compile-Zeit, Wiederverwendung einer Bedingung in Type Tags
+und `#static_assert`, Diagnose für nichtkonstante Argumente und verbotene Operationen.
+
 ## Phase 13 – Mixins (offene Erweiterungen)
 
 Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
