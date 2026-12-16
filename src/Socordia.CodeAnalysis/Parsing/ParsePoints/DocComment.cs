@@ -9,7 +9,15 @@ public sealed class DocCommentParser
     {
         var comment = parser.Iterator.Match(TokenType.DocComment);
         var xmlDocument = new XmlDocument();
-        xmlDocument.LoadXml($"<root>{comment.Text}</root>");
+        try
+        {
+            xmlDocument.LoadXml($"<root>{comment.Text}</root>");
+        }
+        catch (XmlException)
+        {
+            // While a comment is being typed it can be incomplete XML; the editor still needs the document to parse.
+            xmlDocument.LoadXml("<root />");
+        }
 
         return new DocComment(xmlDocument);
     }
