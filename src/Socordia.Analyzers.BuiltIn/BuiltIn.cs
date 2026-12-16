@@ -30,5 +30,6 @@ public static class BuiltIn
         new UnusedTypeAnalyzer(),
         new UnusedPropertyAnalyzer(),
         new ConstantConditionAnalyzer(),
+        new AwaitOutsideAsyncAnalyzer(),
     ];
 }
