@@ -1214,7 +1214,7 @@ bei einem Fix auch den bearbeiteten Code erneut prüfen.
 Ziel: Drittanbieter können Analyzer und Refactorings paketieren.
 
 - Umgesetzt: `<SocordiaAnalyzer>` ist in `Rules/Socordia.ProjectItemsSchema.xaml` deklariert.
-- Offen: `dotnet new`-Template auch für reine Refactoring-Anbieter (`IRefactoringProvider`) erwägen.
+- Umgesetzt: `dotnet new socordia-refactoring` für reine Refactoring-Anbieter (`IRefactoringProvider`) in `socordia-templates/content/refactoring`.
 
 Abhängigkeit: Phase 25 (stabile API) für weitere Vorlagen und das Schema.
 
