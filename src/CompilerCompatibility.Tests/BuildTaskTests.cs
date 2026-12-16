@@ -18,6 +18,35 @@ public class BuildTaskTests
         OptimizeLevel = "O0",
     };
 
+    // The target framework moniker becomes the runtime's framework name. Without one, or with a moniker that is not a
+    // .NET Core version, the compiler keeps its default, so an existing build writes the same attribute as before.
+    [Theory]
+    [InlineData("net11.0", ".NETCoreApp,Version=v11.0")]
+    [InlineData("net8.0", ".NETCoreApp,Version=v8.0")]
+    [InlineData("", ".NETCoreApp,Version=v9.0")]
+    [InlineData("netstandard2.0", ".NETCoreApp,Version=v9.0")]
+    public void FrameworkName_FromMoniker_WritesTheRuntimeName(string moniker, string expected)
+    {
+        Assert.Equal(expected, SocordiaC.Driver.FrameworkName(moniker));
+    }
+
+    // The emitted assembly carries the project's target framework, read back from its TargetFrameworkAttribute.
+    [Fact]
+    public void TargetFramework_FromProject_IsWrittenToTheAssembly()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("hello.scs", engine);
+        task.TargetFramework = "net8.0";
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+
+        var asm = System.Reflection.Assembly.LoadFrom(task.OutputPath);
+        var attribute = asm.GetCustomAttributesData()
+            .Single(data => data.AttributeType.Name == "TargetFrameworkAttribute");
+        Assert.Equal(".NETCoreApp,Version=v8.0", attribute.ConstructorArguments[0].Value);
+    }
+
     // The task accepts the full framework reference list of the selected target framework and still compiles
     // a source that calls into the framework. Guards the task path; it does not prove the references are needed.
     [Fact]

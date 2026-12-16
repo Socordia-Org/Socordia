@@ -15,11 +15,16 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
     // The MSBuild OutputType: Library needs no entry point, every other output type requires a free function main.
     public string OutputType { get; set; } = "Exe";
 
+    // The project's target framework moniker (MSBuild TargetFramework), written into the assembly's TargetFrameworkAttribute.
+    public string TargetFramework { get; set; } = "";
+
     protected override bool Execute(DriverSettings settings)
     {
         settings.Analyzers = [.. Analyzers.Select(item => item.ItemSpec), .. PackageAnalyzers()];
         if (!string.IsNullOrWhiteSpace(OutputType))
             settings.OutputType = OutputType;
+        if (!string.IsNullOrWhiteSpace(TargetFramework))
+            settings.TargetFramework = TargetFramework;
 
         // The resources carry their logical name as metadata; they are added below, not from the plain paths.
         settings.EmbeddedResources = [];

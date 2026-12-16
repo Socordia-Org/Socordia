@@ -1111,3 +1111,11 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - **`#unroll(name, range) { ... }`:** Fügt den Block für jeden Wert des Bereichs oder der Literalliste ein und ersetzt im Block jeden Identifier `name` durch den jeweiligen Wert. Unterstützt `1..3` (inklusive), `1..<3` (exklusiv), absteigende Bereiche (`3..1`) und Listen (`[10, 20]`); String-Literale und Membernamen nach `.`/`::` bleiben unverändert. Nicht-konstante Grenzen melden einen Fehler.
 - **Completion:** `MacroExpander.BuiltinMacroNames` wird in `MacroCompletion` angeboten; nach `#` erscheinen auch die eingebauten Makros.
 - **Tests:** `TestProject1.MacroCallTests.SystemMacro_ConcatId_*`, `SystemMacro_GenerateId_ProducesDistinctIdentifiers`, `SystemMacro_Unroll_*`; `LSP.Tests.MacroCompletionTests.AfterHash_OffersBuiltInMacros`.
+
+## TargetFramework und Assembly-Metadaten (Phase 20)
+
+- **TFM aus dem Projekt:** `TargetFrameworkAttribute` wird nicht mehr hart auf `.NETCoreApp,Version=v9.0` gesetzt. `Driver.FrameworkName` bildet ein Moniker `netX.Y` auf `.NETCoreApp,Version=vX.Y` ab. Ohne Moniker oder bei einem Nicht-.NET-Core-Moniker bleibt der bisherige Standard v9.0.
+- **Durchreichung:** Option `--target-framework` in `DriverSettings`; MSBuild-Property `$(TargetFramework)` wird über `Socordia.CoreCompile.targets` an `SocordiaBuildTask` und von dort an den Compiler gereicht.
+- **Assembly-Name und Version:** Der Name kommt aus `RootNamespace`, die Version aus `$(Version)` (`ToFullVersion`). Beides war bereits umgesetzt und ist hier nur bestätigt.
+- **`InformationalVersion` bleibt unbeschrieben:** Kein Verbraucher im Compiler oder in den Tests liest es. Wird es gebraucht, kommt es als eigener Schritt dazu.
+- **Tests:** `BuildTaskTests.FrameworkName_FromMoniker_WritesTheRuntimeName` (Theory mit net11.0, net8.0, leer, netstandard2.0) und `BuildTaskTests.TargetFramework_FromProject_IsWrittenToTheAssembly` (liest das Attribut aus der erzeugten DLL).

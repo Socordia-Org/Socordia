@@ -34,6 +34,11 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
 
     public bool IsLibrary => Library || string.Equals(OutputType, "Library", StringComparison.OrdinalIgnoreCase);
 
+    // The target framework moniker of the project, as MSBuild's TargetFramework (for example net11.0). Empty keeps the
+    // default runtime.
+    [CommandLine.Option("target-framework", HelpText = "Target framework moniker, for example net11.0.")]
+    public string? TargetFramework { get; set; }
+
     // The referenced namespaces with the default imports added, unless they are turned off.
     public IEnumerable<string> EffectiveReferenceNamespaces()
     {

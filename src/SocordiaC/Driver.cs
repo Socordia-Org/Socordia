@@ -130,9 +130,24 @@ public class Driver
     private static void SetAttributes(ModuleDef module, ModuleResolver moduleResolver, DriverSettings settings)
     {
         var targetFramework = new CustomAttrib(moduleResolver.Import(typeof(TargetFrameworkAttribute))
-            .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [".NETCoreApp,Version=v9.0"]);
+            .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [FrameworkName(settings.TargetFramework)]);
 
         module.GetCustomAttribs(true).Add(targetFramework);
+    }
+
+    // The name the runtime reads from TargetFrameworkAttribute. A moniker such as net11.0 becomes
+    // .NETCoreApp,Version=v11.0; without one, the default of the compiler is kept.
+    private const string DefaultFrameworkName = ".NETCoreApp,Version=v9.0";
+
+    public static string FrameworkName(string? moniker)
+    {
+        if (string.IsNullOrWhiteSpace(moniker))
+        {
+            return DefaultFrameworkName;
+        }
+
+        var match = System.Text.RegularExpressions.Regex.Match(moniker.Trim(), @"^net(\d+\.\d+)$");
+        return match.Success ? $".NETCoreApp,Version=v{match.Groups[1].Value}" : DefaultFrameworkName;
     }
 
     // Stores the macro source in the module, so a program that references this assembly can use its macros.
