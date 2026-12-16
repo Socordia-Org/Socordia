@@ -418,6 +418,22 @@ Ziel: Editorerlebnis vervollständigen; der LSP deckt bereits Semantic Tokens, I
 
 Abhängigkeit: Phase 24 (geteilte Formatierung), Phase 25 (Analyzer).
 
+## Phase 37 – Sprachversionen mit Feature-Zuordnung (geplant)
+
+Ziel: Wie bei C# lässt sich festlegen, welche Sprachfeatures verfügbar sind. Jedes Feature gehört zu einer Mindestversion, und eine Diagnose meldet Features, die die aktivierte Version nicht hat.
+
+- Versionsstufen wie in C#: `version` (eine feste Version, zum Beispiel `2`), `latest` (alle stabilen Features) und `experimental` (zusätzlich Features in Arbeit).
+- Ein Feature bekommt seine Mindestversion über eine zentrale Tabelle (Name und Version), damit Compiler, LSP und Doku dieselbe Quelle nutzen.
+- MSBuild-Eigenschaft `SocordiaLangVersion` (Phase 35) und Option `--lang-version` reichen die gewählte Stufe an den Compiler durch.
+- Diagnose: Wird ein Feature genutzt, das die aktivierte Version nicht hat, meldet der Compiler einen Fehler am Sprachkonstrukt und nennt die nötige Version.
+- Code-Fix: Die Diagnose bietet an, die aktivierte Version auf die Mindestversion des Features zu setzen (in der Projektdatei oder der `.editorconfig`, je nach Herkunft).
+- LSP: Die Diagnose erscheint beim Editieren, der Code-Fix läuft über die bestehende `CodeActionHandler`-Schiene.
+- Tests: Feature unterhalb der Version wird abgelehnt; Feature ab der Version kompiliert; `experimental` schaltet das Feature frei; der Code-Fix setzt die Version auf die Mindestversion.
+
+Abhängigkeit: Phase 35 (MSBuild-Eigenschaft `SocordiaLangVersion`), Phase 12 und 13 (die Features, die gesteuert werden).
+
+Hinweis: Phase 35 und 36 existieren auf dem Branch `fix/sdk-version-parsing`, aber noch nicht auf `main`. Die Nummerierung muss beim Zusammenführen abgeglichen werden.
+
 ## Bekannte Fehler (Compiler)
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).
