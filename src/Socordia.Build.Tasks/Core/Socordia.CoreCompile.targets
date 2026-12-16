@@ -89,6 +89,16 @@
               Condition="Exists('$(_SocordiaDocumentationFile)')" OverwriteReadOnlyFiles="true"/>
     </Target>
 
+    <!-- The reference assembly is written next to the full assembly in obj, and copied to the output folder with it. -->
+    <Target Name="CopySocordiaReferenceAssembly" AfterTargets="CopyFilesToOutputDirectory"
+            Condition="'$(ProduceReferenceAssembly)' == 'true'">
+        <PropertyGroup>
+            <_SocordiaReferenceFile>$([System.IO.Path]::ChangeExtension('$(ProjectDir)$(IntermediateOutputPath)$(TargetFileName)', '.ref.dll'))</_SocordiaReferenceFile>
+        </PropertyGroup>
+        <Copy SourceFiles="$(_SocordiaReferenceFile)" DestinationFolder="$(OutDir)"
+              Condition="Exists('$(_SocordiaReferenceFile)')" OverwriteReadOnlyFiles="true"/>
+    </Target>
+
     <Target Name="CoreCompile" Inputs="@(CoreCompileInput)" Outputs="@(CoreCompileOutput)" DependsOnTargets="GetCoreCompileInputsOutputs;$(CoreCompileDependsOn)">
         <SocordiaBuildTask
                 SourceFiles="@(Compile)" OutputPath="@(IntermediateAssembly)"
@@ -100,6 +110,7 @@
                 OutputType="$(OutputType)"
                 TargetFramework="$(TargetFramework)"
                 Documentation="$(GenerateDocumentationFile)"
+                EmitReference="$(ProduceReferenceAssembly)"
                 EmbeddedResources="@(_CoreCompileResourceInputs)"
                 Analyzers="@(SocordiaAnalyzer)"
                 ResolvedAnalyzers="@(ResolvedAnalyzers)"

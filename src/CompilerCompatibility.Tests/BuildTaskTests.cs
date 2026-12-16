@@ -58,6 +58,41 @@ public class BuildTaskTests
         Assert.Null(xml.SelectSingleNode($"//member[contains(@name,'Helper')]"));
     }
 
+    // With the reference switch, a reference assembly is written next to the full one: it keeps the public members and
+    // replaces every body with a throw, so the full assembly's implementation is not shipped in it. Without the switch
+    // no reference is written.
+    [Fact]
+    public void EmitReference_WithSwitch_WritesStrippedReferenceNextToFullAssembly()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor(Path.Combine("Documentation", "documented.scs"), engine);
+        task.EmitReference = true;
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+
+        var reference = Path.ChangeExtension(task.OutputPath, null) + ".ref.dll";
+        Assert.True(File.Exists(reference));
+
+        // The public function is still there, and calling it fails: its implementation is not in the reference.
+        var assembly = System.Reflection.Assembly.LoadFrom(reference);
+        var add = assembly.GetTypes().Select(type => type.GetMethod("Add")).First(method => method is not null);
+        Assert.NotNull(add);
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => add!.Invoke(null, [2, 3]));
+        Assert.IsType<NullReferenceException>(thrown.InnerException);
+    }
+
+    [Fact]
+    public void EmitReference_WithoutSwitch_WritesNoReference()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor(Path.Combine("Documentation", "documented.scs"), engine);
+
+        Assert.True(task.Execute());
+
+        Assert.False(File.Exists(Path.ChangeExtension(task.OutputPath, null) + ".ref.dll"));
+    }
+
     // The emitted assembly carries the project's target framework, read back from its TargetFrameworkAttribute.
     [Fact]
     public void TargetFramework_FromProject_IsWrittenToTheAssembly()

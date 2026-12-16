@@ -21,6 +21,9 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
     // Whether to write the doc comments to an XML file next to the assembly (GenerateDocumentationFile).
     public bool Documentation { get; set; }
 
+    // Whether to write a reference assembly next to the output (ProduceReferenceAssembly).
+    public bool EmitReference { get; set; }
+
     protected override bool Execute(DriverSettings settings)
     {
         settings.Analyzers = [.. Analyzers.Select(item => item.ItemSpec), .. PackageAnalyzers()];
@@ -29,6 +32,7 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
         if (!string.IsNullOrWhiteSpace(TargetFramework))
             settings.TargetFramework = TargetFramework;
         settings.Documentation = Documentation;
+        settings.EmitReference = EmitReference;
 
         // The resources carry their logical name as metadata; they are added below, not from the plain paths.
         settings.EmbeddedResources = [];

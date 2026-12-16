@@ -34,6 +34,11 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
 
     public bool IsLibrary => Library || string.Equals(OutputType, "Library", StringComparison.OrdinalIgnoreCase);
 
+    // Writes a reference assembly next to the output: the public API with no implementation, so a project that
+    // references it rebuilds only when that API changes.
+    [CommandLine.Option("emit-ref", HelpText = "Also write a reference assembly with the public API and no implementation.")]
+    public bool EmitReference { get; set; }
+
     // Writes the doc comments to an XML file next to the assembly, the same switch the C# SDK uses.
     [CommandLine.Option("documentation", HelpText = "Write the doc comments to an XML file next to the assembly.")]
     public bool Documentation { get; set; }
