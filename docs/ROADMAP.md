@@ -184,6 +184,44 @@ Die vorhandenen Makros sind in [implemented.md](./implemented.md#standardmakros-
 - `#dbg(expr)`: Quelltext und Wert ausgeben und den einmal ausgewerteten Wert zurückgeben; die aktuelle Form gibt nur einen `i32`-Wert zurück.
 - `match_node(node) { Pattern => ... }`: Musterprüfung direkt auf AST-Knoten. Hängt von [Phase 10](#phase-10--pattern-matching-geplant-später) ab.
 
+### Domänenspezifische Block-Makros (Entwurf)
+
+DSLs sollen aus normalen Bibliotheksfunktionen und der vorhandenen `#makro`-Syntax bestehen. Die Bibliothek
+entscheidet, wann und wie oft ein Block ausgeführt wird; ein Makro kürzt nur Schreibarbeit ab. Für einfache
+Fälle reicht eine Funktion mit Lambda. Ein Block-Makro lohnt sich, wenn es den Aufruf lesbarer macht:
+
+```sc
+let page = #retry(3, 200<ms>) {
+    let response = fetch(url);
+    return response.Body;
+};
+```
+
+Der geplante Makroaufruf im Ausdruck expandiert zu einem normalen Bibliotheksaufruf:
+
+```sc
+let page = retry(3, 200<ms>, () => {
+    let response = fetch(url);
+    return response.Body;
+});
+```
+
+- Das Makro setzt den Block hygienisch als Lambda-Rumpf ein. `return` behält seine normale Funktion:
+  Es verlässt das erzeugte Lambda, nicht die äußere Funktion. Argumente wie die Versuchszahl werden
+  einmal ausgewertet; der Lambda-Rumpf läuft erst, wenn die Bibliothek ihn aufruft. Es gibt weder eine
+  automatische Fehlerweitergabe noch eine neue Bindungsform. Für `Result` zunächst normale Kombinatoren
+  wie `Bind` und `Map` verwenden.
+- Wenn eine DSL später mehr Bausteine braucht, zuerst benannte Argumente, normale Aufrufe und weitere
+  `#makros` verwenden. Keine neuen globalen Schlüsselwörter, keine umgedeuteten `let`-/`return`-Anweisungen
+  und kein zweiter Parser für DSL-Blöcke. Bibliotheken exportieren Makros über den vorhandenen Mechanismus.
+- **Editor:** Vorhandene Makro-Hervorhebung und Completion nach `#` wiederverwenden, auch für importierte
+  Makros. Signaturhilfe zeigt Argumente und den erwarteten Block. Innerhalb des Blocks gilt normale
+  Completion; Diagnosen aus der Expansion zeigen auf den Makroaufruf oder die betroffene Quellstelle.
+- **Abnahme:** Einen Retry als Bibliotheksfunktion und dünnen Makro-Wrapper prototypisch vergleichen.
+  Prüfen, dass der Block nicht vorab ausgeführt wird, bei Wiederholung lokale Bindungen frisch sind und
+  der Wrapper denselben Typ und dasselbe Verhalten wie der ausgeschriebene Aufruf hat. Nur die dafür
+  fehlende Unterstützung für Block-Makros in Ausdrucksposition und Lambda-Blöcke ergänzen.
+
 ## Phase 12 – Sprachfeatures für vollständige .NET-Nutzung (geplant)
 
 Ziel: Die Sprache soll die Fähigkeiten von .NET vollständig abdecken. Erweiterungsmethoden laufen über `implement` und sind daher nicht enthalten.
@@ -641,72 +679,6 @@ Zunächst lesende Zugriffe und Methodenaufrufe unterstützen; nullbedingte Zuwei
 Unterschied zu `T?` sowie gemischte Zugriffe wie `(found_user?)!.Name`. Für `!.` mit Nebenwirkungen
 nachweisen, dass der Empfänger genau einmal und die Aufrufargumente bei `none` gar nicht ausgewertet
 werden. Das LSP bietet nach `!.` dieselben Member wie nach `.` am nicht-nullbaren Empfängertyp an.
-
-### 12.13 – F#-artige Computation Expressions und eingebettete DSLs (geplant)
-
-Ziel: Bibliotheken definieren typisierte DSLs mit eigenen Schlüsselwörtern, ohne einen Parser
-oder eine Editor-Erweiterung schreiben zu müssen. Ein `computation`-Block ist ein Ausdruck. Ein Builder
-bestimmt, wie die enthaltene Berechnung ausgeführt und welches Ergebnis daraus erzeugt wird.
-Die folgende Syntax ist ein Vorschlag:
-
-```sc
-public computation retry = RetryBuilder::new();
-
-let page = computation retry {
-    attempts 3;
-    backoff 200<ms>;
-    let! body = fetch(url);
-    return body;
-};
-```
-
-#### Builder und eigene Schlüsselwörter
-
-- `computation retry = …;` deklariert eine benannte Berechnung mit statisch bekanntem Builder-Typ.
-  Der Initialisierer wird pro Auswertung des Blocks genau einmal ausgeführt. Importierte Berechnungen
-  folgen der normalen Namensauflösung; eine Mehrdeutigkeit erfordert Qualifizierung.
-- Wie in F# bindet `let! name = expr;` über `Bind(expr, fortsetzung)`. `return expr;` ruft `Return(expr)`
-  auf und liefert das Ergebnis der Berechnung, nicht der umgebenden Funktion. `return! expr;` reicht
-  eine bereits vom Builder akzeptierte Berechnung über `ReturnFrom` durch. Normales `let` bleibt eine
-  Bindung ohne `Bind`. Der Typ von `name` folgt aus der gebundenen `Bind`-Signatur.
-- Ein Builder, der verzögerte Ausführung oder Wiederholungen benötigt, stellt `Delay` und `Run` als
-  Paar bereit: `Run(Delay(() => …))`. Der Compiler führt den Berechnungsrumpf dann nicht vorzeitig aus.
-  Ein Retry-Builder kann ihn dadurch mehrfach starten; ein Result-Builder kann die Fortsetzung nach
-  einem Fehler auslassen. Es gibt weder implizites `await` noch implizites Unpack per `?`.
-- Bibliotheksautoren markieren typisierte Builder-Methoden mit `@ComputationKeyword("attempts")` oder
-  `@ComputationKeyword("backoff")`. `attempts 3;` entspricht dem Aufruf der zugeordneten Methode
-  mit `3`. Ein Argument braucht keine Klammern, mehrere stehen in einer normalen Argumentliste,
-  etwa `limit(3, 200<ms>);`. In der ersten Stufe stehen diese Klauseln vor dem Berechnungsrumpf:
-  Sie konfigurieren den Builder in Quellreihenfolge; jede Methode gibt den Builder desselben Typs
-  für die nächste Klausel zurück. Reihenfolge, Mehrfachverwendung und Pflichtklauseln kann der Builder
-  später zusätzlich deklarativ einschränken.
-- Eigene Schlüsselwörter sind nur an Klauselpositionen im jeweiligen `computation`-Block sichtbar, nicht in
-  eingebetteten Ausdrücken oder in Blöcken anderer Builder. Zwei Builder dürfen dasselbe Wort mit
-  unterschiedlichen Signaturen verwenden. Kollisionen mit der Kernsyntax oder doppelte Keywords
-  desselben Builders sind Fehler. Beliebige neue Grammatik, Operatoren oder Parser-Plugins sind nicht
-  Teil des Entwurfs. Zustandsverändernde Klauseln mitten in der Berechnung sind ein späterer Ausbau.
-
-#### Syntax-Highlighting, Completion und Abnahme
-
-- Der Parser erkennt Block und Klauselform ohne Bibliothekswissen. Die Bindung löst den Builder und
-  seine Klauseln auf und liefert Compiler und LSP dieselben Signaturen. Referenzierte Pakete stellen
-  Informationen zu Berechnungen und Schlüsselwörtern samt Typen und optionaler Dokumentation in Metadaten bereit;
-  Parser und LSP müssen dafür keinen Bibliothekscode ausführen.
-- Der LSP hebt `computation` und die Kernformen statisch hervor. Eigene Klauseln bekommen erst nach
-  der Auflösung semantische Keyword-Hervorhebung, damit `backoff` außerhalb des Blocks ein normaler
-  Name bleibt. Completion bietet nach `computation` sichtbare Berechnungen an, im Klauselkopf
-  nur passende Keywords; Signaturhilfe zeigt erwartete Argumenttypen, Hover und Definition zeigen
-  die zugehörige Builder-Methode. Nach `let!` stehen die gebundenen Namen mit ihren Typen bereit.
-- Diagnosen zeigen auf die betroffene Stelle: unbekannte Berechnung oder unbekannter Klauselname, falscher
-  Argumenttyp, Klausel an falscher Position und fehlende oder unpassende Builder-Methode.
-  Abnahme: Ein Result-Builder prüft Fehlerweitergabe ohne Ausführung der Fortsetzung; ein
-  Retry-Builder prüft verzögerte Ausführung und typisierte Klauseln aus einer referenzierten
-  Bibliothek. LSP-Tests prüfen Highlighting und Completion auch in unvollständigen Blöcken und
-  stellen sicher, dass eigene Keywords außerhalb passender Blöcke nicht angeboten werden.
-
-Reihenfolge: zuerst den Builder-Vertrag mit `let!`, `return` und `return!` auf typisierten
-Lambdas/Closures aufbauen. Danach Custom Keywords und den zusammengehörigen Editor-Support
-freigeben; für importierte Berechnungen und Editor-Auflösung auf die gemeinsame Semantik aus Phase 25 setzen.
 
 ### 12.14 – Spread in Collection-Literalen (geplant)
 
