@@ -388,6 +388,16 @@ Ziel: Iteratoren wie in C#: Eine Funktion mit `yield return` liefert ihre Werte 
 - Ausgabe und Werkzeuge: PDB-Sequenzpunkte an den Suspensionspunkten, verständliche Diagnosen für ungültige Rückgabetypen und `yield`-Nutzung; LSP-Completion für `yield`, Hover und Semantik; Tests mit `foreach`, manuellen `MoveNext`-Aufrufen, verschachtelten Schleifen, mehreren Iteratoren und Ausnahmen.
 - Abhängigkeit: Phase 19/20 (PDB und Codegen-Qualität), Phase 12 (BCL-Generika und Interfaces); bewusst weit nach den aktuellen Phasen einsortiert.
 
+## Phase 35 – Sprachversion im SDK (geplant)
+
+Ziel: Sprachfeatures per MSBuild-Eigenschaft ein- und ausschalten, damit Projekte eine feste Sprachversion festlegen können.
+
+- MSBuild-Eigenschaft `SocordiaLangVersion` in `Socordia.CoreCompile.props` definieren und über `SocordiaBuildTask` → `DriverSettings` an den Compiler durchreichen.
+- Features aus Phase 12 und Phase 13 hinter Versionsstufen setzen; ein nicht unterstütztes Feature meldet eine Diagnose statt stillschweigend zu kompilieren.
+- Tests: Build mit niedriger Version lehnt neueres Feature ab; Build mit aktueller Version kompiliert es.
+
+Abhängigkeit: Phase 12 und Phase 13 (Features, die gesteuert werden).
+
 ## Bekannte Fehler (Compiler)
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).
