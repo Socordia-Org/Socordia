@@ -1093,16 +1093,22 @@ Ziel: `TargetFrameworks` mit mehreren Zielen bauen. Die Referenz-Assemblies sind
 
 Abhängigkeit: Phase 20 (TFM-Metadaten) und die Referenz-Assemblies (umgesetzt).
 
-## Phase 22 – Deterministische Builds und Assembly-Signierung (geplant)
+## Phase 22 – Deterministische Builds und Assembly-Signierung (blockiert)
 
 Ziel: Reproduzierbare Ausgaben und stark benannte Assemblies.
 
-- Optionen `--deterministic` und `--key-file`/Signing; `AssemblyOriginatorKeyFile` steht bereits in den `CoreCompileInput`s, wird aber nicht ausgewertet.
-- Deterministischer MVID/Zeitstempel und stabile Member-Reihenfolge (Cilica-Fähigkeiten prüfen).
-- MSBuild-Eigenschaften `Deterministic`, `SignAssembly`, `AssemblyOriginatorKeyFile` im Task durchreichen.
-- Test: zwei Builds liefern byte-identische Assembly.
+Blockiert durch Cilica 0.20.8-preview. Geprüft in `Cilica.xml` und per Reflection:
 
-Abhängigkeit: Phase 20.
+- `ModuleDef.Save` schreibt keine deterministische MVID und keinen deterministischen Zeitstempel; es gibt keine Option dafür.
+- Signierung: `ModuleWriteOptions` kennt nur `PublicSign` (leere Strong-Name-Reservierung) und `StripSignatures`. Eine Signierung mit privatem Schlüssel (`.snk`/`.pfx`) ist nicht möglich. Der letzte String-Parameter von `Save` ist `backupPath`, kein Schlüsselpfad.
+- `AssemblyOriginatorKeyFile` steht in den `CoreCompileInput`s, wird aber nicht ausgewertet.
+
+Offene Wege:
+
+- Cilica erweitern (Determinismus und Signierung mit Schlüssel), oder
+- Nachbearbeitung der PE-Datei nach dem Compile (MVID/Zeitstempel setzen, Strong-Name-Signatur mit einem Signierwerkzeug).
+
+Abhängigkeit: Phase 20; Entblockung durch Cilica.
 
 ## Phase 23 – Compiler-Server und inkrementelle Kompilierung (geplant)
 
