@@ -18,6 +18,9 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
     // The project's target framework, used to gate language features that need a newer runtime.
     public string TargetFramework { get; set; } = "";
 
+    // Whether to write the doc comments to an XML file next to the assembly (GenerateDocumentationFile).
+    public bool Documentation { get; set; }
+
     protected override bool Execute(DriverSettings settings)
     {
         settings.Analyzers = [.. Analyzers.Select(item => item.ItemSpec), .. PackageAnalyzers()];
@@ -25,6 +28,7 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
             settings.OutputType = OutputType;
         if (!string.IsNullOrWhiteSpace(TargetFramework))
             settings.TargetFramework = TargetFramework;
+        settings.Documentation = Documentation;
 
         // The resources carry their logical name as metadata; they are added below, not from the plain paths.
         settings.EmbeddedResources = [];

@@ -78,6 +78,17 @@
         </ItemGroup>
     </Target>
 
+    <!-- The documentation file is written next to the assembly in obj. It is copied with the output on every build, so the
+         copy also happens when CoreCompile is up to date and skipped. -->
+    <Target Name="CopySocordiaDocumentationFile" AfterTargets="CopyFilesToOutputDirectory"
+            Condition="'$(GenerateDocumentationFile)' == 'true'">
+        <PropertyGroup>
+            <_SocordiaDocumentationFile>$([System.IO.Path]::ChangeExtension('$(ProjectDir)$(IntermediateOutputPath)$(TargetFileName)', '.xml'))</_SocordiaDocumentationFile>
+        </PropertyGroup>
+        <Copy SourceFiles="$(_SocordiaDocumentationFile)" DestinationFolder="$(OutDir)"
+              Condition="Exists('$(_SocordiaDocumentationFile)')" OverwriteReadOnlyFiles="true"/>
+    </Target>
+
     <Target Name="CoreCompile" Inputs="@(CoreCompileInput)" Outputs="@(CoreCompileOutput)" DependsOnTargets="GetCoreCompileInputsOutputs;$(CoreCompileDependsOn)">
         <SocordiaBuildTask
                 SourceFiles="@(Compile)" OutputPath="@(IntermediateAssembly)"
@@ -91,6 +102,7 @@
                 EmbeddedResources="@(_CoreCompileResourceInputs)"
                 Analyzers="@(SocordiaAnalyzer)"
                 ResolvedAnalyzers="@(ResolvedAnalyzers)"
+                Documentation="$(GenerateDocumentationFile)"
         />
 
         <ItemGroup>
@@ -101,6 +113,7 @@
         <Copy SourceFiles="@(OutputFiles)" DestinationFolder="$(IntermediateOutputPath)\refint\%(RecursiveDir)" OverwriteReadOnlyFiles="true"/>
 
         <Copy SourceFiles="@(OutputFiles)" DestinationFolder="$(IntermediateOutputPath)\$(RuntimeIdentifier)\refint\%(RecursiveDir)" OverwriteReadOnlyFiles="true"/>
+
 
         <ItemGroup>
             <_CoreCompileResourceInputs Remove="@(_CoreCompileResourceInputs)"/>
