@@ -5,6 +5,7 @@
 
     <ItemType Name="Compile" DisplayName="Socordia compiler" />
     <ItemType Name="AdditionalFiles" DisplayName="Socordia analyzer additional file" />
+    <ItemType Name="SocordiaAnalyzer" DisplayName="Socordia analyzer" />
     <ItemType Name="EditorConfigFiles" DisplayName=".editorconfig file" />
 
     <FileExtension Name=".scs" ContentType="SocordiaFile" />
