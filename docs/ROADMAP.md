@@ -323,6 +323,48 @@ Werte beider DSLs einmal in Quellreihenfolge auswerten. Zuerst das XML-Tutorial 
 ausliefern. Abnahme: richtige .NET-Ergebnistypen, XML-Escaping, typisierte JSON-Werte und Arrays,
 Diagnosen an ungültigen Einträgen sowie Auflösung und Completion mit und ohne expliziten Import.
 
+#### `#grammar` für kleine Parser (geplant)
+
+Als opt-in-Makro im selben Modul `Socordia.Base.Macros.Dsl` anbieten und als fortgeschrittenes
+Learn-Beispiel dokumentieren. Der Block beschreibt einen Parser, der später zur Laufzeit Text
+liest. Er verwendet dieselbe Block-Eingabe wie `#xml` und `#json`; im Compiler gibt es weder
+Sonderregeln für `#grammar` noch neue Sprachschlüsselwörter.
+
+```sc
+import Socordia.Base.Macros.Dsl;
+
+let sum_parser = #grammar {
+    start(sum);
+    number = digits();
+    sum = separated(number, "+");
+};
+
+let parsed = sum_parser.Parse("12+34+5");
+```
+
+Das Beispiel liefert beim erfolgreichen Parsen die drei Ziffernfolgen `12`, `34` und `5`, noch
+keine berechnete Summe. `start(name);` benennt genau eine Startregel. Regeln haben die Form
+`name = parser;`, dürfen einander auch vorwärts referenzieren und werden nicht als gewöhnliche
+Variablenzuweisungen ausgewertet.
+
+- **Umfang:** Literale, `digits`, Sequenzen, geordnete Alternativen, optionale Teile und
+  Wiederholungen (einschließlich `separated`) als normale Parser-Kombinatoren. Eine Alternative
+  nimmt den ersten erfolgreichen Zweig; nach einem späteren Fehler wird diese Wahl nicht
+  nachträglich geändert. `Parse` verlangt vollständigen Eingabeverbrauch. Kein implizites
+  Überspringen von Leerraum.
+- **Expansion:** Das Makro prüft den Regelgraphen und expandiert zu Aufrufen einer typisierten
+  Parser-Bibliothek, die auch ohne Makro nutzbar ist. Der Parser-Typ folgt aus der Startregel;
+  die Beispielgrammatik liefert eine Folge von Strings. Parsefehler melden an der am weitesten
+  erreichten Eingabeposition, was erwartet wurde. Keine Ausführung der Grammatik beim Kompilieren.
+- **Diagnosen:** Fehlende Startregel, doppelte oder unbekannte Regeln und direkte oder indirekte
+  Linksrekursion als Compilerfehler am betroffenen DSL-Eintrag melden. Wiederholungen ablehnen,
+  wenn ihr wiederholter Schritt ohne Zeichenverbrauch erfolgreich sein kann. Ungültiger
+  Eingabetext ist dagegen ein Laufzeit-Parsefehler, kein Fehler der Makroexpansion.
+- **Abnahme:** Vorwärtsreferenzen, rekursive Regeln nach Zeichenverbrauch, Alternativen,
+  unvollständige Eingaben und die Fehlerfälle am Regelgraphen prüfen. Nach dem Import bietet das
+  LSP Kombinatoren und sichtbare Regeln im Block an. Das Learn-Beispiel zeigt auch die Expansion
+  zur gewöhnlichen Parser-API.
+
 ## Phase 12 – Sprachfeatures für vollständige .NET-Nutzung (geplant)
 
 Ziel: Die Sprache soll die Fähigkeiten von .NET vollständig abdecken. Erweiterungsmethoden laufen über `implement` und sind daher nicht enthalten.
@@ -1249,7 +1291,7 @@ Abhängigkeit: Phase 9/12 bei Bedarf; sonst unabhängig.
 Ziel: Die Standardbibliothek über die vorhandenen Mixins hinaus erweitern.
 
 - Offen: JSON-APIs, Datei-I/O und Assertions für Tests; weitere Mixins nach dem Muster `Socordia.Base/Mixins/*.scs`.
-- Standardmakro `#first_some` und opt-in DSL-Makros `#xml` und `#json` nach Phase 11 bereitstellen.
+- Standardmakro `#first_some` und opt-in DSL-Makros `#xml`, `#json` und `#grammar` nach Phase 11 bereitstellen.
 - Standardallokatoren nach Phase 12.19 bereitstellen: Arena, native Einzelallokationen und festes Speicherbudget.
 - Bibliotheksgrenze mitprüfen: Makros, Mixins und Units reisen über `MacroLibAttribute`/`MeasureAttribute`; Tests über eine Assembly-Grenze.
 
