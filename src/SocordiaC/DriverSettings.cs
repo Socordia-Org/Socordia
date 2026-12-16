@@ -34,6 +34,10 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
 
     public bool IsLibrary => Library || string.Equals(OutputType, "Library", StringComparison.OrdinalIgnoreCase);
 
+    // Writes the doc comments to an XML file next to the assembly, the same switch the C# SDK uses.
+    [CommandLine.Option("documentation", HelpText = "Write the doc comments to an XML file next to the assembly.")]
+    public bool Documentation { get; set; }
+
     // The target framework moniker of the project, as MSBuild's TargetFramework (for example net11.0). Empty keeps the
     // default runtime.
     [CommandLine.Option("target-framework", HelpText = "Target framework moniker, for example net11.0.")]

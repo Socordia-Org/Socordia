@@ -88,6 +88,7 @@
                 OptimizeLevel="$(OptimizeLevel)"
                 OutputType="$(OutputType)"
                 TargetFramework="$(TargetFramework)"
+                Documentation="$(GenerateDocumentationFile)"
                 EmbeddedResources="@(_CoreCompileResourceInputs)"
                 Analyzers="@(SocordiaAnalyzer)"
                 ResolvedAnalyzers="@(ResolvedAnalyzers)"

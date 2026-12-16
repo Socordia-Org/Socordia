@@ -216,6 +216,7 @@ public class Driver
                 });
 
                 cfg.Add<SaveModuleStage>();
+                cfg.Add<DocumentationStage>();
             }
         );
 

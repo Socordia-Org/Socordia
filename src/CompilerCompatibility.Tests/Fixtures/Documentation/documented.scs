@@ -1,0 +1,11 @@
+/// <summary>Adds the two values.</summary>
+func Add(a: i32, b: i32) -> i32 {
+    return a + b;
+}
+
+func Helper() -> i32 {
+    return 1;
+}
+
+func main() -> none {
+}

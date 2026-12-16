@@ -30,6 +30,28 @@ public class BuildTaskTests
         Assert.Equal(expected, SocordiaC.Driver.FrameworkName(moniker));
     }
 
+    // With the documentation switch, the doc comment of a documented function is written under its member id, and an
+    // undocumented function is left out of the file.
+    [Fact]
+    public void Documentation_WithSwitch_WritesSummaryUnderMemberId()
+    {
+        var engine = new FakeEngine();
+        var ns = $"Doc{Guid.NewGuid():N}";
+        var task = TaskFor(Path.Combine("Documentation", "documented.scs"), engine);
+        task.RootNamespace = ns;
+        task.Documentation = true;
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+
+        var xml = new System.Xml.XmlDocument();
+        xml.Load(Path.ChangeExtension(task.OutputPath, ".xml"));
+        // Primitive parameters are written with their .NET names.
+        var add = xml.SelectSingleNode($"//member[@name='M:{ns}.Add(System.Int32,System.Int32)']/summary");
+        Assert.Equal("Adds the two values.", add?.InnerText);
+        Assert.Null(xml.SelectSingleNode($"//member[contains(@name,'Helper')]"));
+    }
+
     // The emitted assembly carries the project's target framework, read back from its TargetFrameworkAttribute.
     [Fact]
     public void TargetFramework_FromProject_IsWrittenToTheAssembly()
