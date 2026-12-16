@@ -349,7 +349,7 @@ der linken Seite sichtbar, der rechte Einzelwert wird durch die Gruppe ersetzt.
   Query-Runtime. Sequenzabfragen sind grundsätzlich verzögert; Sortieren und Gruppieren dürfen wie
   in .NET beim Enumerieren puffern. Eine explizit typisierte Quelle entspricht einem Element-Cast
   (`Cast<T>`), nicht `OfType<T>` oder einer impliziten Zahlenkonvertierung.
-- `IQueryable<T>` erst mit Expression Trees und Provider-Tests freigeben. Bis dahin klar melden, dass
+- `IQueryable<T>` erst mit [Expression Trees](#125--expression-trees-geplant) und Provider-Tests freigeben. Bis dahin klar melden, dass
   Provider-Abfragen nicht unterstützt werden, statt sie stillschweigend im Client als `IEnumerable<T>`
   auszuführen. Später gilt dieselbe Grenze für Erweiterungsklauseln ohne Provider-Abbildung.
 - Klauselwörter wie `select`, `orderby`, `join` und `into` nur an den jeweiligen Abfragestellen als
@@ -391,6 +391,58 @@ Fixtures vergleichen Reihenfolge, Ergebnisse, Abfragefortsetzung und verzögerte
 äquivalentem .NET-LINQ. Für Erweiterungen zusätzlich Seitengrenzen, doppelte Schlüssel bzw. Fälle ohne
 Join-Treffer prüfen. Der Kern setzt typisierte Lambdas/Closures und generische Aufrufbindung voraus;
 async-Abfragen und eigene Query-Provider sind nicht Teil dieses ersten Umfangs.
+
+### 12.5 – Expression Trees (geplant)
+
+Ziel: Ein Parameter kann einen Ausdruck als Datenstruktur entgegennehmen, statt dessen Ergebnis zu
+bekommen. Dafür die .NET-Typen aus `System.Linq.Expressions` verwenden, kein eigenes Tree-Format.
+
+**Wie in C#:** Der erwartete Typ bestimmt, was mit einem Lambda passiert. Ein `Func<i32, bool>` erhält
+einen ausführbaren Delegate; ein `Expression<Func<i32, bool>>` erhält einen Lambda-Tree. Das gilt für
+Argumente, typisierte Zuweisungen und Rückgabewerte. Bereits gebaute Trees werden unverändert weitergegeben.
+
+**Socordia-Kurzform:** `Expression<i32>` steht für `Expression<Func<i32>>`. An einem solchen Zieltyp
+kann ein gewöhnlicher Ausdruck ohne `() =>` geschrieben werden: Der Compiler behandelt ihn wie den
+Rumpf eines parameterlosen Lambdas. Das gilt auch bei ausgeschriebenem `Expression<Func<i32>>`. Die
+Kurzform gilt zunächst für konkrete Nicht-Delegate-Typen. Ein Alias erzeugt weder einen neuen CLR-Typ
+noch eine unterscheidbare Überladung.
+
+```sc
+import System;
+import System.Linq.Expressions;
+
+func describe(tree: Expression<i32>) -> string
+{
+    return tree.Body.ToString();
+}
+
+func example(input: i32) -> string
+{
+    return describe(input + 2);
+}
+
+let predicate: Expression<Func<i32, bool>> = n => n > 0;
+```
+
+`describe(input + 2)` bekommt einen Tree für die Addition, nicht die bereits berechnete Zahl. Auch
+`describe(next())` führt `next()` beim Aufruf von `describe` nicht aus: Der Tree enthält den Aufruf.
+Erfasste Variablen werden wie in C# über die Closure gebunden, nicht als Momentaufnahme kopiert.
+Erst wenn ein Empfänger den Tree interpretiert oder `Compile()` aufruft und den Delegate ausführt,
+kann die beschriebene Berechnung stattfinden.
+
+- **Überladungen:** Für einen Ausdruck ohne Lambda hat ein bereits passender normaler Aufruf
+  Vorrang (`describe(i32)` vor `describe(Expression<i32>)`). Mit `describe(() => input + 2)`
+  lässt sich in diesem Fall der Tree-Aufruf ausdrücklich wählen. Bleibt ein Lambda zwischen
+  Delegate- und Tree-Überladung mehrdeutig, eine typisierte Variable verlangen statt zu raten.
+- **Erster Umfang:** Ausdrucks-Lambdas, Literale, Parameter, erfasste Variablen, Operatoren,
+  Konvertierungen, Memberzugriffe und Aufrufe. Den Tree aus den gebundenen Typen und der tatsächlich
+  gewählten Überladung erzeugen. Block-Lambdas, `await` und Byref-like-Werte zunächst am betreffenden
+  Ausdruck diagnostizieren; kein Rückfall auf sofortige Auswertung.
+- **Abnahme:** Einen Tree aus Socordia in einer C#-Bibliothek inspizieren und umgekehrt einen Tree
+  aus C# an eine Socordia-Funktion übergeben. Fixtures prüfen Parameter- und Aufrufknoten, veränderliche
+  Captures, ausbleibende Seiteneffekte beim Bau und die Überladungswahl. Für LINQ anschließend
+  nachweisen, dass `IQueryable<T>` einen Tree erhält und sich nicht unbemerkt lokal auswertet.
+  Im LSP Lambda-Parameter aus dem erwarteten Delegate-Typ ableiten.
 
 ## Phase 13 – Mixins (offene Erweiterungen)
 
