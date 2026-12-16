@@ -1,0 +1,9 @@
+import System;
+
+public func make_adder() -> Func<i32, i32, i32> {
+    return (a: i32, b: i32) => a + b;
+}
+
+public func make_square() -> Func<i32, i32> {
+    return (x: i32) => x * x;
+}

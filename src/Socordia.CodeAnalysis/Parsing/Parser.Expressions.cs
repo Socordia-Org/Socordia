@@ -6,6 +6,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.Parsing.ParsePoints;
+using Socordia.CodeAnalysis.Parsing.ParsePoints.Expressions;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
 using LiteralNode = Socordia.CodeAnalysis.AST.Literals.LiteralNode;
 
@@ -66,6 +67,8 @@ public sealed partial class Parser
             TokenType.LessThan when Iterator.Peek(1).Type == TokenType.OpenSquare => ParseQuasiQuote(),
             TokenType.Super => ParseSuper(),
             TokenType.Self => ParseSelf(),
+            TokenType.OpenParen when LambdaExpressionParser.IsLambdaStart(Iterator) => ParseLambda(isStatic: false),
+            TokenType.Static when Iterator.Peek(1).Type == TokenType.OpenParen => ParseStaticLambda(),
             _ => InvokeExpressionParsePoint(parsePoints)
         };
 
@@ -75,6 +78,18 @@ public sealed partial class Parser
             node.Span = (startToken.Start, Iterator.Prev.End);
 
         return node;
+    }
+
+    private AstNode ParseLambda(bool isStatic)
+    {
+        return LambdaExpressionParser.Parse(Iterator, this, isStatic);
+    }
+
+    private AstNode ParseStaticLambda()
+    {
+        Iterator.Match(TokenType.Static);
+
+        return ParseLambda(isStatic: true);
     }
 
     private AstNode ParseSuper()

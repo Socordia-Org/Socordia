@@ -1,4 +1,5 @@
 using Cilica.AsmIO;
+using Cilica.CodeGen.Cil;
 using Cilica.IR;
 using Cilica.IR.Utils;
 using Socordia.CodeAnalysis.AST;
@@ -10,6 +11,8 @@ using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
 using System.Collections.Immutable;
+using System.Reflection;
+using System.Threading;
 using System.Reflection;
 
 namespace SocordiaC.Compilation;
@@ -499,9 +502,89 @@ public partial class Utils
             MacroCallExpression { Callee.Name: "typeof" } typeOfMacro => CreateTypeOfMacro(typeOfMacro, compilation),
             MacroCallExpression typedMacro => CreateTypedMacroValue(typedMacro, compilation),
             IndexExpression index => CreateArrayAccess(index, compilation),
+            LambdaExpression lambda => CreateLambda(lambda, compilation, expected),
             _ => throw new NotImplementedException()
         };
     }
+
+    // A lambda is bound to the expected System.Func<...> or System.Action type. Its body becomes a static method of the
+    // globals type, and the delegate is created from that method with ldftn and newobj. Captured variables are not
+    // supported yet: the body is compiled in a scope that only sees its own parameters and the globals.
+    private static Value CreateLambda(LambdaExpression lambda, BodyCompilation compilation, TypeDesc? expected)
+    {
+        if (expected is not TypeDefOrSpec delegateType || !IsDelegateClass(delegateType))
+        {
+            lambda.AddError("A lambda needs a delegate type to bind to, such as Func<...> or Action");
+            return new Undef(PrimType.Void);
+        }
+
+        var invoke = delegateType.FindMethod("Invoke");
+        if (invoke is null)
+        {
+            lambda.AddError("The delegate type has no Invoke method");
+            return new Undef(PrimType.Void);
+        }
+
+        var globals = compilation.Method.Definition.DeclaringType;
+        var returnType = invoke.ReturnType;
+
+        // Invoke is an instance method, so its signature starts with the receiver `this`. The lambda's parameters are the
+        // ones after it.
+        var parameters = invoke.ParamSig.Skip(1).Select((param, index) =>
+            new ParamDef(new TypeSig(param.Type), lambda.Parameters.ElementAtOrDefault(index)?.Name ?? $"arg{index}"))
+            .ToArray();
+
+        var method = globals.CreateMethod($"<lambda>{NextLambdaIndex()}", new TypeSig(returnType), [.. parameters],
+            MethodAttributes.Static | MethodAttributes.Private);
+        method.Body = new Cilica.IR.MethodBody(method);
+
+        var builder = new IRBuilder(method.Body.CreateBlock());
+        var scope = new Scope(compilation.Scope.Root);
+        for (var index = 0; index < parameters.Length; index++)
+        {
+            scope.Add(new ParameterScopeItem
+            {
+                Name = parameters[index].Name,
+                Arg = method.Body.Args[index],
+                Parameter = method.Params[index]
+            });
+        }
+
+        var inner = new BodyCompilation(compilation.Driver, method, builder, scope);
+        var result = CreateValue(lambda.Body, inner, expected: returnType);
+        if (returnType.Kind != PrimType.Void.Kind)
+        {
+            builder.Emit(new ReturnInst(ConvertTo(result, returnType, inner)));
+        }
+        else
+        {
+            builder.Emit(new ReturnInst());
+        }
+
+        method.ILBody = ILGenerator.GenerateCode(method.Body);
+
+        // The delegate is built from the function pointer of the synthetic method: ldftn, then newobj on the constructor
+        // that takes the target and the pointer. A static method takes no target, so the target is null.
+        var pointer = compilation.Builder.Emit(new FuncAddrInst(method, null!, delegateType));
+        var constructor = delegateType.FindMethod(".ctor");
+        return compilation.Builder.CreateNewObj(constructor!, ConstNull.Create(), pointer);
+    }
+
+    // A delegate type derives from System.MulticastDelegate, which is how the runtime defines every delegate.
+    private static bool IsDelegateClass(TypeDesc type)
+    {
+        for (var current = type.BaseType; current is not null; current = current.BaseType)
+        {
+            if (current is TypeDefOrSpec { Namespace: "System", Name: "MulticastDelegate" })
+                return true;
+        }
+
+        return false;
+    }
+
+    private static int _lambdaCounter;
+
+    private static int NextLambdaIndex() => Interlocked.Increment(ref _lambdaCounter);
 
     // A typed macro in value position: its body runs at compile time with the argument types, and the chosen
     // expansion is compiled in place of the call.
