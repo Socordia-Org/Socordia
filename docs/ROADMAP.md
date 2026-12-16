@@ -950,6 +950,36 @@ Ziel: `DocComment` als `.xml`-Datei neben der Assembly ausgeben, wie in C#.
 
 Abhängigkeit: keine.
 
+### 19.1 – Statische HTML-API-Dokumentation für Bibliotheken (geplant)
+
+Der Compiler erzeugt auf Wunsch eine statische API-Dokumentation, die sich lokal öffnen oder als
+Website veröffentlichen lässt. XML bleibt ein separates Ausgabeformat. Beide Formate verwenden
+dieselben gebundenen Deklarationen, Doc-Kommentare und Member-IDs.
+
+```shell
+scc doc src\MyLibrary.scs --library --format html --output api-docs
+```
+
+- **Umfang:** `index.html` mit Modulübersicht sowie Seiten für öffentliche Typen und freie Funktionen.
+  Öffentliche und geschützte Member dokumentieren, soweit ihr deklarierender Typ Teil der öffentlichen
+  API ist. Signaturen in Socordia-Schreibweise anzeigen, einschließlich Typparametern, Constraints,
+  Überladungen und optionalen Parametern. Private und interne Implementierungsdetails weglassen.
+- **Inhalte und Links:** Vorhandene Doc-Kommentare für Zusammenfassung, Parameter, Rückgabewerte
+  und Beispiele rendern. `cref`-Verweise auf Symbole derselben Bibliothek verlinken; externe Verweise
+  zunächst als Text anzeigen. Auch undokumentierte öffentliche Symbole aufführen. Bei Überladungen
+  aus den Member-IDs stabile, eindeutige Anker bilden.
+- **Ausgabe:** Relative Links und lokale CSS-Dateien, kein Server und keine externen Assets nötig.
+  Doc-Kommentare und Quelltext als Daten behandeln: HTML-Zeichen escapen und nur bekannte
+  Dokumentations-Tags in HTML übersetzen. Dieselbe Eingabe erzeugt dieselbe Ausgabe. Bei Compilerfehlern
+  keine neue oder teilweise erzeugte Dokumentation veröffentlichen.
+- **Abnahme:** Eine Beispielbibliothek mit freien Funktionen, generischen Typen, Überladungen und
+  `cref` dokumentieren. Prüfen, dass Links lokal auflösbar sind, interne Member fehlen und HTML aus
+  Kommentaren nicht als aktiver Code ausgegeben wird. Zwei Läufe vergleichen und sicherstellen, dass
+  der HTML-Befehl weder DLL noch PDB erzeugt.
+
+Abhängigkeit: gemeinsames Dokumentationsmodell aus Phase 19 und `scc doc` aus Phase 24. Ein automatischer
+HTML-Export im MSBuild-Build kann später optional auf dieselbe Ausgabe aufsetzen.
+
 ## Phase 20 – TargetFramework und Assembly-Metadaten (geplant)
 
 Ziel: Das TFM kommt aus dem Projekt statt aus einer Konstante.
@@ -1003,7 +1033,7 @@ Ziel: Kompilieren, Prüfen und Formatieren lokal und in CI, ohne bestehende Comp
 | `scc format <Dateien> [--check]` | Nutzt denselben Formatter und dieselben `.editorconfig`-Optionen wie der LSP. Schreibt standardmäßig nur geänderte Dateien; `--check` nennt sie, ohne zu schreiben. Syntaktisch ungültige Dateien nicht überschreiben. |
 | `scc run <Projekt.scsproj> [-- <Argumente>]` | Delegiert den Projekt-Build und Programmstart an `dotnet run --project`. Argumente nach `--` gehören zum Programm; dessen Ausgabe und Exit-Code bleiben erhalten. |
 | `scc watch <Projekt.scsproj> [-- <Argumente>]` | Delegiert an `dotnet watch` für das Projekt. Änderungen an Quellen, Projektdatei und Referenzen über deren Projektgraph erkennen; keine eigene Watch-/Hot-Reload-Logik. `Ctrl+C` beendet auch den Kindprozess. |
-| `scc doc <Dateien> --output <Pfad.xml>` | Schreibt ausschließlich die XML-Dokumentation aus Phase 19 mit derselben Member-ID-Bildung wie im MSBuild-Build. |
+| `scc doc <Dateien> [--format xml\|html] --output <Pfad>` | Schreibt nur Dokumentation: standardmäßig XML in eine Datei (Phase 19), mit `--format html` statische API-Seiten in ein Verzeichnis (Phase 19.1). Für Bibliotheken `--library` verwenden. |
 | `scc --version`, `scc <Befehl> --help` | Zeigt Paketversion bzw. befehlsspezifische Hilfe ohne Zugriff auf Quelldateien. |
 | `scc repl` | Eigener späterer Schritt: zunächst Ausdrücke und Deklarationen mit Sitzungszustand sowie `:reset` und `:quit`. Vorab Ausführung und Zustand prototypisch klären; erfolgreiche frühere Eingaben dürfen nicht bei jeder Zeile erneut Seiteneffekte auslösen. |
 
