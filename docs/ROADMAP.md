@@ -446,34 +446,91 @@ Abhängigkeit: keine; nutzt Phase 17/19.
 
 ## Phase 24 – scc-CLI ausbauen (geplant)
 
-Ziel: Aus dem Datei-Compiler ein vollständiges Werkzeug machen.
+Ziel: Kompilieren, Prüfen und Formatieren lokal und in CI, ohne bestehende Compiler-Aufrufe zu brechen.
 
-- `scc check` (Validierung/Analyzer ohne Ausgabe), `scc format` (Formatter-Logik aus `LSP/Handlers/DocumentFormattingHandler.cs` wiederverwenden), `scc run`, `scc watch`, `scc doc`, `scc repl`, `scc --version`.
-- Optionen aus Phase 17/19/20 (`--nowarn`, `--documentation`, `--target-framework`) teilen.
-- Exit-Codes und maschinenlesbare Ausgabe (`--error-format json`) festlegen.
+| Befehl | Vertrag |
+| --- | --- |
+| `scc build <Dateien>` | Baut eine Assembly wie der bisherige Datei-Compiler. Bestehende Aufrufe ohne Unterbefehl und mit bisherigen Optionen funktionieren weiter; die MSBuild-Task behält ihren direkten Aufruf. |
+| `scc check <Dateien>` | Prüft dieselben Quelltext-, Typ- und Analyzer-Fehler wie `build`, einschließlich Funktionsrümpfen und Constraints. Keine Optimierung, keine Ausgabe von DLL, PDB oder XML. |
+| `scc format <Dateien> [--check]` | Nutzt denselben Formatter und dieselben `.editorconfig`-Optionen wie der LSP. Schreibt standardmäßig nur geänderte Dateien; `--check` nennt sie, ohne zu schreiben. Syntaktisch ungültige Dateien nicht überschreiben. |
+| `scc run <Projekt.scsproj> [-- <Argumente>]` | Delegiert den Projekt-Build und Programmstart an `dotnet run --project`. Argumente nach `--` gehören zum Programm; dessen Ausgabe und Exit-Code bleiben erhalten. |
+| `scc watch <Projekt.scsproj> [-- <Argumente>]` | Delegiert an `dotnet watch` für das Projekt. Änderungen an Quellen, Projektdatei und Referenzen über deren Projektgraph erkennen; keine eigene Watch-/Hot-Reload-Logik. `Ctrl+C` beendet auch den Kindprozess. |
+| `scc doc <Dateien> --output <Pfad.xml>` | Schreibt ausschließlich die XML-Dokumentation aus Phase 19 mit derselben Member-ID-Bildung wie im MSBuild-Build. |
+| `scc --version`, `scc <Befehl> --help` | Zeigt Paketversion bzw. befehlsspezifische Hilfe ohne Zugriff auf Quelldateien. |
+| `scc repl` | Eigener späterer Schritt: zunächst Ausdrücke und Deklarationen mit Sitzungszustand sowie `:reset` und `:quit`. Vorab Ausführung und Zustand prototypisch klären; erfolgreiche frühere Eingaben dürfen nicht bei jeder Zeile erneut Seiteneffekte auslösen. |
 
-Abhängigkeit: Phase 17, 19, 20.
+**Diagnosen und Exit-Codes:** `build`, `check` und `doc` teilen die Diagnosen und die relevanten Optionen aus
+Phase 17/19/20. Bei `--error-format json` steht genau ein JSON-Dokument auf stdout, mit Schemaversion und
+einer Liste aus stabiler Diagnose-ID (falls vorhanden), Schweregrad, Text und optionaler Datei/Spanne
+(1-basiert, Ende exklusiv). Status- und Debug-Ausgaben dürfen den JSON-Stream nicht verunreinigen. Im
+Textmodus gehen Diagnosen nach stderr. Für die neuen lokalen Befehle: `0` Erfolg, `1` Prüf-/Buildfehler
+oder Formatabweichung, `2` ungültiger Aufruf. Warnungen allein sind kein Fehler, außer sie sind zu Fehlern
+hochgestuft. Bestehende Aufrufe und die delegierten Prozess-Exit-Codes ändern sich dadurch nicht.
+
+**Reihenfolge und Abnahme:** Zuerst Befehlsrouting und das gemeinsame Diagnoseformat mit Prozess-Tests
+(Altaufruf, Hilfe, JSON ohne Bei-Ausgaben). Dann `check` gegen `build` auf denselben fehlerhaften Quellen
+vergleichen und ein leeres Ausgabeverzeichnis nachweisen. Anschließend Formatierungsparität mit dem LSP
+und unveränderte Dateien bei `--check` prüfen. Danach `run`/`watch` mit Beispielprojekt (Argumente,
+Neustart, Abbruch) und `doc` nach Phase 19. `check` und `format` brauchen keinen Compiler-Server aus Phase 23.
 
 ## Phase 25 – Semantisches Modell für Analyzer (geplant)
 
-Ziel: Analyzer können Typen und Symbole auflösen, nicht nur Text und AST.
+Ziel: Analyzer können fragen, **welches** Symbol oder **welcher** Typ an einer Stelle gemeint ist.
+Build, `scc check` und Editor liefern für dieselben Quellen, Optionen und Referenzen dasselbe Ergebnis.
 
-- `AnalysisContext` (`Socordia.Analyzers.Api/IDiagnosticAnalyzer.cs`) um Typauflösung und Symbolliste erweitern (Mitglieder, Felder, Signaturen, Unit-Typen).
-- Compiler und LSP versorgen das Modell aus derselben Quelle (`SocordiaC/Compilation/Utils*`, `KnownTypes` bzw. `LSP/Core/SymbolResolver.cs`).
-- API rückwärtskompatibel halten; Tests in `LSP.Tests`.
-- Einstiegspunkt für Phase 26 und 27.
+**Öffentlicher Vertrag:** `AnalysisContext` erhält ein optionales, schreibgeschütztes `SemanticModel`.
+Bestehende Analyzer, der vorhandene Konstruktor und `ITypeContractProvider` bleiben binär kompatibel.
+Die erste Version liefert:
 
-Abhängigkeit: keine.
+| Abfrage | Ergebnis |
+| --- | --- |
+| `GetDeclaredSymbol(knoten)` | Symbol einer Deklaration, etwa Typ, Member, Feld, Property, Parameter oder lokale Variable. |
+| `GetSymbolInfo(knoten)` | Tatsächlich gebundenes Symbol bzw. die gewählte Überladung eines Aufrufs; bei Mehrdeutigkeit Kandidaten statt eines willkürlichen Treffers. |
+| `GetTypeInfo(knoten)` | Typ eines Ausdrucks oder geschriebenen Typnamens, ggf. Zieltyp nach impliziter Konvertierung; generische Typargumente sowie Unit-Typen/-Gruppen bleiben erkennbar. |
+| `LookupSymbols(position, name)` / `GetMembers(typ)` | Sichtbare Symbole an einer Position bzw. Member mit Typ, Signatur, Zugänglichkeit und Herkunft. |
+
+Ergebnisse haben innerhalb eines Projekt-Snapshots eine stabile Identität. „Nicht gebunden“,
+„mehrdeutig“ und „Host stellt kein Modell bereit“ sind unterscheidbar. Keine veränderbaren AST-/IR-Objekte
+oder Cilica-Typen als öffentliche Symbole herausgeben; für generierten Code auf die Ursprungsstelle
+verweisen, soweit vorhanden.
+
+**Reihenfolge und Abnahme:**
+
+1. Compiler-Bindung als Quelle für das Modell nutzen: Deklarationen und geladene Referenzen erfassen,
+   dann Bindungen aus Typauflösung und Rumpfprüfung übernehmen, bevor die Optimierung Symbole umschreibt.
+   Die aktuelle frühe Analyzer-Stage behält reine AST-Regeln; Modell-Regeln erst nach der Bindung
+   und vor der Diagnoseausgabe ausführen, jede Regel höchstens einmal je Dokument.
+2. Den Snapshot auch im LSP nutzen, einschließlich nicht gespeicherter Änderungen, Referenzen und
+   Default-Imports. Bei unvollständigem Quelltext Teilergebnisse liefern; keinen zweiten Binder im
+   LSP pflegen. Snapshot bei Änderungen an Quellen, Optionen oder Referenzen verwerfen.
+3. Tests für gleichnamige und verdeckte Symbole, Imports aus Referenzen, generische
+   Überladungswahl, Unit-Typen und unvollständigen Editor-Code. Einen gegen die alte API gebauten
+   Analyzer unverändert laden. Als Pilot eine bestehende Regel (z. B. unbenutzter Import) an dieselben
+   gebundenen Symbole anschließen und Diagnose-ID sowie Spanne in Build und LSP vergleichen.
+
+Abhängigkeit: keine neue Sprachsyntax. Das Modell ist Grundlage für Phase 26/27; die ersten Abfragen
+benötigen weder den Compiler-Server noch vollständige Datenflussanalyse.
 
 ## Phase 26 – Weitere Built-in-Analyzer (geplant)
 
-Ziel: Mehr Fehler früh im Build statt zur Laufzeit.
+Ziel: Auffälligen, aber gültigen Code früh melden. Sprachfehler wie inkompatible Units oder verbotene
+Nullable-Zuweisungen bleiben Compilerdiagnosen; Analyzer sollen sie nicht doppelt melden.
 
-- Regeln auf dem semantischen Modell: unbenutztes Feld/Typ, konstante Bedingung, Unit-Mismatch, „async ohne await“ (nach Phase 9), fehlende `notnull`-Prüfung (nach Phase 12).
-- Jede Regel mit Code-Fix, der im Editor und Build wirkt; IDs in `Socordia.Analyzers.BuiltIn/BuiltIn.cs` eintragen.
-- `.editorconfig`-Kategorie/Severity und Tests je Regel; LSP-`BuiltIn`-Liste und Compiler (`AnalyzerRunner`) bleiben synchron.
+| Regel und Beispiel | Grenze und möglicher Fix |
+| --- | --- |
+| **Privates Feld wird nur geschrieben:** Ein Cache-Feld wird im Konstruktor und beim Update gesetzt, aber nirgends gelesen. | Symbolabgleich projektweit; öffentliche Felder und erkennbare Reflection-/Layout-Verträge auslassen. Keinen Lösch-Fix anbieten, wenn Schreibzugriffe Seiteneffekte haben. |
+| **Privater Typ wird nicht verwendet:** Ein interner Hilfstyp ist nur deklariert, aber weder in einer Signatur noch durch Konstruktion oder als Typargument referenziert. | Nur in nicht öffentlich zugänglichem, vollständig aufgelöstem Code melden; exportierte Typen und erkennbare Einstiegspunkte für Reflection auslassen. Zunächst kein automatisches Löschen. |
+| **Konstante Verzweigung:** Bei `if (2 + 2 == 4)` ist der alternative Zweig nie erreichbar. | Gebundene Compile-Zeit-Konstanten verwenden; nicht zusätzlich die bereits gemeldete unerreichbare Anweisung markieren. Fix nur, wenn er Gültigkeitsbereich, Kommentare und Seiteneffekte erhält. |
+| **Sich auffällig mischende Units:** `let distance = 1<m> + 2<cm>;` ist mit vorhandener Regel gültig, rechnet aber implizit in die Unit links um. | Opt-in-Hinweis auf die implizite Umrechnung, kein zweiter Fehler bei fehlender Regel. Fix nur, wenn ein expliziter Cast exakt dieselbe Regel und denselben Ergebnistyp bewahrt. |
+| **`async` ohne `await`:** Eine asynchrone Methode gibt sofort einen Wert zurück und hat im eigenen Rumpf kein `await`. | Erst nach Phase 9. `await` in einem verschachtelten Rumpf zählt nicht; kein automatisches Entfernen von `async`, wenn sich Vertrag oder Exception-Verhalten ändern können. |
+| **Unnötige Nullprüfung:** Nach einer nachweisbaren Nicht-null-Prüfung wird derselbe unveränderte Wert im selben Pfad noch einmal gegen null geprüft. | Erst nach zuverlässiger Nullable-Flussanalyse aus Phase 12. Einen tatsächlich verletzten `notnull`-Constraint meldet weiterhin der Compiler. |
 
-Abhängigkeit: Phase 25; einzelne Regeln an Phase 9/12.
+Zuerst Feld-/Typnutzung und konstante Verzweigungen, danach die fachspezifischen und später verfügbaren
+Regeln. Jede Regel erhält eine stabile ID, `.editorconfig`-Kategorie und einen Standard-Schweregrad.
+Dieselbe Registrierung liefert die Diagnosen in `AnalyzerRunner` und im LSP. Code-Fixes nur anbieten,
+wenn sie die Semantik erhalten; der LSP bietet sie an, der Build verändert keine Dateien. Pro Regel
+einen Treffer, einen plausiblen Nichttreffer sowie ID und Quellspanne in Build und Editor prüfen;
+bei einem Fix auch den bearbeiteten Code erneut prüfen.
 
 ## Phase 27 – Analyzer-Pakete, Templates und NuGet-Konvention (geplant)
 
