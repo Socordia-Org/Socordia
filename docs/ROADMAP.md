@@ -101,37 +101,6 @@ Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)): Regeln sind
 nicht nur Faktoren; eine Umkehrung gilt nur, wenn sie mit `from` angegeben ist; eine fehlende Regel und ein
 mehrdeutiger Pfad sind Fehler.
 
-## Phase 7 – Vordefinierte Einheiten in der Standardbibliothek (umgesetzt, `px` offen)
-
-Ziel: Einheiten, die ohne eigene Deklaration nutzbar sind.
-
-**Umgesetzt — Default-Imports.** Die Basisbibliothek wird standardmäßig importiert: `Socordia.Base`,
-`Socordia.Base.Units`, `Socordia.Base.Macros` und `Socordia.Base.Mixins`. Ein Programm, das sie referenziert, nutzt
-deren Einheiten, Regeln, Makros und Mixins ohne `import` und ohne `--reference-namespace`;
-`--no-default-imports` (`DriverSettings.NoDefaultImports`) schaltet das ab. Tests:
-`BaseUnit_IsUsableWithoutImport`, `NoDefaultImports_HidesBaseUnits`, `DefaultImportTests`.
-
-Abweichend vom ursprünglichen Plan heißt der Namespace `Socordia.Base`, nicht `std`.
-
-**Umgesetzt — Einheiten, Regeln und Präfix-Automatik.** In `Socordia.Base/Units` deklariert, in Familien
-(`unit_group`) organisiert und mit `rules for`-Blöcken (auch in der Richtung `from`, siehe `Time.scs`). Vielfache
-Einheiten (`kW`, `cm`, `mg`, `GHz`, `kWh`, `mAh`, …) brauchen keine Deklaration mehr: eine Familie trägt `prefixed`,
-und der Compiler baut Typ und Regeln aus Präfix und Rest-Einheit. Details, Entscheidungen und Grenzen stehen in
-[implemented.md](./implemented.md#präfix-automatik-für-unit-namen-230-aus-roadmapmd) und
-[ADR 0004](./adr/0004-prefixed-unit-names.md).
-
-Die Familien: Länge (`m`, imperial, astronomisch), Fläche, Volumen, Masse, Zeit, Stromstärke, Spannung, Leistung,
-Energie (`J`, `Wh`, `cal`), Kraft, Druck, Widerstand, Frequenz, Temperatur, Stoffmenge, Lichtstärke, Ladung (`C`,
-`Ah`), Datengröße (`bit`, `B`, `KiB`…`TiB`), Winkel und Pixel (`px`, ohne Regel zur Länge). Tests:
-`UnitGroup_ConvertsToBaseUnit`, `PrefixedUnit_NeedsNoDeclaration`, `BasePrefixedUnit_IsUsableAndConverts`,
-`BaseUnitGroupNames_AreUsableInAConsumer`.
-Das Pixel, der Unit-Marker und die Gruppennamen in importierenden Modulen sind in
-[implemented.md](./implemented.md#unit-gruppen-als-typnamen-in-importierenden-modulen-233-aus-roadmapmd) abgehakt.
-
-**Offen:**
-
-- Die Regeln selbst hängen an Phase 6 und deren vier offenen Punkten.
-
 ## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (geplant)
 
 Ziel: `async` und `await` in Socordia, abgebildet auf die Runtime-Async-Unterstützung von .NET 11.
