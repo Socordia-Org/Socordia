@@ -411,15 +411,27 @@ Ziel: Breakpoints, Stepping und Locals auf der kompilierten .NET-Assembly.
 
 Abhängigkeit: PDB-Qualität aus Phase 19/20; `DebugLocations.cs` existiert.
 
-## Phase 33 – LSP-Ergänzungen (geplant)
+## Phase 33 – LSP-Ergänzungen (teilweise umgesetzt)
 
-Ziel: Editorerlebnis vervollständigen; der LSP deckt bereits Semantic Tokens, Inlay-/Inline-Hints, Call-/Type-Hierarchy, CodeLens, Folding, Rename, Formatierung und die 22 Diagnosen mit Code Fixes ab.
+Umgesetzt sind Doku-Kommentar-Vervollständigung, Cross-Assembly-Rename, „Go to Base“ über Basisklassen, Interfaces
+und Mixins, die Code-Fixes für SOC010 und SOC024 sowie `CompileDesignTime`/`MscCommandLineArgs`; die Belege stehen in
+[implemented.md](./implemented.md) unter „Phase 33“. Offen bleibt:
 
-- Vervollständigung in Doku-Kommentaren, Cross-Assembly-Rename, „Go to Base“; Code-Fixes für alle Analyzer aus Phase 26.
-- Formatter/Refactorings aus dem LSP mit Phase 24 teilen (eine Implementierung für CLI und Editor).
-- `CompileDesignTime`/`MscCommandLineArgs` in `Socordia.ProjectSystem.targets` ist ein Stub; VS-Design-Time-Build versorgen.
+- Formatter/Refactorings aus dem LSP mit Phase 24 teilen (eine Implementierung für CLI und Editor), sobald die
+  `scc`-CLI aus Phase 24 existiert.
+- Code-Fixes für die Analyzer aus Phase 26, sobald diese implementiert sind.
 
-Abhängigkeit: Phase 24 (geteilte Formatierung), Phase 25 (Analyzer).
+Abhängigkeit: Phase 24 (geteilte Formatierung), Phase 25/26 (Analyzer).
+
+## Phase 34 – `yield return` mit generierter Zustandsmaschine (geplant, viel später)
+
+Ziel: Iteratoren wie in C#: Eine Funktion mit `yield return` liefert ihre Werte schrittweise und der Compiler erzeugt dafür eine Zustandsmaschine statt einer gewöhnlichen Methode.
+
+- Syntax/Parser/AST: `yield return <wert>;` und optional `yield break;`; `yield` nur im Rumpf eines Iterators, der `IEnumerable<T>`/`IEnumerator<T>` (und die nicht-generischen Varianten) zurückgibt; klare Fehler außerhalb davon.
+- Semantik: Der Aufruf startet den Rumpf noch nicht; erst `MoveNext` führt bis zum nächsten `yield` aus. Lokale Variablen und Parameter, die über ein `yield` hinweg leben, werden in Felder der Zustandsmaschine gehoben; Schleifen, Verzweigungen, `try`/`finally`, `defer` und Ausnahmen über Suspendierungspunkte müssen erhalten bleiben.
+- Codegen: Vom Compiler generierter Typ implementiert `IEnumerable<T>`/`IEnumerator<T>` mit Zustandsfeld, `MoveNext`, `Current`, `Dispose` und `GetEnumerator`; `yield break` beendet mit `MoveNext == false`. Die Kombination mit `async`/`await` und Runtime-Async wird erst in einer späteren Ausbaustufe festgelegt.
+- Ausgabe und Werkzeuge: PDB-Sequenzpunkte an den Suspensionspunkten, verständliche Diagnosen für ungültige Rückgabetypen und `yield`-Nutzung; LSP-Completion für `yield`, Hover und Semantik; Tests mit `foreach`, manuellen `MoveNext`-Aufrufen, verschachtelten Schleifen, mehreren Iteratoren und Ausnahmen.
+- Abhängigkeit: Phase 19/20 (PDB und Codegen-Qualität), Phase 12 (BCL-Generika und Interfaces); bewusst weit nach den aktuellen Phasen einsortiert.
 
 ## Bekannte Fehler (Compiler)
 

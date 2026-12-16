@@ -1155,6 +1155,9 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - **Tests:** `CompilerCompatibility.Tests.AnalyzerRunnerTests` (Warnung im Build, kein Fund bei `await`),
   `LSP.Tests.AsyncRulesTests` (Fund, kein Fund bei `await`, Registrierung im `AnalyzerRegistry`);
   `EditorConfigSeverityTests` prüft den Default in der Beispiel-`.editorconfig`.
+- **Code-Fix:** `AsyncWithoutAwaitCodeFix` in `VSCode-Extension/LSP/Analysis/CodeFixes/` entfernt `async` und
+  erhält die Tasksignatur mit `Task::get_CompletedTask()`/`ValueTask::new()` bzw.
+  `Task::FromResult`/`ValueTask::FromResult`; Tests in `LSP.Tests.AsyncRulesTests`.
 
 ## Sprachfeatures mit Mindest-Target-Framework (Phase 20)
 
@@ -1196,3 +1199,37 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   endet mit 0 Fehlern (4 Warnungen), `dotnet pack` erzeugt ein Paket mit `analyzers/socordia/MyRefactoring.dll`.
   Der Schema-Eintrag ist durch `CompilerCompatibility.Tests.ProjectItemsSchemaTests.ProjectItemsSchema_DeclaresSocordiaAnalyzerItem`
   abgesichert.
+
+## Phase 33 – LSP-Ergänzungen (aus ROADMAP.md)
+
+- **Doku-Kommentar-Vervollständigung:** `LSP/Core/DocCommentCompletion.cs` erkennt `///`-Zeilen und schlägt XML-Tags
+  nach `<`/`</`, Attribute nach dem Tag-Namen und Werte für `name`, `cref` und `langword` vor. Werte werden aus der
+  deklarierten Funktion bzw. dem Typ gelesen (Parameter, Typparameter, Deklarationsname). `CompletionHandler` fängt
+  diesen Fall vor dem `CaretContextResolver` ab, weil `///` sonst als gewöhnlicher Kommentar gilt. Unvollständige
+  XML-Dokumente werfen beim Parsen keinen Fehler mehr (`DocComment.cs` fällt auf `<root />` zurück), damit das Tippen
+  die Dokumentanalyse nicht abbricht. Tests: `LSP.Tests.DocCommentCompletionTests`.
+- **Cross-Assembly-Rename:** `ProjectModel.RelatedProjectDirectories` lädt die Projekte einer Solution (`*.sln`/`*.slnx`)
+  oder die Geschwisterprojekte im übergeordneten Ordner; `Workspace.OpenProjectNeighborhood` lädt sie vor dem
+  Rename-Suchlauf. `RenameHandler` verwendet diesen Einstieg, sodass Verwendungen auch in referenzierenden
+  `.scsproj`-Projekten umbenannt werden. Test: `RenameHandlerTests.Rename_ReachesAUseInAReferencingProject`.
+- **„Go to Base“/Type-Hierarchy:** `TypeHierarchyHandler` liefert als Supertypes Basisklasse, Interfaces und Mixins
+  und als Subtypes alle Typen, die den Namen erweitern oder einbinden. `ImplementationHandler` findet zusätzlich
+  Basisklassen-/Interface-Implementierungen und `implement`-Blöcke. Tests: `LSP.Tests.TypeHierarchyTests`.
+- **Code-Fixes:** `EmptyBlockCodeFix` entfernt einen leeren `if`-Block (SOC010, sofern kein `else` folgt);
+  `AsyncWithoutAwaitCodeFix` entfernt `async` bei SOC024 und erhält die Tasksignatur: `Task`/`ValueTask` erhalten
+  `Task::get_CompletedTask()`/`ValueTask::new()`, `Task<T>`/`ValueTask<T>` wrappen Rückgabewerte in
+  `Task::FromResult`/`ValueTask::FromResult`. Beide sind im `AnalyzerRegistry` registriert; doppelte Registrierungen
+  von `NamingPrefixCodeFix` und `TrailingWhitespaceCodeFix` sind entfernt. Tests: `ExtraRulesTests`,
+  `AsyncRulesTests`.
+- **VS-Design-Time-Build:** `Socordia.ProjectSystem.targets` füllt `MscCommandLineArgs` und gibt sie als
+  `_CompilerCommandLineArgs` aus `CompileDesignTime` zurück. Enthalten sind Quelldateien, `--output-type`,
+  absoluter `--output-path`, `--root-namespace`, `--target-framework`, `--version`, `--olevel`, Debug-Flags,
+  Nicht-Framework-Referenzen sowie direkte und paketierte Analyzer (`analyzers/socordia/`). Framework-Referenzen
+  werden wie im `SocordiaBuildTask` übersprungen, weil der Compiler sie über seine Trusted Search Paths auflöst und
+  geladene Referenz-Assemblies sonst primitive Typen in Annotationen verdecken. `CompileDesignTime` hängt nicht mehr
+  vom `Compile`-Ziel ab und startet daher keinen Build. Test:
+  `CompilerCompatibility.Tests.DesignTimeBuildTests.CompileDesignTime_ReturnsCompilerArgumentsWithoutCompiling`
+  (Restore, `dotnet msbuild -t:CompileDesignTime`, Prüfung der Argumente und dass keine Ausgabe erzeugt wird).
+- **Offene Grenzen:** Das Teilen von Formatter/Refactorings mit der `scc`-CLI wartet auf Phase 24; Code-Fixes für die
+  geplanten Phase-26-Analyzer können erst mit diesen entstehen. Die Diagnosen SOC004, SOC011, SOC012, SOC013 und
+  SOC015 haben weiterhin keinen Code-Fix.
