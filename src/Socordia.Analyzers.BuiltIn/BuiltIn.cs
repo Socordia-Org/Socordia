@@ -28,5 +28,6 @@ public static class BuiltIn
         new ImplementBlockAnalyzer(),
         new AsyncWithoutAwaitAnalyzer(),
         new UnusedTypeAnalyzer(),
+        new UnusedPropertyAnalyzer(),
     ];
 }
