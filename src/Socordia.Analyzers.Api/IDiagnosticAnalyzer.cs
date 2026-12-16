@@ -35,6 +35,10 @@ public sealed class AnalysisContext(CompilationUnit unit, Func<string, IEnumerab
     // Resolves contracts of referenced assemblies and other documents. Null when the host cannot resolve types.
     public ITypeContractProvider? Types { get; } = types;
 
+    // Symbol lookup across the project's documents. Null when the host cannot resolve symbols, such as the compiler's
+    // own build, so an analyzer that needs it must check for null.
+    public ISemanticModel? Semantic { get; init; }
+
     // The .editorconfig properties that apply to the document, keyed case-insensitively. Empty when none are set.
     public IReadOnlyDictionary<string, string> Options { get; } = options ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
