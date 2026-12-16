@@ -23,7 +23,7 @@
         <PackageTags>msbuild sdk Socordia</PackageTags>
         <Description>MSBuild SDK for Socordia</Description>
         <DevelopmentDependency>true</DevelopmentDependency>
-        <RepositoryUrl>https://github.com/furesoft/compiler-test</RepositoryUrl>
+        <RepositoryUrl>https://github.com/Socordia-Org/Socordia</RepositoryUrl>
     </PropertyGroup>
 
     <ItemGroup>

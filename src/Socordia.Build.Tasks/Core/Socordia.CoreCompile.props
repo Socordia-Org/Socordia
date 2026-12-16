@@ -22,4 +22,9 @@
 
     <!-- Analyzer assemblies a project lists with <SocordiaAnalyzer Include="...dll" />. Nothing is listed by default. -->
 
+    <!-- Writes the doc comments to an XML file next to the assembly, the same switch the C# SDK uses. -->
+    <PropertyGroup>
+        <GenerateDocumentationFile Condition="'$(GenerateDocumentationFile)' == ''">false</GenerateDocumentationFile>
+    </PropertyGroup>
+
 </Project>

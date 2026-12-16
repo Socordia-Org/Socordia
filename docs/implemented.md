@@ -1192,3 +1192,132 @@ Abhängigkeit: keine.
 - **Ausgabe:** `CopySocordiaReferenceAssembly` kopiert die Referenz in den Ausgabeordner, neben die Assembly.
 - **Tests:** `BuildTaskTests.EmitReference_WithSwitch_WritesStrippedReferenceNextToFullAssembly` (öffentliche Funktion bleibt, Aufruf wirft `NullReferenceException`) und `EmitReference_WithoutSwitch_WritesNoReference`.
 - **Geprüft am Beispielprojekt:** `Sample.ref.dll` liegt neben `Sample.dll`. Die öffentliche API ist identisch, die volle `main` hat echten Code, die Referenz nur den Wurf.
+## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (aus ROADMAP.md)
+
+- **Syntax:** `async func Name(...): Task`, `Task<T>`, `ValueTask` oder `ValueTask<T>` markiert eine
+  Runtime-Async-Methode. `await <Ausdruck>` ist ein Präfix-Ausdruck (auch als Ausdruck-Statement) und bindet enger
+  als binäre Operatoren. In einer `async`-Funktion liefert `return` den Ergebniswert von `Task<T>`/`ValueTask<T>` bzw.
+  keinen Wert bei `Task`/`ValueTask`; `return;` wird unterstützt.
+- **Umsetzung:** `Modifier.Async`/`TokenType.Async`/`TokenType.Await` und `AwaitExpression` im Parser/AST.
+  `RuntimeAsync` setzt `MethodImplAttributes.Async` (`0x2000`), prüft die Rückgabetypen und erzeugt Aufrufe an
+  `System.Runtime.CompilerServices.AsyncHelpers.Await` (`Task`/`ValueTask` bzw. die generische Überladung).
+  `ReturnStatementListener`, `IfStatementListener`, `ThrowStatementListener` und `CompileFunctionsStage` verwenden
+  für den logischen Rückgabewert den Ergebnistyp der Task/ValueTask-Signatur. Da Cilica den IR-Verifier gegen die
+  deklarierte Signatur prüft, wird für die IL-Erzeugung vorübergehend der logische Rückgabetyp gesetzt und danach die
+  Metadaten-Signatur wiederhergestellt.
+- **Nebenfix:** `ReturnStatementListener` behandelt ein nacktes `return;` (`EmptyNode`) als wertloses `none`, statt in
+  `Utils.CreateValue` mit `NotImplementedException` abzubrechen. Das war für `Task`/`ValueTask`-Funktionen mit
+  vorzeitigem Rückgabewert nötig.
+- **Diagnosen:** Der Compiler meldet eigene Fehler für `async` ohne Körper (abstract/extern), für `return <Wert>` in
+  `Task`/`ValueTask`-Funktionen und für `return;`/`return none;` in `Task<T>`/`ValueTask<T>`-Funktionen, statt an
+  Cilicas IR-Verifier zu scheitern. Zusätzlich warnt der Built-in-Analyzer `SOC024` vor `async`-Funktionen ohne
+  `await` (siehe unten).
+- **Tests:** `CompilerCompatibility.Tests.AsyncAwaitTests` (Ausführung aller vier Rückgabetypen auf .NET 11, gesetztes
+  `MethodImplAttributes.Async`, Suspension über `Task::Delay`, Ziel-Framework-Fehler unter `net10.0`, ungültiger
+  TFM-Name, `await` außerhalb von `async`, ungültiger async-Rückgabetyp, `await` auf Nicht-Task, Rückgabewert in
+  `Task`, fehlender Rückgabewert in `Task<T>`, `async` ohne Körper, `async` auf Nicht-Funktion); Fixture
+  `Fixtures/Features/async-await.scs` und Fehlerfixtures `Fixtures/Errors/async-target-framework.scs`,
+  `async-invalid-return.scs`, `await-outside-async.scs`, `await-non-task.scs`, `async-task-return-value.scs`,
+  `async-task-result-no-value.scs`, `async-without-body.scs`, `async-modifier-non-function.scs`. `BuildTaskTests` prüft
+  die TFM-Durchreichung und das Feature-Gate über MSBuild.
+- **Grenzen:** `async` ist nur auf Funktionen erlaubt; die Rückgabe muss `Task`, `Task<T>`, `ValueTask` oder
+  `ValueTask<T>` sein. Das Feature setzt ein Zielframework ab `net11.0` voraus; die Laufzeit muss die .NET-11-
+  Runtime-Async-API (`AsyncHelpers`) bereitstellen.
+
+## SOC024 – Async-Funktion ohne await (Teil von Phase 26)
+
+- **Diagnose:** `SOC024` warnt (Default `warning`, Kategorie `Usage`) bei einer `async`-Funktion mit Körper, die kein
+  `await` enthält: `Async function '<Name>' does not await; remove 'async' or await a task.` Funktionen ohne Körper
+  (`abstract`/`extern`) überlässt die Regel dem Compiler-Fehler aus Phase 9.
+- **Umsetzung:** `AsyncWithoutAwaitAnalyzer` in `src/Socordia.Analyzers.BuiltIn/Diagnostics/`, registriert in
+  `BuiltIn.cs`; der Schweregrad ist über `socordia_diagnostic.SOC024.severity` in `.editorconfig` steuerbar. Der
+  Eintrag steht in `VSCode-Extension/Source/docs/example.editorconfig`.
+- **Tests:** `CompilerCompatibility.Tests.AnalyzerRunnerTests` (Warnung im Build, kein Fund bei `await`),
+  `LSP.Tests.AsyncRulesTests` (Fund, kein Fund bei `await`, Registrierung im `AnalyzerRegistry`);
+  `EditorConfigSeverityTests` prüft den Default in der Beispiel-`.editorconfig`.
+- **Code-Fix:** `AsyncWithoutAwaitCodeFix` in `VSCode-Extension/LSP/Analysis/CodeFixes/` entfernt `async` und
+  erhält die Tasksignatur mit `Task::get_CompletedTask()`/`ValueTask::new()` bzw.
+  `Task::FromResult`/`ValueTask::FromResult`; Tests in `LSP.Tests.AsyncRulesTests`.
+
+## Phase 20 – TargetFramework und Assembly-Metadaten (aus ROADMAP.md)
+
+- **Assemblyname und Version:** Der Assemblyname kommt aus `--root-namespace` (sonst `Socordia.Output`). Die Assemblyversion
+  kommt aus `--version`/`$(Version)` mit vier Teilen; ein Vorabversions- oder Build-Suffix wird vorher abgeschnitten.
+  Test: `BuildTaskTests.AssemblyNameAndVersion_ComeFromTheProject`.
+- **Nicht umgesetzt, bewusst:** `InformationalVersion` wird nicht geschrieben. Es gibt keinen Verbraucher, der die volle
+  Versionszeichenkette mit Vorabversion braucht.
+
+## Sprachfeatures mit Mindest-Target-Framework (Phase 20)
+
+- **Modell:** `TargetFrameworkVersion` parst Moniker wie `net11.0` und `.NETCoreApp,Version=v11.0`. `LanguageFeatures`
+  ist die zentrale Liste der Features mit Mindestversion; aktuell `AsyncAwait` mit Minimum `net11.0`.
+  `LanguageFeatureStage` prüft die kompilierte Zielversion gegen die deklarierten Features und meldet z. B.
+  `async/await requires target framework net11.0 or later (current target framework: net10.0).`
+- **Konfiguration:** CLI-Option `--target-framework` (Default `net11.0`) und die MSBuild-Eigenschaft
+  `$(TargetFramework)` werden über `DriverSettings`/`SocordiaBuildTask` an den Compiler gereicht. Die Assembly-Metadaten
+  (`TargetFrameworkAttribute`) verwenden dieselbe Version. Normale Sprache bleibt für ältere Ziele wie `net10.0`
+  kompilierbar; nur Features mit höherem Minimum werden abgelehnt.
+- **Neues Feature mit Minimum:** Eintrag in `LanguageFeatures` (Name + `TargetFrameworkVersion`), Prüfung in
+  `LanguageFeatureStage` an der passenden AST-Stelle und ein `BuildTaskTests`-Fall, der das Fehlen unterhalb und das
+  Funktionieren ab der Mindestversion belegt.
+- **Tests:** `BuildTaskTests.TargetFramework_Net10_AllowsNormalCode_AndWritesMetadata`,
+  `TargetFramework_Net10_RejectsAsyncAwait`, `TargetFramework_Net11_CompilesAsyncAwait_AndWritesMetadata` sowie
+  `AsyncAwaitTests`.
+
+## Phase 27 – Analyzer-Pakete, Templates und NuGet-Konvention (aus ROADMAP.md)
+
+- **Projektsystem-Schema:** `Socordia.ProjectItemsSchema.xaml` deklariert jetzt
+  `<ItemType Name="SocordiaAnalyzer" DisplayName="Socordia analyzer" />`. Damit kennt das Projektsystem das Item, das
+  `SocordiaBuildTask` als `Analyzers` erhält und das `ProjectModel` des Language Servers im Editor liest.
+- **Refactoring-Template:** `socordia-templates` enthält `content/refactoring` mit dem Kurznamen
+  `socordia-refactoring` (`Refactoring1.scsproj`, `Refactoring1Refactoring.scs`, `.editorconfig`,
+  `.template.config/template.json`). Der Beispiel-Provider implementiert `IRefactoringProvider` („Add a final
+  newline“), setzt `IsAnalyzer=true` und wird dadurch wie Analyzer unter `analyzers/socordia/` gepackt. Der Language
+  Server lädt `IRefactoringProvider` aus denselben Analyzer-Assemblys (`AnalyzerRegistry`).
+- **Editor-Pakete:** `ProjectModel` löst `<PackageReference>` im NuGet-Cache auf und reicht DLLs aus
+  `analyzers/socordia/` an `ReachableAnalyzers` weiter. Damit laufen paketierte Analyzer, Code-Fixes und
+  Refactorings auch im Language Server, nicht nur im Build. Test:
+  `LSP.Tests.ProjectModelTests.APackageAnalyzerIsReachableAsAnAnalyzer`.
+- **Dokumentation:** `docs/analyzers.md` und `socordia-templates/README.md` beschreiben beide Vorlagen, das
+  `<SocordiaAnalyzer>`-Item und die Paketkonvention. Die früher umgesetzten Teile (Analyzer-/Code-Fix-Vorlage,
+  `.editorconfig`-Dateivorlage, `IsAnalyzer`) stehen oben unter „SDK-Phasen und Teile von Phase 27 und 30“.
+- **Verifikation:** Template-Paket mit `dotnet pack` gebaut und in einer isolierten Template-Hive installiert
+  (`dotnet new list` listet sechs Vorlagen inklusive `socordia-refactoring`); `dotnet new socordia-refactoring -n
+  MyRefactoring` erzeugt `.editorconfig`, `MyRefactoring.scsproj` und `MyRefactoringRefactoring.scs`; `dotnet build`
+  endet mit 0 Fehlern (4 Warnungen), `dotnet pack` erzeugt ein Paket mit `analyzers/socordia/MyRefactoring.dll`.
+  Der Schema-Eintrag ist durch `CompilerCompatibility.Tests.ProjectItemsSchemaTests.ProjectItemsSchema_DeclaresSocordiaAnalyzerItem`
+  abgesichert.
+
+## Phase 33 – LSP-Ergänzungen (aus ROADMAP.md)
+
+- **Doku-Kommentar-Vervollständigung:** `LSP/Core/DocCommentCompletion.cs` erkennt `///`-Zeilen und schlägt XML-Tags
+  nach `<`/`</`, Attribute nach dem Tag-Namen und Werte für `name`, `cref` und `langword` vor. Werte werden aus der
+  deklarierten Funktion bzw. dem Typ gelesen (Parameter, Typparameter, Deklarationsname). `CompletionHandler` fängt
+  diesen Fall vor dem `CaretContextResolver` ab, weil `///` sonst als gewöhnlicher Kommentar gilt. Unvollständige
+  XML-Dokumente werfen beim Parsen keinen Fehler mehr (`DocComment.cs` fällt auf `<root />` zurück), damit das Tippen
+  die Dokumentanalyse nicht abbricht. Tests: `LSP.Tests.DocCommentCompletionTests`.
+- **Cross-Assembly-Rename:** `ProjectModel.RelatedProjectDirectories` lädt die Projekte einer Solution (`*.sln`/`*.slnx`)
+  oder die Geschwisterprojekte im übergeordneten Ordner; `Workspace.OpenProjectNeighborhood` lädt sie vor dem
+  Rename-Suchlauf. `RenameHandler` verwendet diesen Einstieg, sodass Verwendungen auch in referenzierenden
+  `.scsproj`-Projekten umbenannt werden. Test: `RenameHandlerTests.Rename_ReachesAUseInAReferencingProject`.
+- **„Go to Base“/Type-Hierarchy:** `TypeHierarchyHandler` liefert als Supertypes Basisklasse, Interfaces und Mixins
+  und als Subtypes alle Typen, die den Namen erweitern oder einbinden. `ImplementationHandler` findet zusätzlich
+  Basisklassen-/Interface-Implementierungen und `implement`-Blöcke. Tests: `LSP.Tests.TypeHierarchyTests`.
+- **Code-Fixes:** `EmptyBlockCodeFix` entfernt einen leeren `if`-Block (SOC010, sofern kein `else` folgt);
+  `AsyncWithoutAwaitCodeFix` entfernt `async` bei SOC024 und erhält die Tasksignatur: `Task`/`ValueTask` erhalten
+  `Task::get_CompletedTask()`/`ValueTask::new()`, `Task<T>`/`ValueTask<T>` wrappen Rückgabewerte in
+  `Task::FromResult`/`ValueTask::FromResult`. Beide sind im `AnalyzerRegistry` registriert; doppelte Registrierungen
+  von `NamingPrefixCodeFix` und `TrailingWhitespaceCodeFix` sind entfernt. Tests: `ExtraRulesTests`,
+  `AsyncRulesTests`.
+- **VS-Design-Time-Build:** `Socordia.ProjectSystem.targets` füllt `MscCommandLineArgs` und gibt sie als
+  `_CompilerCommandLineArgs` aus `CompileDesignTime` zurück. Enthalten sind Quelldateien, `--output-type`,
+  absoluter `--output-path`, `--root-namespace`, `--target-framework`, `--version`, `--olevel`, Debug-Flags,
+  Nicht-Framework-Referenzen sowie direkte und paketierte Analyzer (`analyzers/socordia/`). Framework-Referenzen
+  werden wie im `SocordiaBuildTask` übersprungen, weil der Compiler sie über seine Trusted Search Paths auflöst und
+  geladene Referenz-Assemblies sonst primitive Typen in Annotationen verdecken. `CompileDesignTime` hängt nicht mehr
+  vom `Compile`-Ziel ab und startet daher keinen Build. Test:
+  `CompilerCompatibility.Tests.DesignTimeBuildTests.CompileDesignTime_ReturnsCompilerArgumentsWithoutCompiling`
+  (Restore, `dotnet msbuild -t:CompileDesignTime`, Prüfung der Argumente und dass keine Ausgabe erzeugt wird).
+- **Offene Grenzen:** Das Teilen von Formatter/Refactorings mit der `scc`-CLI wartet auf Phase 24; Code-Fixes für die
+  geplanten Phase-26-Analyzer können erst mit diesen entstehen. Die Diagnosen SOC004, SOC011, SOC012, SOC013 und
+  SOC015 haben weiterhin keinen Code-Fix.

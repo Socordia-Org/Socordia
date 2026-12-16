@@ -21,6 +21,7 @@ public class Driver
 
     public required KnownAttributes KnownAttributes { get; set; }
     public required KnownTypes KnownTypes { get; set; }
+    public TargetFrameworkVersion TargetFramework { get; private init; } = TargetFrameworkVersion.Default;
 
     private Dictionary<string, TypeDef> _functionTypes { get; } = new();
 
@@ -95,6 +96,7 @@ public class Driver
         Utils.ClearGenericConstraintChecks();
 
         var version = ToFullVersion(settings.Version);
+        var targetFramework = TargetFrameworkVersion.ParseOrDefault(settings.TargetFramework);
         Utils.RootNamespace = settings.RootNamespace ?? string.Empty;
         var module = moduleResolver.Create(settings.RootNamespace, version);
         // The emitted assembly otherwise has an empty name, which the runtime rejects.
@@ -103,7 +105,7 @@ public class Driver
         {
             Version = version
         };
-        SetAttributes(module, moduleResolver, settings);
+        SetAttributes(module, moduleResolver, settings.TargetFramework);
 
         // Resources given on the command line are embedded under their file name, as `/resource:file` does.
         foreach (var resource in settings.EmbeddedResources ?? [])
@@ -123,16 +125,17 @@ public class Driver
             Optimizer = optimizer,
             KnownAttributes = new KnownAttributes(moduleResolver),
             KnownTypes = new KnownTypes(moduleResolver),
-            ModuleResolver = moduleResolver
+            ModuleResolver = moduleResolver,
+            TargetFramework = targetFramework
         };
     }
 
-    private static void SetAttributes(ModuleDef module, ModuleResolver moduleResolver, DriverSettings settings)
+    private static void SetAttributes(ModuleDef module, ModuleResolver moduleResolver, string? targetFrameworkMoniker)
     {
-        var targetFramework = new CustomAttrib(moduleResolver.Import(typeof(TargetFrameworkAttribute))
-            .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [FrameworkName(settings.TargetFramework)]);
+        var attribute = new CustomAttrib(moduleResolver.Import(typeof(TargetFrameworkAttribute))
+            .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [FrameworkName(targetFrameworkMoniker)]);
 
-        module.GetCustomAttribs(true).Add(targetFramework);
+        module.GetCustomAttribs(true).Add(attribute);
     }
 
     // The name the runtime reads from TargetFrameworkAttribute. A moniker such as net11.0 becomes
@@ -205,6 +208,7 @@ public class Driver
                 // interface parameter already sees the interface. Attaching them only sets the list and the method
                 // attributes, which needs no body.
                 cfg.Add<ImplementInterfacesStage>();
+                cfg.Add<LanguageFeatureStage>();
                 cfg.Add<CompileFunctionsStage>();
                 cfg.Add<ValidateEntryPointStage>();
                 cfg.Add<ApplyRulesStage>();
@@ -230,6 +234,16 @@ public class Driver
         // A parse error must stop the build; the stages after parsing assume a valid tree.
         catch (Exception ex)
         {
+            // A stage that throws skips PrintErrorsStage, so the errors nodes already recorded (such as an undefined
+            // unit) are reported here, where they explain the failure better than the verifier's message.
+            foreach (var node in Trees.SelectMany(tree => tree.Declarations.ThisAndDescendentsWithErrors))
+            {
+                foreach (var error in node.Errors)
+                {
+                    Messages.Add(Message.Error(error.Text));
+                }
+            }
+
             Messages.Add(Message.Error($"Compilation failed: {ex.Message}"));
         }
     }

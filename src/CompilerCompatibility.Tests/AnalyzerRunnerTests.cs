@@ -98,6 +98,29 @@ public class AnalyzerRunnerTests
         Assert.Empty(messages);
     }
 
+    [Fact]
+    public void AsyncFunctionWithoutAwait_ReportsBuiltInSOC024Warning()
+    {
+        var unit = Parse("async func Work() -> System.Threading.Tasks.Task {\n    return;\n}\n");
+
+        var messages = AnalyzerRunner.Run([unit], []);
+
+        var message = Assert.Single(messages, m => m.Text.StartsWith("SOC024", StringComparison.Ordinal));
+        Assert.Equal(MessageSeverity.Warning, message.Severity);
+        Assert.Contains("does not await", message.Text);
+    }
+
+    [Fact]
+    public void AsyncFunctionWithAwait_DoesNotReportSOC024()
+    {
+        var unit = Parse("async func Work() -> System.Threading.Tasks.Task {\n"
+                         + "    await System.Threading.Tasks.Task::Delay(1);\n    return;\n}\n");
+
+        var messages = AnalyzerRunner.Run([unit], []);
+
+        Assert.DoesNotContain(messages, m => m.Text.StartsWith("SOC024", StringComparison.Ordinal));
+    }
+
     // A finding carries the line and column of its span, so a build message points at the right place.
     [Fact]
     public void Finding_CarriesItsLineAndColumn()

@@ -1,0 +1,3 @@
+unit km of f64;
+func add(a: unit kmm, b: unit km): unit km { return a + b; }
+func main() { }

@@ -15,7 +15,8 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
     // The MSBuild OutputType: Library needs no entry point, every other output type requires a free function main.
     public string OutputType { get; set; } = "Exe";
 
-    // The project's target framework moniker (MSBuild TargetFramework), written into the assembly's TargetFrameworkAttribute.
+    // The project's target framework moniker (MSBuild TargetFramework), written into the assembly's TargetFrameworkAttribute
+    // and used to gate language features that need a newer runtime.
     public string TargetFramework { get; set; } = "";
 
     // Whether to write the doc comments to an XML file next to the assembly (GenerateDocumentationFile).

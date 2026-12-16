@@ -87,7 +87,7 @@ public class IfStatementListener : Listener<BodyCompilation, AstNode, IfStatemen
 
     private static ReturnInst UnreachableReturn(BodyCompilation context)
     {
-        var returnType = context.Method.ReturnType;
+        var returnType = RuntimeAsync.EffectiveReturnType(context.Method);
 
         return returnType == PrimType.Void
             ? new ReturnInst()

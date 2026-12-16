@@ -55,25 +55,6 @@ Bezug: #218. Die vorhandenen Konvertierungsregeln sind in
 
 Vorgaben für die offenen Fälle: [ADR 0003](./adr/0003-unit-conversion-rules.md).
 
-## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (geplant)
-
-Ziel: `async` und `await` in Socordia, abgebildet auf die Runtime-Async-Unterstützung von .NET 11.
-
-Belegt:
-- Cilica stellt `MethodDesc.IsRuntimeAsync` bereit. Die Runtime schreibt den async-Körper und die Rückgabekonvention um, und dieses Feld zeigt es an.
-
-Nicht belegt, vor der Umsetzung zu klären:
-- Wie ein Socordia-`async`-Körper auf die Runtime-Async-Konvention abgebildet wird. Die Bibliothek beschreibt nur das Feld, nicht den Ablauf.
-- Die Sprache hat heute keine async-Syntax. Es gibt weder Schlüsselwort noch Parser-Punkt.
-
-Schritte:
-1. Syntax festlegen: `async func` und `await <Ausdruck>`.
-2. Prüfen, ob `IsRuntimeAsync` für eine Methode mit Socordia-Körper gesetzt werden kann, mit einem Probe-Test gegen die Laufzeit.
-3. Parser, AST und Codegen für `await`.
-4. Fixture (Erfolgsfall) und Fehlerfälle (`await` außerhalb von `async`).
-
-Abhängigkeit: keine harte. Die Phase ist unabhängig von den Unit-Regeln.
-
 ## Phase 8 – Type Tags (geplant, später)
 
 Ziel: Wertebedingungen direkt am Typ ausdrücken und zur Compile-Zeit prüfen. Die folgende Syntax ist geplant,
@@ -1115,65 +1096,6 @@ vergleichen und ein leeres Ausgabeverzeichnis nachweisen. Anschließend Formatie
 und unveränderte Dateien bei `--check` prüfen. Danach `run`/`watch` mit Beispielprojekt (Argumente,
 Neustart, Abbruch) und `doc` nach Phase 19. `check` und `format` brauchen keinen Compiler-Server aus Phase 23.
 
-## Phase 25 – Semantisches Modell für Analyzer (geplant)
-
-Ziel: Analyzer können fragen, **welches** Symbol oder **welcher** Typ an einer Stelle gemeint ist.
-Build, `scc check` und Editor liefern für dieselben Quellen, Optionen und Referenzen dasselbe Ergebnis.
-
-**Öffentlicher Vertrag:** `AnalysisContext` erhält ein optionales, schreibgeschütztes `SemanticModel`.
-Bestehende Analyzer, der vorhandene Konstruktor und `ITypeContractProvider` bleiben binär kompatibel.
-Die erste Version liefert:
-
-| Abfrage | Ergebnis |
-| --- | --- |
-| `GetDeclaredSymbol(knoten)` | Symbol einer Deklaration, etwa Typ, Member, Feld, Property, Parameter oder lokale Variable. |
-| `GetSymbolInfo(knoten)` | Tatsächlich gebundenes Symbol bzw. die gewählte Überladung eines Aufrufs; bei Mehrdeutigkeit Kandidaten statt eines willkürlichen Treffers. |
-| `GetTypeInfo(knoten)` | Typ eines Ausdrucks oder geschriebenen Typnamens, ggf. Zieltyp nach impliziter Konvertierung; generische Typargumente sowie Unit-Typen/-Gruppen bleiben erkennbar. |
-| `LookupSymbols(position, name)` / `GetMembers(typ)` | Sichtbare Symbole an einer Position bzw. Member mit Typ, Signatur, Zugänglichkeit und Herkunft. |
-
-Ergebnisse haben innerhalb eines Projekt-Snapshots eine stabile Identität. „Nicht gebunden“,
-„mehrdeutig“ und „Host stellt kein Modell bereit“ sind unterscheidbar. Keine veränderbaren AST-/IR-Objekte
-oder Cilica-Typen als öffentliche Symbole herausgeben; für generierten Code auf die Ursprungsstelle
-verweisen, soweit vorhanden.
-
-**Reihenfolge und Abnahme:**
-
-1. Compiler-Bindung als Quelle für das Modell nutzen: Deklarationen und geladene Referenzen erfassen,
-   dann Bindungen aus Typauflösung und Rumpfprüfung übernehmen, bevor die Optimierung Symbole umschreibt.
-   Die aktuelle frühe Analyzer-Stage behält reine AST-Regeln; Modell-Regeln erst nach der Bindung
-   und vor der Diagnoseausgabe ausführen, jede Regel höchstens einmal je Dokument.
-2. Den Snapshot auch im LSP nutzen, einschließlich nicht gespeicherter Änderungen, Referenzen und
-   Default-Imports. Bei unvollständigem Quelltext Teilergebnisse liefern; keinen zweiten Binder im
-   LSP pflegen. Snapshot bei Änderungen an Quellen, Optionen oder Referenzen verwerfen.
-3. Tests für gleichnamige und verdeckte Symbole, Imports aus Referenzen, generische
-   Überladungswahl, Unit-Typen und unvollständigen Editor-Code. Einen gegen die alte API gebauten
-   Analyzer unverändert laden. Als Pilot eine bestehende Regel (z. B. unbenutzter Import) an dieselben
-   gebundenen Symbole anschließen und Diagnose-ID sowie Spanne in Build und LSP vergleichen.
-
-Abhängigkeit: keine neue Sprachsyntax. Das Modell ist Grundlage für Phase 26/27; die ersten Abfragen
-benötigen weder den Compiler-Server noch vollständige Datenflussanalyse.
-
-## Phase 26 – Weitere Built-in-Analyzer (geplant)
-
-Ziel: Auffälligen, aber gültigen Code früh melden. Sprachfehler wie inkompatible Units oder verbotene
-Nullable-Zuweisungen bleiben Compilerdiagnosen; Analyzer sollen sie nicht doppelt melden.
-
-| Regel und Beispiel | Grenze und möglicher Fix |
-| --- | --- |
-| **Privates Feld wird nur geschrieben:** Ein Cache-Feld wird im Konstruktor und beim Update gesetzt, aber nirgends gelesen. | Symbolabgleich projektweit; öffentliche Felder und erkennbare Reflection-/Layout-Verträge auslassen. Keinen Lösch-Fix anbieten, wenn Schreibzugriffe Seiteneffekte haben. |
-| **Privater Typ wird nicht verwendet:** Ein interner Hilfstyp ist nur deklariert, aber weder in einer Signatur noch durch Konstruktion oder als Typargument referenziert. | Nur in nicht öffentlich zugänglichem, vollständig aufgelöstem Code melden; exportierte Typen und erkennbare Einstiegspunkte für Reflection auslassen. Zunächst kein automatisches Löschen. |
-| **Konstante Verzweigung:** Bei `if (2 + 2 == 4)` ist der alternative Zweig nie erreichbar. | Gebundene Compile-Zeit-Konstanten verwenden; nicht zusätzlich die bereits gemeldete unerreichbare Anweisung markieren. Fix nur, wenn er Gültigkeitsbereich, Kommentare und Seiteneffekte erhält. |
-| **Sich auffällig mischende Units:** `let distance = 1<m> + 2<cm>;` ist mit vorhandener Regel gültig, rechnet aber implizit in die Unit links um. | Opt-in-Hinweis auf die implizite Umrechnung, kein zweiter Fehler bei fehlender Regel. Fix nur, wenn ein expliziter Cast exakt dieselbe Regel und denselben Ergebnistyp bewahrt. |
-| **`async` ohne `await`:** Eine asynchrone Methode gibt sofort einen Wert zurück und hat im eigenen Rumpf kein `await`. | Erst nach Phase 9. `await` in einem verschachtelten Rumpf zählt nicht; kein automatisches Entfernen von `async`, wenn sich Vertrag oder Exception-Verhalten ändern können. |
-| **Unnötige Nullprüfung:** Nach einer nachweisbaren Nicht-null-Prüfung wird derselbe unveränderte Wert im selben Pfad noch einmal gegen null geprüft. | Erst nach zuverlässiger Nullable-Flussanalyse aus Phase 12. Einen tatsächlich verletzten `notnull`-Constraint meldet weiterhin der Compiler. |
-
-Zuerst Feld-/Typnutzung und konstante Verzweigungen, danach die fachspezifischen und später verfügbaren
-Regeln. Jede Regel erhält eine stabile ID, `.editorconfig`-Kategorie und einen Standard-Schweregrad.
-Dieselbe Registrierung liefert die Diagnosen in `AnalyzerRunner` und im LSP. Code-Fixes nur anbieten,
-wenn sie die Semantik erhalten; der LSP bietet sie an, der Build verändert keine Dateien. Pro Regel
-einen Treffer, einen plausiblen Nichttreffer sowie ID und Quellspanne in Build und Editor prüfen;
-bei einem Fix auch den bearbeiteten Code erneut prüfen.
-
 ## Phase 28 – Source-Generatoren (geplant)
 
 Ziel: Compile-Zeit-Codeerzeugung aus Annotationen, unabhängig von Makros und Mixins.
@@ -1217,15 +1139,49 @@ Ziel: Breakpoints, Stepping und Locals auf der kompilierten .NET-Assembly.
 
 Abhängigkeit: PDB-Qualität aus Phase 19/20; `DebugLocations.cs` existiert.
 
-## Phase 33 – LSP-Ergänzungen (geplant)
+## Phase 33 – LSP-Ergänzungen (teilweise umgesetzt)
 
-Ziel: Editorerlebnis vervollständigen; der LSP deckt bereits Semantic Tokens, Inlay-/Inline-Hints, Call-/Type-Hierarchy, CodeLens, Folding, Rename, Formatierung und die 22 Diagnosen mit Code Fixes ab.
+Umgesetzt sind Doku-Kommentar-Vervollständigung, Cross-Assembly-Rename, „Go to Base“ über Basisklassen, Interfaces
+und Mixins, die Code-Fixes für SOC010 und SOC024 sowie `CompileDesignTime`/`MscCommandLineArgs`; die Belege stehen in
+[implemented.md](./implemented.md) unter „Phase 33“. Offen bleibt:
 
-- Vervollständigung in Doku-Kommentaren, Cross-Assembly-Rename, „Go to Base“; Code-Fixes für alle Analyzer aus Phase 26.
-- Formatter/Refactorings aus dem LSP mit Phase 24 teilen (eine Implementierung für CLI und Editor).
-- `CompileDesignTime`/`MscCommandLineArgs` in `Socordia.ProjectSystem.targets` ist ein Stub; VS-Design-Time-Build versorgen.
+- Formatter/Refactorings aus dem LSP mit Phase 24 teilen (eine Implementierung für CLI und Editor), sobald die
+  `scc`-CLI aus Phase 24 existiert.
+- Code-Fixes für die Analyzer aus Phase 26, sobald diese implementiert sind.
 
-Abhängigkeit: Phase 24 (geteilte Formatierung), Phase 25 (Analyzer).
+Abhängigkeit: Phase 24 (geteilte Formatierung), Phase 25/26 (Analyzer).
+
+## Phase 34 – `yield return` mit generierter Zustandsmaschine (geplant, viel später)
+
+Ziel: Iteratoren wie in C#: Eine Funktion mit `yield return` liefert ihre Werte schrittweise und der Compiler erzeugt dafür eine Zustandsmaschine statt einer gewöhnlichen Methode.
+
+- Syntax/Parser/AST: `yield return <wert>;` und optional `yield break;`; `yield` nur im Rumpf eines Iterators, der `IEnumerable<T>`/`IEnumerator<T>` (und die nicht-generischen Varianten) zurückgibt; klare Fehler außerhalb davon.
+- Semantik: Der Aufruf startet den Rumpf noch nicht; erst `MoveNext` führt bis zum nächsten `yield` aus. Lokale Variablen und Parameter, die über ein `yield` hinweg leben, werden in Felder der Zustandsmaschine gehoben; Schleifen, Verzweigungen, `try`/`finally`, `defer` und Ausnahmen über Suspendierungspunkte müssen erhalten bleiben.
+- Codegen: Vom Compiler generierter Typ implementiert `IEnumerable<T>`/`IEnumerator<T>` mit Zustandsfeld, `MoveNext`, `Current`, `Dispose` und `GetEnumerator`; `yield break` beendet mit `MoveNext == false`. Die Kombination mit `async`/`await` und Runtime-Async wird erst in einer späteren Ausbaustufe festgelegt.
+- Ausgabe und Werkzeuge: PDB-Sequenzpunkte an den Suspensionspunkten, verständliche Diagnosen für ungültige Rückgabetypen und `yield`-Nutzung; LSP-Completion für `yield`, Hover und Semantik; Tests mit `foreach`, manuellen `MoveNext`-Aufrufen, verschachtelten Schleifen, mehreren Iteratoren und Ausnahmen.
+- Abhängigkeit: Phase 19/20 (PDB und Codegen-Qualität), Phase 12 (BCL-Generika und Interfaces); bewusst weit nach den aktuellen Phasen einsortiert.
+
+## Phase 35 – Sprachversion im SDK (geplant)
+
+Ziel: Sprachfeatures per MSBuild-Eigenschaft ein- und ausschalten, damit Projekte eine feste Sprachversion festlegen können.
+
+- MSBuild-Eigenschaft `SocordiaLangVersion` in `Socordia.CoreCompile.props` definieren und über `SocordiaBuildTask` → `DriverSettings` an den Compiler durchreichen.
+- Features aus Phase 12 und Phase 13 hinter Versionsstufen setzen; ein nicht unterstütztes Feature meldet eine Diagnose statt stillschweigend zu kompilieren.
+- Tests: Build mit niedriger Version lehnt neueres Feature ab; Build mit aktueller Version kompiliert es.
+
+Abhängigkeit: Phase 12 und Phase 13 (Features, die gesteuert werden).
+
+## Phase 36 – Pipeline-Operator (geplant)
+
+Ziel: Verkettung von Aufrufen von links nach rechts, damit verschachtelte Aufrufe lesbar werden. `x |> f() |> g(y)` entspricht `g(f(x), y)`.
+
+- Syntax `|>` im Lexer und Parser; der linke Ausdruck wird als erstes Argument des rechten Aufrufs eingesetzt.
+- Typprüfung: Der linke Ausdruck muss zum ersten Parameter der rechten Funktion passen; sonst eine klare Diagnose.
+- Lowering in `Driver.Compile` vor der Validierung, damit Analyzer und LSP den entstandenen Aufruf sehen.
+- LSP: Hover und Definition auf der rechten Seite des Operators funktionieren wie bei normalen Aufrufen.
+- Tests: einfache Kette, gemischte Kette mit Methodenaufrufen, Typfehler mit Diagnose, Verschachtelung mit Klammern.
+
+Abhängigkeit: Phase 12 (Funktionsreferenzen und Generika), sonst keine.
 
 ## Phase 37 – Sprachversionen mit Feature-Zuordnung (geplant)
 

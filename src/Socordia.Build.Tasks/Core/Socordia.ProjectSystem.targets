@@ -29,11 +29,42 @@
 
     <!-- Targets -->
 
-    <!-- Returns Msc command-line arguments for the language service -->
-    <Target Name="CompileDesignTime" Returns="@(_CompilerCommandLineArgs)" DependsOnTargets="_CheckCompileDesignTimePrerequisite;Compile" Condition="'$(IsCrossTargetingBuild)' != 'true'">
+    <!-- Returns Msc command-line arguments for the language service. The language service gets the compiler arguments
+         without running a full build; the project system calls this target while the editor is open. -->
+    <PropertyGroup>
+        <CompileDesignTimePrerequisite Condition="Exists('$(DesignTimeLanguageTargets)')">_CheckCompileDesignTimePrerequisite;</CompileDesignTimePrerequisite>
+    </PropertyGroup>
+
+    <Target Name="CompileDesignTime" Returns="@(_CompilerCommandLineArgs)" DependsOnTargets="$(CompileDesignTimePrerequisite)ResolveReferences;FindReferenceAssembliesForReferences" Condition="'$(IsCrossTargetingBuild)' != 'true'">
 
         <ItemGroup>
-            <_CompilerCommandLineArgs Include="@(MscCommandLineArgs)"/>
+            <!-- Framework reference assemblies are resolved through the compiler's trusted search paths, exactly as in
+                 the build task. Loading them as references would shadow the primitive types in attributes. -->
+            <_MscDesignTimeReference Include="@(ReferencePathWithRefAssemblies)"
+                    Condition="!$([System.String]::Copy('%(ReferencePathWithRefAssemblies.FullPath)').Replace('\','/').Contains('/packs/Microsoft.NETCore.App.Ref/')) AND !$([System.String]::Copy('%(ReferencePathWithRefAssemblies.FullPath)').Replace('\','/').Contains('/packs/Microsoft.WindowsDesktop.App.Ref/')) AND !$([System.String]::Copy('%(ReferencePathWithRefAssemblies.FullPath)').Replace('\','/').Contains('/packs/Microsoft.AspNetCore.App.Ref/'))" />
+            <_MscDesignTimePackageAnalyzer Include="@(ResolvedAnalyzers)"
+                    Condition="$([System.String]::Copy('%(ResolvedAnalyzers.FullPath)').Replace('\','/').Contains('/analyzers/socordia/'))" />
+        </ItemGroup>
+
+        <ItemGroup>
+            <MscCommandLineArgs Remove="@(MscCommandLineArgs)" />
+            <MscCommandLineArgs Include="@(Compile->'%(FullPath)')" />
+            <MscCommandLineArgs Include="--output-type=$(OutputType)" />
+            <MscCommandLineArgs Include="--output-path=$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)$(TargetFileName)'))" />
+            <MscCommandLineArgs Include="--root-namespace=$(RootNamespace)" />
+            <MscCommandLineArgs Include="--target-framework=$(TargetFramework)" />
+            <MscCommandLineArgs Include="--version=$(Version)" />
+            <MscCommandLineArgs Include="--olevel=$(OptimizeLevel)" />
+            <MscCommandLineArgs Include="--is-debug" Condition="'$(Configuration)' == 'Debug'" />
+            <MscCommandLineArgs Include="--debug-symbols" Condition="'$(DebugSymbols)' == 'true'" />
+            <MscCommandLineArgs Include="@(_MscDesignTimeReference->'--reference=%(FullPath)')" />
+            <MscCommandLineArgs Include="@(SocordiaAnalyzer->'--analyzer=%(FullPath)')" />
+            <MscCommandLineArgs Include="@(_MscDesignTimePackageAnalyzer->'--analyzer=%(FullPath)')" />
+        </ItemGroup>
+
+        <ItemGroup>
+            <_CompilerCommandLineArgs Remove="@(_CompilerCommandLineArgs)" />
+            <_CompilerCommandLineArgs Include="@(MscCommandLineArgs)" />
         </ItemGroup>
 
     </Target>

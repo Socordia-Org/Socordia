@@ -57,7 +57,8 @@ Ein Analyzer, der im Projekt selbst liegt (nicht in einem Paket), wird direkt re
 `SocordiaBuildTask` bekommt diese Einträge über `Analyzers`; das Projektmodell des Language Servers
 (`ProjectModel`) liest `SocordiaAnalyzer`-Items samt transitiver Projektverweise ebenfalls und lädt die Regeln im
 Editor. Die eingebauten Regeln laufen im Build und im Editor immer zuerst; eigene Analyzer folgen danach. Scheitert ein
-Analyzer, wird das als Warnung gemeldet und der Analyzer übersprungen.
+Analyzer, wird das als Warnung gemeldet und der Analyzer übersprungen. Das Item `<SocordiaAnalyzer>` ist im
+Projektsystem-Schema (`Socordia.Build.Tasks/Core/Rules/Socordia.ProjectItemsSchema.xaml`) eingetragen.
 
 ## Schweregrade in `.editorconfig`
 
@@ -84,25 +85,32 @@ Server die Stufe aus derselben Auflösung (`DiagnosticSeverityResolver`).
 
 ## Template
 
-Das Repository `socordia-templates` liefert die Vorlage `socordia-analyzer`, die ein Analyzer-/Code-Fix-Paket in
-Socordia-Quelltext (`Analyzer1.scsproj`, `Analyzer1Analyzer.scs`, `Analyzer1CodeFix.scs`) mit einer Beispielregel
-(`SOC900`: fehlender Zeilenumbruch am Dateiende) und passendem Fix erzeugt:
+Das Repository `socordia-templates` liefert zwei Projektvorlagen für Analyzer-Pakete in Socordia-Quelltext:
+- `socordia-analyzer` erzeugt ein Analyzer-/Code-Fix-Paket (`Analyzer1.scsproj`, `Analyzer1Analyzer.scs`,
+  `Analyzer1CodeFix.scs`) mit der Beispielregel `SOC900` (fehlender Zeilenumbruch am Dateiende) und passendem Fix.
+- `socordia-refactoring` erzeugt einen reinen Refactoring-Anbieter (`Refactoring1.scsproj`,
+  `Refactoring1Refactoring.scs`) mit `IRefactoringProvider` und dem Beispiel „Add a final newline“.
 
 ```shell
 dotnet new install Socordia.Templates
 dotnet new socordia-analyzer -n MyAnalyzer
+dotnet new socordia-refactoring -n MyRefactoring
 cd MyAnalyzer
 dotnet restore
 dotnet pack --configuration Release
 ```
 
 Das Paket wird mit `<PackageReference Include="MyAnalyzer" Version="1.0.0" />` referenziert; ein anschließender Build
-führt die Regeln über die Konvention `analyzers/socordia/` aus. Die Vorlage setzt `OutputType` auf `Library`,
-referenziert `Socordia.Analyzers.Api` (das `Socordia.CodeAnalysis` transitiv mitbringt), setzt `IsAnalyzer` auf
+führt die Regeln über die Konvention `analyzers/socordia/` aus. Der Language Server löst `<PackageReference>` ebenfalls
+über den NuGet-Cache auf und lädt die DLLs aus `analyzers/socordia/` für Editor-Diagnosen, Code-Fixes und
+Refactorings. Beide Vorlagen setzen `OutputType` auf `Library`,
+referenzieren `Socordia.Analyzers.Api` (das `Socordia.CodeAnalysis` transitiv mitbringt), setzen `IsAnalyzer` auf
 `true` (das SDK packt die DLL aus `$(TargetPath)` automatisch unter `analyzers/socordia/`) und `IncludeBuildOutput`
-auf `false`, damit das Paket keine `lib`-Ausgabe enthält. Das Beispiel zeigt auch die Grenzen der Sprache: optionale C#-Konstruktorparameter werden nicht
-ergänzt (`ConfiguredSeverity` als `default(Nullable<ConfiguredSeverity>)`), und Enumerationswerte werden über
-`System.Enum::Parse<T>("…")` gelesen.
+auf `false`, damit das Paket keine `lib`-Ausgabe enthält. Der Language Server lädt aus diesen Assemblys
+`IDiagnosticAnalyzer`, `ICodeFixProvider` und `IRefactoringProvider`; ein Refactoring-Paket braucht daher keinen
+Diagnose-Descriptor. Das Analyzer-Beispiel zeigt auch die Grenzen der Sprache: optionale C#-Konstruktorparameter
+werden nicht ergänzt (`ConfiguredSeverity` als `default(Nullable<ConfiguredSeverity>)`), und Enumerationswerte werden
+über `System.Enum::Parse<T>("…")` gelesen.
 
 Für neue Socordia-Quelltexte gibt es das Datei-Template `socordia-editorconfig`:
 
@@ -111,4 +119,4 @@ dotnet new socordia-editorconfig
 ```
 
 Es legt eine `.editorconfig` mit Formatierungs-, Benennungs- und Diagnoseschweregrad-Vorgaben an; die
-Projekt-Templates (console, library, analyzer) enthalten dieselbe Datei bereits.
+Projekt-Templates (console, library, analyzer, refactoring) enthalten dieselbe Datei bereits.

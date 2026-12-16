@@ -10,11 +10,17 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
 {
     protected override void ListenToNode(BodyCompilation context, ReturnStatement node)
     {
-        // The return type is the type a `default` without one takes.
-        var value = Utils.CreateValue(node.Value, context, expected: context.Method.ReturnType);
+        // An async method returns the generic argument of Task<T>/ValueTask<T>, or nothing for Task/ValueTask.
+        var returnType = RuntimeAsync.EffectiveReturnType(context.Method);
+        var isAsync = RuntimeAsync.IsRuntimeAsync(context.Method);
+
+        // The return type is the type a `default` without one takes. A bare `return;` has no value expression.
+        var value = node.Value is EmptyNode
+            ? new Undef(PrimType.Void)
+            : Utils.CreateValue(node.Value, context, expected: returnType);
 
         // `none` means "no value". It is valid only in a function that returns none.
-        var returnsNone = context.Method.ReturnType.Kind == PrimType.Void.Kind;
+        var returnsNone = returnType.Kind == PrimType.Void.Kind;
         if (value is Undef && returnsNone)
         {
             context.Builder.Emit(new ReturnInst());
@@ -23,23 +29,42 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
 
         if (value is Undef)
         {
-            node.AddError("Cannot return none from a function that returns a value");
+            node.AddError(isAsync
+                ? "An async function returning Task<T> or ValueTask<T> must return a value"
+                : "Cannot return none from a function that returns a value");
 
             // Keep the block terminated so verification reports only the error above.
-            context.Builder.Emit(new ReturnInst(context.Builder.CreateDefaultOf(context.Method.ReturnType)));
+            context.Builder.Emit(new ReturnInst(context.Builder.CreateDefaultOf(returnType)));
+            return;
+        }
+
+        if (returnsNone)
+        {
+            // An expression-bodied `none` function evaluates its expression for its effect; CompileFunctionsStage
+            // turns that return into the expression itself. An explicit `return value;` is a type error.
+            if (context.IsExpressionBody)
+            {
+                context.Builder.Emit(new ReturnInst(value));
+                return;
+            }
+
+            node.AddError(isAsync
+                ? "An async function returning Task or ValueTask cannot return a value"
+                : "Cannot return a value from a function that returns none");
+            context.Builder.Emit(new ReturnInst());
             return;
         }
 
         // A conversion rule may return the raw number of its source unit; wrap it in the target unit.
-        if (context.Method.ReturnType is TypeDef target && target.IsUnitType() && value.ResultType is TypeDef source
+        if (returnType is TypeDef target && target.IsUnitType() && value.ResultType is TypeDef source
             && source != target && source.IsUnitType())
         {
             value = WrapRaw(context, value, target);
         }
-        else if (value.ResultType != context.Method.ReturnType)
+        else if (value.ResultType != returnType)
         {
             // A narrower number is widened and a value type is boxed, so a `-> i64` accepts an `i32` result.
-            value = Utils.ConvertTo(value, context.Method.ReturnType, context);
+            value = Utils.ConvertTo(value, returnType, context);
         }
 
         context.Builder.Emit(new ReturnInst(value));

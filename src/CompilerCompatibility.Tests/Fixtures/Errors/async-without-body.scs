@@ -1,0 +1,7 @@
+public abstract class Worker
+{
+    public abstract async func Run(): System.Threading.Tasks.Task<i32>;
+}
+
+func main() {
+}

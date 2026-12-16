@@ -78,8 +78,8 @@
         </ItemGroup>
     </Target>
 
-    <!-- The documentation file is written next to the assembly in obj. It is copied to the output folder on every build,
-         so the copy also happens when CoreCompile is skipped as up to date. -->
+    <!-- The documentation file is written next to the assembly in obj. It is copied with the output on every build, so the
+         copy also happens when CoreCompile is up to date and skipped. -->
     <Target Name="CopySocordiaDocumentationFile" AfterTargets="CopyFilesToOutputDirectory"
             Condition="'$(GenerateDocumentationFile)' == 'true'">
         <PropertyGroup>
@@ -124,6 +124,7 @@
         <Copy SourceFiles="@(OutputFiles)" DestinationFolder="$(IntermediateOutputPath)\refint\%(RecursiveDir)" OverwriteReadOnlyFiles="true"/>
 
         <Copy SourceFiles="@(OutputFiles)" DestinationFolder="$(IntermediateOutputPath)\$(RuntimeIdentifier)\refint\%(RecursiveDir)" OverwriteReadOnlyFiles="true"/>
+
 
         <ItemGroup>
             <_CoreCompileResourceInputs Remove="@(_CoreCompileResourceInputs)"/>

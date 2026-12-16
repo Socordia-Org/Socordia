@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -66,6 +68,7 @@ public class BuildTaskTests
     {
         var engine = new FakeEngine();
         var task = TaskFor(Path.Combine("Documentation", "documented.scs"), engine);
+        task.RootNamespace = $"RefOut{Guid.NewGuid():N}";
         task.EmitReference = true;
 
         Assert.True(task.Execute());
@@ -225,6 +228,72 @@ public class BuildTaskTests
         {
             File.Delete(resource);
         }
+    }
+
+    // The project's TargetFramework reaches the compiler: normal code can target net10.0 and the assembly carries
+    // that framework in its metadata instead of a hard-coded value.
+    [Fact]
+    public void TargetFramework_Net10_AllowsNormalCode_AndWritesMetadata()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("hello.scs", engine);
+        task.TargetFramework = "net10.0";
+        task.RootNamespace = $"TfmOut{Guid.NewGuid():N}";
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+
+        var attribute = Assembly.LoadFrom(task.OutputPath).GetCustomAttribute<TargetFrameworkAttribute>();
+        Assert.NotNull(attribute);
+        Assert.Equal(".NETCoreApp,Version=v10.0", attribute.FrameworkName);
+    }
+
+    // Language features with a minimum target framework are rejected by the build task when the project targets less.
+    [Fact]
+    public void TargetFramework_Net10_RejectsAsyncAwait()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("Features/async-await.scs", engine);
+        task.TargetFramework = "net10.0";
+        task.OutputType = "Library";
+
+        Assert.False(task.Execute());
+        Assert.Contains("async/await requires target framework net11.0 or later", engine.LastError);
+    }
+
+    // The assembly name comes from the root namespace and its version from the project's Version, with a pre-release
+    // suffix dropped, since an assembly version has four numeric parts.
+    [Fact]
+    public void AssemblyNameAndVersion_ComeFromTheProject()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("hello.scs", engine);
+        task.RootNamespace = $"MetaOut{Guid.NewGuid():N}";
+        task.Version = "2.3.4-beta";
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+
+        var name = Assembly.LoadFrom(task.OutputPath).GetName();
+        Assert.Equal(task.RootNamespace, name.Name);
+        Assert.Equal(new Version(2, 3, 4, 0), name.Version);
+    }
+
+    [Fact]
+    public void TargetFramework_Net11_CompilesAsyncAwait_AndWritesMetadata()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("Features/async-await.scs", engine);
+        task.TargetFramework = "net11.0";
+        task.OutputType = "Library";
+        task.RootNamespace = $"TfmAsyncOut{Guid.NewGuid():N}";
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+
+        var attribute = Assembly.LoadFrom(task.OutputPath).GetCustomAttribute<TargetFrameworkAttribute>();
+        Assert.NotNull(attribute);
+        Assert.Equal(".NETCoreApp,Version=v11.0", attribute.FrameworkName);
     }
 
     [Fact]

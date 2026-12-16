@@ -1,0 +1,136 @@
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+public class DebugSymbolsTests
+{
+    private const string Source = """
+        func add(a: i32, b: i32) -> i32 {
+            return a + b;
+        }
+
+        func main() {
+            let mut total = 0;
+            for i in 1..3 {
+                total = add(total, i);
+            }
+            let done = total;
+        }
+        """;
+
+    [Fact]
+    public void DebugBuild_WritesPdbWithSequencePointsAndSourceLocals()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scc-debug-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var sourcePath = Path.Combine(directory, "debug.scs");
+        File.WriteAllText(sourcePath, Source);
+
+        try
+        {
+            var output = CompilerRunner.CompileWith([sourcePath], "--debug-symbols", "--is-debug");
+            var pdbPath = Path.ChangeExtension(output, ".pdb");
+            Assert.True(File.Exists(pdbPath), "The debug build must write a PDB next to the assembly.");
+
+            using var peStream = File.OpenRead(output);
+            using var pe = new PEReader(peStream);
+            var md = pe.GetMetadataReader();
+
+            using var pdbStream = File.OpenRead(pdbPath);
+            using var provider = MetadataReaderProvider.FromPortablePdbStream(pdbStream);
+            var pdb = provider.GetMetadataReader();
+
+            var document = pdb.GetDocument(pdb.Documents.Single());
+            Assert.Equal(sourcePath, pdb.GetString(document.Name));
+
+            var points = new List<SequencePoint>();
+            foreach (var handle in md.MethodDefinitions)
+            {
+                var row = System.Reflection.Metadata.Ecma335.MetadataTokens.GetRowNumber(handle);
+                var info = pdb.GetMethodDebugInformation(
+                    System.Reflection.Metadata.Ecma335.MetadataTokens.MethodDebugInformationHandle(row));
+                points.AddRange(info.GetSequencePoints());
+            }
+
+            var visibleLines = points.Where(point => !point.IsHidden).Select(point => point.StartLine).ToHashSet();
+            Assert.Contains(2, visibleLines);
+            Assert.Contains(6, visibleLines);
+            Assert.Contains(7, visibleLines);
+            Assert.Contains(8, visibleLines);
+            Assert.Contains(10, visibleLines);
+
+            var locals = Locals(pdb);
+            Assert.Contains("total", locals);
+            Assert.Contains("i", locals);
+            Assert.Contains("done", locals);
+            Assert.DoesNotContain(locals, name => name.Contains('<') || name.Contains('$'));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // A leftover temp folder must not fail the test.
+            }
+        }
+    }
+
+    [Fact]
+    public void DebugBuild_KeepsThePdbIdReferencedByTheAssembly()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scc-debug-id-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var sourcePath = Path.Combine(directory, "debug.scs");
+        File.WriteAllText(sourcePath, Source);
+
+        try
+        {
+            var output = CompilerRunner.CompileWith([sourcePath], "--debug-symbols", "--is-debug");
+            var pdbPath = Path.ChangeExtension(output, ".pdb");
+
+            using var peStream = File.OpenRead(output);
+            using var pe = new PEReader(peStream);
+            var codeView = pe.ReadDebugDirectory()
+                .Where(entry => entry.Type == DebugDirectoryEntryType.CodeView)
+                .Select(entry => pe.ReadCodeViewDebugDirectoryData(entry))
+                .Single();
+
+            using var pdbStream = File.OpenRead(pdbPath);
+            using var provider = MetadataReaderProvider.FromPortablePdbStream(pdbStream);
+            var pdb = provider.GetMetadataReader();
+
+            var id = pdb.DebugMetadataHeader.Id;
+            var pdbGuid = new Guid(id.AsSpan(0, 16));
+            Assert.Equal(pdbGuid, codeView.Guid);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // A leftover temp folder must not fail the test.
+            }
+        }
+    }
+
+    private static List<string> Locals(MetadataReader pdb)
+    {
+        var names = new List<string>();
+        foreach (var handle in pdb.LocalScopes)
+        {
+            var scope = pdb.GetLocalScope(handle);
+            foreach (var variableHandle in scope.GetLocalVariables())
+                names.Add(pdb.GetString(pdb.GetLocalVariable(variableHandle).Name));
+        }
+
+        return names;
+    }
+}

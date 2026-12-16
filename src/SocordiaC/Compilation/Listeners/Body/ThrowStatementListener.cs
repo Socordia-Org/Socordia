@@ -31,7 +31,7 @@ public class ThrowStatementListener : Listener<BodyCompilation, AstNode, ThrowSt
         // return matching the method signature, since Cilica has no unreachable terminator.
         var next = context.Builder.Method.CreateBlock();
         context.Builder.SetPosition(next);
-        var returnType = context.Method.ReturnType;
+        var returnType = RuntimeAsync.EffectiveReturnType(context.Method);
         context.Builder.Emit(returnType == PrimType.Void
             ? new ReturnInst()
             : new ReturnInst(context.Builder.CreateDefaultOf(returnType)));

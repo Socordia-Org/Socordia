@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.Core;
 using Socordia.CodeAnalysis.Core.Attributes;
 using Socordia.CodeAnalysis.Parsing.ParsePoints;
+using Socordia.CodeAnalysis.Parsing.Precedences;
 using System.Reflection;
 
 namespace Socordia.CodeAnalysis.Parsing;
@@ -53,7 +54,20 @@ public static class Expression
         AstNode left = null;
         var preUnaryOperatorPrecedence = GetPreUnaryOperatorPrecedence(parser.Iterator.Current.Type);
 
-        if (preUnaryOperatorPrecedence != 0 && preUnaryOperatorPrecedence >= parentPrecedence && IsPreUnary(parser.Iterator.Current.Type))
+        // `await` binds to a primary/member-access chain before any binary operator, so `await Foo.Bar() + 1`
+        // awaits the call and then adds one.
+        if (parser.Iterator.Current.Type == TokenType.Await)
+        {
+            var awaitToken = parser.Iterator.NextToken();
+            var operand = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Hat);
+            if (operand is null)
+            {
+                return null;
+            }
+
+            left = new AwaitExpression(operand) { Span = (awaitToken.Start, parser.Iterator.Prev.End) };
+        }
+        else if (preUnaryOperatorPrecedence != 0 && preUnaryOperatorPrecedence >= parentPrecedence && IsPreUnary(parser.Iterator.Current.Type))
         {
             if (IsPreUnary(parser.Iterator.Current.Type))
             {

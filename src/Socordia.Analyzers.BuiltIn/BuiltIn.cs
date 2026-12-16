@@ -27,5 +27,10 @@ public static class BuiltIn
         new InterfaceImplementationAnalyzer(),
         new BaseClassOverrideAnalyzer(),
         new ImplementBlockAnalyzer(),
+        new AsyncWithoutAwaitAnalyzer(),
+        new UnusedTypeAnalyzer(),
+        new UnusedPropertyAnalyzer(),
+        new ConstantConditionAnalyzer(),
+        new AwaitOutsideAsyncAnalyzer(),
     ];
 }

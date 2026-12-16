@@ -251,6 +251,10 @@ public enum TokenType
 
     [Keyword("static")] Static,
 
+    [Keyword("async")] Async,
+
+    [Keyword("await")] Await,
+
     [Keyword("abstract")] Abstract,
 
     [Keyword("extern")] Extern,

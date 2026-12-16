@@ -1,0 +1,7 @@
+async func bad(): System.Threading.Tasks.Task {
+    await 42;
+    return;
+}
+
+func main() {
+}

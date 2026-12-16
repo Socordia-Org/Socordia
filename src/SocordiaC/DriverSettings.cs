@@ -24,6 +24,10 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("no-default-imports", HelpText = "Do not import Socordia.Base, Socordia.Base.Units, Socordia.Base.Macros and Socordia.Base.Mixins.")]
     public bool NoDefaultImports { get; set; }
 
+    // The target framework of the output. Language features that need a newer runtime are rejected for older targets.
+    [CommandLine.Option("target-framework", Default = "net11.0", HelpText = "Target framework of the output, for example net11.0.")]
+    public string TargetFramework { get; set; } = "net11.0";
+
     // The kind of output, as MSBuild's OutputType: a library needs no entry point, every other project must declare a
     // free function `main`.
     [CommandLine.Option("output-type", Default = "Exe", HelpText = "Output type: Exe (requires a free function main) or Library.")]
@@ -32,21 +36,16 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("library", HelpText = "Compile as a library, same as --output-type Library.")]
     public bool Library { get; set; }
 
+    // Writes the documentation comments to an XML file next to the assembly, named after it, as C# does.
+    [CommandLine.Option("documentation", HelpText = "Write the documentation comments to an XML file next to the assembly.")]
+    public bool Documentation { get; set; }
+
     public bool IsLibrary => Library || string.Equals(OutputType, "Library", StringComparison.OrdinalIgnoreCase);
 
     // Writes a reference assembly next to the output: the public API with no implementation, so a project that
     // references it rebuilds only when that API changes.
     [CommandLine.Option("emit-ref", HelpText = "Also write a reference assembly with the public API and no implementation.")]
     public bool EmitReference { get; set; }
-
-    // Writes the doc comments to an XML file next to the assembly, the same switch the C# SDK uses.
-    [CommandLine.Option("documentation", HelpText = "Write the doc comments to an XML file next to the assembly.")]
-    public bool Documentation { get; set; }
-
-    // The target framework moniker of the project, as MSBuild's TargetFramework (for example net11.0). Empty keeps the
-    // default runtime.
-    [CommandLine.Option("target-framework", HelpText = "Target framework moniker, for example net11.0.")]
-    public string? TargetFramework { get; set; }
 
     // The referenced namespaces with the default imports added, unless they are turned off.
     public IEnumerable<string> EffectiveReferenceNamespaces()
