@@ -289,15 +289,14 @@ Ziel: Einzelne Meldungen lokal abschalten, ohne projektweites `NoWarn`.
 
 Abhängigkeit: Phase 17 (gemeinsame Diagnose-Pipeline).
 
-## Phase 21 – Multi-Targeting und Referenz-Assemblies (geplant)
+## Phase 21 – Multi-Targeting (geplant)
 
-Ziel: `TargetFrameworks` und echte Reference-Assemblies unterstützen.
+Ziel: `TargetFrameworks` mit mehreren Zielen bauen. Die Referenz-Assemblies sind umgesetzt und in [implemented.md](./implemented.md) beschrieben.
 
 - `Socordia.OuterBuild.targets` kennt heute nur `Publish`; Cross-Targeting-Dispatch für `Build`, `Pack` und `Test` prüfen/ergänzen.
-- Implementierungs- und Referenz-Assembly trennen; `CoreCompile.targets` kopiert derzeit die Implementierungs-DLL nach `refint/`. Compiler-Option `--emit-ref` planen.
 - Tests mit `TargetFrameworks` und einer Referenz auf eine Library (Metadaten/IL-Grenze).
 
-Abhängigkeit: Phase 20 (TFM-Metadaten).
+Abhängigkeit: Phase 20 (TFM-Metadaten) und die Referenz-Assemblies (umgesetzt).
 
 ## Phase 22 – Deterministische Builds und Assembly-Signierung (geplant)
 

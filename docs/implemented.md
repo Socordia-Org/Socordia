@@ -1140,3 +1140,11 @@ Abhängigkeit: keine.
 - **LSP-Abgleich:** Hover und XML lesen beide aus `DocCommentOrDefault`. Die Summary stimmt überein; der Hover zeigt zusätzlich alle übrigen Tags.
 - **Tests:** `BuildTaskTests.Documentation_WithSwitch_WritesSummaryUnderMemberId` (Member-IDs, Summary, Param-Texte, Ausschluss undokumentierter Funktionen).
 - **Grenze:** Verschachtelte Typen werden nur auf einer Ebene dokumentiert (Typ und seine direkten Funktionen).
+
+## Referenz-Assemblies (Phase 21, Teil)
+
+- **`--emit-ref` und `ProduceReferenceAssembly`:** Der Compiler schreibt eine `<name>.ref.dll` neben die volle Assembly. Sie behält die öffentliche API und entfernt nicht öffentliche Member von Typen. Jeder Methodenrumpf wird durch `ldnull` + `throw` ersetzt, damit keine Implementierung ausgeliefert wird.
+- **Freie Funktionen:** Der Compiler macht freie Funktionen immer öffentlich. Sie bleiben deshalb in der Referenz erhalten.
+- **Ausgabe:** `CopySocordiaReferenceAssembly` kopiert die Referenz in den Ausgabeordner, neben die Assembly.
+- **Tests:** `BuildTaskTests.EmitReference_WithSwitch_WritesStrippedReferenceNextToFullAssembly` (öffentliche Funktion bleibt, Aufruf wirft `NullReferenceException`) und `EmitReference_WithoutSwitch_WritesNoReference`.
+- **Geprüft am Beispielprojekt:** `Sample.ref.dll` liegt neben `Sample.dll`. Die öffentliche API ist identisch, die volle `main` hat echten Code, die Referenz nur den Wurf.
