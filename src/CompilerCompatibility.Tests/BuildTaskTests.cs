@@ -46,9 +46,11 @@ public class BuildTaskTests
 
         var xml = new System.Xml.XmlDocument();
         xml.Load(Path.ChangeExtension(task.OutputPath, ".xml"));
-        // Primitive parameters are written with their .NET names.
+        // Primitive parameters are written with their .NET names, and a class method under its class.
         var add = xml.SelectSingleNode($"//member[@name='M:{ns}.Add(System.Int32,System.Int32)']/summary");
         Assert.Equal("Adds the two values.", add?.InnerText);
+        var get = xml.SelectSingleNode($"//member[@name='M:{ns}.Box.Get()']/summary");
+        Assert.Equal("Returns the stored value.", get?.InnerText);
         Assert.Null(xml.SelectSingleNode($"//member[contains(@name,'Helper')]"));
     }
 

@@ -7,5 +7,12 @@ func Helper() -> i32 {
     return 1;
 }
 
+class Box {
+    /// <summary>Returns the stored value.</summary>
+    func Get() -> i32 {
+        return 7;
+    }
+}
+
 func main() -> none {
 }

@@ -13,6 +13,8 @@ public sealed class TypeMemberParser : IParsePoint
     {
         var startToken = iterator.Current;
 
+        // A doc comment may stand in front of a member, as it does in front of a top-level declaration.
+        _ = DocCommentParser.TryParse(parser, out var docComment);
         _ = AnnotationParser.TryParse(parser, out var annotations);
         _ = ModifierParser.TryParse(parser, out var modifiers);
 
@@ -66,6 +68,7 @@ public sealed class TypeMemberParser : IParsePoint
         {
             member.Annotations.AddRange(annotations);
             member.Modifiers = modifiers;
+            member.DocComment = docComment;
         }
 
         parser.RecordSpan(declaration, startToken);
