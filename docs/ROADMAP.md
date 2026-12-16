@@ -688,6 +688,73 @@ Reihenfolge: zuerst den Builder-Vertrag mit `let!`, `return` und `return!` auf t
 Lambdas/Closures aufbauen. Danach Custom Keywords und den zusammengehörigen Editor-Support
 freigeben; für importierte Berechnungen und Editor-Auflösung auf die gemeinsame Semantik aus Phase 25 setzen.
 
+### 12.14 – Spread in Collection-Literalen (geplant)
+
+```sc
+let all: i32[] = [0, ..first, ..second, 99];
+let values = [..(1..4), 10];
+```
+
+`..quelle` fügt die Elemente einer Sequenz an dieser Stelle des Literals ein. Das ist nur am Anfang
+eines Listeneintrags Spread; `1..4` bleibt eine Range. In `[..(1..4)]` bildet die innere Range die
+Quelle des äußeren Spreads. Einzelwerte und mehrere Spreads dürfen beliebig gemischt werden.
+
+- Zunächst Arrays als Ergebnis und eindimensionale Arrays oder `IEnumerable<T>` als Spread-Quellen
+  unterstützen. Auf den Ziel-Elementtyp die normalen impliziten Konvertierungen anwenden. Ohne
+  Zieltyp den Elementtyp aus Einzelwerten und Spread-Elementtypen nach den Regeln normaler Literale
+  bestimmen; bei fehlendem eindeutigem Typ eine explizite Typangabe verlangen.
+- Einträge von links nach rechts auswerten. Jede Spread-Quelle einmal auswerten und vollständig
+  enumerieren, bevor der nächste Eintrag ausgewertet wird. Das Ergebnis ist ein materialisiertes
+  Array, keine verzögerte Abfrage; leere Quellen fügen nichts ein. Enumerator auch bei Fehlern
+  freigeben. Mehrdimensionale Arrays und asynchrone Quellen sind zunächst nicht zugelassen.
+- **Abnahme:** Reihenfolge mit Seiteneffekten, einmalige Enumeration, leere Quellen, implizite
+  Elementkonvertierung und fehlerhafte Quellen mit Diagnose am Spread-Eintrag abdecken. Im LSP
+  nach `..` den erwarteten Sequenztyp berücksichtigen, ohne normal geschriebene Ranges umzudeuten.
+
+### 12.15 – Asynchrone Sequenzen (geplant)
+
+Mit den üblichen .NET-Verträgen `IAsyncEnumerable<T>` und `IAsyncEnumerator<T>` arbeiten. Zuerst
+importierte Sequenzen mit `for await` konsumieren; danach eigene asynchrone Iteratoren deklarieren.
+Die Beispiele zeigen geplante Syntax.
+
+```sc
+import System.Collections.Generic;
+import System.Threading.Tasks;
+
+async func print_lines(stream: IAsyncEnumerable<string>) -> Task
+{
+    for await line in stream {
+        print(line);
+    }
+}
+
+async func read_lines() -> IAsyncEnumerable<string>
+{
+    let first = await read_first_line();
+    yield return first;
+}
+```
+
+- **Konsumieren:** `for await` nur in asynchronen Rümpfen zulassen. Quelle einmal auswerten, den
+  Enumerator holen und `MoveNextAsync()` je Iteration abwarten. Nach erfolgreichem Holen des
+  Enumerators `DisposeAsync()` bei regulärem Ende, `break`, `return` oder einer Exception abwarten;
+  `continue` setzt die Schleife fort. Kein Puffern und kein automatisches Parallelisieren.
+- **Erzeugen:** In `async func … -> IAsyncEnumerable<T>` liefert `yield return` jeweils ein Element,
+  `yield break` beendet die Sequenz. Der Rumpf startet erst bei der Enumeration, nicht beim Aufruf
+  der Funktion. `await` und `yield` dürfen keine Byref-like-Werte über den Unterbrechungspunkt tragen
+  (Phase 12.1). Für explizite Abbruchweitergabe auch den von .NETs `WithCancellation(token)`
+  gelieferten Typ über sein asynchrones Enumerationsmuster akzeptieren. Auf der Erzeugerseite
+  `@EnumeratorCancellation` für den Token-Parameter unterstützen; kein impliziter Token aus der Umgebung.
+- **Abnahme:** C#- und Socordia-Sequenzen in beiden Richtungen verwenden. Prüfen, dass der Rumpf
+  verzögert startet, Elemente schrittweise ankommen und der Enumerator bei `break`, Exception und
+  Abbruch genau einmal asynchron freigegeben wird. Fehler für synchrone Rümpfe, nicht asynchron
+  enumerierbare Quellen und falsche Elementtypen an der betroffenen Stelle melden. LSP-Completion
+  bietet `await` nach `for` in asynchronen Rümpfen an und kennt den Typ der Schleifenvariable.
+
+Abhängigkeiten: `async`/`await` aus Phase 9, korrekte Ausgabe von `try`/`finally` für asynchrone
+Freigabe und für die Erzeugerseite die Iterator-Syntax aus Phase 12. Asynchrone LINQ-Abfragen
+bleiben ein eigener Schritt.
+
 ## Phase 13 – Mixins (offene Erweiterungen)
 
 Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
