@@ -1161,16 +1161,6 @@ Ziel: Iteratoren wie in C#: Eine Funktion mit `yield return` liefert ihre Werte 
 - Ausgabe und Werkzeuge: PDB-Sequenzpunkte an den Suspensionspunkten, verständliche Diagnosen für ungültige Rückgabetypen und `yield`-Nutzung; LSP-Completion für `yield`, Hover und Semantik; Tests mit `foreach`, manuellen `MoveNext`-Aufrufen, verschachtelten Schleifen, mehreren Iteratoren und Ausnahmen.
 - Abhängigkeit: Phase 19/20 (PDB und Codegen-Qualität), Phase 12 (BCL-Generika und Interfaces); bewusst weit nach den aktuellen Phasen einsortiert.
 
-## Phase 35 – Sprachversion im SDK (geplant)
-
-Ziel: Sprachfeatures per MSBuild-Eigenschaft ein- und ausschalten, damit Projekte eine feste Sprachversion festlegen können.
-
-- MSBuild-Eigenschaft `SocordiaLangVersion` in `Socordia.CoreCompile.props` definieren und über `SocordiaBuildTask` → `DriverSettings` an den Compiler durchreichen.
-- Features aus Phase 12 und Phase 13 hinter Versionsstufen setzen; ein nicht unterstütztes Feature meldet eine Diagnose statt stillschweigend zu kompilieren.
-- Tests: Build mit niedriger Version lehnt neueres Feature ab; Build mit aktueller Version kompiliert es.
-
-Abhängigkeit: Phase 12 und Phase 13 (Features, die gesteuert werden).
-
 ## Phase 36 – Pipeline-Operator (geplant)
 
 Ziel: Verkettung von Aufrufen von links nach rechts, damit verschachtelte Aufrufe lesbar werden. `x |> f() |> g(y)` entspricht `g(f(x), y)`.
@@ -1187,17 +1177,17 @@ Abhängigkeit: Phase 12 (Funktionsreferenzen und Generika), sonst keine.
 
 Ziel: Wie bei C# lässt sich festlegen, welche Sprachfeatures verfügbar sind. Jedes Feature gehört zu einer Mindestversion, und eine Diagnose meldet Features, die die aktivierte Version nicht hat.
 
-- Versionsstufen wie in C#: `version` (eine feste Version, zum Beispiel `2`), `latest` (alle stabilen Features) und `experimental` (zusätzlich Features in Arbeit).
-- Ein Feature bekommt seine Mindestversion über eine zentrale Tabelle (Name und Version), damit Compiler, LSP und Doku dieselbe Quelle nutzen.
-- MSBuild-Eigenschaft `SocordiaLangVersion` (Phase 35) und Option `--lang-version` reichen die gewählte Stufe an den Compiler durch.
-- Diagnose: Wird ein Feature genutzt, das die aktivierte Version nicht hat, meldet der Compiler einen Fehler am Sprachkonstrukt und nennt die nötige Version.
-- Code-Fix: Die Diagnose bietet an, die aktivierte Version auf die Mindestversion des Features zu setzen (in der Projektdatei oder der `.editorconfig`, je nach Herkunft).
-- LSP: Die Diagnose erscheint beim Editieren, der Code-Fix läuft über die bestehende `CodeActionHandler`-Schiene.
-- Tests: Feature unterhalb der Version wird abgelehnt; Feature ab der Version kompiliert; `experimental` schaltet das Feature frei; der Code-Fix setzt die Version auf die Mindestversion.
+Schritte:
 
-Abhängigkeit: Phase 35 (MSBuild-Eigenschaft `SocordiaLangVersion`), Phase 12 und 13 (die Features, die gesteuert werden).
+1. MSBuild-Eigenschaft SocordiaLangVersion in Socordia.CoreCompile.props definieren und über SocordiaBuildTask → DriverSettings an den Compiler durchreichen. Features aus Phase 12 und Phase 13 hinter Versionsstufen setzen; ein nicht unterstütztes Feature meldet eine Diagnose statt stillschweigend zu kompilieren.
+2. Versionsstufen wie in C#: ersion (eine feste Version, zum Beispiel 2), latest (alle stabilen Features) und xperimental (zusätzlich Features in Arbeit). Option --lang-version reicht die gewählte Stufe an den Compiler durch.
+3. Ein Feature bekommt seine Mindestversion über eine zentrale Tabelle (Name und Version), damit Compiler, LSP und Doku dieselbe Quelle nutzen. Das Muster existiert bereits in LanguageFeatures und LanguageFeatureStage.
+4. Diagnose: Wird ein Feature genutzt, das die aktivierte Version nicht hat, meldet der Compiler einen Fehler am Sprachkonstrukt und nennt die nötige Version.
+5. Code-Fix: Die Diagnose bietet an, die aktivierte Version auf die Mindestversion des Features zu setzen (in der Projektdatei oder der .editorconfig, je nach Herkunft).
+6. LSP: Die Diagnose erscheint beim Editieren, der Code-Fix läuft über die bestehende CodeActionHandler-Schiene.
+7. Tests: Build mit niedriger Version lehnt ein neueres Feature ab, mit aktueller Version kompiliert es; xperimental schaltet das Feature frei; der Code-Fix setzt die Version auf die Mindestversion.
 
-Hinweis: Phase 35 und 36 existieren auf dem Branch `fix/sdk-version-parsing`, aber noch nicht auf `main`. Die Nummerierung muss beim Zusammenführen abgeglichen werden.
+Abhängigkeit: Phase 12 und Phase 13 (die Features, die gesteuert werden).
 
 ## Bekannte Fehler (Compiler)
 
