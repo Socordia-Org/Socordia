@@ -7,6 +7,7 @@
 </p>
 
 <p align="center">
+  <a href="https://www.codefactor.io/repository/github/socordia-org/socordia"><img src="https://www.codefactor.io/repository/github/socordia-org/socordia/badge" alt="CodeFactor" /></a>
   <a href="https://www.nuget.org/packages/Socordia.Templates"><img alt="NuGet templates" src="https://img.shields.io/nuget/v/Socordia.Templates"></a>
   <a href="https://www.nuget.org/packages/Socordia"><img alt="NuGet package" src="https://img.shields.io/nuget/v/Socordia"></a>
   <a href="https://github.com/Socordia-Org/Socordia/actions/workflows/tests.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/Socordia-Org/Socordia/tests.yml"></a>
