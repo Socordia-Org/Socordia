@@ -184,7 +184,6 @@ Ziel: Die Sprache soll die Fähigkeiten von .NET vollständig abdecken. Erweiter
 - Generische Unions (`union Option<T>(...)`). Enums sind bewusst nicht generisch.
 - Default-Methoden in Interfaces.
 - Annotationen: Unterstützung für nichtliterale konstante Argumente erweitern (beispielsweise Enum-Werte).
-- `catch` mit `when`-Filter.
 - Benannte Tuple-Elemente (`(x: 1, y: 2)`).
 
 ### 12.1 – `Span<T>` und `ReadOnlySpan<T>` (geplant)
@@ -283,14 +282,89 @@ struct Counter
   Completion und Hervorhebung im LSP für `readonly struct`, `readonly func`, `readonly get` und `ref struct`
   im jeweiligen Deklarationskontext ergänzen.
 
+### 12.3 – `catch` mit `when`-Filter (geplant)
+
+Die vorhandene Form `catch (name: Typ)` um `when (<boolescher Ausdruck>)` vor dem Rumpf erweitern.
+Gefilterte und ungefilterte Handler dürfen gemischt werden.
+
+```sc
+import System;
+
+func report(error: Exception)
+{
+    try
+    {
+        throw error;
+    }
+    catch (e: Exception) when (e.Message == "retry")
+    {
+        print("Retry requested");
+    }
+    catch (e: Exception)
+    {
+        print(e.Message);
+    }
+}
+```
+
+- **Auswertung:** Handler in Quellreihenfolge prüfen. Erst muss der Exception-Typ passen, dann wird der
+  Filter einmal ausgewertet. Die Exception-Variable ist im Filter und im zugehörigen Handler sichtbar.
+  Bei `false` (oder wenn der Filter selbst eine Exception wirft) sucht die CLR mit der ursprünglichen
+  Exception weiter. Ohne passenden Handler wird sie weitergereicht.
+- **.NET-Semantik:** Echte CLR-Filterregionen (`endfilter`) emittieren. Nicht in ein `if` im `catch`-Rumpf
+  umschreiben: Die CLR wertet den Filter schon bei der Handler-Suche aus, bevor sie den Stack abwickelt
+  und dabei innere `finally`-Blöcke ausführt. Voraussetzung ist die korrekte Ausgabe von `try`/`catch`/`finally`
+  einschließlich vorzeitiger Ausstiege; den vorhandenen `return`-Fehler dabei absichern.
+- **Diagnosen:** Fehlenden Filterausdruck oder Klammern am `when` melden, einen Nicht-`bool`-Ausdruck am
+  Ausdruck und einen unerreichbaren Handler an seiner `catch`-Klausel (z. B. nach einem ungefilterten
+  Handler desselben Typs). Ein früherer gefilterter Handler macht den späteren Handler nicht unerreichbar.
+- **Abnahme:** Fixtures für passenden Typ mit `true`/`false`, Typ-Mismatch ohne Filteraufruf, mehrere Handler,
+  Ausnahme im Filter und Weiterreichen ohne Treffer. Ein Laufzeittest protokolliert Filter, inneres `finally`
+  und Handler in genau dieser Reihenfolge; ein Metadatentest prüft die Filterregion. Im LSP `when` nach
+  der Catch-Signatur anbieten und die Exception-Variable im Filter auflösen.
+
 ## Phase 13 – Mixins (offene Erweiterungen)
 
 Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
 
 - Definition für generierte Mitglieder aus referenzierten Bibliotheken anbieten. Der Mixin-Quelltext steckt in den
   Assembly-Metadaten und hat keinen Dateipfad; dafür etwa ein schreibgeschütztes virtuelles Dokument anbieten.
-- Ob `requires` auch Signaturen prüft (Mitglied vorhanden) oder zunächst nur Schnittstellen.
 - Ob generische Mixins auch `where`-Constraints auf ihren Typparametern erhalten sollen.
+
+### 13.1 – Member-Anforderungen mit `requires` (geplant)
+
+`requires` prüft neben Schnittstellen auch konkrete Member des Zieltyps. Anforderungen beschreiben
+einen Vertrag und generieren selbst keine Member. Vorgeschlagene Form im Mixin-Rumpf:
+
+```sc
+mixin Described for class, struct
+{
+    requires func format(value: i32) -> string;
+    requires let Count: i32;
+    requires prop Label: string { get; }
+
+    func describe() -> string
+    {
+        return self.Label + ": " + self.format(self.Count);
+    }
+}
+```
+
+- **Abgleich:** Methoden anhand von Name, Parameter- und Rückgabetypen und Parametermodi wie `out` prüfen;
+  eine andere Überladung oder ein bloß implizit konvertierbarer Typ genügt nicht. Felder müssen mit Typ
+  und geforderter Schreibbarkeit (`requires let mut`) passen. Properties benötigen den angegebenen Typ
+  und mindestens die geforderten Accessoren (`get` bzw. `set`). `static` wird explizit verlangt, sonst
+  gilt die Anforderung für einen Instanzmember.
+- **Member-Suche:** Zugängliche eigene, geerbte und andere Mixins entstammende Member zählen, unabhängig
+  von der Reihenfolge in `includes`. Ein vom anfordernden Mixin selbst erzeugter Member erfüllt
+  dessen Vertrag nicht. Signaturen nach Auflösung von `SELF`, Typargumenten und Typnamen semantisch
+  prüfen, nicht als Text vergleichen. Bestehende Schnittstellen-Anforderungen bleiben gültig.
+- **Diagnosen:** Fehler am betreffenden `includes`-Eintrag melden. Die Meldung nennt Mixin, Zieltyp und
+  die erwartete Signatur; zwischen fehlendem Member, falscher Signatur, fehlendem Accessor und fehlender
+  Zugänglichkeit unterscheiden. Auch bei importierten Mixins müssen Anforderungen erhalten bleiben.
+- **Abnahme:** Fixtures für passend überladene, geerbte und durch ein anderes Mixin gelieferte Member
+  sowie für falschen Rückgabetyp, nicht vorhandenen Setter und nicht erfüllte Schreibbarkeit.
+  Einen Bibliotheks-Roundtrip für Mixin-Anforderungen und die LSP-Completion nach `requires` mitprüfen.
 
 ## Phase 17 – Diagnose-Steuerung im Build (geplant)
 
