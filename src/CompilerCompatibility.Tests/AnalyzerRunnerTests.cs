@@ -10,6 +10,27 @@ namespace CompilerCompatibility.Tests;
 // The analyzers a project lists run over its units, and their findings reach the build as messages.
 public class AnalyzerRunnerTests
 {
+    // A doc comment whose param names a parameter the function no longer has, and a parameter it does not describe,
+    // are both reported by SOC029.
+    [Fact]
+    public void DocCommentMismatch_ReportsStaleAndMissingParams()
+    {
+        var unit = Parse(
+            "/// <summary>Adds.</summary>\n" +
+            "/// <param name=\"left\">The first value.</param>\n" +
+            "/// <param name=\"gone\">Removed.</param>\n" +
+            "func Add(left: i32, right: i32) -> i32 {\n" +
+            "    return left + right;\n" +
+            "}\n");
+
+        var messages = AnalyzerRunner.Run([unit], [typeof(Socordia.LSP.Analysis.DocCommentMismatchAnalyzer).Assembly.Location]);
+
+        Assert.Contains(messages, m => m.Text.StartsWith("SOC029", StringComparison.Ordinal)
+            && m.Text.Contains("'gone'", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Text.StartsWith("SOC029", StringComparison.Ordinal)
+            && m.Text.Contains("'right'", StringComparison.Ordinal));
+    }
+
     private static CompilationUnit Parse(string text)
     {
         var path = Path.Combine(Path.GetTempPath(), $"analyzer_{Guid.NewGuid():N}.scs");

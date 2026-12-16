@@ -12,6 +12,7 @@ public static class BuiltIn
         new UnusedLocalAnalyzer(),
         new UnreachableCodeAnalyzer(),
         new MissingDocCommentAnalyzer(),
+        new DocCommentMismatchAnalyzer(),
         new MixedOperatorsAnalyzer(),
         new UnusedParameterAnalyzer(),
         new EmptyBlockAnalyzer(),
