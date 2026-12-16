@@ -337,27 +337,6 @@ Ziel: Aus dem Datei-Compiler ein vollständiges Werkzeug machen.
 
 Abhängigkeit: Phase 17, 19, 20.
 
-## Phase 25 – Semantisches Modell für Analyzer (geplant)
-
-Ziel: Analyzer können Typen und Symbole auflösen, nicht nur Text und AST. Die Phase liefert das Modell und die ersten Regeln, die es zwingend brauchen.
-
-Semantisches Modell:
-- `AnalysisContext` (`Socordia.Analyzers.Api/IDiagnosticAnalyzer.cs`) um ein optionales semantisches Modell erweitern: Typauflösung (inklusive generischer Instanzen und Unit-Typen), Symbolliste (Typen, Funktionen, Felder, Properties, Parameter, lokale Variablen), Member-Zugriffe, Signaturen und Konstantenwerte.
-- Compiler und LSP versorgen das Modell aus derselben Quelle (`SocordiaC/Compilation/Utils*`, `KnownTypes` bzw. `LSP/Core/SymbolResolver.cs`).
-- API rückwärtskompatibel halten: die neue Eigenschaft ist optional, bestehende Analyzer laufen unverändert weiter. Tests in `LSP.Tests` und `CompilerCompatibility.Tests`.
-- Einstiegspunkt für Phase 26 und 27.
-
-Analyzer, die das semantische Modell nutzen (in Phase 25 einplanen):
-- **Unbenutztes Feld / unbenutzter Typ:** Referenzen über Symbolauflösung statt über Namensgleichheit, auch über mehrere Dokumente eines Projekts.
-- **Konstante Bedingung:** `if`/`while`/`for` mit compilezeitlich konstanter Bedingung; benötigt den semantischen Konstantenwert und die Typauflösung.
-- **Unit-Mismatch:** Typen inklusive Unit-Typen auflösen und die Konvertierungsregeln gegen das semantische Modell prüfen.
-- **Fehlende `notnull`-Prüfung:** Nullable- und Vertragssemantik aus dem Modell auswerten (Abhängigkeit: Phase 12).
-- **Async/await-Semantik:** Typ des `await`-Operanden (`Task`/`ValueTask`) und Rückgabetyp von `async`-Funktionen auflösen, damit dieselben Diagnosen wie im Compiler auch als Analyzer im Editor erscheinen. Die rein syntaktische Regel `async` ohne `await` (`SOC024`) bleibt davon getrennt.
-
-Jede Regel bekommt eine ID in `Socordia.Analyzers.BuiltIn/BuiltIn.cs`, einen `.editorconfig`-Default samt Kategorie, einen passenden Code-Fix für Editor und Build und Tests. LSP-`BuiltIn`-Liste und Compiler (`AnalyzerRunner`) bleiben synchron.
-
-Abhängigkeit: keine; die `notnull`-Regel zusätzlich Phase 12.
-
 ## Phase 26 – Weitere Built-in-Analyzer (geplant)
 
 Ziel: Mehr Fehler früh im Build statt zur Laufzeit.
