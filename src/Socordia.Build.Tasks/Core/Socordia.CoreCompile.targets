@@ -78,6 +78,17 @@
         </ItemGroup>
     </Target>
 
+    <!-- The documentation file is written next to the assembly in obj. It is copied to the output folder on every build,
+         so the copy also happens when CoreCompile is skipped as up to date. -->
+    <Target Name="CopySocordiaDocumentationFile" AfterTargets="CopyFilesToOutputDirectory"
+            Condition="'$(GenerateDocumentationFile)' == 'true'">
+        <PropertyGroup>
+            <_SocordiaDocumentationFile>$([System.IO.Path]::ChangeExtension('$(ProjectDir)$(IntermediateOutputPath)$(TargetFileName)', '.xml'))</_SocordiaDocumentationFile>
+        </PropertyGroup>
+        <Copy SourceFiles="$(_SocordiaDocumentationFile)" DestinationFolder="$(OutDir)"
+              Condition="Exists('$(_SocordiaDocumentationFile)')" OverwriteReadOnlyFiles="true"/>
+    </Target>
+
     <Target Name="CoreCompile" Inputs="@(CoreCompileInput)" Outputs="@(CoreCompileOutput)" DependsOnTargets="GetCoreCompileInputsOutputs;$(CoreCompileDependsOn)">
         <SocordiaBuildTask
                 SourceFiles="@(Compile)" OutputPath="@(IntermediateAssembly)"
