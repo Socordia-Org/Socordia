@@ -45,6 +45,10 @@ und nicht über Phasen hinweg vermischt.
     `Declaration.Annotations`; die Parser-Regel ist `AnnotationParser`.
   - In den Metadaten der Ausgabe landet daraus das .NET-Attribut `<Name>Attribute` (`@Serializable` →
     `SerializableAttribute`).
+- **Sprachversion mitführen:** Jedes Sprachfeature hat eine Mindestversion (`LanguageFeatures` in
+  `SocordiaC/Compilation`). Wird ein Feature umgesetzt, wird es dort mit der Stufe eingetragen, die `docs/ROADMAP.md`
+  für es vorsieht; ist es noch in Arbeit, mit `Experimental` markieren. Wird ein Feature geplant, nennt der Abschnitt
+  in der Roadmap die Sprachstufe direkt, etwa „Sprachstufe: 2".
 - Lokale Variablen beginnen mit `let`, nicht mit `var`.
 - Die aktuelle Instanz heißt `self` (wie `this` in C#); ein Parameter verdeckt ein gleichnamiges Feld des Typs.
 - Ein Programm nutzt die freien Funktionen einer Bibliothek über `--reference-namespace <NS>`; der
