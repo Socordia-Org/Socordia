@@ -29,5 +29,6 @@ public static class BuiltIn
         new AsyncWithoutAwaitAnalyzer(),
         new UnusedTypeAnalyzer(),
         new UnusedPropertyAnalyzer(),
+        new ConstantConditionAnalyzer(),
     ];
 }
