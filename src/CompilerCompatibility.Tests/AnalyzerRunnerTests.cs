@@ -10,6 +10,29 @@ namespace CompilerCompatibility.Tests;
 // The analyzers a project lists run over its units, and their findings reach the build as messages.
 public class AnalyzerRunnerTests
 {
+    // A property declared twice, and a function declared twice with the same parameter types, are reported by SOC030.
+    // Overloads that differ in their parameter types are not duplicates.
+    [Fact]
+    public void DuplicateMember_ReportsRepeatedPropertyAndSameSignatureFunction_NotOverloads()
+    {
+        var unit = Parse(
+            "class Box {\n" +
+            "    prop Size: i32 { get { return 1; } }\n" +
+            "    prop Size: i32 { get { return 2; } }\n" +
+            "    func Add(a: i32) -> i32 { return a; }\n" +
+            "    func Add(a: i32) -> i32 { return a + 1; }\n" +
+            "    func Add(a: string) -> string { return a; }\n" +
+            "}\n");
+
+        // The built-in rules run on their own, so the assembly is not listed: listing it would run them twice.
+        var messages = AnalyzerRunner.Run([unit], []);
+        var duplicates = messages.Where(m => m.Text.StartsWith("SOC030", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(2, duplicates.Count);
+        Assert.Contains(duplicates, m => m.Text.Contains("'Size'", StringComparison.Ordinal));
+        Assert.Contains(duplicates, m => m.Text.Contains("'Add'", StringComparison.Ordinal));
+    }
+
     // A doc comment whose param names a parameter the function no longer has, and a parameter it does not describe,
     // are both reported by SOC029.
     [Fact]

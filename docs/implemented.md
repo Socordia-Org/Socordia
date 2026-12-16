@@ -1321,3 +1321,13 @@ Abhängigkeit: keine.
 - **Offene Grenzen:** Das Teilen von Formatter/Refactorings mit der `scc`-CLI wartet auf Phase 24; Code-Fixes für die
   geplanten Phase-26-Analyzer können erst mit diesen entstehen. Die Diagnosen SOC004, SOC011, SOC012, SOC013 und
   SOC015 haben weiterhin keinen Code-Fix.
+
+## SOC030 – Doppelte Member (Teil von Phase 33)
+
+- **Diagnose:** SOC030 (Schweregrad rror, Kategorie Structure) meldet ein Member, das in derselben Klasse schon
+  einmal deklariert ist. Eine Property oder ein Feld ist durch seinen Namen bestimmt. Eine Funktion ist durch ihren Namen
+  und die Typen ihrer Parameter bestimmt, deshalb sind Überladungen mit anderen Parametertypen erlaubt.
+- **Umsetzung:** DuplicateMemberAnalyzer in Socordia.Analyzers.BuiltIn/Diagnostics, registriert in BuiltIn.cs.
+  Der Analyzer arbeitet nur auf dem AST und braucht keine Typauflösung.
+- **Tests:** AnalyzerRunnerTests.DuplicateMember_ReportsRepeatedPropertyAndSameSignatureFunction_NotOverloads prüft
+  eine doppelte Property, eine doppelte Funktion mit gleichen Parametertypen und eine Überladung, die nicht gemeldet wird.
