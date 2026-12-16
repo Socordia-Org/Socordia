@@ -1024,41 +1024,6 @@ Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--pha
   Assembly-Metadaten und hat keinen Dateipfad; dafür etwa ein schreibgeschütztes virtuelles Dokument anbieten.
 - Ob generische Mixins auch `where`-Constraints auf ihren Typparametern erhalten sollen.
 
-### 13.1 – Member-Anforderungen mit `requires` (geplant)
-
-`requires` prüft neben Schnittstellen auch konkrete Member des Zieltyps. Anforderungen beschreiben
-einen Vertrag und generieren selbst keine Member. Vorgeschlagene Form im Mixin-Rumpf:
-
-```sc
-mixin Described for class, struct
-{
-    requires func format(value: i32) -> string;
-    requires let Count: i32;
-    requires prop Label: string { get; }
-
-    func describe() -> string
-    {
-        return self.Label + ": " + self.format(self.Count);
-    }
-}
-```
-
-- **Abgleich:** Methoden anhand von Name, Parameter- und Rückgabetypen und Parametermodi wie `out` prüfen;
-  eine andere Überladung oder ein bloß implizit konvertierbarer Typ genügt nicht. Felder müssen mit Typ
-  und geforderter Schreibbarkeit (`requires let mut`) passen. Properties benötigen den angegebenen Typ
-  und mindestens die geforderten Accessoren (`get` bzw. `set`). `static` wird explizit verlangt, sonst
-  gilt die Anforderung für einen Instanzmember.
-- **Member-Suche:** Zugängliche eigene, geerbte und andere Mixins entstammende Member zählen, unabhängig
-  von der Reihenfolge in `includes`. Ein vom anfordernden Mixin selbst erzeugter Member erfüllt
-  dessen Vertrag nicht. Signaturen nach Auflösung von `SELF`, Typargumenten und Typnamen semantisch
-  prüfen, nicht als Text vergleichen. Bestehende Schnittstellen-Anforderungen bleiben gültig.
-- **Diagnosen:** Fehler am betreffenden `includes`-Eintrag melden. Die Meldung nennt Mixin, Zieltyp und
-  die erwartete Signatur; zwischen fehlendem Member, falscher Signatur, fehlendem Accessor und fehlender
-  Zugänglichkeit unterscheiden. Auch bei importierten Mixins müssen Anforderungen erhalten bleiben.
-- **Abnahme:** Fixtures für passend überladene, geerbte und durch ein anderes Mixin gelieferte Member
-  sowie für falschen Rückgabetyp, nicht vorhandenen Setter und nicht erfüllte Schreibbarkeit.
-  Einen Bibliotheks-Roundtrip für Mixin-Anforderungen und die LSP-Completion nach `requires` mitprüfen.
-
 ## Phase 17 – Diagnose-Steuerung im Build (geplant)
 
 Ziel: MSBuild-übliche Steuerung von Warnungen und Fehlern im Compiler-Build.
@@ -1208,15 +1173,6 @@ Dieselbe Registrierung liefert die Diagnosen in `AnalyzerRunner` und im LSP. Cod
 wenn sie die Semantik erhalten; der LSP bietet sie an, der Build verändert keine Dateien. Pro Regel
 einen Treffer, einen plausiblen Nichttreffer sowie ID und Quellspanne in Build und Editor prüfen;
 bei einem Fix auch den bearbeiteten Code erneut prüfen.
-
-## Phase 27 – Analyzer-Pakete, Templates und NuGet-Konvention (geplant)
-
-Ziel: Drittanbieter können Analyzer und Refactorings paketieren.
-
-- Umgesetzt: `<SocordiaAnalyzer>` ist in `Rules/Socordia.ProjectItemsSchema.xaml` deklariert.
-- Umgesetzt: `dotnet new socordia-refactoring` für reine Refactoring-Anbieter (`IRefactoringProvider`) in `socordia-templates/content/refactoring`.
-
-Abhängigkeit: Phase 25 (stabile API) für weitere Vorlagen und das Schema.
 
 ## Phase 28 – Source-Generatoren (geplant)
 
