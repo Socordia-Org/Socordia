@@ -871,6 +871,80 @@ func unsubscribe(counter: Counter, handler: ChangeHandler)
   prüft den Event-Eintrag und die Accessoren. Eigene statische Events, Interface-Events und
   benutzerdefinierte `add`-/`remove`-Accessoren folgen separat.
 
+### 12.18 – Standard-Typargumente (geplant)
+
+```sc
+public class Cache<K, V = string>
+{
+}
+
+let cache = Cache<i32>::new();
+let numbers = Cache<i32, i64>::new();
+```
+
+`Cache<i32>` bezeichnet genau denselben Typ wie `Cache<i32, string>`. Defaults dürfen nur am Ende
+der Typparameterliste stehen und dürfen sich auf frühere Typparameter beziehen (`Pair<T, U = T>`).
+Ein explizites oder eindeutig inferiertes Argument hat Vorrang. Bei generischen Aufrufen zuerst
+innerhalb jedes Kandidaten inferieren, dann nur unbelegte Parameter mit Defaults füllen. Eine
+mehrdeutige oder ungültige Inferenz nicht mit einem Default verdecken. Constraints auf den
+vervollständigten Argumenten prüfen; explizit vollständig geschriebene Typen wie bisher auflösen.
+Sind mehrere Deklarationen erst durch Defaults anwendbar und gleich gut, eine Mehrdeutigkeit melden.
+
+- Zuerst Klassen, Structs und Interfaces, danach Funktionen, Methoden und Mixins. Enums bleiben
+  nicht generisch; generische Unions sind nicht Teil dieses Vorhabens.
+- Keine zusätzliche CLR-Arity oder Wrapper-Typen erzeugen. Defaults für Socordia-Konsumenten als
+  eigenes Metadatum transportieren, für Mixins auch in der vorhandenen Template-Repräsentation
+  erhalten. C#-Aufrufer geben weiterhin alle Typargumente an.
+- **Abnahme:** expliziter und verkürzter Typ haben dieselbe CLR-Identität; Inferenz gewinnt gegen
+  Defaults; ein Default mit früherem Typparameter funktioniert auch über eine Bibliotheksgrenze.
+  Fehler für fehlende Pflichtargumente, ungültige Default-Reihenfolge und verletzte Constraints
+  prüfen. Im LSP Defaults in Signaturhilfe und Hover als `V = string` anzeigen.
+
+### 12.19 – Bereichsgebundene Allokatoren (geplant)
+
+Ein lexikalischer Block kann einen eigenen Allokator für explizite Pufferallokationen auswählen.
+Vorgeschlagene Syntax:
+
+```sc
+let arena = ArenaAllocator::new();
+
+with allocator arena {
+    let bytes = alloc<u8>(1024);
+    bytes[0] = 42;
+    consume(bytes);
+}
+```
+
+- **Geltungsbereich:** `with allocator` wertet den Allokator einmal aus und öffnet einen eigenen
+  Allokationsbereich. `alloc<T>(anzahl)` benutzt den innersten umgebenden Block und ist zunächst
+  nur dort zulässig. Verschachtelte Blöcke stellen nach dem Verlassen den äußeren Bereich wieder
+  her. Keine dynamische Weitergabe an aufgerufene Funktionen: Wer außerhalb des Blocks selbst
+  allokieren soll, muss einen Bereich explizit übergeben bekommen (späterer Ausbau). Der Block
+  übernimmt nicht den Besitz des übergebenen Allokators.
+- **Speichervertrag:** In der ersten Stufe liefert `alloc<T>` einen `Span<T>` über genulltem Speicher
+  für unmanaged `T`; Null-Länge ist erlaubt, negative Länge und Überlauf der Byte-Anzahl sind
+  Fehler. Der Allokator liefert korrekt ausgerichteten Speicher oder meldet ein
+  Allokationsversagen. Normale Konstruktoraufrufe, verwaltete Arrays und Allokationen in .NET-APIs
+  behalten ihre bisherige Speicherverwaltung.
+- **Lebensdauer:** Beim Verlassen des Bereichs dessen Speicher genau einmal freigeben, auch bei
+  `return`, `break` oder Exception. Ein innerer Bereich darf keine Speicherblöcke des äußeren
+  freigeben, auch wenn derselbe Allokator verwendet wird. Die Escape-Prüfung aus Phase 12.1 gilt
+  auch für abgeleitete Slices: kein Rückgabewert, Capture oder Ablegen in längerlebigem Speicher.
+  In der ersten Stufe keine Suspension per `await` oder `yield` innerhalb des Bereichs zulassen.
+- **Eigene Allokatoren und `Socordia.Base`:** Einen gemeinsamen `IAllocator`-Vertrag für das
+  Öffnen eines Bereichs, ausgerichtete Byte-Allokation und Freigabe des Bereichs festlegen.
+  `ArenaAllocator` bündelt viele Allokationen und gibt sie gemeinsam frei; `NativeAllocator`
+  verwendet einzelne native Blöcke und gibt sie beim Bereichsende frei; `FixedBufferAllocator`
+  arbeitet mit festem Speicherbudget und meldet Erschöpfung statt still auf einen anderen
+  Allokator auszuweichen.
+- **Abnahme:** Ein benutzerdefinierter Test-Allokator protokolliert Größe, Ausrichtung und Freigaben.
+  Fixtures prüfen verschachtelte Bereiche mit demselben und verschiedenen Allokatoren, Freigabe
+  bei vorzeitigem Ausstieg, Speichermangel, Escape über einen Slice und unveränderte normale
+  Allokationen. Im LSP `with allocator` und `alloc<T>` kontextabhängig anbieten und die
+  Bereichsdiagnosen am verursachenden Ausdruck anzeigen.
+
+Abhängigkeit: Byref-like- und Lebensdauerprüfung aus Phase 12.1 sowie zuverlässige `try`/`finally`-Ausgabe.
+
 ## Phase 13 – Mixins (offene Erweiterungen)
 
 Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
@@ -1146,6 +1220,7 @@ Abhängigkeit: Phase 9/12 bei Bedarf; sonst unabhängig.
 Ziel: Die Standardbibliothek über die vorhandenen Mixins hinaus erweitern.
 
 - Offen: JSON, Datei-I/O und Assertions für Tests; weitere Mixins nach dem Muster `Socordia.Base/Mixins/*.scs`.
+- Standardallokatoren nach Phase 12.19 bereitstellen: Arena, native Einzelallokationen und festes Speicherbudget.
 - Bibliotheksgrenze mitprüfen: Makros, Mixins und Units reisen über `MacroLibAttribute`/`MeasureAttribute`; Tests über eine Assembly-Grenze.
 
 Abhängigkeit: Phase 12/29 bei Sprachbezug.
