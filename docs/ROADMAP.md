@@ -22,7 +22,8 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd).
 
-- Mustervergleich (`switch`) über Socordia-DUs (offener Teil aus #198, Issue geschlossen)
+- Mustervergleich (`switch`) über Socordia-DUs mit [Vollständigkeitsprüfung](#vollständige-switches-über-unions)
+  (offener Teil aus #198, Issue geschlossen).
 - Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe (offener Teil aus #198)
 - Hinweis: Die C#-`case`-Syntax ist im .NET-11-SDK noch nicht verfügbar. Socordia behält seine eigene Syntax (`type X = | Name(feld: typ)`).
 
@@ -152,7 +153,26 @@ Geplant:
 Offen (noch nicht entschieden):
 - Welche Muster-Formen zuerst umgesetzt werden.
 - Ob Muster-Matching auf Knoten über die Typen von AstNode oder über eine eigene Muster-Syntax für Macros läuft.
-- Ob nicht erschöpfende Matches Fehler oder Warnungen sind.
+- Wie nicht erschöpfende Matches über andere Typen als Unions behandelt werden.
+
+### Vollständige Switches über Unions
+
+Ein `switch` über eine getaggte Union muss jede Variante abdecken, ob als Ausdruck oder als
+Anweisung. Das gilt für benannte Varianten (`type Shape = | Circle(radius: f64) | Square(side: f64)`)
+und für typbasierte Varianten (`union Shape(Circle, Square);`). Die Prüfung verwendet die
+Varianten der aufgelösten Union, auch aus einer referenzierten Assembly. Überlappende Nutzlasttypen
+machen zwei gespeicherte Varianten nicht zu einer. Memory-Unions ohne Variantentag sind davon ausgenommen.
+
+- Eine Variante zählt nur als vollständig abgedeckt, wenn die Muster zusammen alle ihre Werte
+  erfassen. Ein Fall mit `when` oder einem einschränkenden Nutzlastmuster wie `Circle(0)` genügt
+  allein nicht. Ein ungefilterter Auffangfall (`default` bzw. `_`, je nach Switch-Form) deckt
+  alle übrigen Varianten bewusst ab.
+- Eine fehlende Variante ist ein **Compilerfehler am `switch`**, keine Warnung. Die Diagnose nennt
+  alle fehlenden oder nur teilweise abgedeckten Varianten, etwa `Square`. Im LSP die fehlenden
+  Fälle vorschlagen; ein Code-Fix soll einzelne Fälle ergänzen, nicht still einen Auffangfall einsetzen.
+- Abnahme: vollständiger und unvollständiger Switch, gefilterter oder eingeschränkter Fall, expliziter
+  Auffangfall und Union aus einer referenzierten Assembly. Einen Switch ohne Auffangfall nach dem
+  Hinzufügen einer neuen Variante erneut kompilieren: Er muss die neue Variante als fehlend melden.
 
 ## Phase 11 – Macros (geplant)
 
@@ -754,6 +774,50 @@ async func read_lines() -> IAsyncEnumerable<string>
 Abhängigkeiten: `async`/`await` aus Phase 9, korrekte Ausgabe von `try`/`finally` für asynchrone
 Freigabe und für die Erzeugerseite die Iterator-Syntax aus Phase 12. Asynchrone LINQ-Abfragen
 bleiben ein eigener Schritt.
+
+### 12.16 – Aufruferinformationen für Argumente (geplant)
+
+Die folgenden Annotations füllen ausgelassene optionale `string`-Parameter am Aufrufort:
+
+```sc
+import System.Runtime.CompilerServices;
+
+func check(condition: bool, @CallerArgumentExpression("condition") expression: string = "")
+{
+    if (!condition) { print(expression); }
+}
+
+func report(value: i32, @CallerArgumentName("value") name: string = "")
+{
+    print(name);
+}
+
+check(total > limit);      // expression: "total > limit"
+report(invoice_total);    // name: "invoice_total"
+report(order.Total);      // name: "Total"
+report(invoice_total + 1); // kein einzelner Name: Standardwert ""
+```
+
+- **`@CallerArgumentExpression("condition")`** nutzt den .NET-Vertrag: Aus dem übergebenen
+  Argument wird der geschriebene Ausdruck übernommen, bei `check(condition: total > limit)`
+  also `total > limit` ohne Argumentlabel. Der eigentliche Ausdruck wird wie bisher genau
+  einmal ausgewertet. Die .NET-Annotation konsumieren und emittieren, damit C#- und Socordia-Aufrufe
+  in beide Richtungen funktionieren.
+- **`@CallerArgumentName("value")`** ist eine Socordia-Erweiterung. Sie liefert den geschriebenen
+  Namen eines einfachen Bezeichners oder des letzten Members eines direkten Feld-/Property-Zugriffs,
+  nicht den Parameternamen oder das Argumentlabel. Bei Aufrufen, Literalen und zusammengesetzten
+  Ausdrücken bleibt der deklarierte Standardwert. Den Vertrag als Socordia-Metadatum über
+  Assembly-Grenzen transportieren; C# füllt diesen Parameter nicht automatisch.
+- **Bindung und Diagnosen:** Die Annotation verweist auf einen anderen existierenden Parameter
+  derselben Signatur. Ungültige Namen, widersprüchliche Aufrufer-Annotations und nicht optionale
+  oder nicht als `string` deklarierte Empfänger an der Annotation melden. Erst nach der
+  Überladungswahl und Zuordnung benannter Argumente einsetzen. Ein explizit übergebener Text
+  hat Vorrang; wurde das referenzierte Argument ebenfalls ausgelassen, gilt der deklarierte
+  Standardwert.
+- **Abnahme:** Tests für Positions- und benannte Argumente, Ausdrücke mit Nebenwirkungen, explizite
+  Überschreibung und fehlenden Namen. C#-Interop für `@CallerArgumentExpression` und einen
+  Socordia-Bibliotheks-Roundtrip für `@CallerArgumentName` prüfen. Im LSP bei der Annotation
+  Parameternamen derselben Signatur vorschlagen.
 
 ## Phase 13 – Mixins (offene Erweiterungen)
 
