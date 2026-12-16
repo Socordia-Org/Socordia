@@ -337,16 +337,6 @@ Ziel: Aus dem Datei-Compiler ein vollständiges Werkzeug machen.
 
 Abhängigkeit: Phase 17, 19, 20.
 
-## Phase 26 – Weitere Built-in-Analyzer (geplant)
-
-Ziel: Mehr Fehler früh im Build statt zur Laufzeit.
-
-- Weitere Built-in-Analyzer ergänzend zu den semantikbasierten Regeln aus Phase 25; `async` ohne `await` ist als `SOC024` umgesetzt (siehe [implemented.md](./implemented.md)).
-- Jede Regel mit Code-Fix, der im Editor und Build wirkt; IDs in `Socordia.Analyzers.BuiltIn/BuiltIn.cs` eintragen.
-- `.editorconfig`-Kategorie/Severity und Tests je Regel; LSP-`BuiltIn`-Liste und Compiler (`AnalyzerRunner`) bleiben synchron.
-
-Abhängigkeit: Phase 25; einzelne Regeln an Phase 9/12.
-
 ## Phase 28 – Source-Generatoren (geplant)
 
 Ziel: Compile-Zeit-Codeerzeugung aus Annotationen, unabhängig von Makros und Mixins.
