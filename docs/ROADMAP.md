@@ -14,10 +14,8 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 - [ ] #183 Is Pattern for ranges (Feature)
 - [ ] #218 working unit of measure types
-  - Stand nach unit_group-Arbeit: Einheiten in Socordia.Base (SI) sind mit Gruppen verknüpft; Gruppen als Typ und Umrechnung auf die Basiseinheit laufen (Test `UnitGroup_ConvertsToBaseUnit`). Das Issue selbst bleibt offen, bis `Measurement::Parse` und der Module-Initializer umgesetzt sind.
-  - Geprüft (Stand dieses Commits): Ein Literal `11<kg>` bricht in der IR-Prüfung ab (`Argument 0 must match the parameter type`). `Measurement::Parse` und ein Module-Initializer existieren nicht. Offen.
-  - Ursachenanalyse: Der Typ der Einheit (CollectUnitsListener) und der .ctor(this, value) sind konsistent (beide valueType aus node.Type). CreateUnitLiteral ruft unit.FindMethod(".ctor") ohne Überladungsprüfung auf und konvertiert den Wert mit ConvertInst nach valueField.Type. Der fehlschlagende Aufruf ist noch nicht im IR isoliert; das ist der nächste Schritt.
-  - Noch offen: Parse-Symbol pro Einheit, Registrierung im Module-Initializer, Measurement::Parse.
+  - Parse-Symbol pro Einheit erzeugen, die Einheiten über den vorhandenen Modul-Initializer registrieren und `Measurement::Parse` ergänzen.
+  - Den früher beobachteten Backend-Fehler bei `11<kg>` (`Argument 0 must match the parameter type`) gezielt nachprüfen.
 - [ ] #217 add metrices
 
 ### 4.2 Sprachkonstrukte (offen)
@@ -39,67 +37,22 @@ Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umges
 
 ## Phase 5 – Compiler-Kompatibilitätstests (in Arbeit)
 
-- [ ] **Offen:** src/SocordiaC und Socordia.Build.Tasks referenzieren LanguageSdk.Templates.Core über einen relativen Pfad außerhalb des Repos (..\..\..\LanguageSdk.Templates). Das ist nicht portabel. Der Fork muss als Paket veröffentlicht oder per Submodule eingebunden werden.
 - [ ] Metadaten-Vergleich mit einer C#-Referenz (Typen, Methoden, Signaturen) als zweite Testgruppe.
 - [ ] IL-Vergleich mit einem Disassembler (z. B. ICSharpCode.Decompiler) als dritte Testgruppe.
-- [ ] Regressionstests für out-Parameter, globale Variablen, Klassen und SdkSample/program.scs (offen, siehe Priorität 1).
+- [ ] SDK-Beispielprojekt `SdkSample` als End-to-End-Regressionstest bauen und ausführen.
 
-## Phase 6 – Unit-of-Measure-Konvertierungsregeln (umgesetzt, vier Punkte offen)
+## Phase 6 – Unit-of-Measure-Konvertierungsregeln (offen)
 
-Bezug: #218 (working unit of measure types, offen). Die Unit-Typen selbst (#197) sind umgesetzt.
-
-Ziel: Der Nutzer definiert Regeln, wie eine Unit in eine andere umgerechnet wird. Gibt es für einen Wechsel keine
-Regel, ist das ein Typfehler — es gibt keine stille Umwandlung.
-
-Eine Unit ist ein `Measure`-Typ um einen Zahlenwert (`CollectUnitsListener`). Regeln stehen in einem `rules for`-Block,
-jede Regel wird zu einer `CompilerGenerated`-Methode `ConvertTo<Ziel>`:
-
-```sc
-unit cm of f64;
-unit m of f64;
-
-rules for m {
-    to cm(x: unit m): unit cm { return x * 100; }
-}
-```
-
-Umgesetzt, jeweils mit Test belegt:
-
-- **Syntax und Ausgabe der Regeln:** `to`/`from` (`RulesForDeclarationParser`), eine Methode `ConvertTo<Ziel>` je
-  Regel (`ConversionRule_CreatesGeneratedConvertMethod`, `ConversionRule_ConvertsToTargetUnit`).
-- **Aufruf im Operator:** `1 cm + 2 m` ergibt 201 cm (`MixedUnitAddition_ConvertsWithRule`).
-- **Transitivität:** Fehlt die direkte Regel, verkettet der Compiler über Zwischen-Units; `1 cm + 1 km` ergibt
-  100 001 cm (`TransitiveConversion_ChainsRulesThroughMiddleUnit`).
-- **Fehlende Regel ist ein Fehler** — beim Operator (`MixedUnitAddition_WithoutRule_IsCompilerError`) wie bei der
-  Zuweisung (`UnitAssignment_Mismatch_ReportsTypeMismatch`).
-- **Rechnen innerhalb einer Unit:** `+`/`-` zwischen gleichen Units arbeiten auf dem Rohwert
-  (`SameUnitAddition_AddsRawValues`), `unit * Zahl` skaliert ihn (`UnitScalarMultiplication_ScalesRawValue`).
-- **Cast:** `<ausdruck> as unit <einheit>` (`CastExpression_ConvertsToNamedUnit`).
-- **Zusammengesetzte Units aus einer Operation:** `a * b` mit zwei Units ergibt die zusammengesetzte Unit. Gleiche Namen
-  falten ihre Potenz: `m * m` ist `m²` (`M2`), derselbe Typ wie `12<m*m>` und `unit m²`; verschiedene Units bilden den
-  `_Times_`-Namen (`m * s` ist `M_Times_S`). In der Bibliothek trifft `cm * cm` die deklarierte `cm²` samt ihrer Regel
-  (`MultiplyingTwoUnits_ComposesTheResultType`, `BaseSquare_FromAProduct_IsTheDeclaredSquare`). Details in
-  [implemented.md](./implemented.md#zusammengesetzte-units-aus-einer-multiplikation-231-aus-roadmapmd).
-- **Grenzen der Unit:** ein Offset über die Grenzen ist ein Fehler (`UnitBounds_AreReported`,
-  `UnitOffset_WithNumber_KeepsUnit`).
-- **Bibliotheksgrenze:** Regeln einer referenzierten Bibliothek gelten im Konsumenten
-  (`ConversionRuleFromReferencedLibrary_IsUsedByConsumer`, `MassAndTimeRules_FromReferencedLibrary_AreUsedByConsumer`).
-- **Parameter:** `func measure(x: unit cm) -> none { }` kompiliert; der frühere `NullReferenceException` bei
-  `unit cm` als Parametertyp tritt nicht mehr auf.
-
-Offen:
+Bezug: #218. Die vorhandenen Konvertierungsregeln sind in
+[implemented.md](./implemented.md#unit-of-measure-konvertierungsregeln-phase-6) dokumentiert.
 
 - **Mehrdeutige Pfade sind noch kein Fehler.** Bei gleich langen Wegen gewinnt der erste; ADR 0003 (Folge 6) verlangt
   einen Fehler. Es gibt dafür keinen Test.
 - **Casts zwischen Unit und Nicht-Unit** sind nicht möglich: `1 as unit m` meldet „Cannot cast 'Int32' to 'M'“.
-- **Zusammengesetzte Units (`km/h`):** Literal, Typ und Multiplikation laufen (`ParsingUtils.CompositeUnitName`,
-  `CompositeUnitCollector`, `MultiplyingTwoUnits_ComposesTheResultType`). Offen bleibt die **Division** zweier Units
-  (`a / b`): sie bildet noch keinen `_Per_`-Typ, obwohl der Parser die Schreibweise schon kennt.
+- **Division zweier Units** (`a / b`): Ergebnis als `_Per_`-Typ bilden, passend zur vorhandenen Schreibweise `unit km/h`.
 - **Genauigkeit:** `double` oder `decimal` ist nicht entschieden; `decimal` steht seit #220 als primitiver Typ bereit.
 
-Entschieden (siehe [ADR 0003](./adr/0003-unit-conversion-rules.md)): Regeln sind transitiv und beliebige Funktionen,
-nicht nur Faktoren; eine Umkehrung gilt nur, wenn sie mit `from` angegeben ist; eine fehlende Regel und ein
-mehrdeutiger Pfad sind Fehler.
+Vorgaben für die offenen Fälle: [ADR 0003](./adr/0003-unit-conversion-rules.md).
 
 ## Phase 9 – async/await mit der .NET-11-Runtime-Async-API (geplant)
 
@@ -203,89 +156,47 @@ Offen (noch nicht entschieden):
 
 ## Phase 11 – Macros (geplant)
 
-Ziel: Häufige Muster als Macros bereitstellen, die auf den vorhandenen `LexicalMacro`-Einträgen in `SocordiaC/Core/SyntacticMacros.cs` aufbauen.
+Die vorhandenen Makros sind in [implemented.md](./implemented.md#standardmakros-und-zerlegung-phase-11) dokumentiert.
 
-Geplant:
-- `guard(cond, else { ... })`: Frühes Verlassen, wenn die Bedingung nicht erfüllt ist.
-- `unless(cond) { ... }`: Lesbares Gegenstück zu `if (!cond)`.
-- `repeat(n) { ... }`: Führt den Block n-mal aus.
-- `swap(a, b)`: Vertauscht zwei Variablen.
-- `defer { ... }`: Führt Code am Ende des umgebenden Blocks aus.
-- `using x = expr { ... }`: Gibt die Ressource nach dem Block automatisch frei.
-- `let (a, b) = tuple`: Zerlegt ein Tuple in einzelne Variablen.
-- `enum_to_string(E)`: Erzeugt eine Name-Funktion für Enum-Werte.
-- `assert(cond, "msg")`: Laufzeitprüfung mit Meldung.
-- `todo("msg")`: Platzhalter, der einen Compilerhinweis erzeugt.
-- `dbg(expr)`: Gibt Ausdruck und Wert aus und liefert den Wert zurück.
+- `#guard`: Entscheiden, ob zusätzlich zur bestehenden Form (Block bei wahrer Bedingung) eine explizite `else`-Form angeboten wird.
+- `#swap`: Über die bestehende `i32`-Form hinaus allgemeine zuweisbare Ausdrücke unterstützen; insbesondere `arr[i()]` nur einmal auswerten.
+- `#todo("msg")`: Eine Compilerdiagnose erzeugen; die aktuelle Form expandiert nur zur Nachricht als Ausdruck.
+- `#dbg(expr)`: Quelltext und Wert ausgeben und den einmal ausgewerteten Wert zurückgeben; die aktuelle Form gibt nur einen `i32`-Wert zurück.
 - `match_node(node) { Pattern => ... }`: Musterprüfung direkt auf AST-Knoten. Hängt von [Phase 10](#phase-10--pattern-matching-geplant-später) ab.
-- `static_assert(cond, "msg")`: Prüft eine Bedingung zur Compile-Zeit. Passt zu [Phase 8](#phase-8--type-tags-geplant-später) (Type Tags).
-- `timeit { ... }`: Misst die Laufzeit des Blocks und gibt sie aus.
-- `debug_only { ... }`: Kompiliert den Block nur im Debug-Build.
-- `deprecated("msg")`: Markiert eine Funktion oder einen Typ als veraltet.
-- `memoize`: Speichert Ergebnisse einer reinen Funktion zwischen.
-- `nameof(x)`: Gibt den Namen eines Bezeichners als Text zurück.
-- `with_lock(obj) { ... }`: Schützt den Block mit einer Sperre.
-
-Offen (noch nicht entschieden):
-- Reihenfolge der Umsetzung.
-- Ob `defer` und `using` auf denselben Mechanismus zurückgreifen.
 
 ## Phase 12 – Sprachfeatures für vollständige .NET-Nutzung (geplant)
 
 Ziel: Die Sprache soll die Fähigkeiten von .NET vollständig abdecken. Erweiterungsmethoden laufen über `implement` und sind daher nicht enthalten.
 
-Wiederherstellen (Code existiert, ist aber auskommentiert):
-- Properties mit `get`/`set`/`init`.
-- Constructor und Destructor.
-- Bitfield.
-- `implement`-Blöcke (Grundlage für Erweiterungsmethoden).
-
-Neue Features:
+- Properties: `init`-Accessoren mit Schreibzugriff nur während der Initialisierung. Für die Metadaten bestehender
+  `get`-/`set`-Properties siehe [bekannte Fehler](#bekannte-fehler-compiler).
+- Bitfield: Codegen und Laufzeitverhalten für die bereits geparste Deklaration.
 - Lambdas und Closures (`x => x + 1`, `Func<T>`, `Action`).
 - Nullable Referenztypen (`T?`, `?.`, `??`, `??=`) und **`notnull`-Durchsetzung**: `notnull` wird derzeit nur als
   `NullableAttribute`-Metadatum emittiert; Typargumente und Zuweisungen werden noch nicht gegen Nullbarkeit geprüft.
   Geplant sind nullable Typangaben mit Flussanalyse, Null-Operatoren (`?.`, `??`, `??=`) und die Ablehnung nullable
   Referenztypen als Typargument für `notnull`-Constraints.
 - Iteratoren (`yield return`, `yield break`).
-- Records mit `with`-Ausdruck und Primärkonstruktor.
-- Indexer (`this[int i]`).
+- Records und `with`-Ausdrücke; die bereits unterstützten Primärkonstruktoren dafür wiederverwenden.
 - `using`-Deklaration ohne Block für `IDisposable`.
-- Bereiche und Indizes (`..`, `^1`).
+- Index vom Ende (`^1`) und Bereichszugriff auf Sequenzen; bestehende Range-Werte und `for`-Ranges unverändert lassen.
 - Varianz bei Generics (`in`/`out`).
 - Generische Unions (`union Option<T>(...)`). Enums sind bewusst nicht generisch.
 - Default-Methoden in Interfaces.
 - `ref struct`, `Span<T>`, `ref`-Locals.
 - `readonly struct` und `readonly`-Member.
-- Operatorüberladung allgemein. Vorhanden sind Unit-Arithmetik und die Operator-Deklaration (`operator func add(lhs, rhs)` in `implement` wird zu `op_Addition`), und ein Operator ist aus dem Quelltext aufrufbar (siehe #209).
-- Attribute mit Parametern und Laufzeit-Zugriff (Reflection).
+- Annotationen: Unterstützung für nichtliterale konstante Argumente erweitern (beispielsweise Enum-Werte).
 - `catch` mit `when`-Filter.
 - Benannte Tuple-Elemente (`(x: 1, y: 2)`).
 
-Offen (noch nicht entschieden):
-- Reihenfolge. Die Wiederherstellungen sollten vor den Neuerungen stehen, weil die Tests darauf aufbauen.
+## Phase 13 – Mixins (offene Erweiterungen)
 
-## Phase 13 – Mixins (Schritte 1 bis 5 umgesetzt, Rest offen)
+Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
 
-Die Schritte 1 bis 5 sind umgesetzt und in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd) beschrieben.
-
-Ziel: Ein Typ bindet Mixins mit `includes` ein, und Nutzer deklarieren eigene Mixins mit `mixin`. Die Sprache selbst ist in `learn/mixins.md` dokumentiert (Syntax, Grammatik, Expansionsschritte, Diagnosen, Standardmixins); hier steht die Umsetzung.
-
-Ausgangslage: `includes` ist seit langem dokumentiert, im Compiler aber unbekannt – `TokenType` kennt weder `mixin` noch `includes`. Einziges Überbleibsel ist `CommonIR.GenerateGetHashCode`, das nirgends aufgerufen wird.
-
-Die Phase baut auf [Phase 11 – Macros](#phase-11--macros-geplant) auf: Mixin-Parameter nutzen dieselben Kinds (`expr`, `name`, `type`, `block`) wie Makro-Parameter, und Mixin-Quelltext reist wie Makro-Quelltext über `MacroLibAttribute` in referenzierten Bibliotheken.
-
-- **Schritt 5 – Standardmixins** ist umgesetzt; was die Mixins erzeugen, welche Platzhalter der Expander dafür kennt
-  und wie der Transport in eine referenzierte Bibliothek läuft, steht in
-  [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
-
-Offen aus den abgeschlossenen Schritten:
-- Offen aus Schritt 4: der Sprung **auf** einem generierten Mitglied, wenn das Mixin aus einer referenzierten Bibliothek kommt. Sein Quelltext reist als Zeichenkette im `MacroLibAttribute` der Assembly; es gibt also keine Datei, in die der Editor springen könnte. Hover zeigt für diesen Fall Signatur und `From mixin 'Name'`. Für ein Mixin, das im Projekt selbst liegt, springen Hover und Definition zur Deklaration, ebenso der Name in `includes`.
-
-Offen (noch nicht entschieden):
+- Definition für generierte Mitglieder aus referenzierten Bibliotheken anbieten. Der Mixin-Quelltext steckt in den
+  Assembly-Metadaten und hat keinen Dateipfad; dafür etwa ein schreibgeschütztes virtuelles Dokument anbieten.
 - Ob `requires` auch Signaturen prüft (Mitglied vorhanden) oder zunächst nur Schnittstellen.
-- Ob generische Mixins auch `where`-Constraints auf ihren Typparametern erhalten sollen; Typparameter und
-  Typargumente (`mixin Foo<T>`, `includes Foo<i32>`) sind umgesetzt.
-- Reihenfolge gegenüber [Phase 12](#phase-12--sprachfeatures-für-vollständige-net-nutzung-geplant): Mixins brauchen keine Member-Zugriffe zur Laufzeit, sind also unabhängig. Sinnvoll ist Schritt 1–3 direkt nach den Makros, Schritt 5 erst, wenn Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
+- Ob generische Mixins auch `where`-Constraints auf ihren Typparametern erhalten sollen.
 
 ## Phase 17 – Diagnose-Steuerung im Build (geplant)
 
@@ -400,10 +311,6 @@ Ziel: Drittanbieter können Analyzer und Refactorings paketieren.
 - Offen: Schema für `<SocordiaAnalyzer>` in `Rules/Socordia.ProjectItemsSchema.xaml` ergänzen.
 - Offen: `dotnet new`-Template auch für reine Refactoring-Anbieter (`IRefactoringProvider`) erwägen.
 
-Umgesetzt sind die Analyzer-/Code-Fix-Vorlage in Socordia-Quelltext, die `.editorconfig`-Dateivorlage, die Property
-`IsAnalyzer` (packt automatisch nach `analyzers/socordia/`) und die Dokumentation in
-[analyzers.md](./analyzers.md); sie stehen in [implemented.md](./implemented.md#sdk-phasen-und-teile-von-phase-27-und-30).
-
 Abhängigkeit: Phase 25 (stabile API) für weitere Vorlagen und das Schema.
 
 ## Phase 28 – Source-Generatoren (geplant)
@@ -432,10 +339,6 @@ Ziel: Die Standardbibliothek über die vorhandenen Mixins hinaus erweitern.
 
 - Offen: JSON, Datei-I/O und Assertions für Tests; weitere Mixins nach dem Muster `Socordia.Base/Mixins/*.scs`.
 - Bibliotheksgrenze mitprüfen: Makros, Mixins und Units reisen über `MacroLibAttribute`/`MeasureAttribute`; Tests über eine Assembly-Grenze.
-
-Die Collection-/Iterator-Mixins (`Collection<T>(field)`, `Iterator<T>(field)`) sind umgesetzt und stehen in
-[implemented.md](./implemented.md#sdk-phasen-und-teile-von-phase-27-und-30). Der Paket-Build der Basisbibliothek läuft
-über den Self-Hosting-Workflow der SDK-Phase 14.
 
 Abhängigkeit: Phase 12/29 bei Sprachbezug.
 
