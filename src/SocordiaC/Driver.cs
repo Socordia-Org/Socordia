@@ -218,6 +218,16 @@ public class Driver
         // A parse error must stop the build; the stages after parsing assume a valid tree.
         catch (Exception ex)
         {
+            // A stage that throws skips PrintErrorsStage, so the errors nodes already recorded (such as an undefined
+            // unit) are reported here, where they explain the failure better than the verifier's message.
+            foreach (var node in Trees.SelectMany(tree => tree.Declarations.ThisAndDescendentsWithErrors))
+            {
+                foreach (var error in node.Errors)
+                {
+                    Messages.Add(Message.Error(error.Text));
+                }
+            }
+
             Messages.Add(Message.Error($"Compilation failed: {ex.Message}"));
         }
     }
