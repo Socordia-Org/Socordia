@@ -1,15 +1,138 @@
 # Socordia
 
-[![CodeFactor](https://www.codefactor.io/repository/github/Socordia-Org/Socordia/badge)](https://www.codefactor.io/repository/github/Socordia-Org/Socordia)
-![NuGet Version](https://img.shields.io/nuget/v/socordia)
-![NuGet Downloads](https://img.shields.io/nuget/dt/socordia)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-![Discord](https://img.shields.io/discord/455738571186241536)
-![Libraries.io SourceRank](https://img.shields.io/librariesio/sourcerank/nuget/Socordia)
-[![](https://tokei.rs/b1/github/socordia-org/socordia)](https://github.com/socordia-org/socordia)
+**A modern, .NET-based programming language that combines expressive syntax with language-oriented programming.**
 
-A new Rust, C# inspired language for .Net.
+<p align="center">
+  <em>Screenshot placeholder: Socordia in VS Code</em>
+</p>
 
-Socordia consist of Language Orientated Programming, has a macro system, syntax sugar for common tasks like unions, bitfields.
+<p align="center">
+  <a href="https://www.nuget.org/packages/Socordia.Templates"><img alt="NuGet templates" src="https://img.shields.io/nuget/v/Socordia.Templates"></a>
+  <a href="https://www.nuget.org/packages/Socordia"><img alt="NuGet package" src="https://img.shields.io/nuget/v/Socordia"></a>
+  <a href="https://github.com/Socordia-Org/Socordia/actions/workflows/tests.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/Socordia-Org/Socordia/tests.yml"></a>
+  <a href="https://github.com/Socordia-Org/Socordia/blob/main/LICENSE"><img alt="License: GPL v3" src="https://img.shields.io/badge/License-GPLv3-blue.svg"></a>
+</p>
 
-Socordia does not force you to strict OOP. 
+Socordia is inspired by Rust and C#, but focuses on lightweight abstractions instead of rigid object-oriented programming. It aims to make concise code, compile-time guarantees, macros, unions, units of measure, and interoperability with the .NET ecosystem feel natural.
+
+## Why Socordia?
+
+- **Choose the paradigm you need** - write procedural, functional, or object-oriented code.
+- **Express domain concepts directly** - use unions, mixins, macros, units of measure, and type-focused language features.
+- **Build on .NET** - compile to assemblies and consume existing .NET libraries and tools.
+- **Improve the tooling experience** - compiler diagnostics and analyzer infrastructure are first-class parts of the ecosystem.
+- **Stay productive** - create ready-to-build projects from templates and run them with the familiar `dotnet` CLI.
+
+## A first look
+
+```scs
+func main()
+{
+    print("Hello, Socordia!");
+}
+```
+
+<p align="center">
+  <em>Screenshot placeholder: Hello World build and terminal output</em>
+</p>
+
+### Language-oriented by design
+
+```scs
+type Option = | Some(value: i32)
+             | None
+```
+
+<p align="center">
+  <em>Screenshot placeholder: Discriminated union example</em>
+</p>
+
+## Features
+
+| Area | Highlights |
+| --- | --- |
+| Type system | Discriminated unions, generics, interfaces, mixins, classes, and implicit conversions |
+| Domain modeling | Units of measure and conversion rules |
+| Code reuse | Macros and language-oriented abstractions |
+| .NET interop | Import .NET types and compile Socordia code into .NET assemblies |
+| Tooling | VS Code/LSP support, analyzers, fixtures, and `dotnet` project integration |
+
+The [roadmap](./docs/ROADMAP.md) documents planned work, while [implemented language features](./docs/implemented.md) records what is already available.
+
+## Get started
+
+### 1. Install the templates
+
+```shell
+dotnet new install Socordia.Templates
+```
+
+### 2. Create a project
+
+```shell
+dotnet new console -lang Socordia -n HelloSocordia
+cd HelloSocordia
+```
+
+### 3. Run it
+
+```shell
+dotnet run
+```
+
+Create additional project types from the templates:
+
+```shell
+# Class library
+dotnet new library -lang Socordia
+
+# MSTest test project
+dotnet new mstest -lang Socordia
+
+# Analyzer project
+dotnet new socordia-analyzer -n MyAnalyzer
+```
+
+For project-specific setup and analyzer information, see [src/README.md](./src/README.md) and [docs/analyzers.md](./docs/analyzers.md).
+
+## Build from source
+
+Requirements:
+
+- A compatible .NET SDK
+- Git
+
+```shell
+git clone https://github.com/Socordia-Org/Socordia.git
+cd Socordia
+dotnet build src/Socordia.sln
+dotnet test src/CompilerCompatibility.Tests
+```
+
+## Documentation
+
+- [Documentation index](./docs/README.md)
+- [Roadmap](./docs/ROADMAP.md)
+- [Implemented features](./docs/implemented.md)
+- [Analyzer authoring](./docs/analyzers.md)
+- [Architecture decisions](./docs/adr/)
+
+## Contributing
+
+Contributions are welcome. Before submitting a change:
+
+1. Read the repository guidance for the area you are changing.
+2. Add or update a compiler fixture for language features.
+3. Build the solution and run the relevant tests.
+4. Use focused commits and keep unrelated changes out of the pull request.
+
+Please open an issue for larger language or architectural proposals so that the design can be discussed first.
+
+## Community
+
+- [GitHub Discussions](https://github.com/Socordia-Org/Socordia/discussions)
+- [Issues](https://github.com/Socordia-Org/Socordia/issues)
+
+## License
+
+Socordia is licensed under the [GNU General Public License v3.0](./LICENSE).
