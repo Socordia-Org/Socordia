@@ -27,5 +27,6 @@ public static class BuiltIn
         new BaseClassOverrideAnalyzer(),
         new ImplementBlockAnalyzer(),
         new AsyncWithoutAwaitAnalyzer(),
+        new UnusedTypeAnalyzer(),
     ];
 }
