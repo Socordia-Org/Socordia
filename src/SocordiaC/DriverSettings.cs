@@ -36,6 +36,10 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("library", HelpText = "Compile as a library, same as --output-type Library.")]
     public bool Library { get; set; }
 
+    // Writes the documentation comments to an XML file next to the assembly, named after it, as C# does.
+    [CommandLine.Option("documentation", HelpText = "Write the documentation comments to an XML file next to the assembly.")]
+    public bool Documentation { get; set; }
+
     public bool IsLibrary => Library || string.Equals(OutputType, "Library", StringComparison.OrdinalIgnoreCase);
 
     // The referenced namespaces with the default imports added, unless they are turned off.
