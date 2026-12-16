@@ -23,13 +23,11 @@ public sealed class AwaitOutsideAsyncAnalyzer : IDiagnosticAnalyzer
             if (function.HasModifier(Modifier.Async) || function.Body is null)
                 continue;
 
-            foreach (var await in OwnAwaits(function.Body))
-            {
-                if (await.Span is not { } span)
-                    continue;
+            // One finding per function: its first await marks the span, and the fix adds `async` to the function once.
+            if (OwnAwaits(function.Body).FirstOrDefault() is not { Span: { } span })
+                continue;
 
-                context.Report(Descriptor, "'await' can only be used inside an async function.", span, node: await);
-            }
+            context.Report(Descriptor, "'await' can only be used inside an async function.", span, node: function);
         }
     }
 
