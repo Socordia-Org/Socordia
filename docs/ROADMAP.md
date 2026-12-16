@@ -183,11 +183,105 @@ Ziel: Die Sprache soll die Fähigkeiten von .NET vollständig abdecken. Erweiter
 - Varianz bei Generics (`in`/`out`).
 - Generische Unions (`union Option<T>(...)`). Enums sind bewusst nicht generisch.
 - Default-Methoden in Interfaces.
-- `ref struct`, `Span<T>`, `ref`-Locals.
-- `readonly struct` und `readonly`-Member.
 - Annotationen: Unterstützung für nichtliterale konstante Argumente erweitern (beispielsweise Enum-Werte).
 - `catch` mit `when`-Filter.
 - Benannte Tuple-Elemente (`(x: 1, y: 2)`).
+
+### 12.1 – `Span<T>` und `ReadOnlySpan<T>` (geplant)
+
+Die echten .NET-Typen `System.Span<T>` und `System.ReadOnlySpan<T>` verwenden, keine eigenen Laufzeittypen.
+Die Regeln gelten für alle importierten Byref-like-Typen, erkannt an den CLR-Metadaten (`IsByRefLikeAttribute`),
+nicht am Namen des Typs. Das erfasst auch Typen aus referenzierten Bibliotheken und Typaliase.
+
+**Erste Ausbaustufe:** Lokale Variablen, synchrone Parameter und nachweisbar sichere Rückgaben; Konstruktion
+aus einem Array, `Length`, `Slice` und Indexzugriff. `Span<T>` unterstützt Index-Lesen und -Schreiben,
+`ReadOnlySpan<T>` nur Lesen. Der Indexer gibt in .NET eine verwaltete Referenz zurück: `span[i]` liest den Wert
+an dieser Stelle, `span[i] = value` schreibt an dieselbe Stelle. Die Referenz selbst ist hier kein eigenständiger
+Wert im Quelltext. Grenzprüfungen bleiben bei den .NET-Indexern und `Slice`. Implizite Konvertierung von
+`Span<T>` zu `ReadOnlySpan<T>` unterstützen; nicht umgekehrt und ohne Kopie der Elemente.
+
+```sc
+import System;
+
+func set_first(values: Span<i32>, value: i32)
+{
+    values[0] = value;
+}
+
+func tail(values: ReadOnlySpan<i32>) -> ReadOnlySpan<i32>
+{
+    return values.Slice(1);
+}
+```
+
+**Lebensdauer:** Beim Binden Herkunft und erlaubten Gültigkeitsbereich erfassen und durch Zuweisungen, Aufrufe,
+`Slice` und Konvertierungen weitergeben. Ein aus einem Array erzeugter Span darf zurückgegeben werden; eine
+Sicht auf einen by-value übergebenen oder lokalen Struct-Speicher dagegen nicht. Eine Rückgabe wie `tail` darf
+die Lebensdauer des übergebenen Spans nicht verlängern. Treffen mehrere mögliche Herkünfte zusammen, gilt die
+kürzeste erlaubte Lebensdauer. Bei importierten Rückgaben die verfügbaren Ref-Safety-Metadaten berücksichtigen;
+ohne ausreichenden Nachweis keinen Escape erlauben.
+
+| Compilerfehler | Wann er gemeldet wird |
+| --- | --- |
+| Unzulässiger Speicherort für Byref-like-Typ | Statisches oder globales Feld, Instanzfeld einer Klasse oder eines normalen Structs, Array-Element oder Auto-Property mit solchem Backing Field. Für längerlebige Sichten auf `Memory<T>` bzw. `ReadOnlyMemory<T>` hinweisen. |
+| Byref-like-Wert kann nicht geboxt werden | Zuweisung, Cast oder Aufruf mit `obj` bzw. einer Interface-Referenz, wenn dafür Boxing nötig wäre. |
+| Typparameter erlaubt keinen Byref-like-Typ | Zum Beispiel `List<Span<i32>>`; zunächst keine Byref-like-Typargumente, auch nicht für importierte `allows ref struct`-Parameter. |
+| Sicht überlebt ihre Quelle | Rückgabe, Zuweisung an einen weiter lebenden Speicherort oder anderer Escape, den die Herkunft des Spans nicht erlaubt. Die Meldung nennt die Quelle, wenn sie bekannt ist. |
+| Byref-like-Wert kann nicht in einer Closure gespeichert werden | Lambda oder lokale Funktion erfasst den Wert und müsste ihn in Closure-Speicher ablegen. |
+| Byref-like-Wert über Unterbrechung hinweg verwendet | Sobald `async`/Iteratoren verfügbar sind: Der Wert wäre nach `await` oder `yield` noch lebendig und müsste gespeichert werden. Eine rein synchrone Verwendung davor soll zulässig bleiben. |
+| Indexzugriff ist schreibgeschützt | Zuweisung an einen Index von `ReadOnlySpan<T>` oder Übergabe dieses Elements an einen schreibenden `out`-Parameter. |
+
+Diagnosen als Compilerfehler mit stabilen IDs und Quellspanne am fehlerhaften Typ bzw. Ausdruck ausgeben, vor
+der IR-Erzeugung statt als Backend-Fehler. Dieselben Regeln und IDs im LSP verwenden. Abnahme: Fixtures für
+Schreiben ins ursprüngliche Array, einen Slice ohne Kopie und C#-Interop in beide Richtungen; Negativfälle
+prüfen die Diagnose und ihren Ort (einschließlich eines importierten Byref-like-Typs, der nicht `Span` heißt).
+
+**Danach:** Eigene `ref struct`-Deklarationen mit CLR-Byref-like-Metadaten und Byref-like-Instanzfeldern; dafür
+dieselben Lebensdauerregeln auch auf enthaltene Werte anwenden. Allgemeine `ref`-Locals/-Rückgaben, `stackalloc`,
+`allows ref struct` und Bereichsindex-Syntax sind keine Voraussetzung für die erste Ausbaustufe.
+
+### 12.2 – `readonly struct` und `readonly`-Member (geplant)
+
+Vorgeschlagene Syntax: `readonly struct` für einen unveränderlichen Struct-Wert, `readonly func` für eine
+nicht mutierende Instanzmethode eines Structs und `readonly get` für einen einzelnen Property- oder
+Indexer-Getter. Ein gewöhnlicher Struct kann so lesende und schreibende Member getrennt deklarieren.
+
+```sc
+readonly struct Point(x: i32, y: i32)
+{
+    func sum() -> i32 { return self.x + self.y; }
+}
+
+struct Counter
+{
+    let Count: i32;
+
+    readonly func current() -> i32 { return self.Count; }
+    func increment() { self.Count = self.Count + 1; }
+
+    prop value: i32
+    {
+        readonly get { return self.Count; }
+        set { self.Count = value; }
+    }
+}
+```
+
+- **Readonly-Struct:** Instanzspeicher darf nur während der Konstruktion beschrieben werden. Keine
+  `mut`-Primärkonstruktorparameter oder Instanz-Setter; lesende Instanzmember sind implizit `readonly`.
+  Eine lokale Variable kann weiterhin einen neuen Struct-Wert bekommen, wenn ihre Bindung veränderlich ist.
+- **Readonly-Member:** `self` darf weder ersetzt noch direkt oder über verschachtelte Werttyp-Felder mutiert
+  werden. Schreibende Member-Aufrufe auf `self` und die Übergabe seines Speichers an einen `out`-Parameter
+  werden abgelehnt. Der Schutz gilt für den Struct-Speicher, nicht für Objekte hinter Referenzfeldern.
+- **Diagnosen:** Ungültigen Modifizierer an statischen Membern, Klassen-Membern, Konstruktoren oder Settern
+  am Schlüsselwort melden; Schreibzugriffe und Aufrufe nicht-readonly Member auf einem readonly Empfänger
+  am jeweiligen Ausdruck melden. Für Socordia-Code keine stillen defensiven Kopien erzeugen; eine beabsichtigte
+  Mutation kann auf einer expliziten lokalen Kopie stattfinden.
+- **Interop und Abnahme:** .NET-Readonly-Metadaten für Struct, Member und Instanzfelder korrekt konsumieren
+  und ausgeben (`IsReadOnlyAttribute`, `initonly` für Felder). C#↔Socordia-Tests und Fixtures prüfen Konstruktion,
+  Aufruf ohne defensive Kopie, einen Getter neben einem normalen Setter sowie die verbotenen Zugriffe.
+  Completion und Hervorhebung im LSP für `readonly struct`, `readonly func`, `readonly get` und `ref struct`
+  im jeweiligen Deklarationskontext ergänzen.
 
 ## Phase 13 – Mixins (offene Erweiterungen)
 
@@ -328,7 +422,8 @@ Abhängigkeit: Phase 25/27 (API und Ladeinfrastruktur).
 Ziel: Laufzeitbausteine für neue Sprachfeatures und die Standardbibliothek.
 
 - `Result<T>`/`Sealed<T>` um Kombinatoren und `Option<T>` ergänzen; Fehler-/Null-Semantik mit Phase 12 abstimmen.
-- Hilfstypen für `async`/`await` (Phase 9), Spans/Slices und Bounds-Checks, String-Interpolation.
+- Hilfstypen für `async`/`await` (Phase 9) und String-Interpolation. Span/Slice verwendet die .NET-Typen und
+  deren Grenzprüfungen (Phase 12.1), keine eigenen Laufzeittypen.
 - Attribute/Templates konsolidieren, API-Doku und Tests.
 
 Abhängigkeit: Phase 9/12 bei Bedarf; sonst unabhängig.
