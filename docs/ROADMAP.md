@@ -1173,22 +1173,6 @@ Ziel: Verkettung von Aufrufen von links nach rechts, damit verschachtelte Aufruf
 
 Abhängigkeit: Phase 12 (Funktionsreferenzen und Generika), sonst keine.
 
-## Phase 37 – Sprachversionen mit Feature-Zuordnung (geplant)
-
-Ziel: Wie bei C# lässt sich festlegen, welche Sprachfeatures verfügbar sind. Jedes Feature gehört zu einer Mindestversion, und eine Diagnose meldet Features, die die aktivierte Version nicht hat.
-
-Schritte:
-
-1. MSBuild-Eigenschaft SocordiaLangVersion in Socordia.CoreCompile.props definieren und über SocordiaBuildTask → DriverSettings an den Compiler durchreichen. Features aus Phase 12 und Phase 13 hinter Versionsstufen setzen; ein nicht unterstütztes Feature meldet eine Diagnose statt stillschweigend zu kompilieren.
-2. Versionsstufen wie in C#: ersion (eine feste Version, zum Beispiel 2), latest (alle stabilen Features) und xperimental (zusätzlich Features in Arbeit). Option --lang-version reicht die gewählte Stufe an den Compiler durch.
-3. Ein Feature bekommt seine Mindestversion über eine zentrale Tabelle (Name und Version), damit Compiler, LSP und Doku dieselbe Quelle nutzen. Das Muster existiert bereits in LanguageFeatures und LanguageFeatureStage.
-4. Diagnose: Wird ein Feature genutzt, das die aktivierte Version nicht hat, meldet der Compiler einen Fehler am Sprachkonstrukt und nennt die nötige Version.
-5. Code-Fix: Die Diagnose bietet an, die aktivierte Version auf die Mindestversion des Features zu setzen (in der Projektdatei oder der .editorconfig, je nach Herkunft).
-6. LSP: Die Diagnose erscheint beim Editieren, der Code-Fix läuft über die bestehende CodeActionHandler-Schiene.
-7. Tests: Build mit niedriger Version lehnt ein neueres Feature ab, mit aktueller Version kompiliert es; xperimental schaltet das Feature frei; der Code-Fix setzt die Version auf die Mindestversion.
-
-Abhängigkeit: Phase 12 und Phase 13 (die Features, die gesteuert werden).
-
 ## Bekannte Fehler (Compiler)
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).

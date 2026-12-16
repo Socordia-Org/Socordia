@@ -19,6 +19,9 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
     // and used to gate language features that need a newer runtime.
     public string TargetFramework { get; set; } = "";
 
+    // The language version the project selects (SocordiaLangVersion): latest, experimental, or a number.
+    public string LangVersion { get; set; } = "";
+
     // Whether to write the doc comments to an XML file next to the assembly (GenerateDocumentationFile).
     public bool Documentation { get; set; }
 
@@ -32,6 +35,8 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
             settings.OutputType = OutputType;
         if (!string.IsNullOrWhiteSpace(TargetFramework))
             settings.TargetFramework = TargetFramework;
+        if (!string.IsNullOrWhiteSpace(LangVersion))
+            settings.LangVersion = LangVersion;
         settings.Documentation = Documentation;
         settings.EmitReference = EmitReference;
 

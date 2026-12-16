@@ -109,6 +109,7 @@
                 OptimizeLevel="$(OptimizeLevel)"
                 OutputType="$(OutputType)"
                 TargetFramework="$(TargetFramework)"
+                LangVersion="$(SocordiaLangVersion)"
                 Documentation="$(GenerateDocumentationFile)"
                 EmitReference="$(ProduceReferenceAssembly)"
                 EmbeddedResources="@(_CoreCompileResourceInputs)"

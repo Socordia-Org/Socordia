@@ -28,6 +28,10 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("target-framework", Default = "net11.0", HelpText = "Target framework of the output, for example net11.0.")]
     public string TargetFramework { get; set; } = "net11.0";
 
+    // The language version: `latest` (the default), `experimental`, or a number that selects the features up to it.
+    [CommandLine.Option("lang-version", Default = "latest", HelpText = "Language version: latest, experimental, or a number.")]
+    public string LangVersion { get; set; } = "latest";
+
     // The kind of output, as MSBuild's OutputType: a library needs no entry point, every other project must declare a
     // free function `main`.
     [CommandLine.Option("output-type", Default = "Exe", HelpText = "Output type: Exe (requires a free function main) or Library.")]

@@ -51,6 +51,39 @@ public class AsyncAwaitTests
         Assert.True(File.Exists(dll));
     }
 
+    // A language version selects the features it allows: latest hides experimental ones, a number hides features that
+    // first appear later, and experimental shows everything.
+    [Fact]
+    public void LanguageVersion_SelectsFeaturesByTier()
+    {
+        var stable = new SocordiaC.Compilation.LanguageFeature("stable", new SocordiaC.Compilation.TargetFrameworkVersion(11, 0), 2);
+        var preview = new SocordiaC.Compilation.LanguageFeature("preview", new SocordiaC.Compilation.TargetFrameworkVersion(11, 0), 2, Experimental: true);
+
+        Assert.True(SocordiaC.Compilation.LanguageVersion.Latest.Allows(stable));
+        Assert.False(SocordiaC.Compilation.LanguageVersion.Latest.Allows(preview));
+        Assert.True(SocordiaC.Compilation.LanguageVersion.Experimental.Allows(preview));
+        Assert.True(new SocordiaC.Compilation.LanguageVersion(SocordiaC.Compilation.LanguageVersionKind.Number, 2).Allows(stable));
+        Assert.False(new SocordiaC.Compilation.LanguageVersion(SocordiaC.Compilation.LanguageVersionKind.Number, 1).Allows(stable));
+    }
+
+    [Fact]
+    public void LanguageVersion_RejectsUnknownText()
+    {
+        Assert.False(SocordiaC.Compilation.LanguageVersion.TryParse("banana", out _));
+        Assert.False(SocordiaC.Compilation.LanguageVersion.TryParse("0", out _));
+        Assert.True(SocordiaC.Compilation.LanguageVersion.TryParse("experimental", out var version));
+        Assert.Equal(SocordiaC.Compilation.LanguageVersionKind.Experimental, version.Kind);
+    }
+
+    [Fact]
+    public void InvalidLanguageVersion_IsCompilerError()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith(
+            [Fixture("async-await.scs")], "--output-type", "Library", "--lang-version", "banana"));
+
+        Assert.Contains("Unsupported language version 'banana'", ex.Message);
+    }
+
     [Fact]
     public void InvalidTargetFrameworkMoniker_IsCompilerError()
     {

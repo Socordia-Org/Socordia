@@ -1331,3 +1331,11 @@ Abhängigkeit: keine.
   Der Analyzer arbeitet nur auf dem AST und braucht keine Typauflösung.
 - **Tests:** AnalyzerRunnerTests.DuplicateMember_ReportsRepeatedPropertyAndSameSignatureFunction_NotOverloads prüft
   eine doppelte Property, eine doppelte Funktion mit gleichen Parametertypen und eine Überladung, die nicht gemeldet wird.
+## Sprachversionen mit Feature-Zuordnung (Phase 37)
+
+- **Stufen:** SocordiaLangVersion (MSBuild, Standard latest) und --lang-version reichen eine Sprachstufe an den Compiler durch. latest aktiviert alle stabilen Features, xperimental zusätzlich Features in Arbeit, eine Zahl die Features bis zu dieser Version. Ungültige Werte melden einen Fehler.
+- **Feature-Tabelle:** LanguageFeatures ist die zentrale Stelle. Jedes Feature hat Name, Target-Framework-Minimum, Sprachversions-Minimum und ein Experimental-Flag.
+- **Prüfung:** LanguageFeatureStage prüft ein Feature zusätzlich zum Target-Framework gegen die gewählte Stufe und meldet, welche Version es braucht.
+- **Umsetzung:** LanguageVersion in SocordiaC/Compilation, LanguageFeature um MinimumVersion und Experimental erweitert.
+- **Tests:** AsyncAwaitTests.LanguageVersion_SelectsFeaturesByTier, LanguageVersion_RejectsUnknownText und InvalidLanguageVersion_IsCompilerError.
+- **Offen:** Die Diagnose als LSP-Code-Fix (Version auf das Minimum anheben) ist noch nicht umgesetzt. Die Stufen wirken derzeit auf sync/await, das einzige eingetragene Feature.

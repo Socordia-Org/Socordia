@@ -2,5 +2,7 @@ namespace SocordiaC.Compilation;
 
 public static class LanguageFeatures
 {
-    public static readonly LanguageFeature AsyncAwait = new("async/await", new TargetFrameworkVersion(11, 0));
+    // The central table: every feature that a language version gates is declared here, with its minimum version.
+    public static readonly LanguageFeature AsyncAwait = new("async/await", new TargetFrameworkVersion(11, 0),
+        MinimumVersion: 1);
 }

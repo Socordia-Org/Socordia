@@ -15,6 +15,12 @@
         <DebugSymbols Condition="'$(DebugSymbols)' == ''">$(Configuration.StartsWith('Debug'))</DebugSymbols>
     </PropertyGroup>
 
+    <!-- The language version: latest (every stable feature), experimental, or a number. Defaults to latest, so a project that
+         selects nothing compiles as before. -->
+    <PropertyGroup>
+        <SocordiaLangVersion Condition="'$(SocordiaLangVersion)' == ''">latest</SocordiaLangVersion>
+    </PropertyGroup>
+
     <!-- Analyzer packages ship their assembly under analyzers/socordia/; the SDK adds that pack item when this is true. -->
     <PropertyGroup>
         <IsAnalyzer Condition="'$(IsAnalyzer)' == ''">false</IsAnalyzer>

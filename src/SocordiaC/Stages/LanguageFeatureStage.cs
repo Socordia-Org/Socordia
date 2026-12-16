@@ -22,15 +22,24 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
             target = context.TargetFramework;
         }
 
+        var rawVersion = context.Settings.LangVersion;
+        if (!LanguageVersion.TryParse(rawVersion, out var version))
+        {
+            context.Messages.Add(Message.Error(
+                $"Unsupported language version '{rawVersion}'. Use latest, experimental, or a number such as 1."));
+            version = LanguageVersion.Latest;
+        }
+
         foreach (var tree in context.Trees)
         {
-            Visit(context, tree.Declarations, target, insideAsync: false);
+            Visit(context, tree.Declarations, target, version, insideAsync: false);
         }
 
         return await next.Invoke(context);
     }
 
-    private static void Visit(Driver context, AstNode node, TargetFrameworkVersion target, bool insideAsync)
+    private static void Visit(Driver context, AstNode node, TargetFrameworkVersion target, LanguageVersion version,
+        bool insideAsync)
     {
         if (node is Declaration { } declaration && declaration.HasModifier(Modifier.Async))
         {
@@ -41,6 +50,10 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
             else if (!LanguageFeatures.AsyncAwait.IsSupportedBy(target))
             {
                 declaration.AddError(LanguageFeatures.AsyncAwait.UnsupportedMessage(target));
+            }
+            else if (!version.Allows(LanguageFeatures.AsyncAwait))
+            {
+                declaration.AddError(LanguageFeatures.AsyncAwait.UnavailableInVersionMessage(version));
             }
         }
 
@@ -63,7 +76,7 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
 
             foreach (var child in function.Children)
             {
-                Visit(context, child, target, functionIsAsync);
+                Visit(context, child, target, version, functionIsAsync);
             }
 
             return;
@@ -76,7 +89,7 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
 
         foreach (var child in node.Children)
         {
-            Visit(context, child, target, insideAsync);
+            Visit(context, child, target, version, insideAsync);
         }
     }
 }
