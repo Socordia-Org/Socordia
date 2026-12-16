@@ -57,6 +57,8 @@ Vorgaben für die offenen Fälle: [ADR 0003](./adr/0003-unit-conversion-rules.md
 
 ## Phase 8 – Type Tags (geplant, später)
 
+Sprachstufe: 3 (Wertebedingungen am Typ, neue Syntax und Compile-Zeit-Prüfung).
+
 Ziel: Wertebedingungen direkt am Typ ausdrücken und zur Compile-Zeit prüfen. Die folgende Syntax ist geplant,
 noch nicht verfügbar.
 
@@ -124,6 +126,8 @@ Array selbst meinen. Der Entwurf legt diese Form deshalb noch nicht fest.
 
 ## Phase 10 – Pattern Matching (geplant, später)
 
+Sprachstufe: 2 (neue Muster-Syntax; Vollständigkeitsprüfung für Switches über Unions).
+
 Ziel: Muster-Matching wie in C#, sowohl für Werte im Code als auch in Macros. In Macros soll direkt auf AST-Knoten gematcht werden können, ohne dass die Knotenstruktur von Hand geprüft wird.
 
 Geplant:
@@ -156,6 +160,8 @@ machen zwei gespeicherte Varianten nicht zu einer. Memory-Unions ohne Variantent
   Hinzufügen einer neuen Variante erneut kompilieren: Er muss die neue Variante als fehlend melden.
 
 ## Phase 11 – Macros (geplant)
+
+Sprachstufe: 2 für die bestehenden Makros. Block-Makros in Ausdrucksposition sind experimentell, da ihre Syntax offen ist.
 
 Die vorhandenen Makros sind in [implemented.md](./implemented.md#standardmakros-und-zerlegung-phase-11) dokumentiert.
 
@@ -370,6 +376,8 @@ Ziel: Die Sprache soll die Fähigkeiten von .NET vollständig abdecken. Erweiter
 
 ### 12.1 – `Span<T>` und `ReadOnlySpan<T>` (geplant)
 
+Sprachstufe: 2 (Byref-like-Typen brauchen Lebensdauerprüfung im Compiler).
+
 Die echten .NET-Typen `System.Span<T>` und `System.ReadOnlySpan<T>` verwenden, keine eigenen Laufzeittypen.
 Die Regeln gelten für alle importierten Byref-like-Typen, erkannt an den CLR-Metadaten (`IsByRefLikeAttribute`),
 nicht am Namen des Typs. Das erfasst auch Typen aus referenzierten Bibliotheken und Typaliase.
@@ -423,6 +431,8 @@ dieselben Lebensdauerregeln auch auf enthaltene Werte anwenden. Allgemeine `ref`
 
 ### 12.2 – `readonly struct` und `readonly`-Member (geplant)
 
+Sprachstufe: 2 (neue Modifizierer `readonly struct`, `readonly func`, `readonly get`).
+
 Vorgeschlagene Syntax: `readonly struct` für einen unveränderlichen Struct-Wert, `readonly func` für eine
 nicht mutierende Instanzmethode eines Structs und `readonly get` für einen einzelnen Property- oder
 Indexer-Getter. Ein gewöhnlicher Struct kann so lesende und schreibende Member getrennt deklarieren.
@@ -466,6 +476,8 @@ struct Counter
 
 ### 12.3 – `catch` mit `when`-Filter (geplant)
 
+Sprachstufe: 2 (CLR-Filterregionen müssen von der Codegenerierung erzeugt werden).
+
 Die vorhandene Form `catch (name: Typ)` um `when (<boolescher Ausdruck>)` vor dem Rumpf erweitern.
 Gefilterte und ungefilterte Handler dürfen gemischt werden.
 
@@ -506,6 +518,8 @@ func report(error: Exception)
   der Catch-Signatur anbieten und die Exception-Variable im Filter auflösen.
 
 ### 12.4 – LINQ-Abfrageausdrücke (geplant)
+
+Sprachstufe: 3 (setzt typisierte Lambdas und generische Aufrufbindung aus 12.x voraus; `IQueryable` erst mit Expression Trees).
 
 Ziel: C#-LINQ-Abfragen sollen sich in Socordia vertraut lesen. Eine Abfrage ist ein Ausdruck und beginnt
 mit `from`, nicht mit `select`. Für explizite Typen gilt die Socordia-Schreibweise `from n: i32 in numbers`
@@ -576,6 +590,8 @@ async-Abfragen und eigene Query-Provider sind nicht Teil dieses ersten Umfangs.
 
 ### 12.5 – Expression Trees (geplant)
 
+Sprachstufe: 3 (setzt Lambdas und die Überladungsauswahl voraus). Die Kurzform `Expression<T>` ist experimentell.
+
 Ziel: Ein Parameter kann einen Ausdruck als Datenstruktur entgegennehmen, statt dessen Ergebnis zu
 bekommen. Dafür die .NET-Typen aus `System.Linq.Expressions` verwenden, kein eigenes Tree-Format.
 
@@ -628,6 +644,8 @@ kann die beschriebene Berechnung stattfinden.
 
 ### 12.6 – Nominale Werttypen mit `newtype` (geplant)
 
+Sprachstufe: 3. Experimentell, bis die Darstellung mit `readonly struct` (12.2) abgestimmt ist.
+
 ```sc
 public newtype CustomerId = i64;
 public newtype OrderId = i64;
@@ -648,6 +666,8 @@ mit gleicher Basis sind auch für einen C#-Aufrufer unterschiedliche Typen und w
 Überladungen; eine Verwechslung wird am Argument diagnostiziert.
 
 ### 12.7 – `@MustUse` für Rückgabewerte (geplant)
+
+Sprachstufe: 2 (neues Attribut mit Warnung und Metadatum).
 
 ```sc
 @MustUse
@@ -673,6 +693,8 @@ Socordia-Bibliothek.
 
 ### 12.8 – Benannte Argumente (geplant)
 
+Sprachstufe: 2 (neue Aufrufsyntax `name: ausdruck`).
+
 ```sc
 connect(host: server, timeout: 5<s>);
 connect(server, timeout: 5<s>);
@@ -690,6 +712,8 @@ zeigt nur noch freie, zur Kandidatenmenge passende Namen. Abnahme: argumentbasie
 umgeordnete Argumente mit Seiteneffekten und optionale Parameter aus einer C#-Assembly.
 
 ### 12.9 – Pflichtmember bei der Konstruktion (geplant)
+
+Sprachstufe: 2 (neues Modifizierer `required` mit Prüfung bei der Konstruktion).
 
 ```sc
 public class Endpoint
@@ -716,6 +740,8 @@ Completion bietet fehlende Pflichtmember zuerst an.
 
 ### 12.10 – Statische Interface-Verträge (geplant)
 
+Sprachstufe: 3 (setzt Mitgliedsverträge in Interfaces voraus).
+
 ```sc
 public interface IZero<T>
 {
@@ -739,6 +765,8 @@ Socordia und C# deklarieren und konsumieren denselben Vertrag; fehlende Member, 
 und Aufrufe ohne passenden Constraint ergeben gezielte Diagnosen.
 
 ### 12.11 – Compile-Zeit-Funktionen mit `const func` (geplant)
+
+Sprachstufe: 3. Experimentell, da die Auswertungsregeln zur Compile-Zeit offen sind.
 
 ```sc
 const func is_port(value: i32) -> bool
@@ -764,6 +792,8 @@ Abnahme: gleiche Werte zur Lauf- und Compile-Zeit, Wiederverwendung einer Beding
 und `#static_assert`, Diagnose für nichtkonstante Argumente und verbotene Operationen.
 
 ### 12.12 – Postfix-Unpack `?` und nullbedingter Zugriff `!.` (geplant)
+
+Sprachstufe: 2 (neue Operatoren `?` und `!.`; setzt die Nullflussanalyse aus Phase 12 voraus).
 
 **`wert?` ist ein eigener, überladbarer Postfix-Operator.** Er bindet enger als binäre Operatoren und
 wertet seinen Operanden genau einmal aus. `maybe? + 1` bedeutet also `(maybe?) + 1`. Benutzertypen
@@ -806,6 +836,8 @@ werden. Das LSP bietet nach `!.` dieselben Member wie nach `.` am nicht-nullbare
 
 ### 12.14 – Spread in Collection-Literalen (geplant)
 
+Sprachstufe: 2 (neue Literal-Syntax `..`).
+
 ```sc
 let all: i32[] = [0, ..first, ..second, 99];
 let values = [..(1..4), 10];
@@ -828,6 +860,8 @@ Quelle des äußeren Spreads. Einzelwerte und mehrere Spreads dürfen beliebig g
   nach `..` den erwarteten Sequenztyp berücksichtigen, ohne normal geschriebene Ranges umzudeuten.
 
 ### 12.15 – Asynchrone Sequenzen (geplant)
+
+Sprachstufe: 3 (setzt `async` und `yield` aus Phase 34 voraus).
 
 Mit den üblichen .NET-Verträgen `IAsyncEnumerable<T>` und `IAsyncEnumerator<T>` arbeiten. Zuerst
 importierte Sequenzen mit `for await` konsumieren; danach eigene asynchrone Iteratoren deklarieren.
@@ -873,6 +907,8 @@ bleiben ein eigener Schritt.
 
 ### 12.16 – Aufruferinformationen für Argumente (geplant)
 
+Sprachstufe: 2 (Attribute für Aufruferinformationen werden zur Compile-Zeit eingesetzt).
+
 Die folgenden Annotations füllen ausgelassene optionale `string`-Parameter am Aufrufort:
 
 ```sc
@@ -916,6 +952,8 @@ report(invoice_total + 1); // kein einzelner Name: Standardwert ""
   Parameternamen derselben Signatur vorschlagen.
 
 ### 12.17 – .NET-Events (geplant)
+
+Sprachstufe: 2 (neue Deklarationsform `event`).
 
 Events sind eigene Member mit einem Delegate-Typ, keine öffentlich lesbaren Delegate-Felder.
 Die erste Stufe unterstützt feldbasierte Instanz-Events in Klassen und das Abonnieren importierter
@@ -969,6 +1007,8 @@ func unsubscribe(counter: Counter, handler: ChangeHandler)
 
 ### 12.18 – Standard-Typargumente (geplant)
 
+Sprachstufe: 2 (neue Syntax für Standardwerte von Typparametern).
+
 ```sc
 public class Cache<K, V = string>
 {
@@ -998,6 +1038,8 @@ Sind mehrere Deklarationen erst durch Defaults anwendbar und gleich gut, eine Me
 
 
 ## Phase 13 – Mixins (offene Erweiterungen)
+
+Sprachstufe: 2 für `requires` und die generierten Mitglieder aus Bibliotheken. Die offenen `where`-Constraints bei generischen Mixins sind experimentell.
 
 Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
 
@@ -1153,6 +1195,8 @@ Abhängigkeit: Phase 24 (geteilte Formatierung), Phase 25/26 (Analyzer).
 
 ## Phase 34 – `yield return` mit generierter Zustandsmaschine (geplant, viel später)
 
+Sprachstufe: 3 (neues Schlüsselwort `yield` und Zustandsmaschine).
+
 Ziel: Iteratoren wie in C#: Eine Funktion mit `yield return` liefert ihre Werte schrittweise und der Compiler erzeugt dafür eine Zustandsmaschine statt einer gewöhnlichen Methode.
 
 - Syntax/Parser/AST: `yield return <wert>;` und optional `yield break;`; `yield` nur im Rumpf eines Iterators, der `IEnumerable<T>`/`IEnumerator<T>` (und die nicht-generischen Varianten) zurückgibt; klare Fehler außerhalb davon.
@@ -1162,6 +1206,8 @@ Ziel: Iteratoren wie in C#: Eine Funktion mit `yield return` liefert ihre Werte 
 - Abhängigkeit: Phase 19/20 (PDB und Codegen-Qualität), Phase 12 (BCL-Generika und Interfaces); bewusst weit nach den aktuellen Phasen einsortiert.
 
 ## Phase 36 – Pipeline-Operator (geplant)
+
+Sprachstufe: 2 (neuer Operator `|>`). Experimentell, bis die Lowering-Reihenfolge mit Analyzern geklärt ist.
 
 Ziel: Verkettung von Aufrufen von links nach rechts, damit verschachtelte Aufrufe lesbar werden. `x |> f() |> g(y)` entspricht `g(f(x), y)`.
 
