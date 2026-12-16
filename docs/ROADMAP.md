@@ -213,7 +213,7 @@ let page = retry(3, 200<ms>, () => {
   wie `Bind` und `Map` verwenden.
 - Wenn eine DSL später mehr Bausteine braucht, zuerst benannte Argumente, normale Aufrufe und weitere
   `#makros` verwenden. Keine neuen globalen Schlüsselwörter, keine umgedeuteten `let`-/`return`-Anweisungen
-  und kein zweiter Parser für DSL-Blöcke. Bibliotheken exportieren Makros über den vorhandenen Mechanismus.
+  und kein DSL-spezifischer Parser im Compiler. Bibliotheken exportieren Makros über den vorhandenen Mechanismus.
 - **Editor:** Vorhandene Makro-Hervorhebung und Completion nach `#` wiederverwenden, auch für importierte
   Makros. Signaturhilfe zeigt Argumente und den erwarteten Block. Innerhalb des Blocks gilt normale
   Completion; Diagnosen aus der Expansion zeigen auf den Makroaufruf oder die betroffene Quellstelle.
@@ -221,6 +221,54 @@ let page = retry(3, 200<ms>, () => {
   Prüfen, dass der Block nicht vorab ausgeführt wird, bei Wiederholung lokale Bindungen frisch sind und
   der Wrapper denselben Typ und dasselbe Verhalten wie der ausgeschriebene Aufruf hat. Nur die dafür
   fehlende Unterstützung für Block-Makros in Ausdrucksposition und Lambda-Blöcke ergänzen.
+
+#### Learn-Tutorial: XML-Bäume mit `#xml` bauen (geplant)
+
+Im Learn-Kapitel zu Makros ein vollständiges Beispiel für eine eigene DSL zeigen. `#xml` ist ein im
+Tutorial definiertes Makro, kein eingebautes Sprachkonstrukt und kein Standardmakro.
+
+```sc
+func main() {
+    let xmlDoc = #xml {
+        settings {
+            general {
+                autoUpdate = true;
+                titlePrefix = "Sample - ";
+            }
+        }
+    };
+}
+```
+
+Das Ergebnis ist ein `System.Xml.XmlDocument` mit `settings` als Wurzelelement:
+
+```xml
+<settings>
+  <general>
+    <autoUpdate>true</autoUpdate>
+    <titlePrefix>Sample - </titlePrefix>
+  </general>
+</settings>
+```
+
+Das Tutorial zeigt die vollständige Makrodefinition und drei Schritte:
+
+1. **Blockmuster erkennen.** `name { ... }` öffnet ein Element mit Kindern; `name = ausdruck;`
+   erzeugt ein Element mit Textinhalt, kein XML-Attribut und keine Variablenzuweisung. Genau ein
+   Wurzelelement verlangen, Kindreihenfolge und wiederholte Namen erhalten. Der reguläre Socordia-Parser
+   behandelt Blockargumente heute als Anweisungsblöcke. Für dieses Beispiel die vorhandene `#makro`-Form
+   um eine wiederverwendbare Block-Eingabe erweitern, deren verschachtelte Token-Gruppen das Makro
+   selbst per Muster auswertet. Keine Sonderregel für `xml` im Compiler und keine globalen DSL-Keywords.
+2. **Zum DOM-Aufbau expandieren.** Zeigen, wie die Muster normalen Socordia-Code mit `XmlDocument`,
+   `CreateElement` und `AppendChild` erzeugen. Text über `InnerText` setzen, nicht als XML-Markup
+   zusammenbauen; Boolesche Werte als `true`/`false` schreiben. Ausdrücke zur Laufzeit einmal in
+   Quellreihenfolge auswerten. Zunächst nur Elemente und Text unterstützen, keine Namespaces,
+   XML-Attribute oder gemischten Inhalte.
+3. **Testen und im Editor erkunden.** Ein ausführbares Fixture prüft den Ergebnistyp und den Baum,
+   einschließlich Escape-Zeichen und des Leerzeichens in `titlePrefix`. Ungültige Blockformen oder
+   mehrere Wurzeln am betroffenen Eintrag melden. Der Editor erkennt `#xml` wie andere Makros;
+   rechts von `=` gilt normale Ausdrucks-Completion. Ohne vorgegebenes XML-Schema keine festen
+   Elementnamen vorschlagen.
 
 ## Phase 12 – Sprachfeatures für vollständige .NET-Nutzung (geplant)
 
