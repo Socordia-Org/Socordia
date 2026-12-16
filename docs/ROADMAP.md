@@ -184,6 +184,24 @@ Die vorhandenen Makros sind in [implemented.md](./implemented.md#standardmakros-
 - `#dbg(expr)`: Quelltext und Wert ausgeben und den einmal ausgewerteten Wert zurückgeben; die aktuelle Form gibt nur einen `i32`-Wert zurück.
 - `match_node(node) { Pattern => ... }`: Musterprüfung direkt auf AST-Knoten. Hängt von [Phase 10](#phase-10--pattern-matching-geplant-später) ab.
 
+### `#first_some` als Standardmakro (geplant)
+
+```sc
+let user = #first_some(cache.find(id), database.find(id));
+```
+
+Das Makro nimmt mindestens einen Ausdruck. Alle Ausdrücke müssen denselben `Option<T>`-Typ liefern.
+Es wertet sie von links nach rechts aus, jeden erreichten Ausdruck genau einmal. Bei der ersten
+vorhandenen Option gibt es diese unverändert zurück; danach wird nichts mehr ausgewertet. Fehlt
+überall ein Wert, bleibt das Ergebnis eine leere `Option<T>`. Der Variantentag entscheidet, nicht
+der Nutzlastwert: `Some(0)` und `Some(false)` sind Treffer. Das Makro packt nichts aus, fängt keine
+Exceptions ab und verlangt keine manuell geschriebenen Lambdas am Aufrufort.
+
+In den standardmäßig importierten Makros von `Socordia.Base` anbieten. Abhängigkeit ist der
+`Option<T>`-Vertrag aus Phase 29. Abnahme: Cache-Treffer ohne Datenbankaufruf, Cache-Miss mit
+genau einem Fallback-Aufruf, ausschließlich leere Optionen sowie Diagnosen für leere Argumentlisten
+und nicht passende Argumenttypen.
+
 ### Domänenspezifische Block-Makros (Entwurf)
 
 DSLs sollen aus normalen Bibliotheksfunktionen und der vorhandenen `#makro`-Syntax bestehen. Die Bibliothek
@@ -225,7 +243,8 @@ let page = retry(3, 200<ms>, () => {
 #### Learn-Tutorial: XML-Bäume mit `#xml` bauen (geplant)
 
 Im Learn-Kapitel zu Makros ein vollständiges Beispiel für eine eigene DSL zeigen. `#xml` ist ein im
-Tutorial definiertes Makro, kein eingebautes Sprachkonstrukt und kein Standardmakro.
+Tutorial definiertes Makro, kein eingebautes Sprachkonstrukt. Das Tutorial benötigt die später
+mitgelieferte Version nicht; diese verwendet dieselbe Syntax und denselben XML-Vertrag.
 
 ```sc
 func main() {
@@ -269,6 +288,40 @@ Das Tutorial zeigt die vollständige Makrodefinition und drei Schritte:
    mehrere Wurzeln am betroffenen Eintrag melden. Der Editor erkennt `#xml` wie andere Makros;
    rechts von `=` gilt normale Ausdrucks-Completion. Ohne vorgegebenes XML-Schema keine festen
    Elementnamen vorschlagen.
+
+#### `#xml` und `#json` in `Socordia.Base` (geplant)
+
+Beide Makros in einem opt-in-Modul `Socordia.Base.Macros.Dsl` anbieten. Das Modul wird nicht
+automatisch importiert; Auflösung und LSP-Completion müssen den expliziten Import auch bei
+Makros aus referenzierten Assemblies berücksichtigen. Beide nutzen dieselbe allgemeine
+Block-Eingabe wie im Learn-Tutorial, aber jeweils ihre eigenen Muster für den Baumaufbau.
+Keine XML-/JSON-Sonderfälle im Compiler oder eigene Sprachschlüsselwörter einführen.
+
+- **`#xml { ... }`** liefert nach dem Tutorial-Vertrag ein `System.Xml.XmlDocument` mit genau einem
+  Wurzelelement. Verschachtelte Blöcke erzeugen Kindelemente; `name = ausdruck;` setzt Textinhalt
+  über `InnerText` und erzeugt keine XML-Attribute.
+- **`#json { ... }`** liefert ein `System.Text.Json.Nodes.JsonObject`. `name { ... }` erzeugt ein
+  verschachteltes Objekt; `name = ausdruck;` fügt einen JSON-Wert ein. Zunächst Strings, Zahlen,
+  boolesche Werte, `none` als JSON-`null` und eindimensionale Arrays unterstützter Werte akzeptieren.
+  Doppelte Schlüssel im selben Objekt am zweiten Eintrag melden. Kein implizites Parsen von Strings
+  als JSON, kein automatisches Serialisieren beliebiger CLR-Objekte.
+
+```sc
+import Socordia.Base.Macros.Dsl;
+
+let config = #json {
+    general {
+        autoUpdate = true;
+        titlePrefix = "Sample - ";
+        ports = [80, 443];
+    }
+};
+```
+
+Werte beider DSLs einmal in Quellreihenfolge auswerten. Zuerst das XML-Tutorial umsetzen, dann mit
+`#json` die gemeinsame Makro-Infrastruktur verifizieren und erst danach beide über die Basisbibliothek
+ausliefern. Abnahme: richtige .NET-Ergebnistypen, XML-Escaping, typisierte JSON-Werte und Arrays,
+Diagnosen an ungültigen Einträgen sowie Auflösung und Completion mit und ohne expliziten Import.
 
 ## Phase 12 – Sprachfeatures für vollständige .NET-Nutzung (geplant)
 
@@ -1195,7 +1248,8 @@ Abhängigkeit: Phase 9/12 bei Bedarf; sonst unabhängig.
 
 Ziel: Die Standardbibliothek über die vorhandenen Mixins hinaus erweitern.
 
-- Offen: JSON, Datei-I/O und Assertions für Tests; weitere Mixins nach dem Muster `Socordia.Base/Mixins/*.scs`.
+- Offen: JSON-APIs, Datei-I/O und Assertions für Tests; weitere Mixins nach dem Muster `Socordia.Base/Mixins/*.scs`.
+- Standardmakro `#first_some` und opt-in DSL-Makros `#xml` und `#json` nach Phase 11 bereitstellen.
 - Standardallokatoren nach Phase 12.19 bereitstellen: Arena, native Einzelallokationen und festes Speicherbudget.
 - Bibliotheksgrenze mitprüfen: Makros, Mixins und Units reisen über `MacroLibAttribute`/`MeasureAttribute`; Tests über eine Assembly-Grenze.
 
