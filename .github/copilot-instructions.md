@@ -16,6 +16,12 @@ Ein Issue gilt erst als abgeschlossen, wenn alle drei Schritte zusammen erledigt
 Nur „Code fertig" ist nicht abgeschlossen: bleibt einer der drei Schritte offen, sind Roadmap und Issue-Tracker
 widersprüchlich.
 
+## Eine Phase abschließen
+
+**Pflicht:** Ist eine Phase der Roadmap umgesetzt, sofort committen, bevor die nächste Arbeit beginnt. Die Änderungen
+der Phase (Code, Tests, `docs/ROADMAP.md`, `docs/implemented.md`) gehören in einen Commit, nicht auf mehrere verteilt
+und nicht über Phasen hinweg vermischt.
+
 ## C#-Stil
 
 - **Immer Collection-Expressions statt `ToArray()`.** `x.ToArray()` wird zu `[.. x]`, `seq.Select(f).ToArray()`
