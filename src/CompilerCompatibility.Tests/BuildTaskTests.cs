@@ -168,6 +168,24 @@ public class BuildTaskTests
         Assert.Contains("async/await requires target framework net11.0 or later", engine.LastError);
     }
 
+    // The assembly name comes from the root namespace and its version from the project's Version, with a pre-release
+    // suffix dropped, since an assembly version has four numeric parts.
+    [Fact]
+    public void AssemblyNameAndVersion_ComeFromTheProject()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("hello.scs", engine);
+        task.RootNamespace = $"MetaOut{Guid.NewGuid():N}";
+        task.Version = "2.3.4-beta";
+
+        Assert.True(task.Execute());
+        Assert.Equal(0, engine.ErrorCount);
+
+        var name = Assembly.LoadFrom(task.OutputPath).GetName();
+        Assert.Equal(task.RootNamespace, name.Name);
+        Assert.Equal(new Version(2, 3, 4, 0), name.Version);
+    }
+
     [Fact]
     public void TargetFramework_Net11_CompilesAsyncAwait_AndWritesMetadata()
     {

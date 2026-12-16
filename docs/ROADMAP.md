@@ -281,20 +281,6 @@ Ziel: `DocComment` als `.xml`-Datei neben der Assembly ausgeben, wie in C#.
 
 Abhängigkeit: keine.
 
-## Phase 20 – TargetFramework und Assembly-Metadaten (teilweise umgesetzt)
-
-Ziel: Das TFM kommt aus dem Projekt statt aus einer Konstante.
-
-Umgesetzt:
-- [x] `Driver.SetAttributes` schreibt nicht mehr hart `TargetFrameworkAttribute(".NETCoreApp,Version=v9.0")`. Die Option `--target-framework` (Default `net11.0`) und die MSBuild-Property `$(TargetFramework)` (`SocordiaBuildTask`/`Socordia.CoreCompile.targets`) werden durchgereicht und bilden die `.NETCoreApp,Version=v…`-Zeichenkette.
-- [x] Sprachfeatures mit Mindest-TFM: `TargetFrameworkVersion`/`LanguageFeatures`/`LanguageFeatureStage` lehnen Features ab, deren Mindestversion über dem Zielframework liegt (`async`/`await` benötigt `net11.0`). Siehe [implemented.md](./implemented.md#sprachfeatures-mit-mindest-target-framework-phase-20).
-- [x] Test in `BuildTaskTests`: die erzeugte Assembly trägt das Projekt-TFM (`net10.0`/`net11.0`).
-
-Offen:
-- [ ] Weitere Metadaten prüfen: `AssemblyName`/`RootNamespace`, Assembly-Version aus `$(Version)`, `InformationalVersion`.
-
-Abhängigkeit: Phase 14 (Paket); Grundlage für Phase 21/22.
-
 ## Phase 21 – Multi-Targeting und Referenz-Assemblies (geplant)
 
 Ziel: `TargetFrameworks` und echte Reference-Assemblies unterstützen.

@@ -1159,6 +1159,14 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   erhält die Tasksignatur mit `Task::get_CompletedTask()`/`ValueTask::new()` bzw.
   `Task::FromResult`/`ValueTask::FromResult`; Tests in `LSP.Tests.AsyncRulesTests`.
 
+## Phase 20 – TargetFramework und Assembly-Metadaten (aus ROADMAP.md)
+
+- **Assemblyname und Version:** Der Assemblyname kommt aus `--root-namespace` (sonst `Socordia.Output`). Die Assemblyversion
+  kommt aus `--version`/`$(Version)` mit vier Teilen; ein Vorabversions- oder Build-Suffix wird vorher abgeschnitten.
+  Test: `BuildTaskTests.AssemblyNameAndVersion_ComeFromTheProject`.
+- **Nicht umgesetzt, bewusst:** `InformationalVersion` wird nicht geschrieben. Es gibt keinen Verbraucher, der die volle
+  Versionszeichenkette mit Vorabversion braucht.
+
 ## Sprachfeatures mit Mindest-Target-Framework (Phase 20)
 
 - **Modell:** `TargetFrameworkVersion` parst Moniker wie `net11.0` und `.NETCoreApp,Version=v11.0`. `LanguageFeatures`
