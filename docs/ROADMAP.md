@@ -323,6 +323,75 @@ func report(error: Exception)
   und Handler in genau dieser Reihenfolge; ein Metadatentest prüft die Filterregion. Im LSP `when` nach
   der Catch-Signatur anbieten und die Exception-Variable im Filter auflösen.
 
+### 12.4 – LINQ-Abfrageausdrücke (geplant)
+
+Ziel: C#-LINQ-Abfragen sollen sich in Socordia vertraut lesen. Eine Abfrage ist ein Ausdruck und beginnt
+mit `from`, nicht mit `select`. Für explizite Typen gilt die Socordia-Schreibweise `from n: i32 in numbers`
+statt `from int n in numbers`. Die Beispiele zeigen geplante, noch nicht verfügbare Syntax.
+
+```sc
+let names =
+    from customer in customers
+    where customer.Active
+    let name = customer.Name
+    orderby customer.Score descending, name ascending
+    select name;
+```
+
+**C#-Kernumfang:** `from … in …`, `where`, `let`, `orderby` mit mehreren Schlüsseln, `select` und
+weitere `from`-Klauseln für verschachtelte Quellen. Danach `join … on … equals …`, `join … into …`
+(Gruppen-Join), `group … by …` und Abfragefortsetzung mit `into` nach `select` oder `group`.
+`select … into result` und `group … into result` beginnen einen neuen Abfrage-Scope: Die vorherigen
+Abfragevariablen sind dann nicht mehr sichtbar. Bei `join … into matches` bleiben die Variablen
+der linken Seite sichtbar, der rechte Einzelwert wird durch die Gruppe ersetzt.
+
+- Für `IEnumerable<T>` auf vorhandene .NET-LINQ-Operatoren abbilden, nicht auf eine eigene
+  Query-Runtime. Sequenzabfragen sind grundsätzlich verzögert; Sortieren und Gruppieren dürfen wie
+  in .NET beim Enumerieren puffern. Eine explizit typisierte Quelle entspricht einem Element-Cast
+  (`Cast<T>`), nicht `OfType<T>` oder einer impliziten Zahlenkonvertierung.
+- `IQueryable<T>` erst mit Expression Trees und Provider-Tests freigeben. Bis dahin klar melden, dass
+  Provider-Abfragen nicht unterstützt werden, statt sie stillschweigend im Client als `IEnumerable<T>`
+  auszuführen. Später gilt dieselbe Grenze für Erweiterungsklauseln ohne Provider-Abbildung.
+- Klauselwörter wie `select`, `orderby`, `join` und `into` nur an den jeweiligen Abfragestellen als
+  Schlüsselwörter behandeln. Das vorhandene `from` in Unit-Regeln und `where` in Constraints behalten
+  ihre Bedeutung. `Span<T>` ist keine Quelle des verzögerten Abfragemodells.
+
+#### Erweiterungen über C#-Query-Syntax hinaus
+
+**Empfehlung nach dem Kernumfang:** `skip`, `take` und `distinct by` als optionale Klauseln. Sie bleiben
+in der Reihenfolge, in der sie geschrieben werden; `skip` und `take` erwarten eine `i32`-Anzahl
+und übernehmen die Randfallsemantik der .NET-Operatoren. `distinct by` behält das erste Element je
+gleichem Schlüssel in der Reihenfolge der Eingabe, ohne eine Ausgabereihenfolge zu versprechen.
+Für reproduzierbare Seiten müssen sowohl die Auswahl bei Duplikaten als auch die anschließende
+Sortierung stabil sein (bei Gleichstand mit eindeutigem letztem Schlüssel).
+
+```sc
+let page =
+    from customer in customers
+    where customer.Active
+    distinct by customer.Id
+    orderby customer.Name, customer.Id
+    skip 20
+    take 10
+    select customer.Name;
+```
+
+**Weitere Kandidaten, separat entscheiden:**
+
+| Syntaxvorschlag | Nutzen und Semantik |
+| --- | --- |
+| `left join address in addresses on customer.Id equals address.CustomerId` | Linke Datensätze ohne Treffer behalten, ohne den Umweg über Gruppen-Join und `DefaultIfEmpty`. Die rechte Abfragevariable ist dann optional; auch bei Werttypen darf kein echter Standardwert als fehlender Treffer erscheinen. Vorher den gemeinsamen Option-/Nullable-Vertrag festlegen. |
+| `from item at index in items` | Den nullbasierten Index in der an dieser Stelle enumerierten Eingabesequenz binden. In `from item at index in items where …` behalten die Treffer ihre ursprünglichen Indizes. Bei einer verschachtelten Quelle beginnt die Zählung für jede äußere Zeile neu. |
+| `aggregate sum(order.Total)` bzw. `aggregate count()` | Eine Abfrage mit einem Skalar statt einer Sequenz abschließen. Ausdrücke sehen die aktuellen Abfragevariablen; erst beim Erreichen dieser terminalen Klausel wird enumeriert. Zunächst `sum` und `count` mit .NET-Typen und -Randfällen, später `any`/`all` mit Kurzschluss. |
+
+**Diagnosen und Abnahme:** Fehler an der betreffenden Klausel melden (keine passende Quelle, `where`
+nicht `bool`, unvereinbare Join-Schlüssel, Variable außerhalb ihres Scopes oder fehlendes Abfrageende).
+Im LSP passende Folge-Klauseln und die jeweils sichtbaren, typisierten Abfragevariablen anbieten.
+Fixtures vergleichen Reihenfolge, Ergebnisse, Abfragefortsetzung und verzögerte Auswertung mit
+äquivalentem .NET-LINQ. Für Erweiterungen zusätzlich Seitengrenzen, doppelte Schlüssel bzw. Fälle ohne
+Join-Treffer prüfen. Der Kern setzt typisierte Lambdas/Closures und generische Aufrufbindung voraus;
+async-Abfragen und eigene Query-Provider sind nicht Teil dieses ersten Umfangs.
+
 ## Phase 13 – Mixins (offene Erweiterungen)
 
 Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
