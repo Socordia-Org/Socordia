@@ -101,6 +101,11 @@ Die Punkte aus den Roadmaps, die umgesetzt sind. Sie stehen hier, damit die Road
 
 - [x] Testgruppe DU-Form: Struct, UnionAttribute, Feld pro Fall (DiscriminatedUnionTests).
 - [x] Jede Kompilation erhält einen eigenen Root-Namespace, damit mehrere Assemblies in einem Prozess laden.
+- [x] **Portabler SDK-Verweis:** `SocordiaC` und `Socordia.Sdk.csproj` referenzieren `LanguageSdk.Templates.Core`
+  als NuGet-Paket; die Version steht zentral in `src/Directory.Packages.props`. Ein benachbarter Checkout des Forks
+  ist dafür nicht mehr nötig.
+- [x] **Regressionstests für `out`, globale Variablen und Klassen:** `FeatureTests.OutParameter_WritesCallerVariable`,
+  `FeatureTests.GlobalVariable_AppliesInitializer`, `ClassInheritanceTests` und `TypeBodyMemberTests`.
 - [x] **Geprüft (2026-12-14):** Zwei Einträge der Liste „known broken" in `FeatureFixtureTests` waren nur veraltete
   Fixtures, keine Lücken: `class-members.scs` schrieb `x: i32;` ohne `let`, `unit.scs` schrieb `unit cm;` ohne
   `of f64;`. Beide sind korrigiert und die Einträge entfernt; die Fixtures übersetzen jetzt. Offen bleiben dort
@@ -324,6 +329,45 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
     anderen Kompilation finden den Parameter noch nicht: dort meldet ein importiertes `MethodDesc` seine `ParamDef`s
     nicht.
   - Details und die offene Grenze (Array-Literale) stehen unter [Params-Parameter](#params-parameter-223-aus-roadmapmd).
+
+## Unit-of-Measure-Konvertierungsregeln (Phase 6)
+
+- `rules for` mit `to`/`from` erzeugt `CompilerGenerated`-Methoden `ConvertTo<Ziel>`
+  (`ConversionRule_CreatesGeneratedConvertMethod`, `ConversionRule_ConvertsToTargetUnit`).
+- Gemischte Addition nutzt die Regel, auch über Zwischen-Units. Ohne Regel werden Addition und Zuweisung
+  abgelehnt (`MixedUnitAddition_ConvertsWithRule`, `TransitiveConversion_ChainsRulesThroughMiddleUnit`,
+  `MixedUnitAddition_WithoutRule_IsCompilerError`, `UnitAssignment_Mismatch_ReportsTypeMismatch`).
+- Addition und Subtraktion gleicher Units, Skalierung mit einer Zahl, Unit-Casts (`as unit`), Offsets und
+  Grenzen sind umgesetzt (`SameUnitAddition_AddsRawValues`, `UnitScalarMultiplication_ScalesRawValue`,
+  `CastExpression_ConvertsToNamedUnit`, `UnitOffset_WithNumber_KeepsUnit`, `UnitBounds_AreReported`).
+- `unit cm` funktioniert als Parametertyp. Gruppen können als Typ verwendet und auf ihre Basiseinheit
+  umgerechnet werden (`UnitGroup_ConvertsToBaseUnit`). Regeln über eine Bibliotheksgrenze sind durch
+  `ConversionRuleFromReferencedLibrary_IsUsedByConsumer` und `MassAndTimeRules_FromReferencedLibrary_AreUsedByConsumer` belegt.
+- Literale und Typnamen für zusammengesetzte Units wie `km/h` sind vorhanden. Die Multiplikation erzeugt den
+  passenden Typ (`MultiplyingTwoUnits_ComposesTheResultType`, `BaseSquare_FromAProduct_IsTheDeclaredSquare`).
+  Die [Roadmap](./ROADMAP.md#phase-6--unit-of-measure-konvertierungsregeln-offen) führt die noch offenen Fälle.
+
+## Standardmakros und Zerlegung (Phase 11)
+
+- `Socordia.Base/Macros/System.scs` enthält `#assert`, `#unless`, `#repeat`, `#timeit`, `#debug_only`, `#with_lock`
+  und `#defer`. `MacroCallTests` prüft die Expansion; `#defer` und `#use(name = expr) { ... }` nutzen beide
+  `try`/`finally`. Der Codegen-Fall `return` innerhalb von `try` ist weiterhin ein bekannter Fehler.
+- `#enum_to_string`, `#static_assert`, `#deprecated`, `#memoize` und `#nameof` werden vom `MacroExpander`
+  behandelt. Belege: `MacroCallTests` (Expansion bzw. Diagnose) und `MemoizeTests` (Laufzeitverhalten).
+- `let (a, b) = tuple;` ist Deklarationssyntax, kein Makro (`DeconstructionTests.Deconstruction_OfATupleLiteral_GivesEachNameItsElement`).
+- `#guard` (Block bei wahrer Bedingung), `#swap` (`i32`), `#todo` (Nachricht als Ausdruck) und `#dbg`
+  (`i32` unverändert zurückgeben) sind vorhanden; die geplanten Erweiterungen bleiben in der Roadmap.
+
+## Weitere .NET-Sprachkonstrukte (Phase 12)
+
+- `get`/`set`-Properties und Indexer (`func this(...)`) funktionieren beim Lesen und Schreiben
+  (`PropertyTests`, `IndexerTests`). `init` und Property-Metadaten bleiben offen.
+- Konstruktoren, Destruktoren und Finalizer sind durch `ConstructorDestructorTests` belegt. Primärkonstruktoren
+  und `implement`-Blöcke sind unter [Phase 4](#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd) dokumentiert.
+- Die bestehende Operatorüberladung emittiert und verwendet `op_*`-Methoden (`OperatorOverloadingTests`).
+  Range-Werte und Range-Schleifen sind unter #203 dokumentiert; ein Bereichszugriff auf Sequenzen ist davon getrennt.
+- `Utils.EmitAnnotation` schreibt unterstützte Literalargumente in die Assembly-Metadaten. Die MSTest-Discovery
+  liest Annotationen aus der Socordia-Assembly (`MSTestIntegrationTests`); nichtliterale konstante Argumente bleiben offen.
 
 ## Mixins – Phase 13, Schritte 1 bis 5 (aus [ROADMAP.md](./ROADMAP.md))
 
