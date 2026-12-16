@@ -1,6 +1,6 @@
 # Socordia – Roadmap
 
-Stand: 2026-12-15 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (6 offen), den Projektdateien der geklonten Repos und der SDK-Analyse.
+Stand: 2026-12-16 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (6 offen), den Projektdateien der geklonten Repos und der SDK-Analyse.
 
 Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, socordia-templates, socordia-org.github.io, Proposals) haben **keine offenen Issues**. Die Upgrades dieser Repos (Zielframework, NuGet-Pakete) sind abgeschlossen und in [implemented.md](./implemented.md) dokumentiert.
 
@@ -17,6 +17,10 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
   - Parse-Symbol pro Einheit erzeugen, die Einheiten über den vorhandenen Modul-Initializer registrieren und `Measurement::Parse` ergänzen.
   - Den früher beobachteten Backend-Fehler bei `11<kg>` (`Argument 0 must match the parameter type`) gezielt nachprüfen.
 - [ ] #217 add metrices
+- [ ] #237 sample dsl macro (Feature)
+  - Ein Beispiel für eine eigene DSL über `#makro`-Blöcke. Hängt am Tutorial zu XML-Bäumen (siehe Makro-Abschnitt der Roadmap).
+- [ ] #240 add ExpandoObject support (Feature)
+  - Dynamische Objekte über `System.Dynamic.ExpandoObject`. Die Sprache hat keine dynamische Bindung; zu klären ist, ob Felder zur Laufzeit gelesen und geschrieben werden sollen.
 
 ### 4.2 Sprachkonstrukte (offen)
 
@@ -764,33 +768,6 @@ Zuerst statische abstrakte Methoden implementieren, danach Operatoren und Proper
 Socordia und C# deklarieren und konsumieren denselben Vertrag; fehlende Member, Signaturfehler
 und Aufrufe ohne passenden Constraint ergeben gezielte Diagnosen.
 
-### 12.11 – Compile-Zeit-Funktionen mit `const func` (geplant)
-
-Sprachstufe: 3. Experimentell, da die Auswertungsregeln zur Compile-Zeit offen sind.
-
-```sc
-const func is_port(value: i32) -> bool
-{
-    return value >= 1 && value <= 65535;
-}
-
-tag port(value: i32) where is_port(value);
-```
-
-`const func` erlaubt die Auswertung in einem Kontext, der einen Compile-Zeit-Wert verlangt, etwa
-in Type-Tag-Bedingungen oder `#static_assert`. Dort müssen die Argumente zur Compile-Zeit bekannt
-sein. Außerhalb solcher Kontexte bleibt dieselbe Funktion normal zur Laufzeit aufrufbar.
-Zunächst lokale Bindungen, Verzweigungen, primitive Operationen und Aufrufe anderer `const func`
-unterstützen. Kein I/O, keine Zeit/Zufall, kein Zugriff auf veränderlichen globalen Zustand
-und keine beliebigen .NET-Aufrufe während des Builds. Schleifen und Rekursion zunächst ablehnen.
-
-Konstantenauswertung verwendet dieselben Regeln für Typen, Kurzschluss und Überlauf wie der
-normale Aufruf. Nicht auswertbare Aufrufe im konstanten Kontext melden, nie stillschweigend zur
-Laufzeit auswerten. Zunächst Funktionen aus derselben Kompilation unterstützen; für Paketgrenzen
-später einen überprüfbaren Vertrag definieren, ohne fremden IL-Code im Compiler auszuführen.
-Abnahme: gleiche Werte zur Lauf- und Compile-Zeit, Wiederverwendung einer Bedingung in Type Tags
-und `#static_assert`, Diagnose für nichtkonstante Argumente und verbotene Operationen.
-
 ### 12.12 – Postfix-Unpack `?` und nullbedingter Zugriff `!.` (geplant)
 
 Sprachstufe: 2 (neue Operatoren `?` und `!.`; setzt die Nullflussanalyse aus Phase 12 voraus).
@@ -833,6 +810,59 @@ Zunächst lesende Zugriffe und Methodenaufrufe unterstützen; nullbedingte Zuwei
 Unterschied zu `T?` sowie gemischte Zugriffe wie `(found_user?)!.Name`. Für `!.` mit Nebenwirkungen
 nachweisen, dass der Empfänger genau einmal und die Aufrufargumente bei `none` gar nicht ausgewertet
 werden. Das LSP bietet nach `!.` dieselben Member wie nach `.` am nicht-nullbaren Empfängertyp an.
+
+### 12.12a – Eigene Delegate-Typen (geplant)
+
+Ziel: Eigene Delegate-Typen deklarieren, die Lambdas und Methodengruppen aufnehmen können. Das ist Voraussetzung
+für 12.13, weil eine Lambda immer an einen Delegate-Typ gebunden wird. Der Parser-Stub `DelegateDeclarationParser`
+wirft derzeit `NotImplementedException`.
+
+```sc
+public delegate Transform(value: i32) -> i32;
+public delegate Notify(message: string);
+```
+
+Die Syntax entspricht der Deklaration im Events-Abschnitt (12.17). Ein Delegate ist ein Typ ohne Rumpf; ein
+Aufruf erfolgt über die Delegate-Variable wie bei einer Funktion.
+
+- **Schritt 1 – Parsen:** `DelegateDeclarationParser` liest Name, Typparameter und Signatur. Der Stub wird ersetzt,
+  `delegate` bleibt Schlüsselwort. Abnahme: Parser-Test für Rückgabetyp mit `->`, ohne Rückgabe und mit Modifikator
+  `public`.
+- **Schritt 2 – Typ erzeugen:** Im Compiler entsteht ein Delegate-Typ mit `Invoke`-Methode und den Signaturtypen,
+  abgeleitet von `System.MulticastDelegate`. Der Typ erscheint in Metadaten als normale Klasse. Abnahme: Ein
+  Fixture deklariert `delegate` und ruft es über eine Variable auf; eine C#-Bibliothek kann den Typ nutzen.
+- **Schritt 3 – Aufruf und Zuweisung:** Eine Variable vom Delegate-Typ lässt sich mit `=` belegen (zunächst über
+  Funktionsnamen) und aufrufen. Der Aufruf prüft die Argumente gegen die Signatur. Abnahme: Negativfixture für falsche
+  Argumentanzahl und falschen Typ.
+- **Nicht Teil dieser Phase:** Generische Delegates (`delegate Map<T>(…)`) und Varianz (12.x Varianz).
+
+### 12.13 – Lambdas und Closures (geplant)
+
+Ziel: Anonyme Funktionen als Ausdruck, die an einen Delegate-Typ wie `Func<T>` oder `Action` gebunden werden.
+Die Syntax ist `(Parameter) => Ausdruck`, eine `static`-Lambda steht davor. Es gibt kein `func`-Schlüsselwort
+in der Lambda-Syntax:
+
+```sc
+let add: Func<i32, i32, i32> = (a: i32, b: i32) => a + b;
+let double = static (x: i32) => x * 2;
+```
+
+Ein `(` beginnt nur dann eine Lambda, wenn die passende `)` von `=>` gefolgt wird. Sonst bleibt es eine Gruppe oder ein Tupel.
+Lambdas mit Blockrumpf kommen erst später. Voraussetzung ist 12.12a (eigene Delegate-Typen), weil eine Lambda an
+einen Delegate-Typ gebunden wird.
+
+- **Schritt 1 – Ausdrucks-Lambdas ohne Closures:** `(params) => Ausdruck` und `static (params) => Ausdruck`
+  parsen und an den erwarteten Delegate-Typ binden. Der Rumpf wird als synthetische Methode erzeugt, das Delegate
+  über `ldftn` und `newobj` erstellt. Erfasst die Lambda nichts, funktioniert sie wie eine statische Methode.
+  Ohne Zieltyp gibt es einen Diagnosefehler am Lambda. Abnahme: Fixture mit `Func<…>` und `Action`, Laufzeittest
+  mit Rückgabewert und Parametern, Negativfall ohne passenden Delegate-Typ.
+- **Schritt 2 – Closures:** Lokale Variablen und Parameter der umgebenden Funktion, die das Lambda liest oder
+  schreibt, werden über eine Closure-Klasse gebunden, nicht als Momentaufnahme kopiert. Abnahme: Ein Zähler in
+  einem Lambda ändert die äußere Variable; zwei Aufrufe sehen dieselbe Bindung.
+- **Schritt 3 – `static`-Lambdas prüfen:** Eine `static func` darf keine Variablen der umgebenden Funktion erfassen.
+  Das ist ein Compilerfehler an der erfassenden Stelle, wie in C#. Abnahme: Negativfixture für Lesen und Schreiben
+  einer lokalen Variable; eine `static func` ohne Erfassung kompiliert.
+- **Nicht Teil dieser Phase:** Blockrumpf (`func() { … }`), Expression Trees (12.5) und Lambda-Typinferenz ohne Zieltyp.
 
 ### 12.14 – Spread in Collection-Literalen (geplant)
 
