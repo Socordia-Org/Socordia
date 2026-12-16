@@ -1172,3 +1172,27 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - **Tests:** `BuildTaskTests.TargetFramework_Net10_AllowsNormalCode_AndWritesMetadata`,
   `TargetFramework_Net10_RejectsAsyncAwait`, `TargetFramework_Net11_CompilesAsyncAwait_AndWritesMetadata` sowie
   `AsyncAwaitTests`.
+
+## Phase 27 – Analyzer-Pakete, Templates und NuGet-Konvention (aus ROADMAP.md)
+
+- **Projektsystem-Schema:** `Socordia.ProjectItemsSchema.xaml` deklariert jetzt
+  `<ItemType Name="SocordiaAnalyzer" DisplayName="Socordia analyzer" />`. Damit kennt das Projektsystem das Item, das
+  `SocordiaBuildTask` als `Analyzers` erhält und das `ProjectModel` des Language Servers im Editor liest.
+- **Refactoring-Template:** `socordia-templates` enthält `content/refactoring` mit dem Kurznamen
+  `socordia-refactoring` (`Refactoring1.scsproj`, `Refactoring1Refactoring.scs`, `.editorconfig`,
+  `.template.config/template.json`). Der Beispiel-Provider implementiert `IRefactoringProvider` („Add a final
+  newline“), setzt `IsAnalyzer=true` und wird dadurch wie Analyzer unter `analyzers/socordia/` gepackt. Der Language
+  Server lädt `IRefactoringProvider` aus denselben Analyzer-Assemblys (`AnalyzerRegistry`).
+- **Editor-Pakete:** `ProjectModel` löst `<PackageReference>` im NuGet-Cache auf und reicht DLLs aus
+  `analyzers/socordia/` an `ReachableAnalyzers` weiter. Damit laufen paketierte Analyzer, Code-Fixes und
+  Refactorings auch im Language Server, nicht nur im Build. Test:
+  `LSP.Tests.ProjectModelTests.APackageAnalyzerIsReachableAsAnAnalyzer`.
+- **Dokumentation:** `docs/analyzers.md` und `socordia-templates/README.md` beschreiben beide Vorlagen, das
+  `<SocordiaAnalyzer>`-Item und die Paketkonvention. Die früher umgesetzten Teile (Analyzer-/Code-Fix-Vorlage,
+  `.editorconfig`-Dateivorlage, `IsAnalyzer`) stehen oben unter „SDK-Phasen und Teile von Phase 27 und 30“.
+- **Verifikation:** Template-Paket mit `dotnet pack` gebaut und in einer isolierten Template-Hive installiert
+  (`dotnet new list` listet sechs Vorlagen inklusive `socordia-refactoring`); `dotnet new socordia-refactoring -n
+  MyRefactoring` erzeugt `.editorconfig`, `MyRefactoring.scsproj` und `MyRefactoringRefactoring.scs`; `dotnet build`
+  endet mit 0 Fehlern (4 Warnungen), `dotnet pack` erzeugt ein Paket mit `analyzers/socordia/MyRefactoring.dll`.
+  Der Schema-Eintrag ist durch `CompilerCompatibility.Tests.ProjectItemsSchemaTests.ProjectItemsSchema_DeclaresSocordiaAnalyzerItem`
+  abgesichert.

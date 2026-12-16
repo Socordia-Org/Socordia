@@ -368,19 +368,6 @@ Ziel: Mehr Fehler früh im Build statt zur Laufzeit.
 
 Abhängigkeit: Phase 25; einzelne Regeln an Phase 9/12.
 
-## Phase 27 – Analyzer-Pakete, Templates und NuGet-Konvention (geplant)
-
-Ziel: Drittanbieter können Analyzer und Refactorings paketieren.
-
-- Offen: Schema für `<SocordiaAnalyzer>` in `Rules/Socordia.ProjectItemsSchema.xaml` ergänzen.
-- Offen: `dotnet new`-Template auch für reine Refactoring-Anbieter (`IRefactoringProvider`) erwägen.
-
-Umgesetzt sind die Analyzer-/Code-Fix-Vorlage in Socordia-Quelltext, die `.editorconfig`-Dateivorlage, die Property
-`IsAnalyzer` (packt automatisch nach `analyzers/socordia/`) und die Dokumentation in
-[analyzers.md](./analyzers.md); sie stehen in [implemented.md](./implemented.md#sdk-phasen-und-teile-von-phase-27-und-30).
-
-Abhängigkeit: Phase 25 (stabile API) für weitere Vorlagen und das Schema.
-
 ## Phase 28 – Source-Generatoren (geplant)
 
 Ziel: Compile-Zeit-Codeerzeugung aus Annotationen, unabhängig von Makros und Mixins.
