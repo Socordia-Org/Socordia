@@ -32,4 +32,27 @@ implement Source
     {
         return a;
     }
+
+    public func Max(a: i32, b: i32) -> i32
+    {
+        if a > b
+        {
+            return a;
+        }
+
+        return b;
+    }
+
+    public func Sum(n: i32) -> i32
+    {
+        let mut total = 0;
+        let mut i = 1;
+        while i <= n
+        {
+            total = total + i;
+            i = i + 1;
+        }
+
+        return total;
+    }
 }
