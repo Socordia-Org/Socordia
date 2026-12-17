@@ -1,0 +1,158 @@
+using System.Reflection;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.Mixins;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+// A mixin parameter can stand where a name or a type is expected, so a mixin generates a member or a signature without
+// knowing what it is called.
+public class MixinPlaceholderTests
+{
+    private static CompilationUnit Expand(string source)
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", source);
+        Assert.Empty(unit.Messages);
+
+        var expander = new MixinExpander(unit.Messages);
+        expander.Collect(unit);
+        expander.Expand(unit);
+
+        return unit;
+    }
+
+    private static ClassDeclaration Type(CompilationUnit unit, string name) =>
+        unit.Declarations.Children.OfType<ClassDeclaration>().Single(type => type.Name == name);
+
+    // `func $member()` becomes a member with the name of the argument.
+    [Fact]
+    public void Placeholder_InNamePosition_NamesTheMember()
+    {
+        var unit = Expand("""
+            public mixin Named(member: name) for class
+            {
+                implement SELF
+                {
+                    func $member() -> i32
+                    {
+                        return 1;
+                    }
+                }
+            }
+
+            public class Point includes Named(Chosen)
+            {
+                let X: i32;
+            }
+            """);
+
+        var unit2 = unit.Declarations.Children.OfType<ImplementationDeclaration>()
+            .Single(block => block.Target.ToString() == "Point");
+
+        Assert.Contains(unit2.Members.OfType<FunctionDefinition>(),
+            function => function.Signature.Name.Name == "Chosen");
+    }
+
+    // `-> $target` becomes the type named by the argument.
+    [Fact]
+    public void Placeholder_InTypePosition_NamesTheType()
+    {
+        var unit = Expand("""
+            public mixin Typed(target: name) for class
+            {
+                implement SELF
+                {
+                    func Same(value: $target) -> $target
+                    {
+                        return value;
+                    }
+                }
+            }
+
+            public class Holder includes Typed(Size)
+            {
+                let N: i32;
+            }
+            """);
+
+        var function = unit.Declarations.Children.OfType<ImplementationDeclaration>()
+            .Single(block => block.Target.ToString() == "Holder")
+            .Members.OfType<FunctionDefinition>()
+            .Single(candidate => candidate.Signature.Name.Name == "Same");
+
+        Assert.Equal("Size", function.Signature.ReturnType!.ToString());
+    }
+
+    // A field written inside `implement SELF` belongs to the declaration of the type, because an `implement` block
+    // holds members only. Before, the field was dropped and every read of it reported a missing member.
+    [Fact]
+    public void Field_InImplementBlock_BelongsToTheType()
+    {
+        var unit = Expand("""
+            public mixin Versioned for class
+            {
+                implement SELF
+                {
+                    let Version: i32;
+                }
+            }
+
+            public class Point includes Versioned
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Contains(Type(unit, "Point").Children.OfType<VariableStatement>(),
+            field => field.Name == "Version");
+    }
+
+    // A `$code` whose type no rule covers is reported, instead of leaving the placeholder in the generated code where it
+    // would fail far from the mixin.
+    [Fact]
+    public void FieldCode_WithoutAMatchingRule_IsReported()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            public mixin Texted for class
+            {
+                implement SELF
+                {
+                    func Text() -> string
+                    {
+                        return $fields(", ") { $code(text, $field) };
+                    }
+
+                    $rule(text, i32) { System.Convert::ToString($value) }
+                }
+            }
+
+            public class Holder includes Texted
+            {
+                let Ratio: f64;
+            }
+            """);
+
+        var expander = new MixinExpander(unit.Messages);
+        expander.Collect(unit);
+        expander.Expand(unit);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("has no 'text' rule for the type 'f64'"));
+    }
+
+    // A `SELF` in the generated code is the name of the type the mixin is applied to, never the placeholder itself. A
+    // qualified `implement Shop.Point includes …;` finds the declaration and names the type by its name.
+    [Fact]
+    public void Self_BecomesTheNameOfTheType()
+    {
+        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins",
+            "qualified-target.scs"));
+        var globals = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+
+        Assert.Equal("Point", globals.GetMethod("labelOf", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null));
+    }
+}

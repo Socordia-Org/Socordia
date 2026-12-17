@@ -27,18 +27,3 @@ public class CollectClassMembersListener : Listener<Driver, AstNode, ClassDeclar
         node.Children.OfType<AstNode>().Where(member =>
             member is FunctionDefinition or IndexerDeclaration or PropertyDeclaration or EventDeclaration);
 }
-
-// A struct declares its members directly in its body as well.
-public class CollectStructMembersListener : Listener<Driver, AstNode, StructDeclaration>
-{
-    protected override void ListenToNode(Driver context, StructDeclaration node)
-    {
-        if (Mappings.Types.TryGetValue(node, out var target))
-        {
-            CollectImplementationsListener.EmitMembers(target, CollectClassMembersListener.MembersOf(node),
-                context.Compilation);
-        }
-    }
-
-    protected override bool ShouldListenToChildren(Driver context, StructDeclaration node) => false;
-}

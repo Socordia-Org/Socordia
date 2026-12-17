@@ -2,11 +2,6 @@ using MrKWatkins.Ast.Position;
 
 namespace Socordia.CodeAnalysis.Parsing;
 
-public enum MessageSeverity
-{
-    Error, Warning, Info, Hint
-}
-
 public sealed class Message(MessageSeverity severity, string text, TextFilePosition? range)
 {
     public TextFilePosition? Range { get; set; } = range;

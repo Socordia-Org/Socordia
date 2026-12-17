@@ -1,32 +1,5 @@
 namespace Socordia.Formatting;
 
-// The kinds of block whose opening brace can be placed on a line of its own.
-[Flags]
-public enum BraceLines
-{
-    None = 0,
-    Types = 1,
-    Functions = 2,
-    ControlBlocks = 4,
-    All = Types | Functions | ControlBlocks
-}
-
-// What happens to one kind of space: left as written, added, or removed.
-public enum SpacingMode
-{
-    Ignore,
-    Insert,
-    Remove
-}
-
-// What happens to a block written on one line: left as written, split over three lines, or joined into one line.
-public enum SingleLineBlockMode
-{
-    Ignore,
-    Expand,
-    Collapse
-}
-
 // The formatting settings of a file, read from its .editorconfig. The defaults are the formatter's built-in style, so a
 // file without an .editorconfig is formatted as before.
 public sealed record EditorFormattingOptions

@@ -3,9 +3,6 @@ using Socordia.LSP.Analysis;
 
 namespace Socordia.LSP.Configuration;
 
-// A finding together with the severity the file's .editorconfig gives its rule.
-public sealed record ResolvedFinding(Finding Finding, ConfiguredSeverity Severity);
-
 // Works out the severity of a rule in a file. The first key that holds a valid value wins, in this order:
 //   1. <prefix>_diagnostic.<ID>.severity
 //   2. <prefix>_analyzer_diagnostic.category-<Category>.severity

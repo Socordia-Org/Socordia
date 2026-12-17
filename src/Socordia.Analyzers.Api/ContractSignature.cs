@@ -3,50 +3,6 @@ using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace Socordia.LSP.Analysis;
 
-// The kind of a type whose members an analyzer needs.
-public enum ContractKind
-{
-    Class,
-    Struct,
-    Interface,
-    Other
-}
-
-public sealed record ContractParameter(string Name, string Type, bool IsOut = false, bool IsParams = false);
-
-public sealed record ContractMember(
-    string Name,
-    IReadOnlyList<ContractParameter> Parameters,
-    string ReturnType,
-    bool IsAbstract = false,
-    bool IsVirtual = false,
-    bool IsStatic = false,
-    string Access = "public");
-
-// A type contract as an analyzer sees it: the interface methods, or the overridable members of a base class, including
-// the members inherited from its base types.
-public sealed record TypeContract(string Name, ContractKind Kind, IReadOnlyList<ContractMember> Members);
-
-// Supplies the contracts of types from other documents and referenced assemblies, so an analyzer can compare a type with
-// the interface or base class it names.
-public interface ITypeContractProvider
-{
-    TypeContract? Resolve(TypeName typeName, CompilationUnit context);
-}
-
-public sealed record ImplementMember(
-    string Name,
-    IReadOnlyList<ContractParameter> Parameters,
-    string ReturnType,
-    bool RequiresOverride,
-    string Access = "public");
-
-public sealed record ImplementMembersPayload(
-    string TargetType,
-    string ContractName,
-    bool IsInterface,
-    IReadOnlyList<ImplementMember> Members);
-
 // Helpers shared by the contract resolvers and the analyzer that compares a type with its contract.
 public static class ContractSignature
 {

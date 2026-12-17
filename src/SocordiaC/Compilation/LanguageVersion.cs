@@ -54,10 +54,3 @@ public readonly record struct LanguageVersion(LanguageVersionKind Kind, int Numb
         _ => Number.ToString(),
     };
 }
-
-public enum LanguageVersionKind
-{
-    Latest,
-    Experimental,
-    Number,
-}
