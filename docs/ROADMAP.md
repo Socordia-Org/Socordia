@@ -1239,6 +1239,13 @@ Abhängigkeit: Phase 12 (Funktionsreferenzen und Generika), sonst keine.
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).
 
+- [ ] **`extern` ist ohne Wirkung oder bricht den Compiler ab:** Auf einer freien Funktion mit Rumpf
+  (`extern func f() -> i32 { return 1; }`) endet die Kompilierung mit `NotImplementedException`. Auf einem Member einer
+  `implement`-Klasse wird `extern` ignoriert, und die Methode bekommt einen normalen Rumpf. `CollectFunctionsListener`
+  wertet das Modifizierer nur für freie Funktionen aus. Die LSP bietet `extern` deshalb nicht mehr an. Offen: festlegen,
+  was `extern` bedeuten soll (eine Methode ohne Rumpf, deren Implementierung extern liegt), und entweder umsetzen oder
+  als Fehler melden.
+
 - [x] **Unbekannter Basisname wurde still durch `System.Object` ersetzt:** `class Derived : Open` ohne passenden
   `import` erzeugte `Derived` mit Basis `System.Object` und ohne Fehler. Ursache: Der Fehler hing am Basisnamen, und
   `Driver` sammelt Fehler nur aus dem Deklarationsbaum. Behoben, indem `ImplementInterfacesStage` den Fehler am
