@@ -14,28 +14,47 @@ public class RaiseStatementListener : Listener<BodyCompilation, AstNode, RaiseSt
 {
     protected override void ListenToNode(BodyCompilation context, RaiseStatement node)
     {
-        if (node.Expression is not CallExpression { Children.First: Identifier callee } call)
+        // `raise Type::Event(value);` is the `::` operator with the call on its right. It raises a static event, whose
+        // field belongs to the type and has no receiver.
+        var isStatic = node.Expression is BinaryOperatorExpression { Operator: "::" };
+        var access = node.Expression as BinaryOperatorExpression;
+        var call = isStatic ? access!.Right as CallExpression : node.Expression as CallExpression;
+
+        if (call is null || !TryEventName(context, call, isStatic ? access!.Left : null,
+                out var eventName, out var staticOwner))
         {
             node.Expression.AddError("'raise' needs the call of an event, such as `raise Changed(value);`");
             return;
         }
 
-        var self = context.Method.Body!.Args[0];
-        var owner = self.ResultType is ByrefType byRef ? byRef.ElemType : self.ResultType;
-        var field = owner is TypeDefOrSpec ownerType
-            ? Utils.FindFieldInHierarchy(ownerType, "<" + callee.Name + ">k__BackingField")
-            : null;
+        FieldDesc? field;
+        Value? self = null;
+
+        if (isStatic)
+        {
+            field = staticOwner is TypeDef staticType
+                ? Utils.FindFieldInHierarchy(staticType, "<" + eventName + ">k__BackingField")
+                : null;
+        }
+        else
+        {
+            self = context.Method.Body!.Args[0];
+            var owner = self.ResultType is ByrefType byRef ? byRef.ElemType : self.ResultType;
+            field = owner is TypeDefOrSpec ownerType
+                ? Utils.FindFieldInHierarchy(ownerType, "<" + eventName + ">k__BackingField")
+                : null;
+        }
 
         if (field is null)
         {
-            node.Expression.AddError($"'{callee.Name}' is not an event of this type");
+            node.Expression.AddError($"'{eventName}' is not an event of this type");
             return;
         }
 
         // The delegate is read once, into a local, so handlers that change the subscriptions during the raise do not
-        // change the list that is being called.
+        // change the list that is being called. A static field has no receiver to read it from.
         var snapshot = context.Method.Body!.CreateVar(field.Type, Utils.GenerateIdentifier());
-        context.Builder.CreateStore(snapshot, context.Builder.CreateFieldLoad(field, self));
+        context.Builder.CreateStore(snapshot, context.Builder.CreateFieldLoad(field, self!));
 
         var invoke = context.Builder.Method.CreateBlock();
         var done = context.Builder.Method.CreateBlock();
@@ -56,6 +75,27 @@ public class RaiseStatementListener : Listener<BodyCompilation, AstNode, RaiseSt
         context.Builder.Emit(new BranchInst(done));
 
         context.Builder.SetPosition(done);
+    }
+
+    // The event a raised call names: `Changed` for an event of this type, or `Type::Changed` for a static event, with
+    // the type on the left of `::` as the owner.
+    private static bool TryEventName(BodyCompilation context, CallExpression call, AstNode? ownerNode,
+        out string eventName, out TypeDesc? owner)
+    {
+        eventName = string.Empty;
+        owner = null;
+
+        if (call.Children.First is not Identifier name)
+            return false;
+
+        eventName = name.Name;
+
+        // A static event names its type on the left of `::`, which is resolved here; an instance event has no owner node.
+        if (ownerNode is null)
+            return true;
+
+        owner = Utils.ResolveTypeName(ownerNode, context);
+        return owner is not null;
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, RaiseStatement node) => false;

@@ -1,0 +1,35 @@
+// A static event belongs to the type: it is subscribed and raised through `Type::Event`, with no instance.
+
+public delegate StaticHandler(value: i32) -> none;
+
+public class Hub
+{
+    static event Changed: StaticHandler;
+
+    static func Notify(value: i32)
+    {
+        raise Hub::Changed(value);
+    }
+}
+
+func onChanged(value: i32)
+{
+    throw "static" + value;
+}
+
+func subscribe()
+{
+    Hub::Changed += onChanged;
+}
+
+func unsubscribe()
+{
+    Hub::Changed -= onChanged;
+}
+
+func notify(value: i32)
+{
+    Hub::Notify(value);
+}
+
+func main() { }

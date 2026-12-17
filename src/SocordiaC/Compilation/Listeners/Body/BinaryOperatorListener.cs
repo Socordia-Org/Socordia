@@ -39,6 +39,16 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         // `instance.Member op= value` is left unrewritten by the lowerer. An event is subscribed through its accessors;
         // any other member is read, combined with the value and stored back, as `instance.Member = instance.Member op value`.
+        // `Type::Event += handler` subscribes to a static event, through its static accessor, which takes no instance.
+        if (IsCompoundOperator(node.Operator) && node.Left is BinaryOperatorExpression { Operator: "::" } staticMember
+            && StaticEventOf(context, staticMember) is { } staticEvent)
+        {
+            var accessor = node.Operator == "+=" ? staticEvent.Adder : staticEvent.Remover;
+            var handler = Utils.CreateValue(node.Right, context, expected: staticEvent.Type);
+            context.Builder.CreateCall(accessor, Utils.ConvertTo(handler, staticEvent.Type, context));
+            return;
+        }
+
         if (IsCompoundOperator(node.Operator) && node.Left is BinaryOperatorExpression { Operator: "." } member)
         {
             if (EventOf(context, member) is { } evt)
@@ -134,6 +144,17 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         return type is TypeDef typeDef
             ? typeDef.Events.FirstOrDefault(evt => evt.Name == name.Name)
             : null;
+    }
+
+    // The static event a `Type::Member` access names, or null when the left side is not a type or has no such event.
+    private static EventDef? StaticEventOf(BodyCompilation context, BinaryOperatorExpression member)
+    {
+        if (member.Right is not Identifier name || Utils.ResolveTypeName(member.Left, context) is not TypeDef typeDef)
+        {
+            return null;
+        }
+
+        return typeDef.Events.FirstOrDefault(evt => evt.Name == name.Name && evt.Adder.IsStatic);
     }
 
     // The operators that may have a compound overload: the ones the lowerer would otherwise shorten.

@@ -102,6 +102,26 @@ public class EventTests
         Assert.Equal("imported1", exception.InnerException!.Message);
     }
 
+    // A static event is subscribed and raised through its type, with no instance. The raise reaches the handler with the
+    // value it is raised with, and after `-=` the handler no longer runs.
+    [Fact]
+    public void StaticEvent_SubscribeRaiseAndUnsubscribe()
+    {
+        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "events-static.scs"));
+        var globals = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+
+        void Call(string name, params object[] arguments) =>
+            globals.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, arguments);
+
+        Call("subscribe");
+        var raised = Assert.Throws<TargetInvocationException>(() => Call("notify", 7));
+        Assert.Equal("static7", raised.InnerException!.Message);
+
+        Call("unsubscribe");
+        Assert.Null(Record.Exception(() => Call("notify", 7)));
+    }
+
     // An event must have a delegate type, since handlers are subscribed as delegates.
     [Fact]
     public void Event_WithoutDelegateType_IsRejected()

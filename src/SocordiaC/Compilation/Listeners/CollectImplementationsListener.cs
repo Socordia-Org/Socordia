@@ -134,23 +134,35 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             declaration.AddError($"Event '{declaration.Name}' must have a delegate type, not '{handlerType.Name}'");
             return;
         }
-        var self = ReceiverOf(target);
+        // A static event is shared by the type, so its field and accessors are static and take no receiver.
+        var isStatic = declaration.HasModifier(Modifier.Static);
         var attributes = System.Reflection.MethodAttributes.Public
                          | System.Reflection.MethodAttributes.HideBySig
                          | System.Reflection.MethodAttributes.SpecialName;
+        var fieldAttributes = System.Reflection.FieldAttributes.Private;
+
+        if (isStatic)
+        {
+            attributes |= System.Reflection.MethodAttributes.Static;
+            fieldAttributes |= System.Reflection.FieldAttributes.Static;
+        }
 
         var field = target.CreateField("<" + declaration.Name + ">k__BackingField", new TypeSig(handlerType),
-            System.Reflection.FieldAttributes.Private);
+            fieldAttributes);
 
-        var adder = target.CreateMethod("add_" + declaration.Name, PrimType.Void,
-            [new ParamDef(self, "self"), new ParamDef(new TypeSig(handlerType), "value")], attributes);
+        // The accessors take the value, and the receiver first unless the event is static.
+        var handler = new ParamDef(new TypeSig(handlerType), "value");
+        List<ParamDef> accessorParameters = isStatic
+            ? [handler]
+            : [new ParamDef(ReceiverOf(target), "self"), handler];
+
+        var adder = target.CreateMethod("add_" + declaration.Name, PrimType.Void, [.. accessorParameters], attributes);
         adder.Body = new MethodBody(adder);
-        WriteHandlerAccessor(adder, field, handlerType, "Combine", compilation);
+        WriteHandlerAccessor(adder, field, handlerType, "Combine", compilation, isStatic);
 
-        var remover = target.CreateMethod("remove_" + declaration.Name, PrimType.Void,
-            [new ParamDef(self, "self"), new ParamDef(new TypeSig(handlerType), "value")], attributes);
+        var remover = target.CreateMethod("remove_" + declaration.Name, PrimType.Void, [.. accessorParameters], attributes);
         remover.Body = new MethodBody(remover);
-        WriteHandlerAccessor(remover, field, handlerType, "Remove", compilation);
+        WriteHandlerAccessor(remover, field, handlerType, "Remove", compilation, isStatic);
 
         target.Events.Add(new EventDef(target, declaration.Name, handlerType, adder, remover, null!, [],
             System.Reflection.EventAttributes.None));
@@ -160,19 +172,22 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     // value)`, cast back to the handler type. Delegate combination is what .NET does for a multicast event, so the
     // handlers run in subscription order and a removed handler is taken out once.
     private static void WriteHandlerAccessor(MethodDef accessor, FieldDef field, TypeDesc handlerType, string operation,
-        Cilica.Compilation compilation)
+        Cilica.Compilation compilation, bool isStatic)
     {
         var delegateType = compilation.Module.Resolver.SysTypes.Delegate;
         var method = delegateType.FindMethod(operation,
             new MethodSig(new TypeSig(delegateType), [new TypeSig(delegateType), new TypeSig(delegateType)]));
         var irBuilder = new IRBuilder(accessor.Body!.CreateBlock());
 
-        var current = irBuilder.CreateFieldLoad(field, accessor.Body.Args[0]);
-        var value = accessor.Body.Args[1];
-        var combined = irBuilder.CreateCall(method, [current, value]);
+        // A static accessor has no receiver, so the handler is the first argument, and the field has no instance.
+        var receiver = isStatic ? null! : accessor.Body.Args[0];
+        var handler = isStatic ? accessor.Body.Args[0] : accessor.Body.Args[1];
+
+        var current = irBuilder.CreateFieldLoad(field, receiver);
+        var combined = irBuilder.CreateCall(method, [current, handler]);
         var typed = irBuilder.CreateCastClass(handlerType, combined);
 
-        irBuilder.CreateFieldStore(field, accessor.Body.Args[0], typed);
+        irBuilder.CreateFieldStore(field, receiver, typed);
         irBuilder.Emit(new ReturnInst());
 
         accessor.ILBody = ILGenerator.GenerateCode(accessor.Body);
