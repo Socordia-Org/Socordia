@@ -30,5 +30,6 @@
         <ProjectReference Include="..\Socordia.Runtime\Socordia.Runtime.csproj"/>
         <ProjectReference Include="..\Socordia.Analyzers.Api\Socordia.Analyzers.Api.csproj"/>
         <ProjectReference Include="..\Socordia.Analyzers.BuiltIn\Socordia.Analyzers.BuiltIn.csproj"/>
+        <ProjectReference Include="..\Socordia.Formatting\Socordia.Formatting.csproj"/>
     </ItemGroup>
 </Project>

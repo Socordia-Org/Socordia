@@ -13,6 +13,12 @@ public static class Program
             return await Check(args[1..]);
         }
 
+        // `format` rewrites the sources with the editor's formatter; the rest of the arguments are files and `--check`.
+        if (args.Length > 0 && args[0] == "format")
+        {
+            return FormatCommand.Run(args[1..]);
+        }
+
         if (args.Length > 0 && args[0] == "build")
         {
             args = args[1..];
