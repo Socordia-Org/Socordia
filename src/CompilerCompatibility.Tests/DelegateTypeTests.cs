@@ -53,6 +53,17 @@ public class DelegateTypeTests
             StringComparison.Ordinal);
     }
 
+    // A function of the right name but another signature is named with both signatures, not reported as not found.
+    [Fact]
+    public void FunctionWithOtherSignature_IsReportedWithBothSignatures()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "delegate-function-mismatch.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+
+        Assert.Contains("Function 'text' does not match delegate 'Transform'", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Function text not found", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FunctionPassedAsDelegateArgument_IsInvokedByTheCallee()
     {

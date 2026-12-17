@@ -95,6 +95,18 @@ public partial class Utils
             && string.Equals(candidate.ReturnType.ToString(), invoke.ReturnType.ToString(), StringComparison.Ordinal));
         if (method is null)
         {
+            // A function of that name with another signature is reported with both signatures. A local value of that
+            // name is not a function, so it is left to the normal lookup.
+            var sameName = declaring.Methods.FirstOrDefault(candidate => candidate.Name == id.Name && candidate.IsStatic);
+            if (sameName is not null && !compilation.Scope.TryGet<ScopeItem>(id.Name, out _))
+            {
+                var found = string.Join(", ", sameName.ParamSig.Select(param => param.Type.ToString()));
+                var wanted = string.Join(", ", expectedParams);
+                id.AddError($"Function '{id.Name}' does not match delegate '{delegateType.Name}': the delegate takes " +
+                    $"({wanted}) -> {invoke.ReturnType}, but '{id.Name}' takes ({found}) -> {sameName.ReturnType}");
+                return new Undef(PrimType.Void);
+            }
+
             return null;
         }
 
