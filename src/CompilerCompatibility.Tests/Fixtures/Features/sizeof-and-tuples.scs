@@ -1,0 +1,22 @@
+public struct Pair
+{
+    let A: i32;
+    let B: i64;
+}
+
+func sizes() -> i32 {
+    return sizeof(i32) + sizeof(Pair);
+}
+
+func pair() -> (i32, bool) {
+    return (42, true);
+}
+
+func first() -> i32 {
+    let p = pair();
+    return 0;
+}
+
+func main() {
+    print("ok");
+}

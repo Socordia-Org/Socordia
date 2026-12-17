@@ -32,6 +32,58 @@ public partial class Utils
         return Emitted(new CallInst(fromTokenMethod, [ldToken]), compilation);
     }
 
+    // `(a, b)` is a ValueTuple built from its elements, each one keeping the type its value has. A declared tuple type
+    // converts the result through the normal assignment check.
+    private static Value CreateTuple(TupleLiteral tuple, BodyCompilation compilation)
+    {
+        var elements = tuple.Elements.ToList();
+        var values = elements.Select(element => CreateValue(element, compilation)).ToList();
+
+        var type = GetTupleType(values.Select(value => value.ResultType).ToList(), compilation);
+        if (type is null)
+        {
+            tuple.AddError($"A tuple can hold between 2 and 8 values, but this one has {elements.Count}");
+            return new Undef(PrimType.Void);
+        }
+
+        var constructor = type.FindMethod(".ctor");
+        return compilation.Builder.CreateNewObj(constructor!, [.. values]);
+    }
+
+    // The ValueTuple type with the given element types, or null when the count has no ValueTuple.
+    private static TypeDefOrSpec? GetTupleType(IReadOnlyList<TypeDesc> elementTypes, BodyCompilation compilation)
+    {
+        if (elementTypes.Count < 2 || elementTypes.Count > 8)
+        {
+            return null;
+        }
+
+        var module = compilation.Driver.Compilation.Module;
+        var definition = FindGenericTypeDefinition(module, null!, "System", $"ValueTuple`{elementTypes.Count}");
+        return definition?.GetSpec([.. elementTypes]);
+    }
+
+    // `sizeof(T)` is the size of an unmanaged type, the same rule as C#. A managed type has no fixed size, so it is an
+    // error at the type name instead of a value.
+    private static Value CreateSizeOf(SizeOfExpression sizeOf, BodyCompilation compilation)
+    {
+        var type = GetTypeFromNode(sizeOf.Type, compilation.Method.Definition.DeclaringType, sizeOf.Type,
+            compilation.Method.GenericParams);
+
+        if (type is null)
+        {
+            return new Undef(PrimType.Void);
+        }
+
+        if (!IsUnmanagedTypeArgument(type))
+        {
+            sizeOf.Type.AddError($"sizeof needs an unmanaged type, but '{type}' is managed");
+            return new Undef(PrimType.Void);
+        }
+
+        return Emitted(new CilIntrinsic.SizeOf(type), compilation);
+    }
+
     // A call of a delegate held in a variable or parameter, such as `add(2, 3)`, invokes the delegate's Invoke. Null
     // when the callee is not such a value, so the call is resolved as a function.
     public static Value? TryInvokeDelegateByName(CallExpression call, BodyCompilation compilation) =>
@@ -561,7 +613,7 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
-        if (type.TryGetOperator("default", out var method, type))
+        if (type.TryGetOperator("default", out var method))
         {
             return compilation.Builder.CreateCall(method!);
         }
@@ -606,6 +658,8 @@ public partial class Utils
             CallExpression call => CreateCall(call, compilation, expected),
             AwaitExpression awaitExpression => RuntimeAsync.CreateAwait(awaitExpression, compilation),
             TypeOfExpression typeOf => CreateTypeOf(typeOf, compilation),
+            SizeOfExpression sizeOf => CreateSizeOf(sizeOf, compilation),
+            TupleLiteral tuple => CreateTuple(tuple, compilation),
             UnaryOperatorExpression unary => CreateUnary(unary, compilation),
             BinaryOperatorExpression binary => CreateBinary(binary, compilation, expected),
             Identifier id when expected is TypeDefOrSpec delegateTarget && IsDelegateClass(delegateTarget)

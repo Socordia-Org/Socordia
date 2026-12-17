@@ -1,0 +1,4 @@
+func main() {
+    let n: i32 = sizeof(string);
+    print("${n}");
+}

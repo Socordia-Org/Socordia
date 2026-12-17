@@ -150,6 +150,35 @@ public static partial class Utils
                 argument => GetTypeFromNodeImpl(argument, containingType, lookupNode, reportNode, methodParams));
         }
 
+        // `(T1, T2)` is the BCL's `ValueTuple<T1, T2>`, the same type C# uses for tuples. The runtime defines it up to 8
+        // elements, so a larger tuple has no type.
+        if (node is TupleTypeName tuple)
+        {
+            var count = tuple.Elements.Count();
+            if (count > 8)
+            {
+                tuple.AddError($"A tuple can hold up to 8 values, but this one has {count}");
+                return null;
+            }
+
+            var definition = FindGenericTypeDefinition(containingType.Module, lookupNode, "System",
+                $"ValueTuple`{count}");
+            if (definition is null)
+            {
+                return null;
+            }
+
+            var elements = tuple.Elements
+                .Select(element => GetTypeFromNodeImpl(element, containingType, lookupNode, reportNode, methodParams))
+                .ToList();
+            if (elements.Any(element => element is null))
+            {
+                return null;
+            }
+
+            return definition.GetSpec([.. elements!]);
+        }
+
         if (node is SimpleTypeName id)
         {
             var rootTag = (lookupNode ?? node).Root.Tag as Scope;

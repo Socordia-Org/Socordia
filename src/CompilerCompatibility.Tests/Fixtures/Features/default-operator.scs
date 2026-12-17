@@ -1,0 +1,21 @@
+public struct Money
+{
+    let Value: i32;
+}
+
+implement Money
+{
+    operator func default() -> Money
+    {
+        return Money::new(7);
+    }
+}
+
+func probe() -> i32 {
+    let m: Money = default(Money);
+    return m.Value;
+}
+
+func main() {
+    print("ok");
+}

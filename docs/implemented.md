@@ -109,7 +109,7 @@ Die Punkte aus den Roadmaps, die umgesetzt sind. Sie stehen hier, damit die Road
 - [x] **Geprüft (2026-12-14):** Zwei Einträge der Liste „known broken" in `FeatureFixtureTests` waren nur veraltete
   Fixtures, keine Lücken: `class-members.scs` schrieb `x: i32;` ohne `let`, `unit.scs` schrieb `unit cm;` ohne
   `of f64;`. Beide sind korrigiert und die Einträge entfernt; die Fixtures übersetzen jetzt. Offen bleiben dort
-  `union`, `delegate`, `initializer-list`, `sizeof` und `tuple` (jeweils mit dem Fehler des Compilers belegt).
+  `union` und `initializer-list` (jeweils mit dem Fehler des Compilers belegt). `delegate`, `sizeof` und `tuple` sind umgesetzt.
 
 ### Bekannte Fehler (Compiler)
 
@@ -427,7 +427,7 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
 
 - [x] **`override` erzeugt keine virtuellen Methoden:** Behoben – `CollectImplementationsListener.CreateMethod` setzt für einen Member mit `Modifier.Override` `Virtual` und `HideBySig`, aber kein `NewSlot`. Damit ersetzt die Methode den Slot des Basistyps, statt einen eigenen zu belegen: `override func GetHashCode() -> i32` überschreibt `System.Object.GetHashCode` und wird über eine `object`-Referenz aufgerufen (Test `OverrideTests`). Auf einem `static`-Member wird `override` ignoriert, weil es dort keinen Slot zu ersetzen gibt. `Hashing` nutzt das jetzt. Eine Property trägt das Flag noch nicht: ihre Accessoren entstehen in `CreateAccessor` ohne `Virtual`, was sich erst prüfen lässt, wenn die Sprache ein `virtual`-Member kennt.
 
-- [x] **`default` ohne Typangabe:** Behoben – `Utils.CreateValue` nimmt einen erwarteten Typ entgegen, und `VariableDeclarationListener` (deklarierter Typ) sowie `ReturnStatementListener` (Rückgabetyp) geben ihn an `CreateDefault` weiter. `default(Type)` scheiterte an `TryGetOperator(\"default\", out method)` ohne Argumente, was in `OperatorOverloadingHelpers` bei jeder Typplatzahl außer 1 wirft; der Operator bekommt jetzt den Typ als Argument. `DefaultLiteralTests` prüft beide Formen. Für einen Referenztyp ist das Ergebnis `none` – und da ein Socordia-Struct als Klasse emittiert wird, auch für ein Struct (siehe „Konstruktor an einem Struct deklariert“).
+- [x] **`default` ohne Typangabe:** Behoben – `Utils.CreateValue` nimmt einen erwarteten Typ entgegen, und `VariableDeclarationListener` (deklarierter Typ) sowie `ReturnStatementListener` (Rückgabetyp) geben ihn an `CreateDefault` weiter. `default(Type)` ruft jetzt den überladenen `default`-Operator des Typs (`operator func default() -> T`) ohne Argumente auf; `TryGetOperator` sucht dafür in einer eigenen nullstelligen Tabelle. `DefaultLiteralTests` prüft beide Formen. Für einen Referenztyp ist das Ergebnis `none` – und da ein Socordia-Struct als Klasse emittiert wird, auch für ein Struct (siehe „Konstruktor an einem Struct deklariert“).
 
 - [x] **`T::new()` auf einem Wertetyp:** Behoben – `CallExpressionListener.CreateStaticExternalCall` liefert für `T::new()` ohne Argumente auf einem Wertetyp den Standardwert (`CreateDefaultOf`), weil die Laufzeit für ein Struct ohne parameterlosen Konstruktor genau das tut. Eine fehlende Entsprechung meldet der Aufruf jetzt als Fehler, statt als `null`-Wert weiterzulaufen: `CallInstruction` ist `Value?`, und `Utils.CreateCall` steht mit `none` ein. `System.HashCode::new()` und `System.DateTime::new()` übersetzen.
 

@@ -39,7 +39,11 @@ public static class OperatorOverloadingHelpers
         ["%"] = "op_Percentage",
         ["suf?"] = "op_Unpacking",
         ["implicit"] = "op_Implicit",
-        ["explicit"] = "op_Explicit",
+        ["explicit"] = "op_Explicit"
+    }.ToImmutableDictionary();
+
+    private static readonly ImmutableDictionary<string, string> nullaryMap = new Dictionary<string, string>
+    {
         ["default"] = "op_Default"
     }.ToImmutableDictionary();
 
@@ -56,8 +60,10 @@ public static class OperatorOverloadingHelpers
                         && _.Attribs.HasFlag(MethodAttributes.SpecialName)
             );
 
+        // `default` takes no operand: `default(T)` calls the operator of T with nothing applied to it.
         var nameMap = args.Length switch
         {
+            0 => nullaryMap,
             1 => unMap,
             2 => binMap,
             _ => throw new Exception("Invalid number of arguments for operator")

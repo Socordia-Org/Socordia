@@ -1,11 +1,14 @@
-﻿namespace Socordia.CodeAnalysis.AST.Expressions;
+﻿using Socordia.CodeAnalysis.AST.TypeNames;
+
+namespace Socordia.CodeAnalysis.AST.Expressions;
 
 public class SizeOfExpression : AstNode
 {
-    public SizeOfExpression(AstNode type)
+    public SizeOfExpression(TypeName type)
     {
         Properties.Set(nameof(Type), type);
+        Children.Add(type);
     }
 
-    public AstNode Type => Properties.GetOrThrow<AstNode>(nameof(Type));
+    public TypeName Type => Properties.GetOrThrow<TypeName>(nameof(Type));
 }
