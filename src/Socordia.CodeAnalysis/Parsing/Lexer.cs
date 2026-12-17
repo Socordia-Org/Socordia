@@ -288,6 +288,13 @@ public sealed class Lexer : BaseLexer
                     oldColumn);
             }
 
+            // A `${...}` hole can hold strings and braces of its own, so its closing quote is not the end of the literal.
+            if (Current() == '$' && Peek(1) == '{')
+            {
+                SkipHole();
+                continue;
+            }
+
             // A backslash escapes the next character, so `\"` does not end the literal.
             if (Current() == '\\' && Peek(1) != '\0' && Peek(1) != '\n' && Peek(1) != '\r')
             {
@@ -303,6 +310,56 @@ public sealed class Lexer : BaseLexer
 
         return new Token(TokenType.StringLiteral, _document.Text.Substring(oldpos, _position - oldpos),
             oldpos - 1, ++_position, _line, oldColumn);
+    }
+
+    // Moves past a `${...}` hole inside a string. Braces nest, and a double-quoted string inside the hole is skipped as a
+    // whole. A hole that is not closed on its line leaves the rest of the line to the string lexer.
+    private void SkipHole()
+    {
+        var depth = 0;
+        while (Peek() != '\0' && Current() != '\n' && Current() != '\r')
+        {
+            if (Current() == '{')
+            {
+                depth++;
+            }
+            else if (Current() == '}')
+            {
+                depth--;
+                Advance();
+                _column++;
+                if (depth == 0)
+                {
+                    return;
+                }
+
+                continue;
+            }
+            else if (Current() == '"')
+            {
+                Advance();
+                _column++;
+                while (Peek() != '\0' && Current() != '"' && Current() != '\n' && Current() != '\r')
+                {
+                    if (Current() == '\\')
+                    {
+                        Advance();
+                        _column++;
+                    }
+
+                    Advance();
+                    _column++;
+                }
+
+                if (Current() != '"')
+                {
+                    return;
+                }
+            }
+
+            Advance();
+            _column++;
+        }
     }
 
     private Token LexHexNumber()

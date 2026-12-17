@@ -1,0 +1,50 @@
+// An interpolated string builds its text with DefaultInterpolatedStringHandler, as in C#: literal parts are appended as
+// they are, holes are appended with their alignment and format, and `$name` reads a name directly.
+
+func plain() -> string
+{
+    return "hello";
+}
+
+func byName() -> string
+{
+    let name: string = "world";
+    return "hello $name";
+}
+
+func expression() -> string
+{
+    let a: i32 = 2;
+    let b: i32 = 3;
+    return "sum: ${a + b}";
+}
+
+func format() -> string
+{
+    let n: f64 = 3.14159;
+    return "pi=${n:F2}";
+}
+
+func alignment() -> string
+{
+    let i: i32 = 42;
+    return "[${i,6}]";
+}
+
+func hex() -> string
+{
+    let i: i32 = 42;
+    return "${i:X}";
+}
+
+func escapedDollar() -> string
+{
+    return "costs \$5";
+}
+
+func constantHole() -> string
+{
+    return "value: ${"abc"}";
+}
+
+func main() { }

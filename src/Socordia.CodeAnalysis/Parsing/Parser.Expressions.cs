@@ -1,5 +1,6 @@
 using Cilica.AsmIO;
 using MrKWatkins.Ast.Position;
+using System.Text;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
@@ -462,8 +463,115 @@ public sealed partial class Parser
     {
         var valueToken = Iterator.NextToken();
 
-        var unescaped = NumberLiterals.UnescapeCStyle(valueToken.Text);
+        if (!InterpolatedStringParser.HasHole(valueToken.Text))
+        {
+            return new LiteralNode(InterpolatedStringParser.UnescapeText(valueToken.Text));
+        }
 
-        return new LiteralNode(unescaped);
+        return ParseInterpolatedString(valueToken);
+    }
+
+    // The text of the literal starts one character after the opening quote in the document. A hole's expression is
+    // parsed from a copy of the document that is blank up to the hole, so its tokens keep their positions.
+    private AstNode ParseInterpolatedString(Token valueToken)
+    {
+        var text = valueToken.Text;
+        var textStart = valueToken.Start + 1;
+        var parts = new List<InterpolatedStringPart>();
+        var literal = new StringBuilder();
+
+        for (var i = 0; i < text.Length;)
+        {
+            if (text[i] == '\\' && i + 1 < text.Length)
+            {
+                literal.Append(text[i]).Append(text[i + 1]);
+                i += 2;
+                continue;
+            }
+
+            if (text[i] == '$' && i + 1 < text.Length && text[i + 1] == '{')
+            {
+                var close = InterpolatedStringParser.FindClosingBrace(text, i + 1);
+                if (close < 0)
+                {
+                    Messages.Add(Message.Error("Unterminated '${' in interpolated string",
+                        Document.SafePosition(textStart + i, 2, valueToken.Line, valueToken.Column + i + 1)));
+                    literal.Append(text[i]);
+                    i++;
+                    continue;
+                }
+
+                FlushText(parts, literal);
+                var inner = text[(i + 2)..close];
+                var (expression, alignment, format) = InterpolatedStringParser.SplitHole(inner);
+                parts.Add(BuildHole(expression, alignment, format, textStart + i + 2, valueToken));
+                i = close + 1;
+                continue;
+            }
+
+            if (text[i] == '$' && i + 1 < text.Length && (char.IsLetter(text[i + 1]) || text[i + 1] == '_'))
+            {
+                var end = i + 1;
+                while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
+                {
+                    end++;
+                }
+
+                FlushText(parts, literal);
+                var name = text[(i + 1)..end];
+                parts.Add(BuildHole(name, null, null, textStart + i + 1, valueToken));
+                i = end;
+                continue;
+            }
+
+            literal.Append(text[i]);
+            i++;
+        }
+
+        FlushText(parts, literal);
+
+        return new InterpolatedStringExpression(parts) { Span = (valueToken.Start, valueToken.End) };
+    }
+
+    private static void FlushText(List<InterpolatedStringPart> parts, StringBuilder literal)
+    {
+        if (literal.Length == 0)
+        {
+            return;
+        }
+
+        parts.Add(new InterpolatedStringText(NumberLiterals.UnescapeCStyle(literal.ToString())));
+        literal.Clear();
+    }
+
+    // Parses the expression of a hole. The expression is read from a document that is blank up to its position, so the
+    // tokens of the expression keep their line and column in the file.
+    private InterpolatedStringHole BuildHole(string expression, string? alignment, string? format, int documentStart,
+        Token valueToken)
+    {
+        var value = ParseHoleExpression(expression, documentStart);
+        var alignmentNode = alignment is null ? null : ParseHoleExpression(alignment, documentStart + expression.Length + 1);
+
+        return new InterpolatedStringHole(value ?? new NoneLiteral(), alignmentNode, format);
+    }
+
+    private AstNode? ParseHoleExpression(string text, int documentStart)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            Messages.Add(Message.Error("A hole in an interpolated string needs an expression",
+                Document.SafePosition(documentStart, 1, 1, 1)));
+            return null;
+        }
+
+        var padded = new string(' ', documentStart) + text;
+        var holeDocument = new TextFile(Document.Name, padded);
+        var lexer = new Lexer();
+        var tokens = lexer.Tokenize(holeDocument);
+        var holeParser = new Parser(holeDocument, tokens, Messages);
+        var node = Expression.Parse(holeParser);
+        Messages.AddRange(lexer.Messages);
+
+        return node;
     }
 }

@@ -1,0 +1,36 @@
+// A parameter whose type is an interpolated-string handler receives the handler that the string fills, instead of a
+// string. The handler counts its appends, so the test can see that its own methods ran.
+
+@System.Runtime.CompilerServices.InterpolatedStringHandler
+public struct Counter
+{
+    let Appends: i32;
+}
+
+implement Counter
+{
+    constructor(literalLength: i32, holeCount: i32)
+    {
+    }
+
+    public func AppendLiteral(value: string)
+    {
+    }
+
+    public func AppendFormatted<T>(value: T)
+    {
+    }
+}
+
+func appendsOf(text: Counter) -> i32
+{
+    return 0;
+}
+
+func handlerArgument() -> i32
+{
+    let name: string = "world";
+    return appendsOf("hello $name");
+}
+
+func main() { }

@@ -504,6 +504,8 @@ public partial class Utils
             MacroCallExpression typedMacro => CreateTypedMacroValue(typedMacro, compilation),
             IndexExpression index => CreateArrayAccess(index, compilation),
             LambdaExpression lambda => CreateLambda(lambda, compilation, expected),
+            InterpolatedStringExpression interpolated => InterpolatedStringLowering.Lower(interpolated, compilation,
+                expected),
             _ => throw new NotImplementedException()
         };
     }
@@ -966,7 +968,7 @@ public partial class Utils
     // The text of each compile-time string constant, keyed by the constant itself, so a comparison can read it.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, string> CompileTimeTexts = new();
 
-    private static Value CompileTimeString(string text)
+    internal static Value CompileTimeString(string text)
     {
         var value = ConstString.Create(text);
         CompileTimeTexts.Add(value, text);
