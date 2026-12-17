@@ -1,6 +1,8 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Core;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
 
@@ -39,7 +41,7 @@ public sealed class LambdaExpressionParser : IParsePoint
         {
             do
             {
-                parameters.Add((ParameterDeclaration)ParameterDeclarationParser.Parse(iterator, parser));
+                parameters.Add(ParseLambdaParameter(iterator, parser));
             } while (iterator.ConsumeIfMatch(TokenType.Comma));
         }
 
@@ -56,4 +58,17 @@ public sealed class LambdaExpressionParser : IParsePoint
     }
 
     public static AstNode Parse(TokenIterator iterator, Parser parser) => Parse(iterator, parser, isStatic: false);
+
+    // A lambda parameter may leave out its type: `x => ...` or `(x, y) => ...`. The type then comes from the delegate the
+    // lambda is bound to. With a `:` the parameter is written like a function parameter.
+    private static ParameterDeclaration ParseLambdaParameter(TokenIterator iterator, Parser parser)
+    {
+        if (iterator.Peek(1).Type == TokenType.Colon)
+        {
+            return (ParameterDeclaration)ParameterDeclarationParser.Parse(iterator, parser);
+        }
+
+        var name = ParsingHelpers.Name(iterator);
+        return new ParameterDeclaration(new NoTypeName(), name.Text, null, false, [], isOut: false);
+    }
 }

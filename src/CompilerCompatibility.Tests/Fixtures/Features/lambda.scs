@@ -80,4 +80,8 @@ func nestedLambdaSharesItsOwnLet() -> i32 {
     };
     return outer();
 }
+func untypedParameterFromTarget() -> i32 {
+    let add: Func<i32, i32, i32> = (a, b) => a + b;
+    return add(2, 3);
+}
 func main() { }

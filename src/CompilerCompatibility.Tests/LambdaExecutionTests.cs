@@ -102,4 +102,21 @@ public class LambdaExecutionTests
     {
         Assert.Equal(7, Call("nestedLambdaSharesItsOwnLet"));
     }
+
+    // A lambda parameter without a type takes the type of the delegate it is bound to.
+    [Fact]
+    public void UntypedParameter_TakesTheTypeOfTheTarget()
+    {
+        Assert.Equal(5, Call("untypedParameterFromTarget"));
+    }
+
+    // Without a target type there is no type for the parameter, so it is reported.
+    [Fact]
+    public void UntypedParameter_WithoutTargetType_IsReported()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "lambda-untyped-no-target.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+
+        Assert.Contains("A lambda needs a delegate type to bind to", ex.Message, StringComparison.Ordinal);
+    }
 }
