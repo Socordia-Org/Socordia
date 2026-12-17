@@ -119,13 +119,17 @@ public class MetadataComparisonTests
             .ToList();
     }
 
-    // The arithmetic of `Add` is the same in both compilers: the same operands are loaded and added, whatever local and
-    // branch code a Debug build wraps around it.
-    [Fact]
-    public void AddComputesTheSameOperationsAsTheCSharpReference()
+    // The arithmetic of each method is the same in both compilers: the same operands are loaded and combined, whatever
+    // local and branch code a Debug build wraps around it. Each method is checked on its own.
+    [Theory]
+    [InlineData("Add")]
+    [InlineData("Sub")]
+    [InlineData("Mul")]
+    [InlineData("Identity")]
+    public void ComputesTheSameOperationsAsTheCSharpReference(string method)
     {
-        var reference = OpcodesOf(CSharpReference(), "Source", "Add");
-        var socordia = OpcodesOf(CompileSocordiaReference(), "Source", "Add");
+        var reference = OpcodesOf(CSharpReference(), "Source", method);
+        var socordia = OpcodesOf(CompileSocordiaReference(), "Source", method);
 
         Assert.NotEmpty(reference);
         Assert.NotEmpty(socordia);
