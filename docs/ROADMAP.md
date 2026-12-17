@@ -1260,35 +1260,6 @@ Schritte:
 
 Abhängigkeit: keine harte. Phase 37 (Sprachstufen) regelt, ab welcher Stufe sealed verfügbar ist.
 
-## Phase 39 – Loyc.Syntax entfernen (weitgehend erledigt)
-
-Ziel: Der Compiler kommt ohne das Paket `Loyc.Syntax` aus. Der Parser und die Makro- und Match-Logik bauen ihre Bäume
-über eigene AST-Knoten aus `Socordia.CodeAnalysis.AST`, und Symbole werden durch einfache Strings ersetzt.
-
-Ist-Zustand: Kein Projekt und kein Props-File referenziert `Loyc` mehr. Im lebenden (nicht auskommentierten) Code gibt es
-keine `LNode`-, `LNodeFactory`- oder `GSymbol`-Verwendung. `SyntaxTree` liefert eigene AST-Knoten. Die Baseline
-`CompilerCompatibility.Tests` ist mit 625/625 grün. Die verbleibenden Loyc-Stellen stehen in auskommentierten Blöcken
-(`/* ... */`), die nicht mehr gebaut werden.
-
-Schritte:
-
-1. [x] Baseline: Vollständiger Testlauf von `CompilerCompatibility.Tests`, 625/625 grün (Commit `a0091e71`).
-2. [x] Symbole: Im lebenden Code keine Loyc-`Symbol`/`GSymbol`-Verwendung mehr.
-3. [x] `LNode` durch eigene AST-Knoten ersetzen: `SyntaxTree` gibt bereits eigene Knoten zurück.
-4. [x] Makro- und Match-Logik: Die auskommentierten Dateien (`MacroBlockDeclaration`, `MacroBlockStatement`, `MatchRule`, `MatchExpression`, `MacroDeclaration`) sind entfernt. Ihre Loyc-Stellen (`MacroBlockDeclaration`, `MacroBlockStatement`, `MatchRule`, `MatchExpression`, `MacroDeclaration`) stehen auskommentiert und sind totes Code.
-   Ob diese Dateien als Ganzes entfallen sollen, ist offen.
-5. [x] Hilfsdateien bereinigt: auskommentierte Loyc-Blöcke und die Dateien, die nur daraus bestanden, sind entfernt. auskommentierte Loyc-Blöcke und ungenutzte Dateien wie `LNodeExtensions.cs` entfernen, sofern vorhanden.
-6. [x] Paket entfernt: `Loyc.Syntax` ist in keiner csproj und keinem Props-File mehr referenziert.
-7. [x] Abschluss: Die Suite läuft gegen die Baseline weiterhin mit 625/625 grün.
-
-Offene Entscheidungen:
-
-- Makros und Match-Regeln als eigene Baumtypen modellieren, oder zunächst als einfache Records abbilden?
-- Umbau in einem eigenen Branch durchführen, damit der Stand in `main` unberührt bleibt.
-- Bei Testfehlern während der Umstellung abbrechen oder nur neue Fehler melden?
-
-Abhängigkeit: keine harte. Der Umbau sollte nach dem Behandeln von Phase 5 (Kompatibilitätstests) stattfinden, damit die Baseline stabil ist.
-
 ## Bekannte Fehler (Compiler)
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).

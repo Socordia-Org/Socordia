@@ -160,8 +160,8 @@ Template-Nutzlast, die in ein neues Repository kopiert wird, wo diese Datei nich
 - **Legacy-Pakete entfernt:** `System.Resources.ResourceManager 4.3.0` (der Build warnte NU1510, das Paket ist
   ohnehin Teil des Frameworks) und `System.Runtime.Experimental 7.0.0-preview` — beide wurden nicht mehr gebraucht.
 - **`LeMP` entfernt:** nirgends im Code benutzt (weder in `SocordiaC` noch in `Socordia.Build.Tasks`; der Parser ist
-  Socordias eigener). Der frühere direkte Verweis war Altlast. `Loyc.Syntax` bleibt, weil `Socordia.CodeAnalysis`
-  `LNode`, `BaseLexer` und `GSymbol` daraus baut; im Compiler kommt es über den Projektverweis.
+  Socordias eigener).   Der frühere direkte Verweis war Altlast. `Loyc.Syntax` ist inzwischen ebenfalls entfernt: kein Projekt
+    und kein Props-File referenziert es mehr, und der lebende Code benutzt keine Loyc-Typen.
 - **Unbestimmte Version gepinnt:** `Microsoft.TemplateEngine.Tasks 7.0.120` in `socordia-templates` und
   `LanguageSdk.Templates`. Eine zentrale Version ist dafür nicht möglich — der Template-SDK markiert das Paket als
   implizit definiert, NuGet lehnt eine `PackageVersion` dafür ab (NU1009).
