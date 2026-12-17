@@ -777,7 +777,15 @@ public partial class Utils
             var captured = captures[index];
             var slot = method.Body.CreateVar(captured.Slot.Type, captured.Name);
             builder.CreateStore(slot, builder.CreateFieldLoad(fields[index], method.Body.Args[0]));
-            scope.Add(new VariableScopeItem { Name = captured.Name, Slot = slot, BoxField = captured.BoxField });
+            // A boxed capture writes to the shared box, so it takes the mutability of the outer variable. An unboxed capture
+            // would only change the closure's own copy, so it stays read-only.
+            scope.Add(new VariableScopeItem
+            {
+                Name = captured.Name,
+                Slot = slot,
+                BoxField = captured.BoxField,
+                IsMutable = captured.BoxField is not null && captured.IsMutable
+            });
         }
 
         var inner = new BodyCompilation(compilation.Driver, method, builder, scope);
