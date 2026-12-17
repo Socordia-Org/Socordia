@@ -1457,9 +1457,9 @@ Sprachstufe 2. Ein `string`-Parameter mit Standardwert nimmt beim Weglassen den 
   Überladungsauflösung. Die Auffüllung für diese Aufrufe ist deshalb im Code, aber nicht durch einen Test belegt.
 - Offen: Die LSP-Vervollständigung für Parameternamen in der Annotation (VSCode-Extension, `AttributeCompletion`).
 
-## Phase 5 – Compiler-Kompatibilitätstests (teilweise, aus ROADMAP.md)
+## Phase 5 – Compiler-Kompatibilitätstests (aus ROADMAP.md)
 
-Zwei von drei Testgruppen sind umgesetzt. Die dritte, `SdkSample`, bleibt in der Roadmap.
+Alle drei Testgruppen sind umgesetzt.
 
 - **Metadaten-Vergleich mit einer C#-Referenz:** Typen und Methoden der C#-Referenz `CSharpSource.dll` werden mit der
   Socordia-Fassung derselben Deklarationen verglichen, beide aus den Metadaten gelesen (`PEFile`, `MetadataReader`).
@@ -1470,4 +1470,7 @@ Zwei von drei Testgruppen sind umgesetzt. Die dritte, `SdkSample`, bleibt in der
   der C#-Referenz fügt eine lokale Variable und Sprünge hinzu, die das Ergebnis nicht ändern. Ein Mutationstest (`sub`
   statt `add`) schlägt rot aus.
 - Belege: `MetadataComparisonTests` (Metadatenvergleich, IL-Vergleich von `Add`).
+- **SDK-Beispiel als End-to-End-Test:** `SdkSampleTests` kompiliert `SdkSample/program.scs` mit dem Compiler dieses Repos,
+  ruft `main` auf und prüft die Ausgabe `Hello World`. Ein Mutationstest (falscher Erwartungstext) schlägt rot aus.
+  Das Projekt `Sample.scsproj` baut weiterhin nicht, weil `Socordia.Sdk` 0.2.1 nicht als Paketquelle registriert ist.
 - Offen: der Delegat-Unterschied (`BeginInvoke`/`EndInvoke`), und der IL-Vergleich deckt bisher nur `Add` ab.
