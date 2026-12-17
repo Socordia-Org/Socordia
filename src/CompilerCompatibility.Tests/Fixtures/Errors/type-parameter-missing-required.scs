@@ -1,0 +1,8 @@
+class Cache<K, V = string>
+{
+}
+
+func main() {
+    let cache = Cache::new();
+    print("x");
+}

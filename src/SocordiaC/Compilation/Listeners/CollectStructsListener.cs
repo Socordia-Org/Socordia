@@ -27,5 +27,6 @@ public class CollectStructsListener : Listener<Driver, AstNode, StructDeclaratio
         }
 
         Utils.EmitAnnotations(node, type);
+        Utils.EmitTypeParameterDefaults(node, type, context.Compilation.Module);
     }
 }

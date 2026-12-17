@@ -1,0 +1,3 @@
+class Cache<K, V = string>
+{
+}

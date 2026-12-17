@@ -27,6 +27,7 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
         Mappings.Types[node] = type;
 
         Utils.EmitAnnotations(node, type);
+        Utils.EmitTypeParameterDefaults(node, type, context.Compilation.Module);
         EmitMembers(node, type, context.Compilation);
     }
 

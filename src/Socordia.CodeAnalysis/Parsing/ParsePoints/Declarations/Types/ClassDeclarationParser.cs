@@ -13,7 +13,7 @@ public sealed class ClassDeclarationParser : IParsePoint
         var keywordToken = iterator.Prev;
 
         var nameToken = iterator.Match(TokenType.Identifier);
-        var typeParameters = ParseTypeParameters(parser);
+        var typeParameters = ParseTypeParameters(parser, out var typeParameterDefaults);
 
         // A primary constructor looks like C#'s: the parameters follow the type's name.
         var primaryParameters = new List<ParameterDeclaration>();
@@ -41,14 +41,20 @@ public sealed class ClassDeclarationParser : IParsePoint
         var genericConstraints = ParseGenericConstraints(parser);
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
         return new ClassDeclaration(nameToken.Text, baseType, inheritances, members, includes, primaryParameters,
-            typeParameters, genericConstraints);
+            typeParameters, genericConstraints, typeParameterDefaults);
     }
 
     // `<T, U>` between the name of a class or struct and its primary constructor or body.
-    internal static List<string> ParseTypeParameters(Parser parser)
+    internal static List<string> ParseTypeParameters(Parser parser) =>
+        ParseTypeParameters(parser, out _);
+
+    // `<T, U = string>`: a parameter may name a default type after `=`. The defaults line up with the names; a parameter
+    // without a default has null there.
+    internal static List<string> ParseTypeParameters(Parser parser, out List<TypeName?> defaults)
     {
         var iterator = parser.Iterator;
         var result = new List<string>();
+        defaults = [];
 
         if (!iterator.ConsumeIfMatch(TokenType.LessThan))
             return result;
@@ -57,6 +63,14 @@ public sealed class ClassDeclarationParser : IParsePoint
         {
             var parameter = iterator.Match(TokenType.Identifier);
             result.Add(parameter.Text);
+
+            TypeName? defaultType = null;
+            if (iterator.ConsumeIfMatch(TokenType.EqualsToken))
+            {
+                defaultType = TypeNameParser.Parse(parser);
+            }
+
+            defaults.Add(defaultType);
 
             if (!iterator.ConsumeIfMatch(TokenType.Comma))
                 break;

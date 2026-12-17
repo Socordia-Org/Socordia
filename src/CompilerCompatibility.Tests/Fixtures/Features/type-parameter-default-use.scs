@@ -1,0 +1,15 @@
+class Cache<K, V = string>
+{
+}
+
+class Pair<T, U = T>
+{
+}
+
+func main() {
+    let short = Cache<i32>::new();
+    let full = Cache<i32, string>::new();
+    let same: Cache<i32, string> = short;
+    let pair = Pair<i32>::new();
+    print("ok");
+}

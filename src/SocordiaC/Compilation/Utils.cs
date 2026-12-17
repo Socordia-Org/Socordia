@@ -323,15 +323,14 @@ public static partial class Utils
         AstNode reportNode, Func<TypeName, TypeDesc?> resolveArgument)
     {
         var name = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(node.Name));
-        var definitionName = $"{name}`{node.GenericArguments.Count}";
-        var definition = FindGenericTypeDefinition(module, lookupNode, node.Namespace, definitionName);
+        var definition = FindGenericTypeWithDefaults(module, lookupNode, node, name);
 
         if (definition is null)
         {
             return null;
         }
 
-        var arguments = ImmutableArray.CreateBuilder<TypeDesc>(node.GenericArguments.Count);
+        var arguments = ImmutableArray.CreateBuilder<TypeDesc>(definition.GenericParams.Length);
 
         foreach (var argument in node.GenericArguments)
         {
@@ -342,6 +341,21 @@ public static partial class Utils
             }
 
             arguments.Add(resolved);
+        }
+
+        // A type parameter the call leaves out takes its default, which may name an earlier parameter. The earlier
+        // parameters are already resolved, so the default is resolved with them in place.
+        for (var index = arguments.Count; index < definition.GenericParams.Length; index++)
+        {
+            var defaultType = DefaultTypeArgument(definition, index, arguments, module, lookupNode, reportNode);
+            if (defaultType is null)
+            {
+                reportNode.AddError($"Generic type '{node.QualifiedName}' needs {definition.GenericParams.Length} " +
+                                    $"type argument(s); '{definition.GenericParams[index].Name}' has no default");
+                return null;
+            }
+
+            arguments.Add(defaultType);
         }
 
         var resolvedArguments = arguments.ToImmutable();
@@ -356,6 +370,90 @@ public static partial class Utils
             node.AddError($"Generic type '{node.QualifiedName}' cannot be instantiated: {ex.Message}");
             return null;
         }
+    }
+
+    // The definition with the written name whose arity is the number of type arguments given, or the number of arguments
+    // plus the defaults that fill the rest. A definition with fewer parameters than arguments does not match.
+    private static TypeDef? FindGenericTypeWithDefaults(ModuleDef module, AstNode lookupNode, GenericTypeName node,
+        string name)
+    {
+        var given = node.GenericArguments.Count;
+        var matches = new List<TypeDef>();
+
+        for (var arity = given; arity <= 16; arity++)
+        {
+            var definition = FindGenericTypeDefinition(module, lookupNode, node.Namespace, $"{name}`{arity}");
+            if (definition is null || definition.GenericParams.Length != arity)
+            {
+                continue;
+            }
+
+            // Only the parameters after the given ones may be left out, and each of them needs a default.
+            var missing = Enumerable.Range(given, arity - given);
+            if (missing.All(index => DefaultTypeAttribute(definition, index) is not null))
+            {
+                matches.Add(definition);
+            }
+        }
+
+        // Without a match the written arguments name the definition exactly, as before, so the caller reports a missing
+        // definition or a missing required argument in the usual way.
+        if (matches.Count == 0)
+        {
+            return FindGenericTypeDefinition(module, lookupNode, node.Namespace, $"{name}`{given}");
+        }
+
+        // Two arities that both fit the written arguments make the written type ambiguous.
+        if (matches.Count > 1)
+        {
+            node.AddError($"Generic type '{node.QualifiedName}' matches more than one definition; write all type arguments");
+            return null;
+        }
+
+        return matches[0];
+    }
+
+    // The TypeParameterDefaultAttribute of a type parameter, or null when it has none.
+    private static string? DefaultTypeAttribute(TypeDef definition, int index)
+    {
+        var parameter = definition.GenericParams[index].Name;
+
+        return definition.GetCustomAttribs()
+            .Where(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "TypeParameterDefaultAttribute" }
+                        && a.Args is [string name, string]
+                        && name == parameter)
+            .Select(a => (string)a.Args[1])
+            .FirstOrDefault();
+    }
+
+    // Resolves the default of a missing type parameter from the text in its attribute. A default that names an earlier
+    // parameter takes that parameter's argument.
+    private static TypeDesc? DefaultTypeArgument(TypeDef definition, int index, IReadOnlyList<TypeDesc> arguments,
+        ModuleDef module, AstNode lookupNode, AstNode reportNode)
+    {
+        var text = DefaultTypeAttribute(definition, index);
+        if (text is null)
+        {
+            return null;
+        }
+
+        // A default that names an earlier type parameter takes that parameter's argument. Other defaults are a type
+        // in their own right and are resolved from their text.
+        for (var earlier = 0; earlier < index; earlier++)
+        {
+            if (definition.GenericParams[earlier].Name == text)
+            {
+                return arguments[earlier];
+            }
+        }
+
+        // Only a plain name such as `string` is supported as a default for now; the metadata carries the name as text.
+        if (Primities.TryGetValue(text, out var primitive))
+        {
+            return primitive;
+        }
+
+        return module.FindType(definition.Namespace, text) ?? module.FindType(RootNamespace, text);
     }
 
     private static TypeDef? FindGenericTypeDefinition(ModuleDef module, AstNode lookupNode, string @namespace,
@@ -1609,6 +1707,32 @@ public static partial class Utils
             {
                 simple.Name += "Attribute";
             }
+        }
+    }
+
+    // Writes each default type of a generic declaration as a TypeParameterDefaultAttribute, so a consumer in another
+    // assembly can fill the missing type arguments. A parameter without a default has no attribute.
+    public static void EmitTypeParameterDefaults(ClassDeclaration declaration, ModuleEntity entity,
+        ModuleDef module)
+    {
+        var defaults = declaration.TypeParameterDefaults;
+        if (defaults.All(type => type is null))
+        {
+            return;
+        }
+
+        var imported = module.Resolver.Import(typeof(Socordia.Core.CompilerService.TypeParameterDefaultAttribute));
+        var constructor = imported.FindMethod(".ctor", new MethodSig(PrimType.Void, [PrimType.String, PrimType.String]));
+
+        for (var index = 0; index < defaults.Count; index++)
+        {
+            if (defaults[index] is not { } defaultType)
+            {
+                continue;
+            }
+
+            entity.GetCustomAttribs(false).Add(new CustomAttrib(constructor,
+                [declaration.TypeParameters[index], defaultType.ToString()]));
         }
     }
 

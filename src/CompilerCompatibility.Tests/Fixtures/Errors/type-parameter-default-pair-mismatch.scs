@@ -1,0 +1,8 @@
+class Pair<T, U = T>
+{
+}
+
+func main() {
+    let pair: Pair<i32, string> = Pair<i32>::new();
+    print("ok");
+}

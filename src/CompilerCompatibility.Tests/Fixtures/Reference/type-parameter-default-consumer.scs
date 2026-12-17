@@ -1,0 +1,4 @@
+func main() {
+    let short: Cache<i32> = Cache<i32>::new();
+    print("ok");
+}
