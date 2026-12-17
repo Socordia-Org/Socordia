@@ -19,6 +19,10 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     // for its effect, as in a statement, rather than being rejected as a returned value.
     public bool IsExpressionBody { get; init; }
 
+    // The names a lambda of this function reads. A `let` with one of these names is stored in a shared box, so the
+    // lambda and the function see the same variable.
+    public IReadOnlySet<string> CapturedNames { get; init; } = new HashSet<string>();
+
     public static readonly CompositeListener<BodyCompilation, AstNode> Listener =
         CompositeListener<BodyCompilation, AstNode>.Build()
             .With(new VariableDeclarationListener())

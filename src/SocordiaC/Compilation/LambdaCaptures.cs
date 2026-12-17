@@ -33,6 +33,37 @@ public static class LambdaCaptures
         return captured;
     }
 
+    // Every name a lambda inside the given body reads, except its own parameters. A `let` with one of these names is
+    // shared with the lambda, so it is stored in a box.
+    public static IReadOnlySet<string> NamesReadByLambdas(AstNode body)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var lambdas = new List<LambdaExpression>();
+        CollectLambdas(body, lambdas);
+        foreach (var lambda in lambdas)
+        {
+            var found = new List<string>();
+            CollectIdentifiers(lambda.Body, found);
+            var parameters = lambda.Parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.Ordinal);
+            names.UnionWith(found.Where(name => !parameters.Contains(name)));
+        }
+
+        return names;
+    }
+
+    private static void CollectLambdas(AstNode node, List<LambdaExpression> lambdas)
+    {
+        if (node is LambdaExpression lambda)
+        {
+            lambdas.Add(lambda);
+        }
+
+        foreach (var child in node.Children)
+        {
+            CollectLambdas(child, lambdas);
+        }
+    }
+
     private static void CollectIdentifiers(AstNode node, List<string> names)
     {
         if (node is Identifier identifier)

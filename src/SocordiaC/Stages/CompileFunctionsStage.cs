@@ -76,7 +76,8 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             {
                 SourceName = sourceName,
                 SourceText = sourceText,
-                IsExpressionBody = node.IsExpressionBody
+                IsExpressionBody = node.IsExpressionBody,
+                CapturedNames = LambdaCaptures.NamesReadByLambdas(node.Body)
             };
 
             if (def.IsConstructor)
