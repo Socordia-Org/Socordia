@@ -1,0 +1,21 @@
+public delegate Transform(value: i32) -> i32;
+public delegate Notify(message: string);
+
+func double(value: i32) -> i32 {
+    return value * 2;
+}
+
+func show(message: string) {
+    print(message);
+}
+
+func transformed(t: Transform, value: i32) -> i32 {
+    return t(value);
+}
+
+func main() {
+    let t: Transform = double;
+    let n: Notify = show;
+    n("hallo");
+    print(transformed(t, 21));
+}

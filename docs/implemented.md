@@ -1391,6 +1391,15 @@ Abonnieren und Abmelden über `+=` und `-=` (auch als `Typ::Event`), `raise` zum
 - Belege: `EventTests` (Metadaten, Reihenfolge, Abmeldung, Aufruf ohne Abonnenten, C# abonniert Socordia und umgekehrt,
   Nebenläufigkeit, statische importierte Events) und die Fehlerfixtures `event-*.scs` für Nicht-Delegate,
   falschen Handler, Auslösen von außen und direkte Zuweisung.
+## 12.12a – Eigene Delegate-Typen (aus ROADMAP.md)
+
+`delegate Name(parameter) -> typ;` deklariert einen Delegate-Typ mit `Invoke`, abgeleitet von `System.MulticastDelegate`.
+Eine Variable dieses Typs nimmt eine Funktion mit passender Signatur auf und wird wie eine Funktion aufgerufen. Der Aufruf
+prüft Argumentanzahl und -typen gegen `Invoke`. Die Deklaration kann mit `public` stehen, mit oder ohne Rückgabetyp.
+
+- Der Parser-Stub `DelegateDeclarationParser` ist ersetzt; `delegate` bleibt Schlüsselwort.
+- Belege: `DelegateTypeTests` (Signatur, Aufruf über Variable, Funktion als Argument, falsche Anzahl und falscher Typ,
+  falsche Funktionssignatur) und das Feature-Fixture `delegate-modifiers.scs` für `public` mit und ohne Rückgabe.
 ## Benannte Argumente in Aufrufen (aus ROADMAP.md)
 
 Umgesetzt nach Proposal named-arguments.md: `name: expression` in einem Aufruf bindet das Argument an den Parameter gleichen

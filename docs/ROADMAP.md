@@ -811,31 +811,6 @@ Unterschied zu `T?` sowie gemischte Zugriffe wie `(found_user?)!.Name`. Für `!.
 nachweisen, dass der Empfänger genau einmal und die Aufrufargumente bei `none` gar nicht ausgewertet
 werden. Das LSP bietet nach `!.` dieselben Member wie nach `.` am nicht-nullbaren Empfängertyp an.
 
-### 12.12a – Eigene Delegate-Typen (geplant)
-
-Ziel: Eigene Delegate-Typen deklarieren, die Lambdas und Methodengruppen aufnehmen können. Das ist Voraussetzung
-für 12.13, weil eine Lambda immer an einen Delegate-Typ gebunden wird. Der Parser-Stub `DelegateDeclarationParser`
-wirft derzeit `NotImplementedException`.
-
-```sc
-public delegate Transform(value: i32) -> i32;
-public delegate Notify(message: string);
-```
-
-Die Syntax entspricht der Event-Deklaration aus 12.17 (umgesetzt, siehe implemented.md). Ein Delegate ist ein Typ ohne Rumpf; ein
-Aufruf erfolgt über die Delegate-Variable wie bei einer Funktion.
-
-- **Schritt 1 – Parsen:** `DelegateDeclarationParser` liest Name, Typparameter und Signatur. Der Stub wird ersetzt,
-  `delegate` bleibt Schlüsselwort. Abnahme: Parser-Test für Rückgabetyp mit `->`, ohne Rückgabe und mit Modifikator
-  `public`.
-- **Schritt 2 – Typ erzeugen:** Im Compiler entsteht ein Delegate-Typ mit `Invoke`-Methode und den Signaturtypen,
-  abgeleitet von `System.MulticastDelegate`. Der Typ erscheint in Metadaten als normale Klasse. Abnahme: Ein
-  Fixture deklariert `delegate` und ruft es über eine Variable auf; eine C#-Bibliothek kann den Typ nutzen.
-- **Schritt 3 – Aufruf und Zuweisung:** Eine Variable vom Delegate-Typ lässt sich mit `=` belegen (zunächst über
-  Funktionsnamen) und aufrufen. Der Aufruf prüft die Argumente gegen die Signatur. Abnahme: Negativfixture für falsche
-  Argumentanzahl und falschen Typ.
-- **Nicht Teil dieser Phase:** Generische Delegates (`delegate Map<T>(…)`) und Varianz (12.x Varianz).
-
 ### 12.13 – Lambdas und Closures (geplant)
 
 Ziel: Anonyme Funktionen als Ausdruck, die an einen Delegate-Typ wie `Func<T>` oder `Action` gebunden werden.
