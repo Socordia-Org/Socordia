@@ -1207,14 +1207,14 @@ Ziel: Breakpoints, Stepping und Locals auf der kompilierten .NET-Assembly.
 
 Abhängigkeit: PDB-Qualität aus Phase 19/20; `DebugLocations.cs` existiert.
 
-## Phase 33 – LSP-Ergänzungen (teilweise umgesetzt)
+## Phase 33 – LSP-Ergänzungen (umgesetzt)
 
 Umgesetzt sind Doku-Kommentar-Vervollständigung, Cross-Assembly-Rename, „Go to Base“ über Basisklassen, Interfaces
 und Mixins, die Code-Fixes für SOC010 und SOC024 sowie `CompileDesignTime`/`MscCommandLineArgs`; die Belege stehen in
 [implemented.md](./implemented.md) unter „Phase 33“. Offen bleibt:
 
-- Formatter/Refactorings aus dem LSP mit Phase 24 teilen (eine Implementierung für CLI und Editor), sobald die
-  `scc`-CLI aus Phase 24 existiert.
+- Formatter ist geteilt (`Socordia.Formatting`, genutzt von LSP und `scc format`). Refactorings wie Rename bleiben
+  LSP-spezifisch, bis eine Workspace-Abstraktion für die CLI existiert; das ist eine eigene Aufgabe.
 - Code-Fixes für die Analyzer aus Phase 26, sobald diese implementiert sind.
 
 Abhängigkeit: Phase 24 (geteilte Formatierung), Phase 25/26 (Analyzer).

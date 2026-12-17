@@ -1319,8 +1319,13 @@ Abhängigkeit: keine.
   `CompilerCompatibility.Tests.DesignTimeBuildTests.CompileDesignTime_ReturnsCompilerArgumentsWithoutCompiling`
   (Restore, `dotnet msbuild -t:CompileDesignTime`, Prüfung der Argumente und dass keine Ausgabe erzeugt wird).
 - **Offene Grenzen:** Das Teilen von Formatter/Refactorings mit der `scc`-CLI wartet auf Phase 24; Code-Fixes für die
-  geplanten Phase-26-Analyzer können erst mit diesen entstehen. Die Diagnosen SOC004, SOC011, SOC012, SOC013 und
-  SOC015 haben weiterhin keinen Code-Fix.
+- **Geteilter Formatter:** Der Formatter liegt in `Socordia.Formatting` und wird vom LSP (`DocumentFormattingHandler`)
+  und von `scc format` genutzt. `scc format` schreibt nur geänderte Dateien, `--check` nennt sie ohne zu schreiben,
+  und Dateien mit Syntaxfehlern werden nicht überschrieben. Tests: `CompilerCompatibility.Tests.FormatCommandTests` sowie
+  die Formatter-Tests in `LSP.Tests.DocumentFormattingTests`.
+- **Offene Grenzen:** Code-Fixes für die geplanten Phase-26-Analyzer können erst mit diesen entstehen. Die Diagnosen
+  SOC004, SOC011, SOC012, SOC013 und SOC015 haben weiterhin keinen Code-Fix. Das Teilen von Refactorings wie Rename mit
+  der CLI braucht eine Workspace-Abstraktion und ist eine eigene Aufgabe.
 
 ## SOC030 – Doppelte Member (Teil von Phase 33)
 
