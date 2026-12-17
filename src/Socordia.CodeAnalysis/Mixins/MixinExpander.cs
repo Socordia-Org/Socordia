@@ -404,7 +404,7 @@ public sealed class MixinExpander(List<Message> messages)
         var template = mixin.Template;
         var arguments = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        if (reference.TypeArguments.Count != template.TypeParameters.Count)
+        if (reference.TypeArguments.Count > template.TypeParameters.Count)
         {
             messages.Add(Message.Error(
                 $"Mixin '{reference.Name}' expects {template.TypeParameters.Count} type argument(s), " +
@@ -412,10 +412,27 @@ public sealed class MixinExpander(List<Message> messages)
             return null;
         }
 
-        for (var index = 0; index < template.TypeParameters.Count; index++)
+        for (var index = 0; index < reference.TypeArguments.Count; index++)
         {
             var argument = reference.TypeArguments[index];
             arguments[template.TypeParameters[index]] = SourceOf(argument, documentText) ?? argument.ToString();
+        }
+
+        // A type parameter the reference leaves out takes its default. One without a default is an error at the mixin.
+        for (var index = reference.TypeArguments.Count; index < template.TypeParameters.Count; index++)
+        {
+            var name = template.TypeParameters[index];
+            var defaults = template.TypeParameterDefaults;
+            var defaultText = defaults is not null && index < defaults.Count ? defaults[index] : null;
+            if (defaultText is null)
+            {
+                messages.Add(Message.Error(
+                    $"Mixin '{reference.Name}' needs {template.TypeParameters.Count} type argument(s); " +
+                    $"'{name}' has no default."));
+                return null;
+            }
+
+            arguments[name] = defaultText;
         }
 
         for (var index = 0; index < template.Parameters.Count; index++)

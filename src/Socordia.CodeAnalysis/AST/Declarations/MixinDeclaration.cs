@@ -7,7 +7,8 @@ namespace Socordia.CodeAnalysis.AST.Declarations;
 public class MixinDeclaration : Declaration
 {
     public MixinDeclaration(Signature signature, List<string> targetKinds, List<TypeName> requirements,
-        List<TypeName> implementations, List<AstNode> members, List<string>? typeParameters = null)
+        List<TypeName> implementations, List<AstNode> members, List<string>? typeParameters = null,
+        List<TypeName?>? typeParameterDefaults = null)
     {
         Children.Add(signature);
         Children.Add(members);
@@ -15,6 +16,7 @@ public class MixinDeclaration : Declaration
         Properties.Set(nameof(Requirements), requirements);
         Properties.Set(nameof(Implementations), implementations);
         Properties.Set(nameof(TypeParameters), typeParameters ?? []);
+        Properties.Set(nameof(TypeParameterDefaults), typeParameterDefaults ?? []);
     }
 
     public Signature Signature => (Signature)Children[0];
@@ -23,6 +25,10 @@ public class MixinDeclaration : Declaration
 
     // The type parameters of `mixin Foo<T>`, in declaration order.
     public List<string> TypeParameters => Properties.GetOrThrow<List<string>>(nameof(TypeParameters));
+
+    // The default type of each type parameter, aligned with TypeParameters; null where none is written.
+    public List<TypeName?> TypeParameterDefaults =>
+        Properties.GetOrDefault<List<TypeName?>>(nameof(TypeParameterDefaults)) ?? [];
 
     // The kinds of type the mixin fits, such as `class` or `struct`. Empty when it fits every kind.
     public List<string> TargetKinds => Properties.GetOrThrow<List<string>>(nameof(TargetKinds));

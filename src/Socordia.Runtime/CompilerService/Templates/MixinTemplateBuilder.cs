@@ -8,6 +8,7 @@ namespace Socordia.Core.CompilerService.Templates;
 public sealed class MixinTemplateBuilder
 {
     private readonly List<string> _typeParameters = [];
+    private readonly Dictionary<string, string> _typeParameterDefaults = new(StringComparer.Ordinal);
     private readonly List<MixinParameter> _parameters = [];
     private readonly List<string> _requirements = [];
     private readonly List<string> _implementations = [];
@@ -30,6 +31,11 @@ public sealed class MixinTemplateBuilder
     public void Kinds(int kinds) => _kinds = (MixinKinds)kinds;
 
     public void TypeParameter(string name) => _typeParameters.Add(name);
+
+    // The default of the type parameter declared last, written as the compiler writes it; it is kept in step with the
+    // list of type parameters.
+    public void TypeParameterDefault(string parameter, string type) =>
+        _typeParameterDefaults[parameter] = type;
 
     public void Parameter(string name, string type, string defaultValue) =>
         _parameters.Add(new MixinParameter(name, type,
@@ -93,7 +99,11 @@ public sealed class MixinTemplateBuilder
         FinishMember();
 
         return new MixinTemplate(_name, [.. _typeParameters], _kinds, [.. _parameters], [.. _requirements],
-            [.. _implementations], [.. _annotations], [.. _members], [.. _rules]);
+            [.. _implementations], [.. _annotations], [.. _members], [.. _rules])
+        {
+            TypeParameterDefaults = [.. _typeParameters.Select(name =>
+                _typeParameterDefaults.TryGetValue(name, out var type) ? type : null)]
+        };
     }
 
     private static string[] SplitTypes(string types) =>

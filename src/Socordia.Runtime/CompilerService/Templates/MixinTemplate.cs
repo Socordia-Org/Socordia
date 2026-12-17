@@ -20,6 +20,10 @@ public sealed class MixinTemplate(
 
     public string[] TypeParameters { get; } = typeParameters;
 
+    // The default of each type parameter, aligned with TypeParameters; null where none is written. A template written
+    // before defaults existed has none.
+    public string?[] TypeParameterDefaults { get; init; } = new string?[typeParameters.Length];
+
     // The kinds of type the `for` clause names, or Any.
     public MixinKinds Kinds { get; } = kinds;
 

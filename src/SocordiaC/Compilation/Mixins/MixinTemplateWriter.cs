@@ -97,6 +97,14 @@ public static class MixinTemplateWriter
         foreach (var typeParameter in model.TypeParameters)
             Text("TypeParameter", typeParameter);
 
+        // A default is written after the type parameters, named with its parameter, so a template without defaults is
+        // unchanged.
+        for (var index = 0; index < model.TypeParameters.Count; index++)
+        {
+            if (model.TypeParameterDefaults is { } defaults && index < defaults.Count && defaults[index] is { } text)
+                Call("TypeParameterDefault", ConstString.Create(model.TypeParameters[index]), ConstString.Create(text));
+        }
+
         foreach (var parameter in model.Parameters)
         {
             Call("Parameter", ConstString.Create(parameter.Name), ConstString.Create(parameter.Type),

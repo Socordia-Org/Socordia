@@ -12,4 +12,6 @@ public sealed record MixinTemplateModel(
     IReadOnlyList<string> Implementations,
     IReadOnlyList<string> Annotations,
     IReadOnlyList<MixinMemberTemplate> Members,
-    IReadOnlyList<MixinRuleTemplate> Rules);
+    IReadOnlyList<MixinRuleTemplate> Rules,
+    // The default of each type parameter, aligned with TypeParameters; null where none is written.
+    IReadOnlyList<string?>? TypeParameterDefaults = null);

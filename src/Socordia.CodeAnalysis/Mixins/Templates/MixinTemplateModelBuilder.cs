@@ -27,7 +27,8 @@ public static class MixinTemplateModelBuilder
             [.. MembersOf(mixin, documentText, names, typeParameters)],
             [.. MixinSourceText.RulesOf(SourceOf(mixin, documentText))
                 .Select(rule => new MixinRuleTemplate(rule.Side, rule.Types,
-                    MixinFragmenter.Fragmentize(rule.Code, names, inRule: true, typeParameters)))]);
+                    MixinFragmenter.Fragmentize(rule.Code, names, inRule: true, typeParameters)))],
+            [.. mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString())]);
     }
 
     private static IEnumerable<MixinMemberTemplate> MembersOf(MixinDeclaration mixin, string documentText,

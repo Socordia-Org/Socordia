@@ -1,0 +1,14 @@
+mixin Holds<T, U> for class {
+    public func label() -> U {
+        return "label";
+    }
+}
+
+public class Box includes Holds<i32>
+{
+}
+
+func main() {
+    let b: Box = Box::new();
+    print("x");
+}

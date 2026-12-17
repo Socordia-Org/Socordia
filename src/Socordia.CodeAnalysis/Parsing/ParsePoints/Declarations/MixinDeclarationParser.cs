@@ -11,7 +11,7 @@ public sealed class MixinDeclarationParser : IParsePoint
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
         var nameToken = iterator.Match(TokenType.Identifier);
-        var typeParameters = ClassDeclarationParser.ParseTypeParameters(parser);
+        var typeParameters = ClassDeclarationParser.ParseTypeParameters(parser, out var typeParameterDefaults);
         var parameters = new List<ParameterDeclaration>();
 
         if (iterator.ConsumeIfMatch(TokenType.OpenParen))
@@ -42,7 +42,7 @@ public sealed class MixinDeclarationParser : IParsePoint
             new SimpleTypeName("none"), parameters, []);
 
         var mixin = new MixinDeclaration(signature, targetKinds, requirements, implementations, members,
-            typeParameters);
+            typeParameters, typeParameterDefaults);
         mixin.Annotations.AddRange(annotations);
 
         return mixin;

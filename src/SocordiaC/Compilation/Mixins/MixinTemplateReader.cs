@@ -92,7 +92,8 @@ public static class MixinTemplateReader
             template.Annotations,
             [.. template.Members.Select(member => new MixinMemberTemplate(member.Kind.ToString(),
                 Fragments(member.Body)))],
-            [.. template.Rules.Select(rule => new MixinRuleTemplate(rule.Side, rule.Types, Fragments(rule.Code)))]);
+            [.. template.Rules.Select(rule => new MixinRuleTemplate(rule.Side, rule.Types, Fragments(rule.Code)))],
+            [.. template.TypeParameterDefaults]);
 
     private static IReadOnlyList<TemplateFragment> Fragments(IEnumerable<Fragment> fragments) =>
         [.. fragments.Select(FragmentOf)];
