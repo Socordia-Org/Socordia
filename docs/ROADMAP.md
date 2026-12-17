@@ -1235,31 +1235,6 @@ Ziel: Verkettung von Aufrufen von links nach rechts, damit verschachtelte Aufruf
 
 Abhängigkeit: Phase 12 (Funktionsreferenzen und Generika), sonst keine.
 
-## Phase 38 – Versiegelte Klassen (sealed) mit Assembly-Erbung (umgesetzt)
-
-Sprachstufe: 2 (neues Modifizierer sealed; die Erbungsprüfung ist neu).
-
-Ziel: Eine Klasse lässt sich innerhalb ihrer Assembly erben, von außen aber nur verwenden. Das entspricht C#: internal
-ist innerhalb der Assembly sichtbar, sealed verbietet das Erben. Die Kombination aus beiden ist in C# nicht als
-eigenes Schlüsselwort vorgesehen; Socordia übernimmt die Regel über die vorhandenen Modifizierer.
-
-Ausgangslage: internal setzt heute TypeAttributes.NotPublic (Utils.GetTypeModifiers), Abstract setzt
-TypeAttributes.Abstract. Erbung wird nicht nach Sichtbarkeit geprüft, und sealed existiert nicht.
-
-Schritte:
-
-1. [x] Modifizierer sealed in Modifier und TokenType aufnehmen; sealed setzt TypeAttributes.Sealed.
-2. [x] Erbungsprüfung (sealed-Basis; innerhalb derselben Assembly erlaubt): Eine Klasse, die als sealed oder außerhalb der Assembly nicht erbbar deklariert ist, darf nicht als Basis
-   verwendet werden. Der Fehler nennt die Basisklasse und die Assembly. Erbung innerhalb derselben Assembly bleibt erlaubt.
-3. [x] Regel für internal bestätigen: Eine internal-Klasse einer referenzierten Assembly ist nicht erbbar; eine public-Klasse ist erbbar. Geprüft mit `SealedClassTests`.
-4. [x] Abstract sealed ausschließen, weil eine Klasse dann weder erweitert noch instanziiert werden kann. Die Kombination
-   wird als Fehler gemeldet, außer sie ist eine statische Klasse (static setzt bereits Sealed | Abstract).
-5. [x] LSP: Vervollständigung von sealed als Modifizierer (Deklarationsebene), und Diagnose SOC029 am Klassennamen, wenn ein versiegelter Typ als Basis steht (`SealedBaseTests`, `SealedKeywordCompletionTests`).
-6. [x] Tests (`SealedClassTests`): Erbung in derselben Assembly kompiliert; Erbung von einer versiegelten Klasse ist ein Fehler; Erbung über Assembly-Grenzen; Abstract sealed ist ein Fehler außer bei static. Offen: eine öffentliche
-   Klasse mit internal-Konstruktor ist von außen nicht erbbar; Abstract sealed ist ein Fehler außer bei static.
-
-Abhängigkeit: keine harte. Phase 37 (Sprachstufen) regelt, ab welcher Stufe sealed verfügbar ist.
-
 ## Bekannte Fehler (Compiler)
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).
