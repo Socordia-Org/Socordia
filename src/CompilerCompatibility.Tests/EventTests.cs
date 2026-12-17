@@ -82,6 +82,46 @@ public class EventTests
         Assert.Null(exception);
     }
 
+    // An event must have a delegate type, since handlers are subscribed as delegates.
+    [Fact]
+    public void Event_WithoutDelegateType_IsRejected()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "event-non-delegate.scs")));
+
+        Assert.Contains("must have a delegate type", ex.Message);
+    }
+
+    // `raise` is for the type that declares the event, so a call from outside is rejected.
+    [Fact]
+    public void Raise_OutsideTheDeclaringType_IsRejected()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "event-raise-outside.scs")));
+
+        Assert.Contains("'raise' needs the call of an event", ex.Message);
+    }
+
+    // An event is not a field: it cannot be assigned from outside, only subscribed to with `+=` and `-=`.
+    [Fact]
+    public void Event_AssignedDirectly_IsRejected()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "event-assign-outside.scs")));
+
+        Assert.Contains("has no field or property 'Changed'", ex.Message);
+    }
+
+    // A handler that does not match the event's delegate cannot be subscribed.
+    [Fact]
+    public void Subscribe_WithMismatchedHandler_IsRejected()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "event-bad-handler.scs")));
+
+        Assert.Contains("does not match delegate 'ChangeHandler'", ex.Message);
+    }
+
     private static void Notify(Type globals, object instance, int value) =>
         globals.GetMethod("notify", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, [instance, value]);

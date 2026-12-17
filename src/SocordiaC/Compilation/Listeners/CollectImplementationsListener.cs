@@ -127,6 +127,13 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     private static void CreateEvent(TypeDef target, EventDeclaration declaration, Cilica.Compilation compilation)
     {
         var handlerType = Utils.GetTypeFromNode(declaration.HandlerType, target);
+
+        // An event is subscribed to with delegates, so its type must be one. A delegate has an Invoke method.
+        if (handlerType is not TypeDefOrSpec || handlerType.FindMethod("Invoke") is null)
+        {
+            declaration.AddError($"Event '{declaration.Name}' must have a delegate type, not '{handlerType.Name}'");
+            return;
+        }
         var self = ReceiverOf(target);
         var attributes = System.Reflection.MethodAttributes.Public
                          | System.Reflection.MethodAttributes.HideBySig

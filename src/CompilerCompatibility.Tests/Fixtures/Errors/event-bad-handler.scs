@@ -1,0 +1,17 @@
+public delegate ChangeHandler(value: i32) -> none;
+
+public class Counter
+{
+    event Changed: ChangeHandler;
+}
+
+func wrong(value: string)
+{
+}
+
+func subscribe(counter: Counter)
+{
+    counter.Changed += wrong;
+}
+
+func main() { }

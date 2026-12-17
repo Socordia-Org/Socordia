@@ -293,6 +293,12 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         var accessor = prefix == "add_" ? evt.Adder : evt.Remover;
         var handler = Utils.CreateValue(handlerNode, context, expected: evt.Type);
 
+        // A handler that does not resolve to a value was already reported, so no call is emitted for it.
+        if (handlerNode.HasErrors)
+        {
+            return;
+        }
+
         context.Builder.CreateCall(accessor, instance, Utils.ConvertTo(handler, evt.Type, context));
     }
 

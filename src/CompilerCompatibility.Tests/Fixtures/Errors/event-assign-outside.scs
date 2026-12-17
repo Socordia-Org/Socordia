@@ -1,0 +1,13 @@
+public delegate ChangeHandler(value: i32) -> none;
+
+public class Counter
+{
+    event Changed: ChangeHandler;
+}
+
+func replace(counter: Counter, handler: ChangeHandler)
+{
+    counter.Changed = handler;
+}
+
+func main() { }

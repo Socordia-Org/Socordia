@@ -1,0 +1,6 @@
+public class Box
+{
+    event Changed: i32;
+}
+
+func main() { }
