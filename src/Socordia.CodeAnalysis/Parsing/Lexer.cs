@@ -243,7 +243,7 @@ public sealed class Lexer : BaseLexer
         var oldpos = _position;
         var oldcolumn = _column;
 
-        while (char.IsDigit(Current()))
+        while (IsDigitOrSeparator())
         {
             _position++;
             _column++;
@@ -254,7 +254,7 @@ public sealed class Lexer : BaseLexer
             Advance();
             _column++;
 
-            while (char.IsDigit(Current()))
+            while (IsDigitOrSeparator())
             {
                 Advance();
                 _column++;
@@ -263,6 +263,12 @@ public sealed class Lexer : BaseLexer
 
         return new Token(TokenType.Number, _document.Text.Substring(oldpos, _position - oldpos), oldpos,
             _position, _line, oldcolumn);
+    }
+
+    // An underscore is a digit separator only between two digits, so `1_000` is one number and `1_` is not.
+    private bool IsDigitOrSeparator()
+    {
+        return char.IsDigit(Current()) || (Current() == '_' && char.IsDigit(Peek(1)));
     }
 
     private Token LexDoubleQuoteString()
@@ -280,6 +286,13 @@ public sealed class Lexer : BaseLexer
                 return new Token(TokenType.StringLiteral,
                     _document.Text.Substring(oldpos, _position - oldpos - 1), oldpos - 1, _position, _line,
                     oldColumn);
+            }
+
+            // A backslash escapes the next character, so `\"` does not end the literal.
+            if (Current() == '\\' && Peek(1) != '\0' && Peek(1) != '\n' && Peek(1) != '\r')
+            {
+                Advance();
+                _column++;
             }
 
             Advance();
