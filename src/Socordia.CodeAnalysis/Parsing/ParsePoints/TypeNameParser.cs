@@ -173,42 +173,6 @@ public sealed class TypeNameParser
         return true;
     }
 
-/*
-    private static LNode ParseFunctionOrTupleType(TokenIterator iterator, Parser parser, Token typeToken)
-    {
-        LNode typeNode;
-        iterator.Match(TokenType.OpenParen);
-
-        var parameters = new List<AstNode>();
-        while (parser.Iterator.Current.Type != TokenType.CloseParen)
-        {
-            parameters.Add(Parse(iterator, parser));
-
-            if (parser.Iterator.Current.Type != TokenType.CloseParen)
-            {
-                parser.Iterator.Match(TokenType.Comma);
-            }
-        }
-
-        parser.Iterator.Match(TokenType.CloseParen);
-
-        if (iterator.Current.Type == TokenType.Arrow)
-        {
-            iterator.NextToken();
-
-            var returnType = Parse(iterator, parser);
-
-            typeNode = SyntaxTree.Factory.Call(CodeSymbols.Fn,
-                    LNode.List(returnType, LNode.Missing, LNode.Call(CodeSymbols.AltList, parameters)));
-        }
-        else
-        {
-            typeNode = SyntaxTree.Factory.Tuple(parameters);
-        }
-
-        return typeNode;
-    }
-*/
     public static List<TypeName> ParseGenericArguments(Parser parser)
     {
         var iterator = parser.Iterator;

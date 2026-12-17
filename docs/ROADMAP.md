@@ -1275,11 +1275,11 @@ Schritte:
 1. [x] Baseline: Vollständiger Testlauf von `CompilerCompatibility.Tests`, 625/625 grün (Commit `a0091e71`).
 2. [x] Symbole: Im lebenden Code keine Loyc-`Symbol`/`GSymbol`-Verwendung mehr.
 3. [x] `LNode` durch eigene AST-Knoten ersetzen: `SyntaxTree` gibt bereits eigene Knoten zurück.
-4. [ ] Makro- und Match-Logik prüfen: Ihre Loyc-Stellen (`MacroBlockDeclaration`, `MacroBlockStatement`, `MatchRule`, `MatchExpression`, `MacroDeclaration`) stehen auskommentiert und sind totes Code.
+4. [x] Makro- und Match-Logik: Die auskommentierten Dateien (`MacroBlockDeclaration`, `MacroBlockStatement`, `MatchRule`, `MatchExpression`, `MacroDeclaration`) sind entfernt. Ihre Loyc-Stellen (`MacroBlockDeclaration`, `MacroBlockStatement`, `MatchRule`, `MatchExpression`, `MacroDeclaration`) stehen auskommentiert und sind totes Code.
    Ob diese Dateien als Ganzes entfallen sollen, ist offen.
-5. [ ] Hilfsdateien bereinigen: auskommentierte Loyc-Blöcke und ungenutzte Dateien wie `LNodeExtensions.cs` entfernen, sofern vorhanden.
+5. [x] Hilfsdateien bereinigt: auskommentierte Loyc-Blöcke und die Dateien, die nur daraus bestanden, sind entfernt. auskommentierte Loyc-Blöcke und ungenutzte Dateien wie `LNodeExtensions.cs` entfernen, sofern vorhanden.
 6. [x] Paket entfernt: `Loyc.Syntax` ist in keiner csproj und keinem Props-File mehr referenziert.
-7. [ ] Abschluss: Auskommentierte Loyc-Blöcke entfernen und die Suite gegen die Baseline (625/625) vergleichen.
+7. [x] Abschluss: Die Suite läuft gegen die Baseline weiterhin mit 625/625 grün.
 
 Offene Entscheidungen:
 
