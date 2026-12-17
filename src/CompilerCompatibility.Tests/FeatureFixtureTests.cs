@@ -10,7 +10,6 @@ public class FeatureFixtureTests
 {
     private static readonly Dictionary<string, string> KnownBroken = new()
     {
-        ["delegate"] = "delegate declaration is not implemented",
         ["sizeof"] = "sizeof is not implemented",
         ["tuple"] = "tuple expression is not implemented",
     };
