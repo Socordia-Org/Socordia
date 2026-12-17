@@ -1,6 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
 
@@ -120,6 +121,21 @@ public class SourceLocationTests : ParserTestBase
             .ToList();
 
         CollectionAssert.AreEqual(new[] { "something : i32", "hello : bool = true" }, texts);
+    }
+
+    // The text of a call argument is what the caller wrote: a named argument's text starts after its `name:`.
+    [TestMethod]
+    public void CallArgumentsKeepTheTextTheCallerWrote()
+    {
+        const string source = "func test() { report(invoice_total, order.Total + 1, value: total > limit); }";
+        var unit = CompilationUnit.FromText(source);
+
+        var call = Nodes(unit.Declarations.Children[0]).OfType<CallExpression>().Single();
+        var arguments = call.Arguments.ToList();
+
+        Assert.AreEqual("invoice_total", arguments[0].SourceText);
+        Assert.AreEqual("order.Total + 1", arguments[1].SourceText);
+        Assert.AreEqual("total > limit", ((NamedArgument)arguments[2]).Value.SourceText);
     }
 
     private static string? TextOf(AstNode node, string source) =>

@@ -61,18 +61,25 @@ public sealed class IdentifierParser : IParsePoint
     {
         var iterator = parser.Iterator;
         var arguments = new List<AstNode>();
-
         while (!iterator.IsMatch(TokenType.CloseParen) && iterator.Current.Type != TokenType.EOF)
         {
             if (iterator.IsMatch(TokenType.Identifier) && iterator.Peek(1).Type == TokenType.Colon)
             {
                 var name = iterator.NextToken().Text;
                 iterator.NextToken();
-                arguments.Add(new NamedArgument(name, Expression.Parse(parser)));
+
+                // The value is what the caller wrote for the parameter, so its text starts after `name:`.
+                var valueStart = iterator.Current;
+                var named = new NamedArgument(name, Expression.Parse(parser));
+                RecordSourceText(parser, named.Value, valueStart);
+                arguments.Add(named);
             }
             else
             {
-                arguments.Add(Expression.Parse(parser));
+                var startToken = iterator.Current;
+                var argument = Expression.Parse(parser);
+                RecordSourceText(parser, argument, startToken);
+                arguments.Add(argument);
             }
 
             if (!iterator.ConsumeIfMatch(TokenType.Comma))
@@ -81,6 +88,18 @@ public sealed class IdentifierParser : IParsePoint
 
         iterator.Match(TokenType.CloseParen);
         return arguments;
+    }
+
+    // The argument as it is written in the document, from its first token to the last one parsed.
+    private static void RecordSourceText(Parser parser, AstNode argument, Token startToken)
+    {
+        var end = parser.Iterator.Prev.End;
+        if (end <= startToken.Start || end > parser.Document.Text.Length)
+        {
+            return;
+        }
+
+        argument.SourceText = parser.Document.Text.Substring(startToken.Start, end - startToken.Start).ToString();
     }
 
     // `foo<T>(...)`, `obj.Method<T>(...)` and `Type::Method<T>(...)`: the type arguments are followed directly by
