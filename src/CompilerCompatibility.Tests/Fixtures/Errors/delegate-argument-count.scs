@@ -1,0 +1,11 @@
+public delegate Transform(value: i32) -> i32;
+
+func double(value: i32) -> i32 {
+    return value * 2;
+}
+
+func main() {
+    let t: Transform = double;
+    let r: i32 = t(1, 2);
+    print("${r}");
+}

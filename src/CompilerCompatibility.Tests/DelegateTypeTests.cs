@@ -33,6 +33,26 @@ public class DelegateTypeTests
         Assert.Equal(42, Call("assignedFunction"));
     }
 
+    // A call through a delegate variable is checked against Invoke, so a wrong count or wrong types are reported.
+    [Fact]
+    public void CallWithWrongArgumentCount_IsReported()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "delegate-argument-count.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+
+        Assert.Contains("The delegate takes 1 argument(s), but 2 were given", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CallWithWrongArgumentType_IsReported()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "delegate-argument-type.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+
+        Assert.Contains("The arguments do not match the parameter types of the delegate", ex.Message,
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FunctionPassedAsDelegateArgument_IsInvokedByTheCallee()
     {

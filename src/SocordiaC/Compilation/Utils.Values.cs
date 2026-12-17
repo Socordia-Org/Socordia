@@ -127,6 +127,20 @@ public partial class Utils
         }
 
         var args = arguments.Select(argument => CreateValue(argument, compilation)).ToArray();
+
+        // The delegate's Invoke takes its receiver first, so the call's arguments start after that one.
+        if (!AcceptsArgumentCount(invoke, args.Length, 1))
+        {
+            node.AddError($"The delegate takes {RequiredCount(invoke, 1)} argument(s), but {args.Length} were given");
+            return new Undef(PrimType.Void);
+        }
+
+        if (!AcceptsArguments(invoke, args, 1))
+        {
+            node.AddError("The arguments do not match the parameter types of the delegate");
+            return new Undef(PrimType.Void);
+        }
+
         var converted = ConvertArguments(invoke, args, 1, compilation);
 
         return compilation.Builder.CreateCall(invoke, [delegateValue, .. converted]);
