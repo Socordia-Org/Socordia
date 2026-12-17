@@ -882,52 +882,6 @@ Abhängigkeiten: `async`/`await` aus Phase 9, korrekte Ausgabe von `try`/`finall
 Freigabe und für die Erzeugerseite die Iterator-Syntax aus Phase 12. Asynchrone LINQ-Abfragen
 bleiben ein eigener Schritt.
 
-### 12.16 – Aufruferinformationen für Argumente (geplant)
-
-Sprachstufe: 2 (Attribute für Aufruferinformationen werden zur Compile-Zeit eingesetzt).
-
-Die folgenden Annotations füllen ausgelassene optionale `string`-Parameter am Aufrufort:
-
-```sc
-import System.Runtime.CompilerServices;
-
-func check(condition: bool, @CallerArgumentExpression("condition") expression: string = "")
-{
-    if (!condition) { print(expression); }
-}
-
-func report(value: i32, @CallerArgumentName("value") name: string = "")
-{
-    print(name);
-}
-
-check(total > limit);      // expression: "total > limit"
-report(invoice_total);    // name: "invoice_total"
-report(order.Total);      // name: "Total"
-report(invoice_total + 1); // kein einzelner Name: Standardwert ""
-```
-
-- **`@CallerArgumentExpression("condition")`** nutzt den .NET-Vertrag: Aus dem übergebenen
-  Argument wird der geschriebene Ausdruck übernommen, bei `check(condition: total > limit)`
-  also `total > limit` ohne Argumentlabel. Der eigentliche Ausdruck wird wie bisher genau
-  einmal ausgewertet. Die .NET-Annotation konsumieren und emittieren, damit C#- und Socordia-Aufrufe
-  in beide Richtungen funktionieren.
-- **`@CallerArgumentName("value")`** ist eine Socordia-Erweiterung. Sie liefert den geschriebenen
-  Namen eines einfachen Bezeichners oder des letzten Members eines direkten Feld-/Property-Zugriffs,
-  nicht den Parameternamen oder das Argumentlabel. Bei Aufrufen, Literalen und zusammengesetzten
-  Ausdrücken bleibt der deklarierte Standardwert. Den Vertrag als Socordia-Metadatum über
-  Assembly-Grenzen transportieren; C# füllt diesen Parameter nicht automatisch.
-- **Bindung und Diagnosen:** Die Annotation verweist auf einen anderen existierenden Parameter
-  derselben Signatur. Ungültige Namen, widersprüchliche Aufrufer-Annotations und nicht optionale
-  oder nicht als `string` deklarierte Empfänger an der Annotation melden. Erst nach der
-  Überladungswahl und Zuordnung benannter Argumente einsetzen. Ein explizit übergebener Text
-  hat Vorrang; wurde das referenzierte Argument ebenfalls ausgelassen, gilt der deklarierte
-  Standardwert.
-- **Abnahme:** Tests für Positions- und benannte Argumente, Ausdrücke mit Nebenwirkungen, explizite
-  Überschreibung und fehlenden Namen. C#-Interop für `@CallerArgumentExpression` und einen
-  Socordia-Bibliotheks-Roundtrip für `@CallerArgumentName` prüfen. Im LSP bei der Annotation
-  Parameternamen derselben Signatur vorschlagen.
-
 ## Phase 13 – Mixins (offene Erweiterungen)
 
 Sprachstufe: 2 für `requires` und die generierten Mitglieder aus Bibliotheken. Die offenen `where`-Constraints bei generischen Mixins sind experimentell.

@@ -6,6 +6,7 @@ using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.Compilation;
 using MethodBody = Cilica.IR.MethodBody;
@@ -260,6 +261,13 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             if (param.IsParams)
             {
                 paramDef.AddParamArrayAttribute(compilation);
+            }
+
+            // The marker is what a call reads to fill the omitted argument; see CollectFunctionsListener.
+            if (param.Annotations.FirstOrDefault(annotation => annotation.Is("CallerArgumentExpression"))
+                is { Children.Count: > 0 } callerAnnotation && callerAnnotation.Children[0] is LiteralNode { Value: string argumentName })
+            {
+                paramDef.AddCallerArgumentExpressionAttribute(argumentName, compilation);
             }
 
             parameters.Add(paramDef);

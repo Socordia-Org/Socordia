@@ -304,7 +304,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
     // argument named by the marker. An argument the call does pass keeps its own value, and a parameter whose named
     // argument is left out too keeps its declared default.
     private static Value[] FillCallerArguments(MethodDesc method, CallExpression node, Value[] args,
-        BodyCompilation context)
+        BodyCompilation context, int receiverCount = 0)
     {
         if (method is not MethodDef definition || definition.Params.IsDefaultOrEmpty)
         {
@@ -312,23 +312,30 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
         }
 
         var arguments = node.Arguments.ToList();
-        var filled = new Value[Math.Max(args.Length, definition.Params.Length)];
+        var parameterCount = definition.Params.Length - receiverCount;
+        var filled = new Value[Math.Max(args.Length, parameterCount)];
         Array.Copy(args, filled, args.Length);
 
-        for (var index = args.Length; index < definition.Params.Length; index++)
+        for (var index = args.Length; index < parameterCount; index++)
         {
-            var caller = definition.Params[index].GetCustomAttribs(false)
-                .FirstOrDefault(attrib => attrib.Type.Name == "CallerArgumentExpressionAttribute");
-            if (caller is null || caller.Args.Length == 0 || caller.Args[0] is not string argumentName)
-            {
-                continue;
-            }
+            var attribs = definition.Params[index + receiverCount].GetCustomAttribs(false);
 
             // The argument the marker names is found by its parameter, whether the call gave it by name or by position.
-            var text = SourceTextBoundTo(definition, argumentName, arguments);
-            if (text is not null)
+            if (CallerMarker(attribs, "CallerArgumentExpressionAttribute") is { } expressionOf)
             {
-                filled[index] = Utils.CreateLiteral(text);
+                var text = SourceTextBoundTo(definition, expressionOf, arguments, receiverCount);
+                if (text is not null)
+                {
+                    filled[index] = Utils.CreateLiteral(text);
+                }
+            }
+            else if (CallerMarker(attribs, "CallerArgumentNameAttribute") is { } nameOf)
+            {
+                var name = NameBoundTo(definition, nameOf, arguments, receiverCount);
+                if (name is not null)
+                {
+                    filled[index] = Utils.CreateLiteral(name);
+                }
             }
         }
 
@@ -336,10 +343,11 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
     }
 
     // The source text of the argument that the call binds to the parameter with that name, or null when the call leaves
-    // that parameter out.
-    private static string? SourceTextBoundTo(MethodDef definition, string parameterName, List<AstNode> arguments)
+    // that parameter out. The receiver is not in the call's arguments, so positions count from the first parameter after it.
+    private static string? SourceTextBoundTo(MethodDef definition, string parameterName, List<AstNode> arguments,
+        int receiverCount)
     {
-        var position = definition.Params.ToList().FindIndex(parameter => parameter.Name == parameterName);
+        var position = definition.Params.ToList().FindIndex(parameter => parameter.Name == parameterName) - receiverCount;
         if (position < 0)
         {
             return null;
@@ -353,6 +361,48 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
 
         var positional = arguments.Where(argument => argument is not NamedArgument).ToList();
         return position < positional.Count ? positional[position].SourceText : null;
+    }
+
+    // The string argument of the caller-info marker with that attribute name, or null when the parameter has none.
+    private static string? CallerMarker(IEnumerable<CustomAttrib> attribs, string attributeName)
+    {
+        var marker = attribs.FirstOrDefault(attrib => attrib.Type.Name == attributeName);
+
+        return marker is { Args.Length: > 0 } && marker.Args[0] is string value ? value : null;
+    }
+
+    // The written name of the argument that the call binds to the parameter with that name, or null when there is none.
+    private static string? NameBoundTo(MethodDef definition, string parameterName, List<AstNode> arguments,
+        int receiverCount)
+    {
+        var position = definition.Params.ToList().FindIndex(parameter => parameter.Name == parameterName) - receiverCount;
+        if (position < 0)
+        {
+            return null;
+        }
+
+        var named = arguments.OfType<NamedArgument>().FirstOrDefault(argument => argument.Name == parameterName);
+        if (named is not null)
+        {
+            return WrittenNameOf(named);
+        }
+
+        var positional = arguments.Where(argument => argument is not NamedArgument).ToList();
+        return position < positional.Count ? WrittenNameOf(positional[position]) : null;
+    }
+
+    // The written name of an argument for `@CallerArgumentName`: a plain identifier, or the last member of a direct member
+    // access such as `order.Total`. Any other expression has no name, so the parameter keeps its default.
+    private static string? WrittenNameOf(AstNode argument)
+    {
+        var value = argument is NamedArgument named ? named.Value : argument;
+
+        return value switch
+        {
+            Identifier identifier => identifier.Name,
+            BinaryOperatorExpression { Operator: "." } access when access.Right is Identifier member => member.Name,
+            _ => null
+        };
     }
 
     // Leaves the array as long as the arguments it holds: the slots past the last value are not passed, so the default
@@ -450,7 +500,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             }
 
             CallInstruction = context.Builder.CreateNewObj(ctor,
-                Utils.ConvertArguments(ctor, args, 1, context));
+                Utils.ConvertArguments(ctor, FillCallerArguments(ctor, node, args, context, 1), 1, context));
             return true;
         }
 
@@ -466,7 +516,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
         var best = PickBest(candidates, [.. args.Select(a => a.ResultType)], 0)!;
 
         CallInstruction = context.Builder.CreateCall(best,
-            Utils.ConvertArguments(best, args, 0, context));
+            Utils.ConvertArguments(best, FillCallerArguments(best, node, args, context), 0, context));
         return true;
     }
 
@@ -540,7 +590,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             || (!type.IsValueType && target.Attribs.HasFlag(MethodAttributes.Virtual));
 
         // The receiver counts as the first parameter, so the arguments start after it.
-        var converted = Utils.ConvertArguments(target, args, 1, context);
+        var converted = Utils.ConvertArguments(target, FillCallerArguments(target, node, args, context, 1), 1, context);
 
         CallInstruction = dispatched
             ? context.Builder.CreateCallVirt(target, [instance, .. converted])
@@ -577,7 +627,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             return true;
         }
 
-        var converted = Utils.ConvertArguments(target, args, 1, context);
+        var converted = Utils.ConvertArguments(target, FillCallerArguments(target, node, args, context, 1), 1, context);
         CallInstruction = context.Builder.CreateCall(target, [context.Method.Body!.Args[0], .. converted]);
         return true;
     }

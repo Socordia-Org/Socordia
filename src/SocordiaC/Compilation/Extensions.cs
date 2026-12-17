@@ -1,6 +1,7 @@
 using Cilica.AsmIO;
 using Cilica.IR;
 using Socordia.CodeAnalysis.AST;
+using SocordiaC.Compilation;
 using System.Runtime.CompilerServices;
 
 namespace Socordia.Compilation;
@@ -59,6 +60,14 @@ public static class Extensions
                         .FindMethod(".ctor")
                 )
             );
+    }
+
+    // Marks a string parameter whose omitted value is the written name of the argument named by `argumentName`. C# does
+    // not fill it, so the marker is Socordia metadata: a Socordia caller in another assembly reads it back from here.
+    public static void AddCallerArgumentNameAttribute(this ParamDef parameter, string argumentName,
+        KnownAttributes known)
+    {
+        parameter.GetCustomAttribs(false).Add(known.GetAttribute<Socordia.Core.CompilerService.CallerArgumentNameAttribute>(argumentName));
     }
 
     // Marks a string parameter whose omitted value is the source text of the argument named by `argumentName`. The

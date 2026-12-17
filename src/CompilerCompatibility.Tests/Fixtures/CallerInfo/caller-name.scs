@@ -1,0 +1,24 @@
+func report(value: i32, @CallerArgumentName("value") name: string = "") -> string
+{
+    return name;
+}
+
+func fromIdentifier(invoice_total: i32) -> string
+{
+    return report(invoice_total);
+}
+
+func fromField(order: i32) -> string
+{
+    return report(order);
+}
+
+func fromSum(first: i32, second: i32) -> string
+{
+    return report(first + second);
+}
+
+func explicitName(invoice_total: i32) -> string
+{
+    return report(invoice_total, "given");
+}

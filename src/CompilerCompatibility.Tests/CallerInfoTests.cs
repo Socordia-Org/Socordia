@@ -13,6 +13,14 @@ public class CallerInfoTests
         return Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
     }
 
+    private static Type CompileCallerName()
+    {
+        var dll = CompilerRunner.CompileLibrary(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CallerInfo",
+            "caller-name.scs"));
+
+        return Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+    }
+
     // Compiles a small library from source and returns the compiler's error text, or null when it compiles.
     private static string? CompileError(string source)
     {
@@ -97,6 +105,33 @@ public class CallerInfoTests
         var globals = CompileGlobals();
 
         Assert.Equal("1 + 2", Invoke(globals, "fromNamed"));
+    }
+
+    // `@CallerArgumentName` takes the written name of a plain identifier.
+    [Fact]
+    public void CallerArgumentNameTakesTheIdentifierName()
+    {
+        var globals = CompileCallerName();
+
+        Assert.Equal("invoice_total", Invoke(globals, "fromIdentifier", 3));
+    }
+
+    // The name of a direct member access is its last member, such as `Total` in `order.Total`.
+    [Fact]
+    public void CallerArgumentNameTakesTheLastMemberOfAFieldAccess()
+    {
+        var globals = CompileCallerName();
+
+        Assert.Equal("order", Invoke(globals, "fromField", 3));
+    }
+
+    // An expression has no name, so the parameter keeps its default.
+    [Fact]
+    public void CallerArgumentNameIsEmptyForAnExpression()
+    {
+        var globals = CompileCallerName();
+
+        Assert.Equal("", Invoke(globals, "fromSum", 1, 2));
     }
 
     // A value the caller passes explicitly wins over the text of the argument.

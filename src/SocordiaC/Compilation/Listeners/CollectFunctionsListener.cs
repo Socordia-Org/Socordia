@@ -139,12 +139,17 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
                 paramDef.AddParamArrayAttribute(context.Compilation);
             }
 
-            ValidateCallerArgumentExpression(node, param, paramDef);
+            ValidateCallerArgumentMarker(node, param, "CallerArgumentExpression");
+            ValidateCallerArgumentMarker(node, param, "CallerArgumentName");
 
-            if (param.Annotations.FirstOrDefault(annotation => annotation.Is("CallerArgumentExpression"))
-                is { Children.Count: > 0 } callerAnnotation && callerAnnotation.Children[0] is LiteralNode { Value: string argumentName })
+            if (CallerArgumentNameOf(param, "CallerArgumentExpression") is { } expressionOf)
             {
-                paramDef.AddCallerArgumentExpressionAttribute(argumentName, context.Compilation);
+                paramDef.AddCallerArgumentExpressionAttribute(expressionOf, context.Compilation);
+            }
+
+            if (CallerArgumentNameOf(param, "CallerArgumentName") is { } nameOf)
+            {
+                paramDef.AddCallerArgumentNameAttribute(nameOf, context.KnownAttributes);
             }
 
             result.Add(paramDef);
@@ -153,37 +158,50 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
         return result;
     }
 
-    // `@CallerArgumentExpression("name")` names another parameter of the same signature. The parameter it marks has to be
-    // an optional string, because an omitted value is what the call fills in; a name that matches no parameter is an error.
-    private static void ValidateCallerArgumentExpression(FunctionDefinition function, ParameterDeclaration param,
-        ParamDef paramDef)
+    // The parameter a caller-info annotation names, when the annotation is on the parameter and is a string literal.
+    private static string? CallerArgumentNameOf(ParameterDeclaration param, string annotationName)
+    {
+        var annotation = param.Annotations.FirstOrDefault(annotation => annotation.Is(annotationName));
+
+        return annotation is { Children.Count: 1 } && annotation.Children[0] is LiteralNode { Value: string argumentName }
+            ? argumentName
+            : null;
+    }
+
+    // `@CallerArgumentExpression("name")` and `@CallerArgumentName("name")` name another parameter of the same signature.
+    // The parameter they mark has to be an optional string, because an omitted value is what the call fills in; a name
+    // that matches no parameter is an error.
+    private static void ValidateCallerArgumentMarker(FunctionDefinition function, ParameterDeclaration param,
+        string annotationName)
     {
         // Errors go on the function: an annotation keeps its messages in its properties, so they would not reach the list.
-        var annotation = param.Annotations.FirstOrDefault(annotation => annotation.Is("CallerArgumentExpression"));
+        var annotation = param.Annotations.FirstOrDefault(annotation => annotation.Is(annotationName));
         if (annotation is null)
         {
             return;
         }
 
+        var label = $"@{annotationName}";
+
         if (annotation.Children.Count != 1 || annotation.Children[0] is not LiteralNode { Value: string argumentName })
         {
-            function.AddError("@CallerArgumentExpression takes the name of a parameter as a string literal.");
+            function.AddError($"{label} takes the name of a parameter as a string literal.");
             return;
         }
 
         if (!function.Signature.Parameters.Any(parameter => parameter.Name == argumentName))
         {
-            function.AddError($"@CallerArgumentExpression names '{argumentName}', but this function has no such parameter.");
+            function.AddError($"{label} names '{argumentName}', but this function has no such parameter.");
         }
 
         if (param.Type.ToString() != "string")
         {
-            function.AddError("@CallerArgumentExpression can only be used on a parameter of type string.");
+            function.AddError($"{label} can only be used on a parameter of type string.");
         }
 
         if (param.DefaultValue is null)
         {
-            function.AddError("@CallerArgumentExpression needs an optional parameter, so the call can leave it out.");
+            function.AddError($"{label} needs an optional parameter, so the call can leave it out.");
         }
     }
 

@@ -1435,3 +1435,24 @@ die Bindung läuft in NamedArgumentBinder, der Aufruf in CallExpressionListener.
 - Belege: NamedArgumentTests (Reihenfolge, Standardwert am Ende, Lücke vor einem Argument, unbekannter Name), PositionalCall.
 - Offen: Benannte Argumente für importierte .NET-Methoden (die Signatur trägt keine Parameternamen), und ein ausgelassener
   Parameter vor einem gelieferten Argument (wird abgelehnt).
+
+## 12.16 – Aufruferinformationen für Argumente (aus ROADMAP.md)
+
+Sprachstufe 2. Ein `string`-Parameter mit Standardwert nimmt beim Weglassen den Text eines anderen Arguments auf.
+
+- **`@CallerArgumentExpression("name")`:** Der Parameter bekommt den geschriebenen Ausdruck des gebundenen Arguments. Das
+  Attribut wird als .NET-`CallerArgumentExpressionAttribute` geschrieben, C#-Aufrufer sehen es also ebenfalls.
+- **`@CallerArgumentName("name")`:** Socordia-Erweiterung. Liefert den geschriebenen Namen eines Bezeichners oder des
+  letzten Members eines direkten Feldzugriffs (`order.Total` → `Total`). Andere Ausdrücke behalten den Standardwert. Die
+  Marke ist Socordia-Metadatum (`Socordia.Core.CompilerService.CallerArgumentNameAttribute`).
+- **Bindung:** Die Auffüllung läuft nach der Bindung der benannten und positionalen Argumente. Ein explizit übergebener
+  Wert hat Vorrang, und ist das referenzierte Argument selbst ausgelassen, bleibt der Standardwert.
+- **Aufrufpfade:** Freie Funktionen, statische Member eines Typs, Konstruktoren, Instanzmember und `super`-Aufrufe.
+- **Diagnosen** (an der Funktion gemeldet): kein Stringliteral als Name, unbekannter Parametername, Ziel kein `string`,
+  Ziel ohne Standardwert.
+- Belege: `CallerInfoTests` (Positions- und benannte Argumente, Ausdruck, explizites Überschreiben, Namensfelder,
+  Ausdruck ohne Name, Ablehnung der vier Fehlerfälle). Ohne die Auffüllung schlagen die Auslassungs- und Namenstests fehl.
+- Offen: Der Compiler findet eine statische oder Instanzmethode nicht, wenn der Aufruf einen Parameter mit Standardwert
+  auslässt (`No matching static function` / `No matching member`). Das gilt auch ohne Caller-Info und liegt in der
+  Überladungsauflösung. Die Auffüllung für diese Aufrufe ist deshalb im Code, aber nicht durch einen Test belegt.
+- Offen: Die LSP-Vervollständigung für Parameternamen in der Annotation (VSCode-Extension, `AttributeCompletion`).
