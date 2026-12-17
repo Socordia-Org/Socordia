@@ -1361,3 +1361,14 @@ Begründung. Build und LSP nutzen denselben Filter SuppressionFilter (AnalyzerRu
 - Belege: SuppressMessageTests (Treffer innen, außerhalb, andere ID, leere und fehlende Begründung).
 - Offen bleibt die Metadaten-Emission der Begründung: Cilica kann benannte Argumente nicht kodieren
   (CustomAttrib.EncodeNamedArgs), siehe Proposal suppress-message.md.
+
+## Benannte Argumente in Aufrufen (aus ROADMAP.md)
+
+Umgesetzt nach Proposal named-arguments.md: `name: expression` in einem Aufruf bindet das Argument an den Parameter gleichen
+Namens, die Argumente dürfen in beliebiger Reihenfolge stehen, und ein ausgelassener Parameter am Ende nimmt seinen
+Standardwert. Die Auswertung bleibt in Quellreihenfolge. Der Parser erkennt `name:` (IdentifierParser.ParseCallArguments),
+die Bindung läuft in NamedArgumentBinder, der Aufruf in CallExpressionListener.
+
+- Belege: NamedArgumentTests (Reihenfolge, Standardwert am Ende, Lücke vor einem Argument, unbekannter Name), PositionalCall.
+- Offen: Benannte Argumente für importierte .NET-Methoden (die Signatur trägt keine Parameternamen), und ein ausgelassener
+  Parameter vor einem gelieferten Argument (wird abgelehnt).

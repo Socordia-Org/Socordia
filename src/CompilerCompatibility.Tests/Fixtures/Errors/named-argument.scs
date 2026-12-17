@@ -3,6 +3,6 @@ func connect(host: string, timeout: i32) -> i32 {
 }
 
 func main() {
-    let r = connect(host: "a", timeout: 5);
+    let r = connect(hots: "a", timeout: 5);
     print("${r}");
 }

@@ -1,0 +1,8 @@
+func scale(value: i32, factor: i32 = 2) -> i32 {
+    return value * factor;
+}
+
+func main() {
+    let r = scale(value: 4);
+    print("${r}");
+}

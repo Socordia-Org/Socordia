@@ -34,7 +34,7 @@ public partial class Utils
 
     private static Value ReportNamedArgument(NamedArgument named, BodyCompilation compilation)
     {
-        named.AddError($"Named argument '{named.Name}' is not supported yet; pass the argument by position");
+        named.AddError($"Named argument '{named.Name}' can only be used in a call to a function of this program");
         return new Undef(PrimType.Void);
     }
 

@@ -32,11 +32,32 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             return;
         }
 
+        // A call with named arguments binds each argument to its parameter. The arguments are still evaluated in source
+        // order; only their place in the call changes. Without names the mapping is the identity, so a positional call is
+        // compiled exactly as before.
+        var binding = ArgumentOrderFor(node, context);
+        if (binding is null)
+        {
+            return;
+        }
+
         // A parameter type of the target function gives an argument such as `List::new()` its type arguments.
         var expectedArguments = ExpectedArgumentTypes(context, node);
-        Value[] args = [.. node.Arguments.Select((arg, index) =>
-            Utils.CreateValue(arg, context,
-                expected: expectedArguments is { } expected && index < expected.Length ? expected[index] : null))];
+        var evaluated = new Value[binding.Length];
+        for (var source = 0; source < binding.Length; source++)
+        {
+            var parameterIndex = binding[source].Parameter;
+            evaluated[source] = Utils.CreateValue(binding[source].Node, context,
+                expected: expectedArguments is { } expected && parameterIndex < expected.Length ? expected[parameterIndex] : null);
+        }
+
+        // The values go to their parameters; a parameter the call leaves out is not in the list, so it is filled later.
+        var length = binding.Length == 0 ? 0 : binding.Max(b => b.Parameter) + 1;
+        Value[] args = new Value[length];
+        for (var source = 0; source < binding.Length; source++)
+        {
+            args[binding[source].Parameter] = evaluated[source];
+        }
 
         // A `&` parameter needs the address of a variable. A literal or a call result has none, so it is reported here
         // instead of failing later in the IR verification.
@@ -198,6 +219,53 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
         {
             context.Builder.Emit(instruction);
         }
+    }
+
+    // The argument nodes in parameter order, or null when the names do not fit the function the call names. A call with no
+    // named argument gives its arguments unchanged. A named call binds only to a function of the program, since only those
+    // have parameter names in the model; the names are checked against its signature.
+    private static (AstNode Node, int Parameter)[]? ArgumentOrderFor(CallExpression node, BodyCompilation context)
+    {
+        var arguments = node.Arguments.ToList();
+        if (!arguments.Any(argument => argument is NamedArgument))
+        {
+            return [.. arguments.Select((argument, index) => (argument, index))];
+        }
+
+        var candidates = context.Builder.Method.Definition.DeclaringType.Methods
+            .OfType<MethodDef>()
+            .Where(candidate => candidate.Name == node.Callee.Name && candidate.IsStatic)
+            .ToList();
+
+        foreach (var candidate in candidates)
+        {
+            if (NamedArgumentBinder.TryBind(candidate, arguments, 0, out var bound, out var parameterOf))
+            {
+                // Trailing omitted parameters take their defaults in ConvertArguments, so only the supplied prefix is kept.
+                // A parameter left out before a supplied one has no value to pass, so the call is rejected.
+                var last = Array.FindLastIndex(bound, arg => arg is not null);
+                if (bound.Take(last + 1).Any(arg => arg is null))
+                {
+                    node.Callee.AddError($"Parameter omitted before a later argument in '{node.Callee.Name}' is not supported yet");
+                    return null;
+                }
+
+                // The value of each source argument, in source order, with the parameter it binds to.
+                return [.. arguments.Select((argument, source) =>
+                    (Node: argument is NamedArgument named ? named.Value : argument, Parameter: parameterOf[source]))];
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            node.Callee.AddError($"'{node.Callee.Name}' is not a function of this program that takes named arguments");
+        }
+        else
+        {
+            node.Callee.AddError($"The named arguments do not match any overload of '{node.Callee.Name}'");
+        }
+
+        return null;
     }
 
     private bool CreateStaticContainingTypeCalls(BodyCompilation context, CallExpression node, Value[] args)

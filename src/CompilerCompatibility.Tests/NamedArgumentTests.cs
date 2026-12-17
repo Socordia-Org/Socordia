@@ -2,17 +2,43 @@ using Xunit;
 
 namespace CompilerCompatibility.Tests;
 
-// `name: value` in a call names the parameter an argument binds to. Binding the names to parameters is not implemented yet,
-// so a call that uses one is reported at the argument rather than failing in code generation.
+// `name: value` in a call binds the argument to the parameter of that name, so the arguments may be written in any order.
 public class NamedArgumentTests
 {
     [Fact]
-    public void NamedArgument_IsReportedAtTheArgument()
+    public void NamedArguments_CompileInParameterOrder()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "named-argument.scs");
+        var dll = CompilerRunner.Compile(source, null, null, "NamedArgumentOut");
+
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
+    public void NamedArgument_UnknownName_IsReported()
     {
         var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "named-argument.scs");
         var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(source));
 
-        Assert.Contains("Named argument 'host' is not supported yet", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("No parameter named 'hots'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NamedArgument_OmittedTrailingDefault_CompilesWithTheDefault()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "named-argument-default.scs");
+        var dll = CompilerRunner.Compile(source, null, null, "NamedArgumentDefaultOut");
+
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
+    public void NamedArgument_OmittedParameterBeforeAGivenOne_IsReported()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "named-argument-gap.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(source));
+
+        Assert.Contains("is not supported yet", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
