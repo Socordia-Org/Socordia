@@ -1,0 +1,8 @@
+func connect(host: string, timeout: i32) -> i32 {
+    return timeout;
+}
+
+func main() {
+    let r = connect("a", 5);
+    print("${r}");
+}

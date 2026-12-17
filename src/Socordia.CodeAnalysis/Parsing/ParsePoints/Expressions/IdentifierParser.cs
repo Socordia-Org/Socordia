@@ -32,7 +32,7 @@ public sealed class IdentifierParser : IParsePoint
         {
             var typeArguments = TypeNameParser.ParseGenericArguments(parser);
             iterator.Match(TokenType.OpenParen);
-            var arguments = Expression.ParseList(parser, TokenType.CloseParen);
+            var arguments = ParseCallArguments(parser);
             return new CallExpression(nameExpression, arguments, typeArguments);
         }
 
@@ -47,12 +47,40 @@ public sealed class IdentifierParser : IParsePoint
         {
             iterator.NextToken();
 
-            var arguments = Expression.ParseList(parser, TokenType.CloseParen);
+            var arguments = ParseCallArguments(parser);
 
             return new CallExpression(nameExpression, arguments);
         }
 
         return nameExpression;
+    }
+
+    // The arguments of a call. `name: value` names the parameter an argument binds to; a plain expression is positional.
+    // The name is recognised by the identifier followed by `:`, which no expression starts with, so it is unambiguous.
+    private static List<AstNode> ParseCallArguments(Parser parser)
+    {
+        var iterator = parser.Iterator;
+        var arguments = new List<AstNode>();
+
+        while (!iterator.IsMatch(TokenType.CloseParen) && iterator.Current.Type != TokenType.EOF)
+        {
+            if (iterator.IsMatch(TokenType.Identifier) && iterator.Peek(1).Type == TokenType.Colon)
+            {
+                var name = iterator.NextToken().Text;
+                iterator.NextToken();
+                arguments.Add(new NamedArgument(name, Expression.Parse(parser)));
+            }
+            else
+            {
+                arguments.Add(Expression.Parse(parser));
+            }
+
+            if (!iterator.ConsumeIfMatch(TokenType.Comma))
+                break;
+        }
+
+        iterator.Match(TokenType.CloseParen);
+        return arguments;
     }
 
     // `foo<T>(...)`, `obj.Method<T>(...)` and `Type::Method<T>(...)`: the type arguments are followed directly by

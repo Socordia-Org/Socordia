@@ -32,6 +32,12 @@ public partial class Utils
         return Emitted(new CallInst(fromTokenMethod, [ldToken]), compilation);
     }
 
+    private static Value ReportNamedArgument(NamedArgument named, BodyCompilation compilation)
+    {
+        named.AddError($"Named argument '{named.Name}' is not supported yet; pass the argument by position");
+        return new Undef(PrimType.Void);
+    }
+
     // `(a, b)` is a ValueTuple built from its elements, each one keeping the type its value has. A declared tuple type
     // converts the result through the normal assignment check.
     private static Value CreateTuple(TupleLiteral tuple, BodyCompilation compilation)
@@ -660,6 +666,9 @@ public partial class Utils
             TypeOfExpression typeOf => CreateTypeOf(typeOf, compilation),
             SizeOfExpression sizeOf => CreateSizeOf(sizeOf, compilation),
             TupleLiteral tuple => CreateTuple(tuple, compilation),
+            // A named argument is bound to its parameter by the call, so it has no value of its own. It is reported here
+            // until the call binds names, instead of failing with an unimplemented exception.
+            NamedArgument named => ReportNamedArgument(named, compilation),
             UnaryOperatorExpression unary => CreateUnary(unary, compilation),
             BinaryOperatorExpression binary => CreateBinary(binary, compilation, expected),
             Identifier id when expected is TypeDefOrSpec delegateTarget && IsDelegateClass(delegateTarget)
