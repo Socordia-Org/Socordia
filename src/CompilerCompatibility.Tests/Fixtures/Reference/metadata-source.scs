@@ -1,0 +1,20 @@
+module CSharpSource;
+
+public delegate Tick(value: i32) -> none;
+
+public class Source
+{
+    event Ticked: Tick;
+}
+
+implement Source
+{
+    public func Fire(value: i32)
+    {
+    }
+
+    public func Add(a: i32, b: i32) -> i32
+    {
+        return a + b;
+    }
+}

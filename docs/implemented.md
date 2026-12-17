@@ -1456,3 +1456,18 @@ Sprachstufe 2. Ein `string`-Parameter mit Standardwert nimmt beim Weglassen den 
   auslässt (`No matching static function` / `No matching member`). Das gilt auch ohne Caller-Info und liegt in der
   Überladungsauflösung. Die Auffüllung für diese Aufrufe ist deshalb im Code, aber nicht durch einen Test belegt.
 - Offen: Die LSP-Vervollständigung für Parameternamen in der Annotation (VSCode-Extension, `AttributeCompletion`).
+
+## Phase 5 – Compiler-Kompatibilitätstests (teilweise, aus ROADMAP.md)
+
+Zwei von drei Testgruppen sind umgesetzt. Die dritte, `SdkSample`, bleibt in der Roadmap.
+
+- **Metadaten-Vergleich mit einer C#-Referenz:** Typen und Methoden der C#-Referenz `CSharpSource.dll` werden mit der
+  Socordia-Fassung derselben Deklarationen verglichen, beide aus den Metadaten gelesen (`PEFile`, `MetadataReader`).
+  Einzige bekannte Abweichung: C# erzeugt auf einem Delegaten zusätzlich `BeginInvoke` und `EndInvoke`; Socordia tut das
+  noch nicht, deshalb werden die beiden im Vergleich ausgenommen.
+- **IL-Vergleich mit einem Disassembler:** `ICSharpCode.Decompiler` 11.3 (`ReflectionDisassembler`) liest die IL von
+  `Source::Add` auf beiden Seiten. Verglichen werden die Lade- und Rechenbefehle, nicht der ganze Rumpf: ein Debug-Build
+  der C#-Referenz fügt eine lokale Variable und Sprünge hinzu, die das Ergebnis nicht ändern. Ein Mutationstest (`sub`
+  statt `add`) schlägt rot aus.
+- Belege: `MetadataComparisonTests` (Metadatenvergleich, IL-Vergleich von `Add`).
+- Offen: der Delegat-Unterschied (`BeginInvoke`/`EndInvoke`), und der IL-Vergleich deckt bisher nur `Add` ab.

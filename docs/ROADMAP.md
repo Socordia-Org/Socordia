@@ -42,8 +42,6 @@ Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umges
 
 ## Phase 5 – Compiler-Kompatibilitätstests (in Arbeit)
 
-- [ ] Metadaten-Vergleich mit einer C#-Referenz (Typen, Methoden, Signaturen) als zweite Testgruppe.
-- [ ] IL-Vergleich mit einem Disassembler (z. B. ICSharpCode.Decompiler) als dritte Testgruppe.
 - [ ] SDK-Beispielprojekt `SdkSample` als End-to-End-Regressionstest bauen und ausführen.
 
 ## Phase 6 – Unit-of-Measure-Konvertierungsregeln (offen)

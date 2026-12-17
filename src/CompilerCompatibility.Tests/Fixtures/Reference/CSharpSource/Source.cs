@@ -10,4 +10,9 @@ public class Source
     {
         Ticked?.Invoke(value);
     }
+
+    public int Add(int a, int b)
+    {
+        return a + b;
+    }
 }
