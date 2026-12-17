@@ -1452,9 +1452,10 @@ Sprachstufe 2. Ein `string`-Parameter mit Standardwert nimmt beim Weglassen den 
   Ziel ohne Standardwert.
 - Belege: `CallerInfoTests` (Positions- und benannte Argumente, Ausdruck, explizites Überschreiben, Namensfelder,
   Ausdruck ohne Name, Ablehnung der vier Fehlerfälle). Ohne die Auffüllung schlagen die Auslassungs- und Namenstests fehl.
-- Offen: Der Compiler findet eine statische oder Instanzmethode nicht, wenn der Aufruf einen Parameter mit Standardwert
-  auslässt (`No matching static function` / `No matching member`). Das gilt auch ohne Caller-Info und liegt in der
-  Überladungsauflösung. Die Auffüllung für diese Aufrufe ist deshalb im Code, aber nicht durch einen Test belegt.
+- Behoben: Eine Methode eines `implement`-Blocks bekam ihre Standardwerte nicht in die Metadaten. Ein Aufruf, der einen
+  Parameter mit Standardwert ausließ, fand sie deshalb nicht (`No matching member`). Die Flags `HasDefault`/`Optional` und
+  der Wert werden jetzt geschrieben, wie bei freien Funktionen. Beleg: `MemberWithOmittedDefaultIsFoundAndUsesItsDefault`
+  prüft Instanz- und Typ-Statikaufruf, und die Suite läuft ohne Regression. Ein Mutationstest (ohne Korrektur) schlägt rot aus.
 - Offen: Die LSP-Vervollständigung für Parameternamen in der Annotation (VSCode-Extension, `AttributeCompletion`).
 
 ## Phase 5 – Compiler-Kompatibilitätstests (aus ROADMAP.md)

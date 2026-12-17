@@ -1,0 +1,27 @@
+public class Labeler
+{
+}
+
+implement Labeler
+{
+    public func Describe(value: i32, label: string = "none") -> string
+    {
+        return label;
+    }
+
+    public static func Of(value: i32, label: string = "static") -> string
+    {
+        return label;
+    }
+}
+
+func fromInstance(total: i32) -> string
+{
+    let labeler = Labeler::new();
+    return labeler.Describe(total);
+}
+
+func fromStatic(total: i32) -> string
+{
+    return Labeler::Of(total);
+}

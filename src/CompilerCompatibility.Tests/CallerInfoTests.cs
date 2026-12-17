@@ -134,6 +134,18 @@ public class CallerInfoTests
         Assert.Equal("", Invoke(globals, "fromSum", 1, 2));
     }
 
+    // An instance or static member that leaves out a parameter with a default is found, and the default is used.
+    [Fact]
+    public void MemberWithOmittedDefaultIsFoundAndUsesItsDefault()
+    {
+        var dll = CompilerRunner.CompileLibrary(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CallerInfo",
+            "omitted-default.scs"));
+        var globals = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+
+        Assert.Equal("none", Invoke(globals, "fromInstance", 3));
+        Assert.Equal("static", Invoke(globals, "fromStatic", 3));
+    }
+
     // A value the caller passes explicitly wins over the text of the argument.
     [Fact]
     public void ExplicitValueOverridesTheCallerText()

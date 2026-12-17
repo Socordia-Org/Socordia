@@ -256,7 +256,17 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                 paramAttribs |= System.Reflection.ParameterAttributes.Out;
             }
 
-            var paramDef = new ParamDef(new TypeSig(paramType), param.Name, paramAttribs);
+            // A default makes the parameter optional, as for a free function: the flags and the value go into the metadata,
+            // so a call that leaves it out is found.
+            if (param.DefaultValue != null)
+            {
+                paramAttribs |= System.Reflection.ParameterAttributes.HasDefault | System.Reflection.ParameterAttributes.Optional;
+            }
+
+            var paramDef = new ParamDef(new TypeSig(paramType), param.Name, paramAttribs)
+            {
+                DefaultValue = Utils.GetLiteralValue(param.DefaultValue)
+            };
 
             if (param.IsParams)
             {
