@@ -34,12 +34,54 @@ public partial class Utils
 
     private static Value CreateCall(CallExpression call, BodyCompilation compilation, TypeDesc? expected = null)
     {
+        // A call of a delegate held in a variable or parameter, such as `add(2, 3)`, invokes the delegate's Invoke.
+        if (DelegateOfName(call.Callee, compilation) is { } delegateValue)
+        {
+            return CreateDelegateInvoke(delegateValue, call, compilation);
+        }
+
         var listener = new CallExpressionListener(false, expected);
         listener.Listen(compilation, call);
 
         // An unknown function or a mismatched overload is reported at the call itself. The call has no value then, so
         // `none` stands in and the statements around it keep compiling instead of failing on a missing value.
         return listener.CallInstruction ?? new Undef(PrimType.Void);
+    }
+
+    // The value of a variable or parameter named by the callee, when its type is a delegate; otherwise null.
+    private static Value? DelegateOfName(Identifier callee, BodyCompilation compilation)
+    {
+        if (!compilation.Scope.TryGet<ScopeItem>(callee.Name, out var item))
+        {
+            return null;
+        }
+
+        var type = item switch
+        {
+            VariableScopeItem variable => variable.Slot.Type,
+            ParameterScopeItem parameter => parameter.Arg.ResultType,
+            _ => null
+        };
+
+        return type is TypeDefOrSpec delegateType && IsDelegateClass(delegateType)
+            ? ConvertIdentifier(callee, compilation, shouldLoad: true)
+            : null;
+    }
+
+    // Calls the Invoke method of the delegate with the arguments of the call, converted to its parameter types.
+    private static Value CreateDelegateInvoke(Value delegateValue, CallExpression call, BodyCompilation compilation)
+    {
+        var invoke = delegateValue.ResultType is TypeDefOrSpec delegateType ? delegateType.FindMethod("Invoke") : null;
+        if (invoke is null)
+        {
+            call.AddError("The delegate has no Invoke method");
+            return new Undef(PrimType.Void);
+        }
+
+        var args = call.Arguments.Select(argument => CreateValue(argument, compilation)).ToArray();
+        var converted = ConvertArguments(invoke, args, 1, compilation);
+
+        return compilation.Builder.CreateCall(invoke, [delegateValue, .. converted]);
     }
 
     // `List::new()` or `Box::new(value)` without written type arguments: use the expected type when it names the same
@@ -568,7 +610,7 @@ public partial class Utils
 
         // The delegate is built from the function pointer of the synthetic method: ldftn, then newobj on the constructor
         // that takes the target and the pointer. A static method takes no target, so the target is null.
-        var pointer = compilation.Builder.Emit(new FuncAddrInst(method, null!, delegateType));
+        var pointer = compilation.Builder.Emit(new FuncAddrInst(method, null!, null!));
         var constructor = delegateType.FindMethod(".ctor");
         return compilation.Builder.CreateNewObj(constructor!, ConstNull.Create(), pointer);
     }

@@ -7,3 +7,15 @@ public func make_adder() -> Func<i32, i32, i32> {
 public func make_square() -> Func<i32, i32> {
     return (x: i32) => x * x;
 }
+
+func addTwoAndThree() -> i32 {
+    let add = make_adder();
+    return add(2, 3);
+}
+
+func squareOfFour() -> i32 {
+    let square = make_square();
+    return square(4);
+}
+
+func main() { }
