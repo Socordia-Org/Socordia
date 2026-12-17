@@ -1235,7 +1235,7 @@ Ziel: Verkettung von Aufrufen von links nach rechts, damit verschachtelte Aufruf
 
 Abhängigkeit: Phase 12 (Funktionsreferenzen und Generika), sonst keine.
 
-## Phase 38 – Versiegelte Klassen (sealed) mit Assembly-Erbung (teilweise umgesetzt)
+## Phase 38 – Versiegelte Klassen (sealed) mit Assembly-Erbung (umgesetzt)
 
 Sprachstufe: 2 (neues Modifizierer sealed; die Erbungsprüfung ist neu).
 
@@ -1254,7 +1254,7 @@ Schritte:
 3. [x] Regel für internal bestätigen: Eine internal-Klasse einer referenzierten Assembly ist nicht erbbar; eine public-Klasse ist erbbar. Geprüft mit `SealedClassTests`.
 4. [x] Abstract sealed ausschließen, weil eine Klasse dann weder erweitert noch instanziiert werden kann. Die Kombination
    wird als Fehler gemeldet, außer sie ist eine statische Klasse (static setzt bereits Sealed | Abstract).
-5. [ ] LSP: Vervollständigung von sealed als Modifizierer, und eine Diagnose am Basistyp, wenn ein versiegelter Typ als Basis steht.
+5. [x] LSP: Vervollständigung von sealed als Modifizierer (Deklarationsebene), und Diagnose SOC029 am Klassennamen, wenn ein versiegelter Typ als Basis steht (`SealedBaseTests`, `SealedKeywordCompletionTests`).
 6. [x] Tests (`SealedClassTests`): Erbung in derselben Assembly kompiliert; Erbung von einer versiegelten Klasse ist ein Fehler; Erbung über Assembly-Grenzen; Abstract sealed ist ein Fehler außer bei static. Offen: eine öffentliche
    Klasse mit internal-Konstruktor ist von außen nicht erbbar; Abstract sealed ist ein Fehler außer bei static.
 
