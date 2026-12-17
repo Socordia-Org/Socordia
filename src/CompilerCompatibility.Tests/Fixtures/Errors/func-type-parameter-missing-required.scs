@@ -1,0 +1,8 @@
+func pick<T, U>(first: T) -> string {
+    return "x";
+}
+
+func main() {
+    let a: string = pick<i32>(3);
+    print("x");
+}

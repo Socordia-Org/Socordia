@@ -62,6 +62,50 @@ public class TypeParameterDefaultTests
     }
 
     [Fact]
+    public void FunctionTypeParameterDefault_FillsAShortenedExplicitCall()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "func-type-parameter-default.scs");
+        var dll = CompilerRunner.Compile(source, null, null, "FuncTypeParameterDefaultOut");
+
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
+    public void FunctionTypeParameterDefault_FillsAnInferredCall_WhereInferenceLeavesItOpen()
+    {
+        // `T` is inferred from the argument, `U` is not bound and takes its default.
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
+            "func-type-parameter-default-inferred.scs");
+        var dll = CompilerRunner.Compile(source, null, null, "FuncTypeParameterDefaultInferredOut");
+
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
+    public void FunctionTypeParameterDefault_IsWrittenAsAttributeOnTheMethod()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "func-type-parameter-default.scs");
+        var dll = CompilerRunner.Compile(source, null, null, "FuncTypeParameterDefaultAttrOut");
+
+        var method = Assembly.LoadFrom(dll).GetTypes()
+            .SelectMany(type => type.GetMethods())
+            .Single(m => m.Name == "pick");
+        var attribute = Assert.Single(method.GetCustomAttributesData(),
+            data => data.AttributeType.Name == "TypeParameterDefaultAttribute");
+
+        Assert.Equal("U", attribute.ConstructorArguments[0].Value);
+        Assert.Equal("string", attribute.ConstructorArguments[1].Value);
+    }
+
+    [Fact]
+    public void FunctionTypeParameterWithoutDefault_LeftOut_IsAnError()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "func-type-parameter-missing-required.scs");
+
+        Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(source));
+    }
+
+    [Fact]
     public void MissingRequiredTypeArgument_IsReported()
     {
         var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "type-parameter-missing-required.scs");

@@ -437,23 +437,54 @@ public static partial class Utils
             return null;
         }
 
-        // A default that names an earlier type parameter takes that parameter's argument. Other defaults are a type
-        // in their own right and are resolved from their text.
-        for (var earlier = 0; earlier < index; earlier++)
+        return ResolveDefaultText(text, definition.GenericParams.Select(p => p.Name).ToList(), arguments, module,
+            definition.Namespace);
+    }
+
+    // Resolves the default text of a type parameter. A default that names an earlier parameter takes that parameter's
+    // argument. Only a plain name such as `string` is supported otherwise, since the metadata carries the name as text.
+    private static TypeDesc? ResolveDefaultText(string text, IReadOnlyList<string> parameterNames,
+        IReadOnlyList<TypeDesc> arguments, ModuleDef module, string @namespace)
+    {
+        for (var earlier = 0; earlier < arguments.Count && earlier < parameterNames.Count; earlier++)
         {
-            if (definition.GenericParams[earlier].Name == text)
+            if (parameterNames[earlier] == text)
             {
                 return arguments[earlier];
             }
         }
 
-        // Only a plain name such as `string` is supported as a default for now; the metadata carries the name as text.
         if (Primities.TryGetValue(text, out var primitive))
         {
             return primitive;
         }
 
-        return module.FindType(definition.Namespace, text) ?? module.FindType(RootNamespace, text);
+        return module.FindType(@namespace, text) ?? module.FindType(RootNamespace, text);
+    }
+
+    // The default of a trailing type parameter of a generic method, or null when it has none. The default is read from
+    // the TypeParameterDefaultAttribute on the method, and an earlier parameter in it takes its resolved argument.
+    public static TypeDesc? MethodTypeParameterDefault(MethodDesc method, int index, IReadOnlyList<TypeDesc> arguments,
+        TypeDef containingType)
+    {
+        var parameters = MethodTypeParameters(method);
+        var parameterName = parameters[index].Name;
+
+        var text = method is MethodDef definition
+            ? definition.GetCustomAttribs()
+                .Where(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "TypeParameterDefaultAttribute" }
+                            && a.Args is [string name, string] && name == parameterName)
+                .Select(a => (string)a.Args[1])
+                .FirstOrDefault()
+            : null;
+
+        if (text is null)
+        {
+            return null;
+        }
+
+        return ResolveDefaultText(text, [.. parameters.Select(p => p.Name)], arguments, containingType.Module,
+            containingType.Namespace);
     }
 
     private static TypeDef? FindGenericTypeDefinition(ModuleDef module, AstNode lookupNode, string @namespace,
@@ -1713,9 +1744,13 @@ public static partial class Utils
     // Writes each default type of a generic declaration as a TypeParameterDefaultAttribute, so a consumer in another
     // assembly can fill the missing type arguments. A parameter without a default has no attribute.
     public static void EmitTypeParameterDefaults(ClassDeclaration declaration, ModuleEntity entity,
-        ModuleDef module)
+        ModuleDef module) =>
+        EmitTypeParameterDefaults(declaration.TypeParameters, declaration.TypeParameterDefaults, entity, module);
+
+    // The same for a generic function or method, whose type parameters come from its signature.
+    public static void EmitTypeParameterDefaults(IReadOnlyList<string> names, IReadOnlyList<TypeName?> defaults,
+        ModuleEntity entity, ModuleDef module)
     {
-        var defaults = declaration.TypeParameterDefaults;
         if (defaults.All(type => type is null))
         {
             return;
@@ -1732,7 +1767,7 @@ public static partial class Utils
             }
 
             entity.GetCustomAttribs(false).Add(new CustomAttrib(constructor,
-                [declaration.TypeParameters[index], defaultType.ToString()]));
+                [names[index], defaultType.ToString()]));
         }
     }
 

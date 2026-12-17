@@ -49,6 +49,8 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
         if (genericParams.Length > 0)
         {
             Utils.ApplyMethodGenericConstraints(node, type, method.GenericParams);
+            Utils.EmitTypeParameterDefaults(node.Signature.TypeParameters, node.Signature.TypeParameterDefaults,
+                method, context.Compilation.Module);
         }
 
         if (!node.Modifiers.Contains(Modifier.Extern))

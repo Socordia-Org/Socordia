@@ -1,0 +1,8 @@
+func pick<T, U = string>(first: T) -> string {
+    return "default";
+}
+
+func main() {
+    let a: string = pick(3);
+    print("ok");
+}

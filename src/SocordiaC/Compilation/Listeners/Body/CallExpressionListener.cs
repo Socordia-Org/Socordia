@@ -597,7 +597,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
         bool reportErrors)
     {
         var genericParameters = Utils.MethodTypeParameters(method);
-        if (genericParameters.Count == 0 || genericParameters.Count != node.TypeArguments.Count)
+        if (genericParameters.Count == 0 || node.TypeArguments.Count > genericParameters.Count)
         {
             return null;
         }
@@ -620,6 +620,25 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             }
 
             resolved.Add(type);
+        }
+
+        // The trailing type parameters the call leaves out take their defaults. Without a default for one of them the
+        // call is incomplete, and it is not specialized here.
+        for (var index = resolved.Count; index < genericParameters.Count; index++)
+        {
+            var defaultType = Utils.MethodTypeParameterDefault(method, index, resolved, containingType);
+            if (defaultType is null)
+            {
+                if (reportErrors)
+                {
+                    node.AddError($"Generic function '{method.Name}' needs {genericParameters.Count} type argument(s); " +
+                                  $"'{genericParameters[index].Name}' has no default");
+                }
+
+                return null;
+            }
+
+            resolved.Add(defaultType);
         }
 
         var arguments = resolved.ToImmutable();
@@ -671,10 +690,20 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             }
         }
 
+        // A type parameter the arguments do not bind takes its default, in declaration order, so a default that names an
+        // earlier parameter sees that parameter's inferred type. Inference wins: a bound parameter keeps its type.
         var resolved = ImmutableArray.CreateBuilder<TypeDesc>(genericParameters.Count);
         for (var index = 0; index < genericParameters.Count; index++)
         {
-            if (!inferred.TryGetValue(index, out var type))
+            if (inferred.TryGetValue(index, out var type))
+            {
+                resolved.Add(type);
+                continue;
+            }
+
+            var defaultType = Utils.MethodTypeParameterDefault(method, index, resolved,
+                context.Builder.Method.Definition.DeclaringType);
+            if (defaultType is null)
             {
                 if (reportErrors)
                 {
@@ -685,7 +714,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
                 return null;
             }
 
-            resolved.Add(type);
+            resolved.Add(defaultType);
         }
 
         var arguments = resolved.ToImmutable();

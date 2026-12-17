@@ -1,0 +1,8 @@
+func pick<T, U = string>(first: T) -> none {
+    return;
+}
+
+func main() {
+    pick<i32>(3);
+    print("ok");
+}
