@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.Compilation;
 using System.Reflection;
@@ -138,10 +139,52 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
                 paramDef.AddParamArrayAttribute(context.Compilation);
             }
 
+            ValidateCallerArgumentExpression(node, param, paramDef);
+
+            if (param.Annotations.FirstOrDefault(annotation => annotation.Is("CallerArgumentExpression"))
+                is { Children.Count: > 0 } callerAnnotation && callerAnnotation.Children[0] is LiteralNode { Value: string argumentName })
+            {
+                paramDef.AddCallerArgumentExpressionAttribute(argumentName, context.Compilation);
+            }
+
             result.Add(paramDef);
         }
 
         return result;
+    }
+
+    // `@CallerArgumentExpression("name")` names another parameter of the same signature. The parameter it marks has to be
+    // an optional string, because an omitted value is what the call fills in; a name that matches no parameter is an error.
+    private static void ValidateCallerArgumentExpression(FunctionDefinition function, ParameterDeclaration param,
+        ParamDef paramDef)
+    {
+        // Errors go on the function: an annotation keeps its messages in its properties, so they would not reach the list.
+        var annotation = param.Annotations.FirstOrDefault(annotation => annotation.Is("CallerArgumentExpression"));
+        if (annotation is null)
+        {
+            return;
+        }
+
+        if (annotation.Children.Count != 1 || annotation.Children[0] is not LiteralNode { Value: string argumentName })
+        {
+            function.AddError("@CallerArgumentExpression takes the name of a parameter as a string literal.");
+            return;
+        }
+
+        if (!function.Signature.Parameters.Any(parameter => parameter.Name == argumentName))
+        {
+            function.AddError($"@CallerArgumentExpression names '{argumentName}', but this function has no such parameter.");
+        }
+
+        if (param.Type.ToString() != "string")
+        {
+            function.AddError("@CallerArgumentExpression can only be used on a parameter of type string.");
+        }
+
+        if (param.DefaultValue is null)
+        {
+            function.AddError("@CallerArgumentExpression needs an optional parameter, so the call can leave it out.");
+        }
     }
 
     private ParameterAttributes GetParameterAttributes(ParameterDeclaration node)

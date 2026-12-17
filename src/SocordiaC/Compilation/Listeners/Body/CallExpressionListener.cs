@@ -296,8 +296,71 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
 
         var method = candidates[0];
         CallInstruction = context.Builder.CreateCall(method,
-            Utils.ConvertArguments(method, args, 0, context));
+            Utils.ConvertArguments(method, FillCallerArguments(method, node, args, context), 0, context));
         return true;
+    }
+
+    // A parameter marked with `@CallerArgumentExpression("name")` that the call leaves out takes the source text of the
+    // argument named by the marker. An argument the call does pass keeps its own value, and a parameter whose named
+    // argument is left out too keeps its declared default.
+    private static Value[] FillCallerArguments(MethodDesc method, CallExpression node, Value[] args,
+        BodyCompilation context)
+    {
+        if (method is not MethodDef definition || definition.Params.IsDefaultOrEmpty)
+        {
+            return args;
+        }
+
+        var arguments = node.Arguments.ToList();
+        var filled = new Value[Math.Max(args.Length, definition.Params.Length)];
+        Array.Copy(args, filled, args.Length);
+
+        for (var index = args.Length; index < definition.Params.Length; index++)
+        {
+            var caller = definition.Params[index].GetCustomAttribs(false)
+                .FirstOrDefault(attrib => attrib.Type.Name == "CallerArgumentExpressionAttribute");
+            if (caller is null || caller.Args.Length == 0 || caller.Args[0] is not string argumentName)
+            {
+                continue;
+            }
+
+            // The argument the marker names is found by its parameter, whether the call gave it by name or by position.
+            var text = SourceTextBoundTo(definition, argumentName, arguments);
+            if (text is not null)
+            {
+                filled[index] = Utils.CreateLiteral(text);
+            }
+        }
+
+        return TrimTrailingEmpty(filled);
+    }
+
+    // The source text of the argument that the call binds to the parameter with that name, or null when the call leaves
+    // that parameter out.
+    private static string? SourceTextBoundTo(MethodDef definition, string parameterName, List<AstNode> arguments)
+    {
+        var position = definition.Params.ToList().FindIndex(parameter => parameter.Name == parameterName);
+        if (position < 0)
+        {
+            return null;
+        }
+
+        var named = arguments.OfType<NamedArgument>().FirstOrDefault(argument => argument.Name == parameterName);
+        if (named is not null)
+        {
+            return named.Value.SourceText;
+        }
+
+        var positional = arguments.Where(argument => argument is not NamedArgument).ToList();
+        return position < positional.Count ? positional[position].SourceText : null;
+    }
+
+    // Leaves the array as long as the arguments it holds: the slots past the last value are not passed, so the default
+    // of their parameter still applies in ConvertArguments.
+    private static Value[] TrimTrailingEmpty(Value[] values)
+    {
+        var last = Array.FindLastIndex(values, value => value is not null);
+        return last < 0 ? [] : values[..(last + 1)];
     }
 
     // The static functions a referenced library brings stand in the `Globals` type of its namespace. Referenced types

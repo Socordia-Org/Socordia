@@ -60,4 +60,18 @@ public static class Extensions
                 )
             );
     }
+
+    // Marks a string parameter whose omitted value is the source text of the argument named by `argumentName`. The
+    // attribute is the runtime's own marker, so a C# caller and a Socordia caller of the same method see the same one.
+    public static void AddCallerArgumentExpressionAttribute(this ParamDef parameter, string argumentName,
+        Cilica.Compilation compilation)
+    {
+        parameter.GetCustomAttribs(false)
+            .Add(new CustomAttrib(
+                    compilation.Resolver.Import(typeof(CallerArgumentExpressionAttribute))
+                        .FindMethod(".ctor"),
+                    [argumentName]
+                )
+            );
+    }
 }

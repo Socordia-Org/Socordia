@@ -1,0 +1,29 @@
+func describe(value: i32, @CallerArgumentExpression("value") expression: string = "") -> string
+{
+    return expression;
+}
+
+func check(condition: bool, @CallerArgumentExpression("condition") expression: string = "") -> string
+{
+    return expression;
+}
+
+func fromComparison(total: i32, limit: i32) -> string
+{
+    return check(total > limit);
+}
+
+func fromSum(first: i32, second: i32) -> string
+{
+    return describe(first + second);
+}
+
+func fromNamed() -> string
+{
+    return describe(value: 1 + 2);
+}
+
+func explicitText() -> string
+{
+    return describe(5, "given");
+}
