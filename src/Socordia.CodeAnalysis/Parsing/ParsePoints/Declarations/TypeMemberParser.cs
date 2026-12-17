@@ -44,6 +44,10 @@ public sealed class TypeMemberParser : IParsePoint
         {
             declaration = ParseProperty(iterator, parser);
         }
+        else if (iterator.IsMatch(TokenType.Event))
+        {
+            declaration = ParseEvent(iterator, parser);
+        }
         else if (iterator.IsMatch(TokenType.Dollar))
         {
             // A placeholder declaration of a mixin, `$rule(write, i32) { … }`: the expander reads it from the source
@@ -81,6 +85,22 @@ public sealed class TypeMemberParser : IParsePoint
         iterator.Match(TokenType.Let);
 
         return VariableStatementParser.Parse(iterator, parser);
+    }
+
+    // `event Name: <delegate type>;`: a field-backed event of a class. The handler type is a delegate.
+    private static AstNode ParseEvent(TokenIterator iterator, Parser parser)
+    {
+        iterator.Match(TokenType.Event);
+
+        var nameToken = ParsingHelpers.Name(iterator);
+
+        iterator.Match(TokenType.Colon);
+
+        var handlerType = TypeNameParser.Parse(parser);
+
+        iterator.Match(TokenType.Semicolon);
+
+        return new EventDeclaration(nameToken.Text, handlerType);
     }
 
     // `prop Name: <type> { get { ... } set { ... } }`: a property, its accessors become `get_Name` and `set_Name`.

@@ -1,0 +1,34 @@
+// A field-backed event: a delegate field behind `add_Changed` and `remove_Changed`. Handlers are combined into the
+// field in subscription order and removed from it again.
+
+public delegate ChangeHandler(value: i32) -> none;
+
+public class Counter
+{
+    event Changed: ChangeHandler;
+}
+
+func onChange(value: i32)
+{
+}
+
+func onOther(value: i32)
+{
+}
+
+func subscribe(counter: Counter, handler: ChangeHandler)
+{
+    counter.Changed += handler;
+}
+
+func unsubscribe(counter: Counter, handler: ChangeHandler)
+{
+    counter.Changed -= handler;
+}
+
+func main()
+{
+    let counter = Counter::new();
+    subscribe(counter, onChange);
+    unsubscribe(counter, onChange);
+}

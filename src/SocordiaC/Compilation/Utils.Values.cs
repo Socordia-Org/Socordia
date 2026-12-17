@@ -1618,7 +1618,7 @@ public partial class Utils
 
     // A member of a value type is reached through a pointer to the value. A receiver with storage provides that pointer;
     // an expression that has none is copied into a local, whose pointer the read takes.
-    private static Value ReceiverStorage(Value instance, AstNode receiver, BodyCompilation compilation)
+    internal static Value ReceiverStorage(Value instance, AstNode receiver, BodyCompilation compilation)
     {
         if (StorageOf(receiver, compilation) is { } storage)
         {

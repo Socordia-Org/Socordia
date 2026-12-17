@@ -1,0 +1,61 @@
+// A compound operator overload is used by `+=` on a member of its type. Here it adds one more than the plain sum, so
+// the result shows that the compound overload ran and not the operator it shortens.
+
+public struct Money
+{
+    let mut Cents: i32;
+}
+
+implement Money
+{
+    constructor(cents: i32)
+    {
+        Cents = cents;
+    }
+
+    operator func add_assign(left: Money, right: Money) -> Money
+    {
+        return Money::new(left.Cents + right.Cents + 1);
+    }
+
+    prop Value: i32
+    {
+        get
+        {
+            return Cents;
+        }
+    }
+}
+
+public class Wallet
+{
+    let mut Balance: Money;
+}
+
+implement Wallet
+{
+    constructor(balance: Money)
+    {
+        Balance = balance;
+    }
+}
+
+func credit(wallet: Wallet, amount: Money)
+{
+    wallet.Balance += amount;
+}
+
+func readBalance(wallet: Wallet) -> i32
+{
+    return wallet.Balance.Value;
+}
+
+func creditLocal(amount: Money) -> i32
+{
+    let mut total = amount;
+    total += amount;
+    return total.Value;
+}
+
+func main() { }
+

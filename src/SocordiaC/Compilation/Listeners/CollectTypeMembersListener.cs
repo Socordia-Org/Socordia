@@ -25,7 +25,7 @@ public class CollectClassMembersListener : Listener<Driver, AstNode, ClassDeclar
 
     internal static IEnumerable<AstNode> MembersOf(ClassDeclaration node) =>
         node.Children.OfType<AstNode>().Where(member =>
-            member is FunctionDefinition or IndexerDeclaration or PropertyDeclaration);
+            member is FunctionDefinition or IndexerDeclaration or PropertyDeclaration or EventDeclaration);
 }
 
 // A struct declares its members directly in its body as well.

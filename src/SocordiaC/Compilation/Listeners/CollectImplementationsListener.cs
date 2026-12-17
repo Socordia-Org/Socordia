@@ -1,4 +1,7 @@
 using Cilica.AsmIO;
+using Cilica.CodeGen.Cil;
+using Cilica.IR;
+using Cilica.IR.Utils;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
@@ -59,6 +62,10 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                     CreateSetter(target, indexer.Setter, indexer.Getter, elementType);
                 }
             }
+            else if (member is EventDeclaration eventDeclaration)
+            {
+                CreateEvent(target, eventDeclaration, compilation);
+            }
             else if (member is PropertyDeclaration property)
             {
                 // A property is read and written through its accessors, which are named get_X and set_X.
@@ -113,6 +120,55 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         }
 
         Mappings.Functions.Add(function, method);
+    }
+
+    // A field-backed event: a private field holds the delegate, `add_X` combines a handler into it and `remove_X`
+    // removes one. Both accessors are special names and the event points at them, so C# sees a real event.
+    private static void CreateEvent(TypeDef target, EventDeclaration declaration, Cilica.Compilation compilation)
+    {
+        var handlerType = Utils.GetTypeFromNode(declaration.HandlerType, target);
+        var self = ReceiverOf(target);
+        var attributes = System.Reflection.MethodAttributes.Public
+                         | System.Reflection.MethodAttributes.HideBySig
+                         | System.Reflection.MethodAttributes.SpecialName;
+
+        var field = target.CreateField("<" + declaration.Name + ">k__BackingField", new TypeSig(handlerType),
+            System.Reflection.FieldAttributes.Private);
+
+        var adder = target.CreateMethod("add_" + declaration.Name, PrimType.Void,
+            [new ParamDef(self, "self"), new ParamDef(new TypeSig(handlerType), "value")], attributes);
+        adder.Body = new MethodBody(adder);
+        WriteHandlerAccessor(adder, field, handlerType, "Combine", compilation);
+
+        var remover = target.CreateMethod("remove_" + declaration.Name, PrimType.Void,
+            [new ParamDef(self, "self"), new ParamDef(new TypeSig(handlerType), "value")], attributes);
+        remover.Body = new MethodBody(remover);
+        WriteHandlerAccessor(remover, field, handlerType, "Remove", compilation);
+
+        target.Events.Add(new EventDef(target, declaration.Name, handlerType, adder, remover, null!, [],
+            System.Reflection.EventAttributes.None));
+    }
+
+    // The body of an accessor: the field is replaced by `Delegate.Combine(field, value)` or `Delegate.Remove(field,
+    // value)`, cast back to the handler type. Delegate combination is what .NET does for a multicast event, so the
+    // handlers run in subscription order and a removed handler is taken out once.
+    private static void WriteHandlerAccessor(MethodDef accessor, FieldDef field, TypeDesc handlerType, string operation,
+        Cilica.Compilation compilation)
+    {
+        var delegateType = compilation.Module.Resolver.SysTypes.Delegate;
+        var method = delegateType.FindMethod(operation,
+            new MethodSig(new TypeSig(delegateType), [new TypeSig(delegateType), new TypeSig(delegateType)]));
+        var irBuilder = new IRBuilder(accessor.Body!.CreateBlock());
+
+        var current = irBuilder.CreateFieldLoad(field, accessor.Body.Args[0]);
+        var value = accessor.Body.Args[1];
+        var combined = irBuilder.CreateCall(method, [current, value]);
+        var typed = irBuilder.CreateCastClass(handlerType, combined);
+
+        irBuilder.CreateFieldStore(field, accessor.Body.Args[0], typed);
+        irBuilder.Emit(new ReturnInst());
+
+        accessor.ILBody = ILGenerator.GenerateCode(accessor.Body);
     }
 
     // The field behind an auto-property, named the way the runtime names one, so it cannot clash with a field the

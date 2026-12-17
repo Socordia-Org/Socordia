@@ -1,6 +1,7 @@
 using MrKWatkins.Ast.Processing;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.Macros;
 
 namespace SocordiaC.Compilation.Listeners.Body.Lowering;
 
@@ -21,14 +22,21 @@ public class AssignmentsLowerer : Replacer<AstNode, BinaryOperatorExpression>
             return node;
         }
 
-        var left = node.Left;
-        var right = node.Right;
-        node.Left.RemoveFromParent();
-        node.Right.RemoveFromParent();
+        // `x.Name += value` and `name += value` are left for the body listener: the target may be an event, or a type
+        // with its own compound operator, and only the listener knows the type of the target.
+        if (node.Operator is "+=" or "-=" && node.Left is Identifier or BinaryOperatorExpression { Operator: "." })
+        {
+            return node;
+        }
 
+        // The target is read and written, so the rewrite needs two copies of it: a node has only one parent, and
+        // reusing the same node in both places would leave it attached to the second one only.
         var newOperator = node.Operator.Replace("=", "");
-        return new BinaryOperatorExpression("=", left,
-            new BinaryOperatorExpression(newOperator, left, right)
+        var target = AstCloner.Clone(node.Left);
+        var right = AstCloner.Clone(node.Right);
+
+        return new BinaryOperatorExpression("=", AstCloner.Clone(node.Left),
+            new BinaryOperatorExpression(newOperator, target, right)
         );
     }
 }

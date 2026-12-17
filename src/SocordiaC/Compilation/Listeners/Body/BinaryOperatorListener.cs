@@ -3,6 +3,7 @@ using Cilica.IR;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.Macros;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
 
@@ -15,6 +16,37 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         if (node.Operator is "=")
         {
             EmitAssignment(context, node);
+            return;
+        }
+
+        // `name += value` on a variable or parameter whose type declares a compound operator calls that overload and
+        // stores the result back. Any other target is rewritten by the lowerer and never reaches this point.
+        if (node.Operator is "+=" or "-=" && node.Left is Identifier && LocalCompoundOverloadOf(context, node) is { } local)
+        {
+            EmitLocalCompound(context, node, local);
+            return;
+        }
+
+        // `instance.Member op= value` is left unrewritten by the lowerer. An event is subscribed through its accessors;
+        // any other member is read, combined with the value and stored back, as `instance.Member = instance.Member op value`.
+        if (node.Operator is "+=" or "-=" && node.Left is BinaryOperatorExpression { Operator: "." } member)
+        {
+            if (EventOf(context, member) is { } evt)
+            {
+                EmitEventSubscription(context, member, evt, node.Operator == "+=" ? "add_" : "remove_", node.Right);
+                return;
+            }
+
+            // A compound-assignment overload of the member's type takes precedence over the operator it shortens.
+            if (CompoundOverloadOf(context, member, node.Operator) is { } overload)
+            {
+                EmitCompoundOverload(context, member, overload, node.Right);
+                return;
+            }
+
+            var combined = new BinaryOperatorExpression(node.Operator.Replace("=", ""),
+                AstCloner.Clone(member), AstCloner.Clone(node.Right));
+            EmitMemberStore(context, member, combined);
             return;
         }
 
@@ -73,6 +105,173 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         {
             context.Builder.CreateStore(psi.Arg, Utils.ConvertTo(rvalue, psi.Arg.ResultType, context));
         }
+    }
+
+    // The event the member names on the type of its instance, or null when the member is not an event.
+    private static EventDef? EventOf(BodyCompilation context, BinaryOperatorExpression member)
+    {
+        if (member.Right is not Identifier name)
+        {
+            return null;
+        }
+
+        var type = Utils.CreateValue(member.Left, context).ResultType;
+        if (type is ByrefType byRef)
+        {
+            type = byRef.ElemType;
+        }
+
+        return type is TypeDef typeDef
+            ? typeDef.Events.FirstOrDefault(evt => evt.Name == name.Name)
+            : null;
+    }
+
+    // The compound-assignment operator of the member's type for `+=` or `-=`, or null when the type declares none.
+    private static MethodDef? CompoundOverloadOf(BodyCompilation context, BinaryOperatorExpression member, string op)
+    {
+        var cilName = op == "+=" ? "op_AdditionAssignment" : "op_SubtractionAssignment";
+
+        // The overload belongs to the type of the member, which is the type the operator is declared on.
+        if (member.Right is not Identifier name)
+        {
+            return null;
+        }
+
+        var owner = Utils.CreateValue(member.Left, context).ResultType;
+        if (owner is ByrefType byRef)
+        {
+            owner = byRef.ElemType;
+        }
+
+        if (owner is not TypeDefOrSpec ownerType)
+        {
+            return null;
+        }
+
+        var field = Utils.FindFieldInHierarchy(ownerType, name.Name);
+        if (field?.Type is not TypeDef memberType)
+        {
+            return null;
+        }
+
+        return memberType.Methods.FirstOrDefault(method => method.Name == cilName && method.IsStatic);
+    }
+
+    // The compound-assignment operator of the type of a variable or parameter for `+=` or `-=`, or null when there is none.
+    private static MethodDef? LocalCompoundOverloadOf(BodyCompilation context, BinaryOperatorExpression node)
+    {
+        var cilName = node.Operator == "+=" ? "op_AdditionAssignment" : "op_SubtractionAssignment";
+
+        if (context.Scope.GetFromNode(node.Left) is not ScopeItem item)
+        {
+            return null;
+        }
+
+        var type = item switch
+        {
+            VariableScopeItem variable => variable.Type,
+            ParameterScopeItem parameter => parameter.Type,
+            _ => null
+        };
+
+        return type is TypeDef typeDef
+            ? typeDef.Methods.FirstOrDefault(method => method.Name == cilName && method.IsStatic)
+            : null;
+    }
+
+    // Calls the overload with the variable's value and the operand, and stores the result back into the variable. A
+    // variable that is not mutable cannot take the result, as for a plain assignment.
+    private static void EmitLocalCompound(BodyCompilation context, BinaryOperatorExpression node, MethodDef overload)
+    {
+        var item = context.Scope.GetFromNode(node.Left);
+        var current = Utils.CreateValue(node.Left, context);
+        var value = Utils.CreateValue(node.Right, context, expected: overload.ParamSig[1].Type);
+        var result = context.Builder.CreateCall(overload,
+            [Utils.ConvertTo(current, overload.ParamSig[0].Type, context),
+             Utils.ConvertTo(value, overload.ParamSig[1].Type, context)]);
+
+        if (item is VariableScopeItem { IsMutable: false } immutable)
+        {
+            node.Left.AddError("Variable '" + immutable.Name + "' is not mutable");
+            return;
+        }
+
+        if (item is VariableScopeItem variable)
+        {
+            context.Builder.CreateStore(variable.Slot, Utils.ConvertTo(result, variable.Slot.Type, context));
+            return;
+        }
+
+        if (item is ParameterScopeItem parameter)
+        {
+            context.Builder.CreateStore(parameter.Arg, Utils.ConvertTo(result, parameter.Arg.ResultType, context));
+        }
+    }
+
+    // Calls the compound operator with the member and the value, and stores its result back into the member, since
+    // the operator returns the new value of the target.
+    private static void EmitCompoundOverload(BodyCompilation context, BinaryOperatorExpression member, MethodDef overload,
+        AstNode valueNode)
+    {
+        var instance = Utils.CreateValue(member.Left, context);
+
+        if (member.Right is not Identifier name || instance.ResultType is not TypeDefOrSpec type)
+        {
+            member.AddError("Compound assignment needs a named member");
+            return;
+        }
+
+        // A member of a value type is reached through a pointer to the value, as the member reads do.
+        if (type.IsValueType && instance.ResultType is not ByrefType)
+        {
+            instance = Utils.ReceiverStorage(instance, member.Left, context);
+        }
+
+        var field = Utils.FindFieldInHierarchy(type, name.Name);
+        if (field is not null)
+        {
+            // The current value is read from the field itself, so the operator gets the value and not a pointer to it.
+            var current = context.Builder.CreateFieldLoad(field, instance);
+            var value = Utils.CreateValue(valueNode, context, expected: overload.ParamSig[1].Type);
+            var result = context.Builder.CreateCall(overload, current, value);
+
+            // The result goes through a local first, so the store takes a value of the field's own type.
+            var resultLocal = context.Method.Body!.CreateVar(field.Type, Utils.GenerateIdentifier());
+            context.Builder.CreateStore(resultLocal, Utils.ConvertTo(result, field.Type, context));
+            context.Builder.CreateFieldStore(field, instance, context.Builder.CreateLoad(resultLocal));
+            return;
+        }
+
+        // A property has no field to read, so its current value comes from the getter, and the result goes to the setter.
+        var getter = Utils.InstanceMethods(type).FirstOrDefault(m =>
+            m.Name == "get_" + name.Name && m.ParamSig.Count == 1 && !m.IsStatic);
+        var setter = Utils.InstanceMethods(type).FirstOrDefault(m =>
+            m.Name == "set_" + name.Name && m.ParamSig.Count == 2 && !m.IsStatic);
+
+        if (getter is not null && setter is not null)
+        {
+            var current = context.Builder.CreateCall(getter, instance);
+            var value = Utils.CreateValue(valueNode, context, expected: overload.ParamSig[1].Type);
+            var result = context.Builder.CreateCall(overload,
+                [Utils.ConvertTo(current, overload.ParamSig[0].Type, context),
+                 Utils.ConvertTo(value, overload.ParamSig[1].Type, context)]);
+
+            context.Builder.CreateCall(setter, instance, Utils.ConvertTo(result, setter.ParamSig[1].Type, context));
+            return;
+        }
+
+        member.AddError($"Type '{type.Name}' has no field or property '{name.Name}'");
+    }
+
+    // Calls the event's accessor, `add_X` or `remove_X`, with the instance and the handler.
+    private static void EmitEventSubscription(BodyCompilation context, BinaryOperatorExpression member, EventDef evt,
+        string prefix, AstNode handlerNode)
+    {
+        var instance = Utils.CreateValue(member.Left, context);
+        var accessor = prefix == "add_" ? evt.Adder : evt.Remover;
+        var handler = Utils.CreateValue(handlerNode, context, expected: evt.Type);
+
+        context.Builder.CreateCall(accessor, instance, Utils.ConvertTo(handler, evt.Type, context));
     }
 
     // Resolves the field on the type of the instance on the left and stores the value into it.

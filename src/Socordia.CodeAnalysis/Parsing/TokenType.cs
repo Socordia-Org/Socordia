@@ -173,6 +173,8 @@ public enum TokenType
 
     [Keyword("prop")] Property,
 
+    [Keyword("event")] Event,
+
     [Keyword("mut")] Mutable,
 
     [Keyword("implements")] Implements,

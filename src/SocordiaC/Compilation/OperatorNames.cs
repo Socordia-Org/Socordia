@@ -15,6 +15,10 @@ public static class OperatorNames
         ["neg"] = "op_UnaryNegation",
         ["percentage"] = "op_Percentage",
 
+        // Compound assignment, which takes precedence over the operator it shortens
+        ["add_assign"] = "op_AdditionAssignment",
+        ["sub_assign"] = "op_SubtractionAssignment",
+
         // Bitwise and logical
         ["exclusive_or"] = "op_ExclusiveOr",
         ["bitwise_and"] = "op_BitwiseAnd",
