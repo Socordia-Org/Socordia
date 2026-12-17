@@ -701,7 +701,14 @@ public partial class Utils
             parameterTypes.Add(resolved);
         }
 
+        // The body is typed with its parameters and with the variables it reads from the enclosing function, which are
+        // in scope there, so a captured variable gives the type its body needs.
         var scope = new Scope(compilation.Scope.Root);
+        foreach (var captured in LambdaCaptures.Find(lambda, compilation.Scope))
+        {
+            scope.Add(captured);
+        }
+
         for (var index = 0; index < parameters.Count; index++)
         {
             scope.Add(new VariableScopeItem
