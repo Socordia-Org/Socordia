@@ -1470,10 +1470,15 @@ Alle drei Testgruppen sind umgesetzt.
   Einzige bekannte Abweichung: C# erzeugt auf einem Delegaten zusätzlich `BeginInvoke` und `EndInvoke`; Socordia tut das
   noch nicht, deshalb werden die beiden im Vergleich ausgenommen.
 - **IL-Vergleich mit einem Disassembler:** `ICSharpCode.Decompiler` 11.3 (`ReflectionDisassembler`) liest die IL von
-  `Source::Add` auf beiden Seiten. Verglichen werden die Lade- und Rechenbefehle, nicht der ganze Rumpf: ein Debug-Build
-  der C#-Referenz fügt eine lokale Variable und Sprünge hinzu, die das Ergebnis nicht ändern. Ein Mutationstest (`sub`
-  statt `add`) schlägt rot aus.
-- Belege: `MetadataComparisonTests` (Metadatenvergleich, IL-Vergleich von `Add`).
+  `Add`, `Sub`, `Mul` und `Identity` auf beiden Seiten. Verglichen werden die Lade- und Rechenbefehle, nicht der ganze
+  Rumpf: ein Debug-Build der C#-Referenz fügt eine lokale Variable und Sprünge hinzu, die das Ergebnis nicht ändern. Ein
+  Mutationstest (`mul` durch `add` ersetzt) schlägt genau die `Mul`-Zeile rot aus.
+- **Verzweigung und Schleife als Verhalten:** Ein Opcode-Vergleich passt für `if` und `while` nicht, weil die beiden
+  Compiler dieselbe Bedingung unterschiedlich ausdrücken (`cgt`+`brfalse` gegen `ble.s`). Deshalb werden `Max` (mit
+  `if`) und `Sum` (mit `while`) auf denselben Eingaben aufgerufen und die Ergebnisse verglichen (`ControlFlowComparisonTests`).
+  Ein invertierter Vergleich in `Max` lässt genau die vier `Max`-Fälle rot werden.
+- Belege: `MetadataComparisonTests` (Metadatenvergleich, IL-Vergleich von `Add`, `Sub`, `Mul`, `Identity`) und
+  `ControlFlowComparisonTests` (Verhalten von `Max` und `Sum`).
 - **SDK-Beispiel als End-to-End-Test:** `SdkSampleTests` kompiliert `SdkSample/program.scs` mit dem Compiler dieses Repos,
   ruft `main` auf und prüft die Ausgabe `Hello World`. Ein Mutationstest (falscher Erwartungstext) schlägt rot aus.
   Das Projekt `Sample.scsproj` baut weiterhin nicht, weil `Socordia.Sdk` 0.2.1 nicht als Paketquelle registriert ist.
@@ -1481,4 +1486,5 @@ Alle drei Testgruppen sind umgesetzt.
   laufzeitimplementiert wie `Invoke`. Beleg: der Metadatenvergleich prüft jetzt die volle Menge der öffentlichen Member und
   die Parameter von `BeginInvoke`/`EndInvoke` (`DelegateAsyncPairHasTheSameParametersAsTheCSharpReference`). Ein
   Mutationstest mit falschem Parameternamen schlägt rot aus.
-- Offen: Der IL-Vergleich deckt bisher nur `Add` ab.
+- Offen: Der IL-Vergleich deckt nur einfache arithmetische Methoden ab. Verzweigung und Schleife werden über das
+  Verhalten geprüft, nicht über die Instruktionen.
