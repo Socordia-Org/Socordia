@@ -20,6 +20,18 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
 
     protected override void ListenToNode(BodyCompilation context, CallExpression node)
     {
+        // A delegate held in a variable is invoked, as `add(2, 3)` is, before the name is looked up as a function.
+        if (Utils.TryInvokeDelegateByName(node, context) is { } invoked)
+        {
+            if (shouldEmit && invoked is Instruction { Block: null } instruction)
+            {
+                context.Builder.Emit(instruction);
+            }
+
+            CallInstruction = invoked;
+            return;
+        }
+
         // A parameter type of the target function gives an argument such as `List::new()` its type arguments.
         var expectedArguments = ExpectedArgumentTypes(context, node);
         Value[] args = [.. node.Arguments.Select((arg, index) =>

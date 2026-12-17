@@ -28,4 +28,16 @@ func callTheResult() -> i32 {
     return make_adder()(2, 3) + 1;
 }
 
+func inferredFunc() -> i32 {
+    let add = (a: i32, b: i32) => a + b;
+    return add(2, 3);
+}
+
+func inferredAction() -> i32 {
+    let total: i32 = 0;
+    let show = (x: i32) => print("v=${x}");
+    show(4);
+    return total;
+}
+
 func main() { }

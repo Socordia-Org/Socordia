@@ -32,12 +32,18 @@ public partial class Utils
         return Emitted(new CallInst(fromTokenMethod, [ldToken]), compilation);
     }
 
+    // A call of a delegate held in a variable or parameter, such as `add(2, 3)`, invokes the delegate's Invoke. Null
+    // when the callee is not such a value, so the call is resolved as a function.
+    public static Value? TryInvokeDelegateByName(CallExpression call, BodyCompilation compilation) =>
+        DelegateOfName(call.Callee, compilation) is { } delegateValue
+            ? CreateDelegateInvoke(delegateValue, call, compilation)
+            : null;
+
     private static Value CreateCall(CallExpression call, BodyCompilation compilation, TypeDesc? expected = null)
     {
-        // A call of a delegate held in a variable or parameter, such as `add(2, 3)`, invokes the delegate's Invoke.
-        if (DelegateOfName(call.Callee, compilation) is { } delegateValue)
+        if (TryInvokeDelegateByName(call, compilation) is { } invoked)
         {
-            return CreateDelegateInvoke(delegateValue, call, compilation);
+            return invoked;
         }
 
         var listener = new CallExpressionListener(false, expected);
@@ -569,6 +575,12 @@ public partial class Utils
     // supported yet: the body is compiled in a scope that only sees its own parameters and the globals.
     private static Value CreateLambda(LambdaExpression lambda, BodyCompilation compilation, TypeDesc? expected)
     {
+        // Without a target type the delegate type is inferred from the parameter types and the type of the body.
+        if (expected is null && InferDelegateType(lambda, compilation) is { } inferred)
+        {
+            expected = inferred;
+        }
+
         if (expected is not TypeDefOrSpec delegateType || !IsDelegateClass(delegateType))
         {
             lambda.AddError("A lambda needs a delegate type to bind to, such as Func<...> or Action");
@@ -663,6 +675,51 @@ public partial class Utils
         var pointer = compilation.Builder.Emit(new FuncAddrInst(method, null!, null!));
         var constructor = delegateType.FindMethod(".ctor");
         return compilation.Builder.CreateNewObj(constructor!, instance, pointer);
+    }
+
+    // The delegate type a lambda without a target gets: Func<params..., result> for a body with a value, Action<params...>
+    // for a body without one. The result type comes from the body, typed with the lambda's parameters in scope and with
+    // no code emitted. Null when the parameter types are not written or the arity has no generic delegate.
+    private static TypeDefOrSpec? InferDelegateType(LambdaExpression lambda, BodyCompilation compilation)
+    {
+        var parameters = lambda.Parameters.ToList();
+        var parameterTypes = new List<TypeDesc>();
+        foreach (var parameter in parameters)
+        {
+            if (parameter.Type is null)
+            {
+                return null;
+            }
+
+            var resolved = TryGetTypeFromNode(parameter.Type, compilation.Method.Definition.DeclaringType, lambda, lambda,
+                compilation.Method.GenericParams);
+            if (resolved is null)
+            {
+                return null;
+            }
+
+            parameterTypes.Add(resolved);
+        }
+
+        var scope = new Scope(compilation.Scope.Root);
+        for (var index = 0; index < parameters.Count; index++)
+        {
+            scope.Add(new VariableScopeItem
+            {
+                Name = parameters[index].Name,
+                Slot = compilation.Method.Body!.CreateVar(parameterTypes[index], parameters[index].Name)
+            });
+        }
+
+        var inner = compilation with { Scope = scope };
+        var resultType = TypeOf(lambda.Body, inner);
+        var resolver = compilation.Driver.Compilation.Module.Resolver;
+        var resultIsVoid = resultType == PrimType.Void;
+
+        var arguments = resultIsVoid ? parameterTypes : [.. parameterTypes, resultType];
+        var genericName = resultIsVoid ? "Action" : "Func";
+        var definition = resolver.FindType($"System.{genericName}`{arguments.Count}") as TypeDef;
+        return definition is null ? null : definition.GetSpec(arguments.ToImmutableArray());
     }
 
     // A delegate type derives from System.MulticastDelegate, which is how the runtime defines every delegate.

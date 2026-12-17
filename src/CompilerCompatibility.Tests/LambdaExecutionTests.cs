@@ -27,6 +27,13 @@ public class LambdaExecutionTests
         Assert.Equal(16, Call("squareOfFour"));
     }
 
+    // Without a target type, the delegate type is inferred from the parameter types and the body's result.
+    [Fact]
+    public void LambdaWithoutTargetType_InfersFunc()
+    {
+        Assert.Equal(5, Call("inferredFunc"));
+    }
+
     // A call on the value a call returned invokes that value: `make_adder()(2, 3) + 1` binds the call before the `+`.
     [Fact]
     public void CallOfAReturnedDelegate_InvokesIt()
