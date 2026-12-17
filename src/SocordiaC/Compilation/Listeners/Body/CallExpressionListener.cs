@@ -105,6 +105,16 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
         // does not exist at all is an unknown function.
         var containing = context.Builder.Method.Definition.DeclaringType;
         var exists = containing.Methods.Any(m => m.Name == node.Callee.Name);
+
+        // A type argument list that stops short of a parameter without a default names that parameter, because that is
+        // the reason the call cannot be specialized.
+        if (exists && MissingTypeArgumentWithoutDefault(node, containing) is { } missing)
+        {
+            node.AddError($"Generic function '{node.Callee}' needs {missing.Count} type argument(s); " +
+                          $"'{missing.Parameter}' has no default");
+            return;
+        }
+
         node.AddError(exists
             ? $"No matching overload of '{node.Callee}' for the given argument types"
             : $"Function {node.Callee} not found");
@@ -558,6 +568,58 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             .Where(m => m.Name == node.Callee.Name && m.IsStatic), args, context, 0);
     }
 
+    // The types the call writes as type arguments, resolved in the calling body. Null when one of them does not resolve,
+    // so inference is not seeded with a wrong type.
+    private static IReadOnlyList<TypeDesc>? WrittenTypeArguments(CallExpression node, BodyCompilation context)
+    {
+        var containingType = context.Builder.Method.Definition.DeclaringType;
+        var resolved = new List<TypeDesc>();
+
+        foreach (var argumentNode in node.TypeArguments)
+        {
+            var type = Utils.TryGetTypeFromNode(argumentNode, containingType, node, node,
+                context.Method.GenericParams);
+            if (type is null)
+            {
+                return null;
+            }
+
+            resolved.Add(type);
+        }
+
+        return resolved;
+    }
+
+    // The count and name of the first type parameter a short explicit type argument list leaves out with no default, or
+    // null when the list is complete, or the missing ones all have defaults.
+    private static (int Count, string Parameter)? MissingTypeArgumentWithoutDefault(CallExpression node,
+        TypeDef containing)
+    {
+        if (node.TypeArguments.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var method in containing.Methods.Where(m => m.Name == node.Callee.Name))
+        {
+            var parameters = Utils.MethodTypeParameters(method);
+            if (parameters.Count <= node.TypeArguments.Count)
+            {
+                continue;
+            }
+
+            for (var index = node.TypeArguments.Count; index < parameters.Count; index++)
+            {
+                if (!Utils.MethodTypeParameterHasDefault(method, index))
+                {
+                    return (parameters.Count, parameters[index].Name);
+                }
+            }
+        }
+
+        return null;
+    }
+
     private static MethodDesc[] ApplicableCandidates(CallExpression node, IEnumerable<MethodDesc> methods,
         IReadOnlyList<Value> args, BodyCompilation context, int receiverCount)
     {
@@ -575,9 +637,12 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
 
             if (genericParameters.Count > 0)
             {
-                candidate = node.TypeArguments.Count > 0
-                    ? SpecializeExplicit(node, method, context, reportErrors: false)
-                    : SpecializeInferred(node, method, args, context, receiverCount, reportErrors: false);
+                // A complete type argument list is taken as written. A shorter one seeds inference, which binds the
+                // parameters it leaves out from the arguments; a default applies only where inference binds nothing.
+                candidate = node.TypeArguments.Count == 0 || node.TypeArguments.Count < genericParameters.Count
+                    ? SpecializeInferred(node, method, args, context, receiverCount, reportErrors: false,
+                        WrittenTypeArguments(node, context))
+                    : SpecializeExplicit(node, method, context, reportErrors: false);
             }
             else if (node.TypeArguments.Count > 0)
             {
@@ -665,7 +730,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
     }
 
     private static MethodDesc? SpecializeInferred(CallExpression node, MethodDesc method, IReadOnlyList<Value> args,
-        BodyCompilation context, int receiverCount, bool reportErrors)
+        BodyCompilation context, int receiverCount, bool reportErrors, IReadOnlyList<TypeDesc>? given = null)
     {
         var genericParameters = Utils.MethodTypeParameters(method);
         if (genericParameters.Count == 0)
@@ -673,7 +738,12 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             return method;
         }
 
+        // Type arguments written in the call bind the first parameters. Inference then binds the rest from the arguments.
         var inferred = new Dictionary<int, TypeDesc>();
+        for (var index = 0; given is not null && index < given.Count && index < genericParameters.Count; index++)
+        {
+            inferred[index] = given[index];
+        }
         var parameters = method.ParamSig.Skip(receiverCount).ToList();
 
         for (var i = 0; i < parameters.Count && i < args.Count; i++)

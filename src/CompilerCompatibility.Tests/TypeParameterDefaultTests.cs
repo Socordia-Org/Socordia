@@ -97,12 +97,23 @@ public class TypeParameterDefaultTests
         Assert.Equal("string", attribute.ConstructorArguments[1].Value);
     }
 
+    // `pick<i32>(3, "x")` writes only `T`; `U` is inferred from the argument, since inference binds it and needs no default.
     [Fact]
-    public void FunctionTypeParameterWithoutDefault_LeftOut_IsAnError()
+    public void PartialExplicitTypeArguments_InferTheRest()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "func-partial-explicit-inferred.scs");
+        var dll = CompilerRunner.Compile(source, null, null, "FuncPartialExplicitOut");
+
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
+    public void FunctionTypeParameterWithoutDefault_LeftOut_NamesTheParameter()
     {
         var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "func-type-parameter-missing-required.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(source));
 
-        Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(source));
+        Assert.Contains("'U' has no default", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

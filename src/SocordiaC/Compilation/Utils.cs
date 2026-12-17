@@ -462,6 +462,22 @@ public static partial class Utils
         return module.FindType(@namespace, text) ?? module.FindType(RootNamespace, text);
     }
 
+    // Whether a type parameter of a generic method has a default, which the TypeParameterDefaultAttribute on the method
+    // says. A method from a compiled assembly is read the same way.
+    public static bool MethodTypeParameterHasDefault(MethodDesc method, int index)
+    {
+        if (method is not MethodDef definition)
+        {
+            return false;
+        }
+
+        var parameterName = MethodTypeParameters(method)[index].Name;
+
+        return definition.GetCustomAttribs().Any(a =>
+            a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "TypeParameterDefaultAttribute" }
+            && a.Args is [string name, string] && name == parameterName);
+    }
+
     // The default of a trailing type parameter of a generic method, or null when it has none. The default is read from
     // the TypeParameterDefaultAttribute on the method, and an earlier parameter in it takes its resolved argument.
     public static TypeDesc? MethodTypeParameterDefault(MethodDesc method, int index, IReadOnlyList<TypeDesc> arguments,
