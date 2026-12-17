@@ -168,26 +168,23 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             System.Reflection.EventAttributes.None));
     }
 
-    // The body of an accessor: the field is replaced by `Delegate.Combine(field, value)` or `Delegate.Remove(field,
-    // value)`, cast back to the handler type. Delegate combination is what .NET does for a multicast event, so the
-    // handlers run in subscription order and a removed handler is taken out once.
+    // The body of an accessor calls `EventHandlers.Add` or `Remove` with the address of the field and the handler. The
+    // helper updates the field under a lock, so concurrent subscriptions keep every update.
     private static void WriteHandlerAccessor(MethodDef accessor, FieldDef field, TypeDesc handlerType, string operation,
         Cilica.Compilation compilation, bool isStatic)
     {
+        var helpers = compilation.Module.Resolver.Import(typeof(Socordia.Core.CompilerService.EventHandlers));
         var delegateType = compilation.Module.Resolver.SysTypes.Delegate;
-        var method = delegateType.FindMethod(operation,
-            new MethodSig(new TypeSig(delegateType), [new TypeSig(delegateType), new TypeSig(delegateType)]));
+        var helper = helpers.FindMethod(operation == "Combine" ? "Add" : "Remove",
+            new MethodSig(new TypeSig(delegateType), [new TypeSig(delegateType.CreateByref()), new TypeSig(delegateType)]));
         var irBuilder = new IRBuilder(accessor.Body!.CreateBlock());
 
         // A static accessor has no receiver, so the handler is the first argument, and the field has no instance.
         var receiver = isStatic ? null! : accessor.Body.Args[0];
         var handler = isStatic ? accessor.Body.Args[0] : accessor.Body.Args[1];
 
-        var current = irBuilder.CreateFieldLoad(field, receiver);
-        var combined = irBuilder.CreateCall(method, [current, handler]);
-        var typed = irBuilder.CreateCastClass(handlerType, combined);
-
-        irBuilder.CreateFieldStore(field, receiver, typed);
+        var address = irBuilder.CreateFieldAddr(field, receiver, false);
+        irBuilder.CreateCall(helper, [address, handler]);
         irBuilder.Emit(new ReturnInst());
 
         accessor.ILBody = ILGenerator.GenerateCode(accessor.Body);

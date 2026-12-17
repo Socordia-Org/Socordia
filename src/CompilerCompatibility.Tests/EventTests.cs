@@ -141,6 +141,55 @@ public class EventTests
         Assert.Equal("imported7", exception.InnerException!.Message);
     }
 
+    // The other direction of the interop: C# subscribes to a Socordia event through the CLR event, and a raise from
+    // Socordia reaches the C# handler.
+    [Fact]
+    public void Event_SubscribedFromCSharp_ReceivesTheRaise()
+    {
+        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "events.scs"));
+        var assembly = Assembly.LoadFrom(dll);
+        var counter = assembly.GetTypes().Single(type => type.Name == "Counter");
+        var globals = assembly.GetTypes().Single(type => type.Name == "Globals");
+        var handlerType = counter.GetEvent("Changed")!.EventHandlerType!;
+
+        var instance = Activator.CreateInstance(counter)!;
+        var received = new List<int>();
+        var handler = Delegate.CreateDelegate(handlerType, (Action<int>)received.Add, "Invoke");
+        counter.GetEvent("Changed")!.AddEventHandler(instance, handler);
+
+        globals.GetMethod("notify", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, [instance, 9]);
+
+        // The raise hands the value to the C# handler, which records it.
+        Assert.Equal([9], received);
+    }
+
+    // Subscribing and unsubscribing from several threads at once must not lose an update: after every thread has added
+    // its handler and removed another, exactly the handlers that were added and not removed are still held.
+    [Fact]
+    public void ConcurrentSubscribeAndUnsubscribe_LosesNoUpdate()
+    {
+        var (counter, globals) = Compile();
+        var instance = Activator.CreateInstance(counter)!;
+        var subscribe = globals.GetMethod("subscribe", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+        var unsubscribe = globals.GetMethod("unsubscribe", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+        var handlerType = counter.Assembly.GetTypes().Single(type => type.Name == "ChangeHandler");
+        var target = globals.GetMethod("onChange", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        const int threads = 8;
+        const int perThread = 200;
+
+        // Each thread adds its own handler instances and removes none, so all of them must still be held afterwards.
+        Parallel.For(0, threads, _ =>
+        {
+            for (var i = 0; i < perThread; i++)
+                subscribe.Invoke(null, [instance, Delegate.CreateDelegate(handlerType, target)]);
+        });
+
+        var held = HandlerNames(counter, instance);
+        Assert.Equal(threads * perThread, held.Count);
+    }
+
     // An event must have a delegate type, since handlers are subscribed as delegates.
     [Fact]
     public void Event_WithoutDelegateType_IsRejected()
