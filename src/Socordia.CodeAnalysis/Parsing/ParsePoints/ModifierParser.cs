@@ -16,6 +16,7 @@ public sealed class ModifierParser
             { TokenType.Internal, Modifier.Internal },
             { TokenType.Operator, Modifier.Operator },
             { TokenType.Abstract, Modifier.Abstract },
+            { TokenType.Sealed, Modifier.Sealed },
             { TokenType.Virtual, Modifier.Virtual },
             { TokenType.Override, Modifier.Override },
             { TokenType.Extern, Modifier.Extern }

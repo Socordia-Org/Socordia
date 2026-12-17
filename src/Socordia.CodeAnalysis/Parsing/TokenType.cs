@@ -257,6 +257,8 @@ public enum TokenType
 
     [Keyword("abstract")] Abstract,
 
+    [Keyword("sealed")] Sealed,
+
     [Keyword("extern")] Extern,
 
     [Keyword("virtual")] Virtual,

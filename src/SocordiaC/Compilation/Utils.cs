@@ -1465,6 +1465,7 @@ public static partial class Utils
             {
                 Modifier.Static => TypeAttributes.Sealed | TypeAttributes.Abstract,
                 Modifier.Abstract => TypeAttributes.Abstract,
+                Modifier.Sealed => TypeAttributes.Sealed,
                 Modifier.Internal => TypeAttributes.NotPublic,
                 Modifier.Public => TypeAttributes.Public,
                 // Validated on functions; on a type it is reported by the language feature stage.

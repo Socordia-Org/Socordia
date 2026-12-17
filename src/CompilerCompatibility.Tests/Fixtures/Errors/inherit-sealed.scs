@@ -1,0 +1,13 @@
+public sealed class Leaf
+{
+    public func value() -> i32 { return 3; }
+}
+
+public class Child : Leaf
+{
+    public func value2() -> i32 { return 4; }
+}
+
+func main() {
+    print("ok");
+}

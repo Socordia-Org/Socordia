@@ -1,5 +1,6 @@
 using Cilica.AsmIO;
 using Flo;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using SocordiaC.Compilation;
 using System.Reflection;
@@ -16,6 +17,14 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
         foreach (var (node, type) in Mappings.Types)
         {
             var hasBaseType = false;
+
+            // An abstract sealed class can be neither extended nor instantiated. `static` also sets both flags, but it is
+            // the one allowed combination, so the source modifiers decide here and not the emitted attributes.
+            if (node.HasModifier(Modifier.Abstract) && node.HasModifier(Modifier.Sealed)
+                && !node.HasModifier(Modifier.Static))
+            {
+                node.AddError($"Class '{node.Name}' cannot be both abstract and sealed");
+            }
 
             foreach (var impl in node.Implementations)
             {
@@ -36,6 +45,14 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
                 }
                 else if (!type.IsValueType && !type.IsInterface && !hasBaseType)
                 {
+                    if (!CanInherit(resolved, type))
+                    {
+                        // Reported on the declaration: an error on the base name is not part of the tree that the
+                        // driver collects errors from, so it would be dropped.
+                        node.AddError(InheritanceError(resolved, type));
+                        continue;
+                    }
+
                     type.SetBaseType(resolved);
                     hasBaseType = true;
                 }
@@ -56,6 +73,30 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
                 type.SetBaseType((TypeDefOrSpec)GetBaseType(node, type, context.Compilation));
             }
         }
+    }
+
+    // A sealed class cannot be inherited. A class of another assembly can be inherited only when it is public, so an
+    // internal base stays usable from outside but not as a base. Inside the same assembly any class can be a base.
+    private static bool CanInherit(TypeDefOrSpec baseType, TypeDefOrSpec derived)
+    {
+        if (baseType.Attribs.HasFlag(TypeAttributes.Sealed))
+        {
+            return false;
+        }
+
+        var sameAssembly = baseType.Module == derived.Module;
+        var isPublic = baseType.Attribs.HasFlag(TypeAttributes.Public);
+        return sameAssembly || isPublic;
+    }
+
+    private static string InheritanceError(TypeDefOrSpec baseType, TypeDefOrSpec derived)
+    {
+        if (baseType.Attribs.HasFlag(TypeAttributes.Sealed))
+        {
+            return $"Class '{derived.Name}' cannot inherit from sealed class '{baseType.Name}'";
+        }
+
+        return $"Class '{derived.Name}' cannot inherit from '{baseType.Name}': it is not public in its assembly";
     }
 
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)

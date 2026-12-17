@@ -1,0 +1,28 @@
+public sealed class Leaf
+{
+    public func value() -> i32 { return 3; }
+}
+
+public class Animal
+{
+    public func sound() -> i32 { return 1; }
+}
+
+public class Dog : Animal
+{
+    public func legs() -> i32 { return 4; }
+}
+
+public static class Util
+{
+    public static func twice(x: i32) -> i32 { return x * 2; }
+}
+
+func probe() -> i32 {
+    let d = Dog::new();
+    return d.sound() + d.legs() + Util::twice(3);
+}
+
+func main() {
+    print("ok");
+}
