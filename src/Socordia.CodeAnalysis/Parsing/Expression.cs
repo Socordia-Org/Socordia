@@ -88,6 +88,16 @@ public static class Expression
         {
             left = parser.ParsePrimary();
 
+            // A call on the result of a call, such as `make()(2, 3)`: the parenthesised arguments invoke the value
+            // that the call returned. Each further `(...)` invokes the result of the one before.
+            while (left is CallExpression && parser.Iterator.IsMatch(TokenType.OpenParen))
+            {
+                var callToken = parser.Iterator.NextToken();
+                var arguments = ParseList(parser, TokenType.CloseParen);
+
+                left = new InvokeExpression(left, arguments) { Span = (left.Span?.Start ?? callToken.Start, parser.Iterator.Prev.End) };
+            }
+
             //parsing postunarys for: hello?;
             var postUnaryOperatorPrecedence = GetPostUnaryOperatorPrecedence(parser.Iterator.Current.Type);
 

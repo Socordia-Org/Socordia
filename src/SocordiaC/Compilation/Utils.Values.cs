@@ -69,16 +69,27 @@ public partial class Utils
     }
 
     // Calls the Invoke method of the delegate with the arguments of the call, converted to its parameter types.
-    private static Value CreateDelegateInvoke(Value delegateValue, CallExpression call, BodyCompilation compilation)
+    private static Value CreateDelegateInvoke(Value delegateValue, CallExpression call, BodyCompilation compilation) =>
+        InvokeDelegate(delegateValue, call, call.Arguments, compilation);
+
+    // `make()(2, 3)`: the value of the callee is a delegate, and its Invoke is called with the arguments.
+    private static Value CreateInvoke(InvokeExpression invoke, BodyCompilation compilation)
+    {
+        var callee = CreateValue(invoke.Callee, compilation);
+        return InvokeDelegate(callee, invoke, invoke.Arguments, compilation);
+    }
+
+    private static Value InvokeDelegate(Value delegateValue, AstNode node, IEnumerable<AstNode> arguments,
+        BodyCompilation compilation)
     {
         var invoke = delegateValue.ResultType is TypeDefOrSpec delegateType ? delegateType.FindMethod("Invoke") : null;
         if (invoke is null)
         {
-            call.AddError("The delegate has no Invoke method");
+            node.AddError("The value is not a delegate and cannot be called");
             return new Undef(PrimType.Void);
         }
 
-        var args = call.Arguments.Select(argument => CreateValue(argument, compilation)).ToArray();
+        var args = arguments.Select(argument => CreateValue(argument, compilation)).ToArray();
         var converted = ConvertArguments(invoke, args, 1, compilation);
 
         return compilation.Builder.CreateCall(invoke, [delegateValue, .. converted]);
@@ -546,6 +557,7 @@ public partial class Utils
             MacroCallExpression typedMacro => CreateTypedMacroValue(typedMacro, compilation),
             IndexExpression index => CreateArrayAccess(index, compilation),
             LambdaExpression lambda => CreateLambda(lambda, compilation, expected),
+            InvokeExpression invoke => CreateInvoke(invoke, compilation),
             InterpolatedStringExpression interpolated => InterpolatedStringLowering.Lower(interpolated, compilation,
                 expected),
             _ => throw new NotImplementedException()
@@ -579,8 +591,31 @@ public partial class Utils
             new ParamDef(new TypeSig(param.Type), lambda.Parameters.ElementAtOrDefault(index)?.Name ?? $"arg{index}"))
             .ToArray();
 
-        var method = globals.CreateMethod($"<lambda>{NextLambdaIndex()}", new TypeSig(returnType), [.. parameters],
-            MethodAttributes.Static | MethodAttributes.Private);
+        // The variables the body reads are kept in a closure object, one field per variable. The synthetic method is an
+        // instance method of that object, so `this` is its first argument and the captured fields are read from it.
+        var captures = LambdaCaptures.Find(lambda, compilation.Scope);
+        var closure = globals.Module.CreateType(globals.Namespace, $"<closure>{NextLambdaIndex()}",
+            TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class,
+            globals.Module.Resolver.SysTypes.Object);
+        var fields = captures.Select(variable => closure.CreateField(variable.Name, new TypeSig(variable.Type),
+            FieldAttributes.Public)).ToList();
+
+        // A parameterless constructor that calls the constructor of object, so the closure is a valid object.
+        var closureCtor = closure.CreateMethod(".ctor", new TypeSig(PrimType.Void),
+            [new ParamDef(new TypeSig(closure), "this")],
+            MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);
+        closureCtor.Body = new Cilica.IR.MethodBody(closureCtor);
+        var ctorBuilder = new IRBuilder(closureCtor.Body.CreateBlock());
+        ctorBuilder.CreateCall(compilation.Driver.Compilation.Module.Resolver.SysTypes.Object.FindMethod(".ctor")!,
+            closureCtor.Body.Args[0]);
+        ctorBuilder.CreateReturn();
+        closureCtor.ILBody = ILGenerator.GenerateCode(closureCtor.Body);
+
+        // An instance method takes `this` first, so the lambda's own parameters come after it.
+        var withThis = new List<ParamDef> { new(new TypeSig(closure), "this") };
+        withThis.AddRange(parameters);
+        var method = closure.CreateMethod($"<lambda>{NextLambdaIndex()}", new TypeSig(returnType),
+            [.. withThis], MethodAttributes.Public);
         method.Body = new Cilica.IR.MethodBody(method);
 
         var builder = new IRBuilder(method.Body.CreateBlock());
@@ -590,9 +625,17 @@ public partial class Utils
             scope.Add(new ParameterScopeItem
             {
                 Name = parameters[index].Name,
-                Arg = method.Body.Args[index],
+                Arg = method.Body.Args[index + 1],
                 Parameter = method.Params[index]
             });
+        }
+
+        // Each captured variable is read from its field, so the body sees it as a variable of its own.
+        for (var index = 0; index < captures.Count; index++)
+        {
+            var slot = method.Body.CreateVar(captures[index].Type, captures[index].Name);
+            builder.CreateStore(slot, builder.CreateFieldLoad(fields[index], method.Body.Args[0]));
+            scope.Add(new VariableScopeItem { Name = captures[index].Name, Slot = slot });
         }
 
         var inner = new BodyCompilation(compilation.Driver, method, builder, scope);
@@ -608,11 +651,18 @@ public partial class Utils
 
         method.ILBody = ILGenerator.GenerateCode(method.Body);
 
-        // The delegate is built from the function pointer of the synthetic method: ldftn, then newobj on the constructor
-        // that takes the target and the pointer. A static method takes no target, so the target is null.
+        // The closure object is created here, the fields are filled from the captured variables, and the delegate is
+        // bound to the object: ldftn on the method, then newobj on the constructor that takes the object and the pointer.
+        var instance = compilation.Builder.CreateNewObj(closure.FindMethod(".ctor")!, []);
+        foreach (var (field, captured) in fields.Zip(captures))
+        {
+            compilation.Builder.CreateFieldStore(field, instance, ConvertTo(
+                compilation.Builder.CreateLoad(captured.Slot), captured.Type, compilation));
+        }
+
         var pointer = compilation.Builder.Emit(new FuncAddrInst(method, null!, null!));
         var constructor = delegateType.FindMethod(".ctor");
-        return compilation.Builder.CreateNewObj(constructor!, ConstNull.Create(), pointer);
+        return compilation.Builder.CreateNewObj(constructor!, instance, pointer);
     }
 
     // A delegate type derives from System.MulticastDelegate, which is how the runtime defines every delegate.

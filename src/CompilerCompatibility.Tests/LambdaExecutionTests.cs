@@ -26,4 +26,18 @@ public class LambdaExecutionTests
     {
         Assert.Equal(16, Call("squareOfFour"));
     }
+
+    // A call on the value a call returned invokes that value: `make_adder()(2, 3) + 1` binds the call before the `+`.
+    [Fact]
+    public void CallOfAReturnedDelegate_InvokesIt()
+    {
+        Assert.Equal(6, Call("callTheResult"));
+    }
+
+    // A lambda reads the enclosing variable through its closure, so the body sees the variable's value.
+    [Fact]
+    public void Closure_ReadsAVariableOfTheEnclosingFunction()
+    {
+        Assert.Equal(15, Call("addOffset"));
+    }
 }

@@ -18,4 +18,14 @@ func squareOfFour() -> i32 {
     return square(4);
 }
 
+func addOffset() -> i32 {
+    let offset: i32 = 10;
+    let add: Func<i32, i32> = (x: i32) => x + offset;
+    return add(5);
+}
+
+func callTheResult() -> i32 {
+    return make_adder()(2, 3) + 1;
+}
+
 func main() { }
