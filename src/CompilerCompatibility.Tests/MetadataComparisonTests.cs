@@ -45,19 +45,47 @@ public class MetadataComparisonTests
         return members;
     }
 
-    // The C# reference declares a public class `Source` with `Fire` and an event. The Socordia version of the same
-    // declarations must expose the same public types and methods. The C# compiler also generates `BeginInvoke` and
-    // `EndInvoke` on a delegate; Socordia does not yet, so those two are the known difference and are excluded here.
+    // The C# reference declares a public class `Source` with `Fire`, an event and a delegate `Tick`. The Socordia version
+    // of the same declarations must expose the same public types and methods, including the `BeginInvoke` and `EndInvoke`
+    // that C# generates on every delegate.
     [Fact]
     public void SocordiaDeclarationsExposeTheSamePublicMembersAsTheCSharpReference()
     {
         var reference = PublicMembers(CSharpReference());
         var socordia = PublicMembers(CompileSocordiaReference());
 
-        reference.RemoveWhere(member => member.EndsWith("::BeginInvoke", StringComparison.Ordinal)
-            || member.EndsWith("::EndInvoke", StringComparison.Ordinal));
-
         Assert.Equal(reference.OrderBy(m => m), socordia.OrderBy(m => m));
+    }
+
+    // The names alone do not prove the signatures agree, so the parameters of BeginInvoke and EndInvoke are compared too.
+    [Fact]
+    public void DelegateAsyncPairHasTheSameParametersAsTheCSharpReference()
+    {
+        var reference = ParametersOf(CSharpReference(), "Tick");
+        var socordia = ParametersOf(CompileSocordiaReference(), "Tick");
+
+        Assert.Equal(reference, socordia);
+    }
+
+    // The parameter names of `BeginInvoke` and `EndInvoke` on a delegate, in order, as `Method(name, name, …)` strings.
+    private static IReadOnlyList<string> ParametersOf(string path, string delegateName)
+    {
+        using var file = new PEFile(path);
+        var reader = file.Metadata;
+
+        var type = reader.TypeDefinitions
+            .Select(handle => reader.GetTypeDefinition(handle))
+            .Single(definition => reader.GetString(definition.Name) == delegateName);
+
+        return type.GetMethods()
+            .Select(handle => reader.GetMethodDefinition(handle))
+            .Where(method => reader.GetString(method.Name) is "BeginInvoke" or "EndInvoke")
+            .OrderBy(method => reader.GetString(method.Name), StringComparer.Ordinal)
+            .Select(method =>
+                reader.GetString(method.Name) + "("
+                + string.Join(", ", method.GetParameters()
+                    .Select(parameter => reader.GetString(reader.GetParameter(parameter).Name))) + ")")
+            .ToList();
     }
 
     // The operations of `Source::Add`, in order: the argument loads and the arithmetic. Names and metadata tokens differ

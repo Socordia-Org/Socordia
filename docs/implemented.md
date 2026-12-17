@@ -1474,4 +1474,8 @@ Alle drei Testgruppen sind umgesetzt.
 - **SDK-Beispiel als End-to-End-Test:** `SdkSampleTests` kompiliert `SdkSample/program.scs` mit dem Compiler dieses Repos,
   ruft `main` auf und prüft die Ausgabe `Hello World`. Ein Mutationstest (falscher Erwartungstext) schlägt rot aus.
   Das Projekt `Sample.scsproj` baut weiterhin nicht, weil `Socordia.Sdk` 0.2.1 nicht als Paketquelle registriert ist.
-- Offen: der Delegat-Unterschied (`BeginInvoke`/`EndInvoke`), und der IL-Vergleich deckt bisher nur `Add` ab.
+- Behoben: Ein Delegat erzeugt `BeginInvoke` und `EndInvoke` wie C#, mit denselben Parametern und Flags. Die Methoden sind
+  laufzeitimplementiert wie `Invoke`. Beleg: der Metadatenvergleich prüft jetzt die volle Menge der öffentlichen Member und
+  die Parameter von `BeginInvoke`/`EndInvoke` (`DelegateAsyncPairHasTheSameParametersAsTheCSharpReference`). Ein
+  Mutationstest mit falschem Parameternamen schlägt rot aus.
+- Offen: Der IL-Vergleich deckt bisher nur `Add` ab.

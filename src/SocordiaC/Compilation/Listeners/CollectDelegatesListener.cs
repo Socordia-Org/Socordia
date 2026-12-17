@@ -38,6 +38,27 @@ public class CollectDelegatesListener : Listener<Driver, AstNode, DelegateDeclar
             MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual);
         invoke.ImplAttribs = MethodImplAttributes.CodeTypeMask;
 
+        // The asynchronous pair C# gives every delegate: BeginInvoke takes the parameters, then an AsyncCallback and an object,
+        // and returns an IAsyncResult; EndInvoke takes that result and returns the declared type. Both are virtual, as Invoke.
+        var asyncResult = context.Compilation.Resolver.Import(typeof(IAsyncResult));
+        var asyncCallback = context.Compilation.Resolver.Import(typeof(AsyncCallback));
+        var beginParameters = new List<ParamDef>(parameters.Skip(1))
+        {
+            new(new TypeSig(asyncCallback), "callback"),
+            new(new TypeSig(context.Compilation.Resolver.SysTypes.Object), "object")
+        };
+        beginParameters.Insert(0, new ParamDef(new TypeSig(type), "this"));
+        // Like Invoke, they have no body of their own: the runtime implements them, and a delegate with a normal body is
+        // rejected as an illegal definition for a runtime implemented method.
+        var beginInvoke = type.CreateMethod("BeginInvoke", new TypeSig(asyncResult), [.. beginParameters],
+            MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual);
+        beginInvoke.ImplAttribs = MethodImplAttributes.CodeTypeMask;
+
+        var endInvoke = type.CreateMethod("EndInvoke", new TypeSig(returnType),
+            [new ParamDef(new TypeSig(type), "this"), new ParamDef(new TypeSig(asyncResult), "result")],
+            MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual);
+        endInvoke.ImplAttribs = MethodImplAttributes.CodeTypeMask;
+
         var ctor = type.CreateMethod(".ctor", new TypeSig(PrimType.Void),
             [new ParamDef(new TypeSig(type), "this"),
              new ParamDef(new TypeSig(context.Compilation.Resolver.SysTypes.Object), "object"),
