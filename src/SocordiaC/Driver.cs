@@ -247,7 +247,8 @@ public class Driver
                 }
             }
 
-            Messages.Add(Message.Error($"Compilation failed: {ex.Message}"));
+            // The stack trace names the line that threw, which the message alone does not.
+            Messages.Add(Message.Error($"Compilation failed: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}"));
         }
     }
 
