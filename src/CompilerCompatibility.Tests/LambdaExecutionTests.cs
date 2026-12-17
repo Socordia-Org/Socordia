@@ -47,4 +47,14 @@ public class LambdaExecutionTests
     {
         Assert.Equal(15, Call("addOffset"));
     }
+
+    // A static lambda has no receiver, so it cannot read a variable of the enclosing function.
+    [Fact]
+    public void StaticLambda_CapturingAVariable_IsReported()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "lambda-static-capture.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+
+        Assert.Contains("A static lambda cannot capture the variable 'offset'", ex.Message, StringComparison.Ordinal);
+    }
 }

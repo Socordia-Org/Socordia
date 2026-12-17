@@ -1,0 +1,7 @@
+import System;
+
+func main() {
+    let offset: i32 = 10;
+    let add: Func<i32, i32> = static (x: i32) => x + offset;
+    print("${add(5)}");
+}

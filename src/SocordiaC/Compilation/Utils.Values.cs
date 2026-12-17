@@ -728,6 +728,12 @@ public partial class Utils
         // The variables the body reads are kept in a closure object, one field per variable. The synthetic method is an
         // instance method of that object, so `this` is its first argument and the captured fields are read from it.
         var captures = LambdaCaptures.Find(lambda, compilation.Scope);
+        if (lambda.IsStatic && captures.Count > 0)
+        {
+            lambda.AddError($"A static lambda cannot capture the variable '{captures[0].Name}' of the enclosing function");
+            return new Undef(PrimType.Void);
+        }
+
         var closure = globals.Module.CreateType(globals.Namespace, $"<closure>{NextLambdaIndex()}",
             TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class,
             globals.Module.Resolver.SysTypes.Object);
