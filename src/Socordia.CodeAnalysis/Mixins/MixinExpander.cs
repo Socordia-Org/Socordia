@@ -1,3 +1,4 @@
+using MrKWatkins.Ast.Position;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.TypeNames;
@@ -5,10 +6,9 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Parsing;
 
-namespace Socordia.CodeAnalysis.Mixins;
-
 using Socordia.CodeAnalysis.Mixins.Templates;
 
+namespace Socordia.CodeAnalysis.Mixins;
 // Applies the mixins of an `includes` clause. The declaration of a mixin is parsed again for every type that uses it,
 // with `SELF` replaced by that type and the arguments pasted in, so every generated member has its own parent.
 public sealed class MixinExpander(List<Message> messages)
@@ -70,7 +70,7 @@ public sealed class MixinExpander(List<Message> messages)
             ExpandType(unit, type, documentText);
 
         foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>().ToList())
-            ExpandImplementation(implementation, documentText);
+            ExpandImplementation(implementation, documentText, unit.Document);
 
         if (keepDeclarations)
             return;
@@ -95,7 +95,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         foreach (var reference in type.Includes.ToList())
         {
-            if (Generate(reference, type.Name, KindOf(type), fields, documentText) is not { } mixins)
+            if (Generate(reference, type.Name, KindOf(type), fields, documentText, unit.Document) is not { } mixins)
                 continue;
 
             var original = mixins.Original;
@@ -142,7 +142,7 @@ public sealed class MixinExpander(List<Message> messages)
 
     // `implement Point includes Equality;` adds the mixin to a type that is declared elsewhere. Its members join this
     // block; interfaces and annotations need the declaration of the type.
-    private void ExpandImplementation(ImplementationDeclaration implementation, string documentText)
+    private void ExpandImplementation(ImplementationDeclaration implementation, string documentText, TextFile document)
     {
         if (implementation.Includes.Count == 0)
             return;
@@ -165,7 +165,7 @@ public sealed class MixinExpander(List<Message> messages)
         foreach (var reference in implementation.Includes.ToList())
         {
             if (Generate(reference, targetName, type is null ? null : KindOf(type),
-                    type is null ? null : FieldsOf(type), documentText) is not { } mixins)
+                    type is null ? null : FieldsOf(type), documentText, document) is not { } mixins)
                 continue;
 
             var original = mixins.Original;
@@ -373,7 +373,7 @@ public sealed class MixinExpander(List<Message> messages)
 
     // The original mixin declaration and the copy generated for one target, or null after reporting an error.
     private (MixinDeclaration Original, MixinDeclaration Generated)? Generate(MixinReference reference,
-        string targetName, string? kind, IReadOnlyList<MixinField>? fields, string documentText)
+        string targetName, string? kind, IReadOnlyList<MixinField>? fields, string documentText, TextFile? document)
     {
         if (!_mixins.TryGetValue(reference.Name, out var mixin))
         {
@@ -389,7 +389,7 @@ public sealed class MixinExpander(List<Message> messages)
             return null;
         }
 
-        if (ApplySource(mixin, reference, targetName, fields, documentText) is not { } generated)
+        if (ApplySource(mixin, reference, targetName, fields, documentText, document) is not { } generated)
             return null;
 
         return (mixin.Declaration, generated);
@@ -399,16 +399,16 @@ public sealed class MixinExpander(List<Message> messages)
     // arguments, a `$fields` block stands once per field and `$code` becomes the rule of that field's type. The result
     // is the code the type asked for, parsed like a written declaration.
     private MixinDeclaration? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
-        IReadOnlyList<MixinField>? fields, string documentText)
+        IReadOnlyList<MixinField>? fields, string documentText, TextFile? document)
     {
         var template = mixin.Template;
         var arguments = new Dictionary<string, string>(StringComparer.Ordinal);
 
         if (reference.TypeArguments.Count > template.TypeParameters.Count)
         {
-            messages.Add(Message.Error(
+            messages.Add(AtReference(
                 $"Mixin '{reference.Name}' expects {template.TypeParameters.Count} type argument(s), " +
-                $"but {reference.TypeArguments.Count} were given."));
+                $"but {reference.TypeArguments.Count} were given.", reference, document));
             return null;
         }
 
@@ -426,9 +426,9 @@ public sealed class MixinExpander(List<Message> messages)
             var defaultText = defaults is not null && index < defaults.Count ? defaults[index] : null;
             if (defaultText is null)
             {
-                messages.Add(Message.Error(
+                messages.Add(AtReference(
                     $"Mixin '{reference.Name}' needs {template.TypeParameters.Count} type argument(s); " +
-                    $"'{name}' has no default."));
+                    $"'{name}' has no default.", reference, document));
                 return null;
             }
 
@@ -742,6 +742,35 @@ public sealed class MixinExpander(List<Message> messages)
 
         return builder.ToString();
     }
+
+    // The place of a node in its document, so a message about an include points at the line it is written on. Null when
+    // the node has no span or the document is not known.
+    private static TextFilePosition? PositionOf(AstNode node, TextFile? document)
+    {
+        if (document is null || node.Span is not { } span)
+            return null;
+
+        var text = document.Text.ToString();
+        var start = Math.Clamp(span.Start, 0, text.Length);
+        var line = 0;
+        var lineStart = 0;
+        for (var i = 0; i < start; i++)
+        {
+            if (text[i] == '\n')
+            {
+                line++;
+                lineStart = i + 1;
+            }
+        }
+
+        return document.SafePosition(start, Math.Max(0, span.End - span.Start), line, start - lineStart);
+    }
+
+    // An error about an include, placed at the include. Without a document the error has no position, as before.
+    private static Message AtReference(string text, MixinReference reference, TextFile? document) =>
+        PositionOf(reference, document) is { } position
+            ? Message.Error(text, position)
+            : Message.Error(text);
 
     // The text a node was written as, or null when it carries no position.
     private static string? SourceOf(AstNode node, string documentText)

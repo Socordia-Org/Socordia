@@ -22,5 +22,8 @@ public class MixinTypeParameterDefaultTests
         var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(source));
 
         Assert.Contains("'U' has no default", ex.Message, StringComparison.Ordinal);
+
+        // The error sits at the include, which is on line 7 of the fixture, not at the mixin declaration.
+        Assert.Contains("mixin-type-parameter-missing-default.scs:7:", ex.Message, StringComparison.Ordinal);
     }
 }
