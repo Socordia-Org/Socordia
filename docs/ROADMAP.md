@@ -1273,7 +1273,7 @@ nur mit der Referenz.
 Schritte:
 
 1. [ ] Baseline: Vollständigen Testlauf von `CompilerCompatibility.Tests` mit Loyc festhalten. Den Lambda-Test als bekannt fehlerhaft markieren.
-2. [ ] Symbole durch Strings ersetzen: `Symbols.cs` (33 Werte) entfällt, die Verwendungen nutzen `string`-Konstanten mit unveränderten Werten.
+2. [ ] Symbole durch Strings ersetzen: Die Loyc-Symbole `Symbol` und `GSymbol` werden nur an drei Stellen benutzt (`MatchRule.cs`, `SwitchStatement.cs`) und durch `string`-Werte mit unveränderter Bedeutung ersetzt.
 3. [ ] `LNode` durch eigene AST-Knoten ersetzen: Jede Fabrikmethode in `SyntaxTree.cs` bekommt einen passenden Typ in `AST/`.
    Begonnen wird bei den Konstrukten mit wenigen Aufrufern (`Constructor`, `Destructor`, `Bitfield`, `Case`, `Switch`, `When`).
 4. [ ] Makro- und Match-Logik umstellen (`MacroBlockDeclaration`, `MacroBlockStatement`, `MatchRule`, `MatchExpression`, `MacroDeclaration`).
