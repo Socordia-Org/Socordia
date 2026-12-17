@@ -17,6 +17,9 @@ public sealed class Message(MessageSeverity severity, string text, TextFilePosit
     public MessageSeverity Severity { get; set; } = severity;
     public string Text { get; set; } = text;
 
+    // The rule ID of an analyzer finding, which the warning settings (NoWarn, WarningsAsErrors) match. Null otherwise.
+    public string? Code { get; set; }
+
     public static Message Error(string message, TextFilePosition range)
     {
         return new Message(MessageSeverity.Error, message, range);

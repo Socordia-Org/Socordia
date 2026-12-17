@@ -250,6 +250,8 @@ public class Driver
             // The stack trace names the line that threw, which the message alone does not.
             Messages.Add(Message.Error($"Compilation failed: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}"));
         }
+
+        DiagnosticPolicy.Apply(Settings, Messages);
     }
 
     public bool HasErrors => Messages.Any(m => m.Severity == MessageSeverity.Error);

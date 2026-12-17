@@ -64,7 +64,7 @@ public static class AnalyzerRunner
         var position = PositionOf(unit, finding.Span);
         var level = severities.Resolve(finding.Descriptor, unit.Document.Name);
 
-        return level switch
+        var message = level switch
         {
             ConfiguredSeverity.Error => Message.Error(text, position),
             ConfiguredSeverity.Warning => Message.Warning(text, position),
@@ -72,6 +72,11 @@ public static class AnalyzerRunner
             ConfiguredSeverity.Suggestion => Message.Warning(text, position),
             _ => null
         };
+
+        if (message is not null)
+            message.Code = finding.Descriptor.Id;
+
+        return message;
     }
 
     // The built-in rules, which the editor runs too. Rules that need a namespace lookup the compiler does not have are

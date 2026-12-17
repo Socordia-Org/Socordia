@@ -50,7 +50,18 @@
         </ItemGroup>
     </Target>
 
-    <Target Name="GetCoreCompileInputsOutputs">
+    <!-- Writes the warning levels to a file in obj. Only a change rewrites it, so the file is newer than the output exactly
+         when a level changed, and CoreCompile treats that as a change of its input. -->
+    <Target Name="WriteSocordiaDiagnosticSettings">
+        <PropertyGroup>
+            <_SocordiaDiagnosticSettingsFile>$(ProjectDir)$(IntermediateOutputPath)$(TargetFileName).diagnostics.txt</_SocordiaDiagnosticSettingsFile>
+        </PropertyGroup>
+        <WriteLinesToFile File="$(_SocordiaDiagnosticSettingsFile)"
+                          Lines="TreatWarningsAsErrors=$(TreatWarningsAsErrors);WarningsAsErrors=$(WarningsAsErrors);NoWarn=$(NoWarn)"
+                          Overwrite="true" WriteOnlyWhenDifferent="true"/>
+    </Target>
+
+    <Target Name="GetCoreCompileInputsOutputs" DependsOnTargets="WriteSocordiaDiagnosticSettings">
         <ItemGroup>
             <!-- Inputs -->
             <CoreCompileInput Include="@(Compile)"/>
@@ -68,6 +79,8 @@
             <CoreCompileInput Include="@(AdditionalFiles)"/>
             <CoreCompileInput Include="@(EmbeddedFiles)"/>
             <CoreCompileInput Include="@(EditorConfigFiles)"/>
+            <!-- The warning levels change the output, so a change to them rebuilds even when no source changed. -->
+            <CoreCompileInput Include="$(_SocordiaDiagnosticSettingsFile)"/>
             <!-- Outputs -->
             <CoreCompileOutput Include="@(DocFileItem)"/>
             <CoreCompileOutput Include="@(IntermediateAssembly)"/>
@@ -112,6 +125,9 @@
                 LangVersion="$(SocordiaLangVersion)"
                 Documentation="$(GenerateDocumentationFile)"
                 EmitReference="$(ProduceReferenceAssembly)"
+                TreatWarningsAsErrors="$(TreatWarningsAsErrors)"
+                WarningsAsErrors="$(WarningsAsErrors)"
+                NoWarn="$(NoWarn)"
                 EmbeddedResources="@(_CoreCompileResourceInputs)"
                 Analyzers="@(SocordiaAnalyzer)"
                 ResolvedAnalyzers="@(ResolvedAnalyzers)"

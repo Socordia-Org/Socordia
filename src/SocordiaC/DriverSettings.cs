@@ -51,6 +51,17 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     // Set by `scc check`: the source is checked, but no assembly, reference assembly or documentation is written.
     public bool CheckOnly { get; set; }
 
+    // Warning levels, as MSBuild's TreatWarningsAsErrors, WarningsAsErrors and NoWarn. They change warnings only; an
+    // error is never dropped. See DiagnosticPolicy.
+    [CommandLine.Option("treat-warnings-as-errors", HelpText = "Report every warning as an error.")]
+    public bool TreatWarningsAsErrors { get; set; }
+
+    [CommandLine.Option("warn-as-error", Separator = ';', HelpText = "Warning IDs to report as errors.")]
+    public IEnumerable<string>? WarningsAsErrors { get; set; } = new List<string>();
+
+    [CommandLine.Option("nowarn", Separator = ';', HelpText = "Warning IDs to suppress.")]
+    public IEnumerable<string>? NoWarn { get; set; } = new List<string>();
+
     public bool IsLibrary => Library || string.Equals(OutputType, "Library", StringComparison.OrdinalIgnoreCase);
 
     // Writes a reference assembly next to the output: the public API with no implementation, so a project that

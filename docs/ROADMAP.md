@@ -1035,38 +1035,6 @@ func unsubscribe(counter: Counter, handler: ChangeHandler)
   prüft den Event-Eintrag und die Accessoren. Eigene statische Events, Interface-Events und
   benutzerdefinierte `add`-/`remove`-Accessoren folgen separat.
 
-### 12.18 – Standard-Typargumente (geplant)
-
-Sprachstufe: 2 (neue Syntax für Standardwerte von Typparametern).
-
-```sc
-public class Cache<K, V = string>
-{
-}
-
-let cache = Cache<i32>::new();
-let numbers = Cache<i32, i64>::new();
-```
-
-`Cache<i32>` bezeichnet genau denselben Typ wie `Cache<i32, string>`. Defaults dürfen nur am Ende
-der Typparameterliste stehen und dürfen sich auf frühere Typparameter beziehen (`Pair<T, U = T>`).
-Ein explizites oder eindeutig inferiertes Argument hat Vorrang. Bei generischen Aufrufen zuerst
-innerhalb jedes Kandidaten inferieren, dann nur unbelegte Parameter mit Defaults füllen. Eine
-mehrdeutige oder ungültige Inferenz nicht mit einem Default verdecken. Constraints auf den
-vervollständigten Argumenten prüfen; explizit vollständig geschriebene Typen wie bisher auflösen.
-Sind mehrere Deklarationen erst durch Defaults anwendbar und gleich gut, eine Mehrdeutigkeit melden.
-
-- Zuerst Klassen, Structs und Interfaces, danach Funktionen, Methoden und Mixins. Enums bleiben
-  nicht generisch; generische Unions sind nicht Teil dieses Vorhabens.
-- Keine zusätzliche CLR-Arity oder Wrapper-Typen erzeugen. Defaults für Socordia-Konsumenten als
-  eigenes Metadatum transportieren, für Mixins auch in der vorhandenen Template-Repräsentation
-  erhalten. C#-Aufrufer geben weiterhin alle Typargumente an.
-- **Abnahme:** expliziter und verkürzter Typ haben dieselbe CLR-Identität; Inferenz gewinnt gegen
-  Defaults; ein Default mit früherem Typparameter funktioniert auch über eine Bibliotheksgrenze.
-  Fehler für fehlende Pflichtargumente, ungültige Default-Reihenfolge und verletzte Constraints
-  prüfen. Im LSP Defaults in Signaturhilfe und Hover als `V = string` anzeigen.
-
-
 ## Phase 13 – Mixins (offene Erweiterungen)
 
 Sprachstufe: 2 für `requires` und die generierten Mitglieder aus Bibliotheken. Die offenen `where`-Constraints bei generischen Mixins sind experimentell.
@@ -1076,17 +1044,6 @@ Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--pha
 - Definition für generierte Mitglieder aus referenzierten Bibliotheken anbieten. Der Mixin-Quelltext steckt in den
   Assembly-Metadaten und hat keinen Dateipfad; dafür etwa ein schreibgeschütztes virtuelles Dokument anbieten.
 - Ob generische Mixins auch `where`-Constraints auf ihren Typparametern erhalten sollen.
-
-## Phase 17 – Diagnose-Steuerung im Build (geplant)
-
-Ziel: MSBuild-übliche Steuerung von Warnungen und Fehlern im Compiler-Build.
-
-- `TreatWarningsAsErrors`, `WarningsAsErrors` und `NoWarn` aus den Projekt-/SDK-Eigenschaften in `SocordiaBuildTask` → `DriverSettings` durchreichen; in `Socordia.CoreCompile.targets` verdrahten.
-- CLI-Optionen `--warn-as-error` und `--nowarn` in `DriverSettings`/`Program.cs`.
-- Severity-Anhebung auf Compiler- und Analyzer-Meldungen (`PrintErrorsStage` und `AnalyzerRunner.ToMessage`) anwenden, bevor `Log.LogError`/`Log.LogWarning` fällt.
-- Tests in `BuildTaskTests`/`CompilerCompatibility.Tests` für alle drei Eigenschaften (Warnung → Fehler, unterdrückte ID).
-
-Abhängigkeit: keine.
 
 ## Phase 21 – Multi-Targeting (geplant)
 

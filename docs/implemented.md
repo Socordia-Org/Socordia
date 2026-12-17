@@ -1362,6 +1362,22 @@ Begründung. Build und LSP nutzen denselben Filter SuppressionFilter (AnalyzerRu
 - Offen bleibt die Metadaten-Emission der Begründung: Cilica kann benannte Argumente nicht kodieren
   (CustomAttrib.EncodeNamedArgs), siehe Proposal suppress-message.md.
 
+## Phase 17 – Diagnose-Steuerung im Build (aus ROADMAP.md)
+
+Umgesetzt wie MSBuild für C#: `TreatWarningsAsErrors`, `WarningsAsErrors` und `NoWarn` werden von `SocordiaBuildTask`
+an `DriverSettings` übergeben, und `scc` bietet `--treat-warnings-as-errors`, `--warn-as-error` und `--nowarn`
+(IDs mit `;` getrennt). Die Stufe wirkt einmal am Ende von `Driver.Compile`, also für Analyzer-Befunde, Compiler-Fehler,
+den Ausnahmepfad und `check`/`build` gleichermaßen (`DiagnosticPolicy`). Ein Befund trägt seine Regel-ID jetzt in
+`Message.Code`; `NoWarn` unterdrückt nur Warnungen, nie Fehler.
+
+- Abweichung vom Fahrplan: Die Stufe sitzt nicht in `PrintErrorsStage` und `AnalyzerRunner.ToMessage`, sondern am Ende
+  der Pipeline, damit alle Meldungsquellen einheitlich behandelt werden.
+- Die Warnstufen liegen in einer Datei in `obj`, die `CoreCompile` als Eingabe hat. Eine Änderung nur an diesen
+  Eigenschaften baut daher neu.
+- Belege: `BuildTaskTests` (Warnung zu Fehler, `NoWarn` unterdrückt, `TreatWarningsAsErrors`); `scc check` mit
+  `--nowarn`, `--warn-as-error` und `--treat-warnings-as-errors` auf einer Quelle mit SOC012.
+- Offen: Die Regel-ID steht noch nicht im JSON-Ausgabeformat von `scc check`; das gehört zu Phase 24.
+
 ## Benannte Argumente in Aufrufen (aus ROADMAP.md)
 
 Umgesetzt nach Proposal named-arguments.md: `name: expression` in einem Aufruf bindet das Argument an den Parameter gleichen

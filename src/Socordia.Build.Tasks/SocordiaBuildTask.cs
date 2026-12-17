@@ -28,9 +28,20 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
     // Whether to write a reference assembly next to the output (ProduceReferenceAssembly).
     public bool EmitReference { get; set; }
 
+    // The warning levels of the project (TreatWarningsAsErrors, WarningsAsErrors and NoWarn). See DiagnosticPolicy.
+    public bool TreatWarningsAsErrors { get; set; }
+
+    // Semicolon-separated warning IDs, as MSBuild writes them.
+    public string WarningsAsErrors { get; set; } = "";
+
+    public string NoWarn { get; set; } = "";
+
     protected override bool Execute(DriverSettings settings)
     {
         settings.Analyzers = [.. Analyzers.Select(item => item.ItemSpec), .. PackageAnalyzers()];
+        settings.TreatWarningsAsErrors = TreatWarningsAsErrors;
+        settings.WarningsAsErrors = [WarningsAsErrors];
+        settings.NoWarn = [NoWarn];
         if (!string.IsNullOrWhiteSpace(OutputType))
             settings.OutputType = OutputType;
         if (!string.IsNullOrWhiteSpace(TargetFramework))

@@ -157,6 +157,45 @@ public class BuildTaskTests
         Assert.Contains(engine.Warnings, warning => warning.Contains("TST001", StringComparison.Ordinal));
     }
 
+    // WarningsAsErrors reports the listed warning as an error, so the task fails.
+    [Fact]
+    public void WarningsAsErrors_ListedWarning_FailsTheTask()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("hello.scs", engine);
+        task.Analyzers = [new Microsoft.Build.Utilities.TaskItem(typeof(AnalyzerRunnerTests).Assembly.Location)];
+        task.WarningsAsErrors = "TST001";
+
+        Assert.False(task.Execute());
+        Assert.Contains("TST001", engine.LastError);
+    }
+
+    // NoWarn drops the listed warning: it is not logged, and the build succeeds.
+    [Fact]
+    public void NoWarn_ListedWarning_IsNotLogged()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("hello.scs", engine);
+        task.Analyzers = [new Microsoft.Build.Utilities.TaskItem(typeof(AnalyzerRunnerTests).Assembly.Location)];
+        task.NoWarn = "tst001";
+
+        Assert.True(task.Execute());
+        Assert.DoesNotContain(engine.Warnings, warning => warning.Contains("TST001", StringComparison.Ordinal));
+    }
+
+    // TreatWarningsAsErrors turns every warning into an error, so a warning with no ID fails the task too.
+    [Fact]
+    public void TreatWarningsAsErrors_EveryWarning_FailsTheTask()
+    {
+        var engine = new FakeEngine();
+        var task = TaskFor("hello.scs", engine);
+        task.Analyzers = [new Microsoft.Build.Utilities.TaskItem(typeof(AnalyzerRunnerTests).Assembly.Location)];
+        task.TreatWarningsAsErrors = true;
+
+        Assert.False(task.Execute());
+        Assert.Contains("TST001", engine.LastError);
+    }
+
     // Only the socordia folder of a package counts: an analyzer shipped in another folder is not loaded.
     [Fact]
     public void PackageAnalyzer_OutsideTheSocordiaFolder_IsNotLoaded()
