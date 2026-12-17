@@ -1260,27 +1260,26 @@ Schritte:
 
 Abhängigkeit: keine harte. Phase 37 (Sprachstufen) regelt, ab welcher Stufe sealed verfügbar ist.
 
-## Phase 39 – Loyc.Syntax entfernen (geplant)
+## Phase 39 – Loyc.Syntax entfernen (weitgehend erledigt)
 
 Ziel: Der Compiler kommt ohne das Paket `Loyc.Syntax` aus. Der Parser und die Makro- und Match-Logik bauen ihre Bäume
 über eigene AST-Knoten aus `Socordia.CodeAnalysis.AST`, und Symbole werden durch einfache Strings ersetzt.
 
-Ausgangslage: `Loyc.Syntax` wird in `Socordia.CodeAnalysis.csproj` referenziert und in `Directory.Packages.props` versioniert.
-Die Typen `LNode`, `LNodeFactory`, `Symbol` und `GSymbol` werden in den Parser-Dateien, in `SyntaxTree.cs`, in der
-Makro- und Match-Logik und in `Lexer.cs` benutzt. Das eigene `BaseLexer` ist von Loyc unabhängig. Der Build läuft aktuell
-nur mit der Referenz.
+Ist-Zustand: Kein Projekt und kein Props-File referenziert `Loyc` mehr. Im lebenden (nicht auskommentierten) Code gibt es
+keine `LNode`-, `LNodeFactory`- oder `GSymbol`-Verwendung. `SyntaxTree` liefert eigene AST-Knoten. Die Baseline
+`CompilerCompatibility.Tests` ist mit 625/625 grün. Die verbleibenden Loyc-Stellen stehen in auskommentierten Blöcken
+(`/* ... */`), die nicht mehr gebaut werden.
 
 Schritte:
 
-1. [ ] Baseline: Vollständigen Testlauf von `CompilerCompatibility.Tests` mit Loyc festhalten. Den Lambda-Test als bekannt fehlerhaft markieren.
-2. [ ] Symbole durch Strings ersetzen: Die Loyc-Symbole `Symbol` und `GSymbol` werden nur an drei Stellen benutzt (`MatchRule.cs`, `SwitchStatement.cs`) und durch `string`-Werte mit unveränderter Bedeutung ersetzt.
-3. [ ] `LNode` durch eigene AST-Knoten ersetzen: Jede Fabrikmethode in `SyntaxTree.cs` bekommt einen passenden Typ in `AST/`.
-   Begonnen wird bei den Konstrukten mit wenigen Aufrufern (`Constructor`, `Destructor`, `Bitfield`, `Case`, `Switch`, `When`).
-4. [ ] Makro- und Match-Logik umstellen (`MacroBlockDeclaration`, `MacroBlockStatement`, `MatchRule`, `MatchExpression`, `MacroDeclaration`).
-   Dies ist der riskanteste Schritt, weil Baumtransformationen das Verhalten leicht verändern.
-5. [ ] Hilfsdateien bereinigen: `LNodeExtensions.cs` entfernen, `Lexer.cs` und `UnitPrefixes.cs` prüfen, ungenutzte `using Loyc`-Zeilen entfernen.
-6. [ ] Paket entfernen: `Loyc.Syntax` aus der csproj und aus `Directory.Packages.props`.
-7. [ ] Abschluss: Build und Testlauf gegen die Baseline aus Schritt 1 vergleichen. Keine neuen Fehler.
+1. [x] Baseline: Vollständiger Testlauf von `CompilerCompatibility.Tests`, 625/625 grün (Commit `a0091e71`).
+2. [x] Symbole: Im lebenden Code keine Loyc-`Symbol`/`GSymbol`-Verwendung mehr.
+3. [x] `LNode` durch eigene AST-Knoten ersetzen: `SyntaxTree` gibt bereits eigene Knoten zurück.
+4. [ ] Makro- und Match-Logik prüfen: Ihre Loyc-Stellen (`MacroBlockDeclaration`, `MacroBlockStatement`, `MatchRule`, `MatchExpression`, `MacroDeclaration`) stehen auskommentiert und sind totes Code.
+   Ob diese Dateien als Ganzes entfallen sollen, ist offen.
+5. [ ] Hilfsdateien bereinigen: auskommentierte Loyc-Blöcke und ungenutzte Dateien wie `LNodeExtensions.cs` entfernen, sofern vorhanden.
+6. [x] Paket entfernt: `Loyc.Syntax` ist in keiner csproj und keinem Props-File mehr referenziert.
+7. [ ] Abschluss: Auskommentierte Loyc-Blöcke entfernen und die Suite gegen die Baseline (625/625) vergleichen.
 
 Offene Entscheidungen:
 
