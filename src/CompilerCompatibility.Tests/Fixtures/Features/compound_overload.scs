@@ -18,6 +18,16 @@ implement Money
         return Money::new(left.Cents + right.Cents + 1);
     }
 
+    operator func mul_assign(left: Money, right: Money) -> Money
+    {
+        return Money::new(left.Cents * right.Cents + 2);
+    }
+
+    operator func div_assign(left: Money, right: Money) -> Money
+    {
+        return Money::new(left.Cents / right.Cents + 3);
+    }
+
     prop Value: i32
     {
         get
@@ -54,6 +64,20 @@ func creditLocal(amount: Money) -> i32
 {
     let mut total = amount;
     total += amount;
+    return total.Value;
+}
+
+func multiplyLocal(amount: Money) -> i32
+{
+    let mut total = amount;
+    total *= amount;
+    return total.Value;
+}
+
+func divideLocal(amount: Money) -> i32
+{
+    let mut total = amount;
+    total /= amount;
     return total.Value;
 }
 

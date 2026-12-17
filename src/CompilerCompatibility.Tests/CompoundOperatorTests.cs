@@ -34,6 +34,22 @@ public class CompoundOperatorTests
         Assert.Equal(16, read);
     }
 
+    // `*=` and `/=` call their own overloads: 5 * 5 + 2 is 27, and 5 / 5 + 3 is 4, neither of which is the plain product or
+    // quotient.
+    [Theory]
+    [InlineData("multiplyLocal", 27)]
+    [InlineData("divideLocal", 4)]
+    public void LocalCompoundAssignment_OfMultiplyAndDivide_CallsItsOverload(string function, int expected)
+    {
+        var (_, money, globals) = Compile();
+        var amount = Activator.CreateInstance(money, 5)!;
+
+        var read = globals.GetMethod(function, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, [amount]);
+
+        Assert.Equal(expected, read);
+    }
+
     // A local of a type with a compound overload uses it too. `creditLocal` copies 5 into `total` and adds 5, so the
     // overload gives 5 + 5 + 1 = 11, and the plain sum would give 10.
     [Fact]

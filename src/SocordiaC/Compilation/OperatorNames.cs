@@ -18,6 +18,8 @@ public static class OperatorNames
         // Compound assignment, which takes precedence over the operator it shortens
         ["add_assign"] = "op_AdditionAssignment",
         ["sub_assign"] = "op_SubtractionAssignment",
+        ["mul_assign"] = "op_MultiplyAssignment",
+        ["div_assign"] = "op_DivisionAssignment",
 
         // Bitwise and logical
         ["exclusive_or"] = "op_ExclusiveOr",

@@ -24,7 +24,7 @@ public class AssignmentsLowerer : Replacer<AstNode, BinaryOperatorExpression>
 
         // `x.Name += value` and `name += value` are left for the body listener: the target may be an event, or a type
         // with its own compound operator, and only the listener knows the type of the target.
-        if (node.Operator is "+=" or "-=" && node.Left is Identifier or BinaryOperatorExpression { Operator: "." })
+        if (node.Operator is "+=" or "-=" or "*=" or "/=" && node.Left is Identifier or BinaryOperatorExpression { Operator: "." })
         {
             return node;
         }

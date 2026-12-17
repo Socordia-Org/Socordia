@@ -21,15 +21,25 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         // `name += value` on a variable or parameter whose type declares a compound operator calls that overload and
         // stores the result back. Any other target is rewritten by the lowerer and never reaches this point.
-        if (node.Operator is "+=" or "-=" && node.Left is Identifier && LocalCompoundOverloadOf(context, node) is { } local)
+        if (IsCompoundOperator(node.Operator) && node.Left is Identifier)
         {
-            EmitLocalCompound(context, node, local);
+            if (LocalCompoundOverloadOf(context, node) is { } local)
+            {
+                EmitLocalCompound(context, node, local);
+                return;
+            }
+
+            // Without an overload the target is read and written, as `name = name op value`, the form the lowerer
+            // used to produce for every target.
+            EmitAssignment(context, new BinaryOperatorExpression("=", AstCloner.Clone(node.Left),
+                new BinaryOperatorExpression(node.Operator.Replace("=", ""), AstCloner.Clone(node.Left),
+                    AstCloner.Clone(node.Right))));
             return;
         }
 
         // `instance.Member op= value` is left unrewritten by the lowerer. An event is subscribed through its accessors;
         // any other member is read, combined with the value and stored back, as `instance.Member = instance.Member op value`.
-        if (node.Operator is "+=" or "-=" && node.Left is BinaryOperatorExpression { Operator: "." } member)
+        if (IsCompoundOperator(node.Operator) && node.Left is BinaryOperatorExpression { Operator: "." } member)
         {
             if (EventOf(context, member) is { } evt)
             {
@@ -126,10 +136,22 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             : null;
     }
 
+    // The operators that may have a compound overload: the ones the lowerer would otherwise shorten.
+    private static bool IsCompoundOperator(string op) => op is "+=" or "-=" or "*=" or "/=";
+
+    // The CIL name of the compound overload for an operator, such as op_MultiplyAssignment for `*=`.
+    private static string CompoundCilName(string op) => op switch
+    {
+        "+=" => "op_AdditionAssignment",
+        "-=" => "op_SubtractionAssignment",
+        "*=" => "op_MultiplyAssignment",
+        _ => "op_DivisionAssignment"
+    };
+
     // The compound-assignment operator of the member's type for `+=` or `-=`, or null when the type declares none.
     private static MethodDef? CompoundOverloadOf(BodyCompilation context, BinaryOperatorExpression member, string op)
     {
-        var cilName = op == "+=" ? "op_AdditionAssignment" : "op_SubtractionAssignment";
+        var cilName = CompoundCilName(op);
 
         // The overload belongs to the type of the member, which is the type the operator is declared on.
         if (member.Right is not Identifier name)
@@ -160,7 +182,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
     // The compound-assignment operator of the type of a variable or parameter for `+=` or `-=`, or null when there is none.
     private static MethodDef? LocalCompoundOverloadOf(BodyCompilation context, BinaryOperatorExpression node)
     {
-        var cilName = node.Operator == "+=" ? "op_AdditionAssignment" : "op_SubtractionAssignment";
+        var cilName = CompoundCilName(node.Operator);
 
         if (context.Scope.GetFromNode(node.Left) is not ScopeItem item)
         {
