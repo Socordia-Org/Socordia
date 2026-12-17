@@ -24,6 +24,7 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         var firstPhasePipeline = CompositeListener<Driver, AstNode>.Build()
             .With(new CollectClassesListener())
             .With(new CollectStructsListener())
+            .With(new CollectDelegatesListener())
             .With(new CollectEnumListener())
             .With(new CollectUnitsListener())
             .With(new CollectUnionsListener())

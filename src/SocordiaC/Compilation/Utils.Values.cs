@@ -74,6 +74,37 @@ public partial class Utils
             : null;
     }
 
+    // A function name used where a delegate is expected: the overload whose signature matches the delegate's Invoke is
+    // bound to a new delegate. Null when the name is not a function or no overload matches.
+    private static Value? FunctionValueOf(Identifier id, TypeDefOrSpec delegateType, BodyCompilation compilation)
+    {
+        var invoke = delegateType.FindMethod("Invoke");
+        if (invoke is null)
+        {
+            return null;
+        }
+
+        // Free functions are static methods of the program's type; the scope does not hold them.
+        var declaring = compilation.Method.Definition.DeclaringType;
+        var expectedParams = invoke.ParamSig.Skip(1).Select(param => param.Type.ToString()).ToList();
+        var method = declaring.Methods.FirstOrDefault(candidate =>
+            candidate.Name == id.Name
+            && candidate.IsStatic
+            && candidate.ParamSig.Count == expectedParams.Count
+            && candidate.ParamSig.Select(param => param.Type.ToString()).SequenceEqual(expectedParams)
+            && string.Equals(candidate.ReturnType.ToString(), invoke.ReturnType.ToString(), StringComparison.Ordinal));
+        if (method is null)
+        {
+            return null;
+        }
+
+        // A static function needs no receiver, so the delegate is bound to a null target with a direct pointer.
+        var pointer = compilation.Builder.Emit(new FuncAddrInst(method, null!, null!));
+        var constructor = delegateType.FindMethod(".ctor");
+        var target = compilation.Builder.CreateDefaultOf(compilation.Driver.Compilation.Module.Resolver.SysTypes.Object);
+        return compilation.Builder.CreateNewObj(constructor!, target, pointer);
+    }
+
     // Calls the Invoke method of the delegate with the arguments of the call, converted to its parameter types.
     private static Value CreateDelegateInvoke(Value delegateValue, CallExpression call, BodyCompilation compilation) =>
         InvokeDelegate(delegateValue, call, call.Arguments, compilation);
@@ -551,6 +582,8 @@ public partial class Utils
             TypeOfExpression typeOf => CreateTypeOf(typeOf, compilation),
             UnaryOperatorExpression unary => CreateUnary(unary, compilation),
             BinaryOperatorExpression binary => CreateBinary(binary, compilation, expected),
+            Identifier id when expected is TypeDefOrSpec delegateTarget && IsDelegateClass(delegateTarget)
+                && FunctionValueOf(id, delegateTarget, compilation) is { } function => function,
             Identifier id => ConvertIdentifier(id, compilation, shouldLoad),
             SuperExpression super => CreateSuper(super, compilation),
             SelfExpression selfExpression => CreateSelf(selfExpression, compilation),

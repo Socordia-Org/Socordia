@@ -1,0 +1,26 @@
+public delegate Transform(value: i32) -> i32;
+
+func double(value: i32) -> i32 {
+    return value * 2;
+}
+
+func addOne(value: i32) -> i32 {
+    return value + 1;
+}
+
+func applyTwice(t: Transform, value: i32) -> i32 {
+    return t(t(value));
+}
+
+func assignedFunction() -> i32 {
+    let t: Transform = double;
+    return t(21);
+}
+
+func passedFunction() -> i32 {
+    return applyTwice(addOne, 5);
+}
+
+func main() {
+    print("ok");
+}
