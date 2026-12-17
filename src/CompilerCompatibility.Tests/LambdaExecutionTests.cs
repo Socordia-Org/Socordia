@@ -88,4 +88,18 @@ public class LambdaExecutionTests
 
         Assert.Contains("A lambda needs a delegate type to bind to", ex.Message, StringComparison.Ordinal);
     }
+
+    // Each iteration's lambda keeps that iteration's value, so the three calls return 0, 1 and 2.
+    [Fact]
+    public void ForLoop_LambdasKeepTheirOwnIteration()
+    {
+        Assert.Equal(3, Call("loopLambdasKeepTheirIteration"));
+    }
+
+    // A let inside a lambda body that a nested lambda reads is shared with it, so the nested lambda sees the value.
+    [Fact]
+    public void NestedLambda_ReadsLetOfItsEnclosingLambda()
+    {
+        Assert.Equal(7, Call("nestedLambdaSharesItsOwnLet"));
+    }
 }

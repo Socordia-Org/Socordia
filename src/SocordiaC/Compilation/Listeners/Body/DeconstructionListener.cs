@@ -132,15 +132,13 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
 
         foreach (var name in node.Names)
         {
-            var slot = context.Method.Body!.CreateVar(type, name.Name);
+            var item = CapturedBoxes.Declare(context, name.Name, type, value, node.IsMutable);
 
-            if (!context.Scope.Add(new VariableScopeItem { Slot = slot, Name = name.Name, IsMutable = node.IsMutable }))
+            if (!context.Scope.Add(item))
             {
                 node.AddError($"The name '{name.Name}' is already declared");
                 return;
             }
-
-            context.Builder.CreateStore(slot, value);
         }
     }
 
@@ -164,15 +162,13 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
                 context.Builder.Emit(instruction);
             }
 
-            var slot = context.Method.Body!.CreateVar(value.ResultType, name.Name);
+            var item = CapturedBoxes.Declare(context, name.Name, value.ResultType, value, node.IsMutable);
 
-            if (!context.Scope.Add(new VariableScopeItem { Slot = slot, Name = name.Name, IsMutable = node.IsMutable }))
+            if (!context.Scope.Add(item))
             {
                 node.AddError($"The name '{name.Name}' is already declared");
                 return;
             }
-
-            context.Builder.CreateStore(slot, value);
         }
     }
 

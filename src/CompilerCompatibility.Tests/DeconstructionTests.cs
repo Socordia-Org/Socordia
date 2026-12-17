@@ -122,4 +122,27 @@ public class DeconstructionTests
 
         Assert.Contains("Variable 'x' is not mutable", error.Message);
     }
+
+    // A name from a deconstruction that a lambda reads is shared with it, so the lambda sees the value the name holds.
+    [Fact]
+    public void Deconstruction_NameReadByALambda_IsSharedWithIt()
+    {
+        var source = Source(
+            "import System;\n" +
+            "public struct Pair includes Deconstruct {\n    let X: i32;\n    let Y: i32;\n}\n" +
+            "func main() { }\n" +
+            "public func capture() -> i32 {\n" +
+            "    let pair = Pair::new(3, 4);\n" +
+            "    let (a, b) = pair;\n" +
+            "    let read: Func<i32> = () => a;\n" +
+            "    return read() + b;\n" +
+            "}\n");
+
+        var compiled = Assembly.LoadFrom(CompilerRunner.CompileWith([source, Mixin], "--root-namespace", "DeconstructionCaptureOut"));
+        var result = compiled.GetTypes().Single(type => type.Name == "Globals")
+            .GetMethod("capture", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null);
+
+        Assert.Equal(7, result);
+    }
 }

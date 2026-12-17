@@ -1,3 +1,4 @@
+import System.Collections.Generic;
 import System;
 
 public func make_adder() -> Func<i32, i32, i32> {
@@ -59,5 +60,24 @@ func counterFromBlockLambda() -> i32 {
 func staticLambdaWithoutCapture() -> i32 {
     let double: Func<i32, i32> = static (x: i32) => x * 2;
     return double(21);
+}
+func loopLambdasKeepTheirIteration() -> i32 {
+    let fns: List<Func<i32>> = List<Func<i32>>::new();
+    for i in 0..<3 {
+        let f: Func<i32> = () => i;
+        fns.Add(f);
+    }
+    let first: Func<i32> = fns[0];
+    let second: Func<i32> = fns[1];
+    let third: Func<i32> = fns[2];
+    return first() + second() + third();
+}
+func nestedLambdaSharesItsOwnLet() -> i32 {
+    let outer: Func<i32> = () => {
+        let value: i32 = 7;
+        let read: Func<i32> = () => value;
+        return read();
+    };
+    return outer();
 }
 func main() { }

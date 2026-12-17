@@ -84,7 +84,31 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
         context.Loops.Push(new LoopBranches(next, after, node.Label));
 
         context.Builder.SetPosition(body);
-        BodyCompilation.ListenWithLocation(context, node.Body);
+
+        // A loop variable a lambda reads gets a new box in every iteration, holding the current value, so each lambda
+        // keeps the value of its own iteration. The counter itself is not boxed.
+        var bodyContext = context;
+        if (context.CapturedNames.Contains(variable.Name))
+        {
+            var (box, valueField) = CapturedBoxes.Create(context, fromType, variable.Name);
+            var iterationSlot = context.Method.Body!.CreateVar(box, variable.Name);
+            context.Builder.CreateStore(iterationSlot, context.Builder.CreateNewObj(box.FindMethod(".ctor")!, []));
+            context.Builder.CreateFieldStore(valueField, context.Builder.CreateLoad(iterationSlot),
+                context.Builder.CreateLoad(slot));
+
+            // The body gets its own scope, where the iteration's box shadows the counter of the same name.
+            var bodyScope = context.Scope.CreateChildScope();
+            bodyScope.Add(new VariableScopeItem
+            {
+                Slot = iterationSlot,
+                Name = variable.Name,
+                IsMutable = true,
+                BoxField = valueField
+            });
+            bodyContext = context with { Scope = bodyScope };
+        }
+
+        BodyCompilation.ListenWithLocation(bodyContext, node.Body);
 
         if (!BodyCompilation.IsTerminated(context.Builder.Block))
         {
