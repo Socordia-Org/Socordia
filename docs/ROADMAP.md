@@ -811,33 +811,14 @@ Unterschied zu `T?` sowie gemischte Zugriffe wie `(found_user?)!.Name`. Für `!.
 nachweisen, dass der Empfänger genau einmal und die Aufrufargumente bei `none` gar nicht ausgewertet
 werden. Das LSP bietet nach `!.` dieselben Member wie nach `.` am nicht-nullbaren Empfängertyp an.
 
-### 12.13 – Lambdas und Closures (geplant)
+### 12.13a – Restarbeiten an Lambdas und Closures (geplant)
 
-Ziel: Anonyme Funktionen als Ausdruck, die an einen Delegate-Typ wie `Func<T>` oder `Action` gebunden werden.
-Die Syntax ist `(Parameter) => Ausdruck`, eine `static`-Lambda steht davor. Es gibt kein `func`-Schlüsselwort
-in der Lambda-Syntax:
+Ergänzungen zu 12.13, die beim Umbau offen geblieben sind:
 
-```sc
-let add: Func<i32, i32, i32> = (a: i32, b: i32) => a + b;
-let double = static (x: i32) => x * 2;
-```
-
-Ein `(` beginnt nur dann eine Lambda, wenn die passende `)` von `=>` gefolgt wird. Sonst bleibt es eine Gruppe oder ein Tupel.
-Lambdas mit Blockrumpf kommen erst später. Voraussetzung ist 12.12a (eigene Delegate-Typen), weil eine Lambda an
-einen Delegate-Typ gebunden wird.
-
-- **Schritt 1 – Ausdrucks-Lambdas ohne Closures:** `(params) => Ausdruck` und `static (params) => Ausdruck`
-  parsen und an den erwarteten Delegate-Typ binden. Der Rumpf wird als synthetische Methode erzeugt, das Delegate
-  über `ldftn` und `newobj` erstellt. Erfasst die Lambda nichts, funktioniert sie wie eine statische Methode.
-  Ohne Zieltyp gibt es einen Diagnosefehler am Lambda. Abnahme: Fixture mit `Func<…>` und `Action`, Laufzeittest
-  mit Rückgabewert und Parametern, Negativfall ohne passenden Delegate-Typ.
-- **Schritt 2 – Closures:** Lokale Variablen und Parameter der umgebenden Funktion, die das Lambda liest oder
-  schreibt, werden über eine Closure-Klasse gebunden, nicht als Momentaufnahme kopiert. Abnahme: Ein Zähler in
-  einem Lambda ändert die äußere Variable; zwei Aufrufe sehen dieselbe Bindung.
-- **Schritt 3 – `static`-Lambdas prüfen:** Eine `static func` darf keine Variablen der umgebenden Funktion erfassen.
-  Das ist ein Compilerfehler an der erfassenden Stelle, wie in C#. Abnahme: Negativfixture für Lesen und Schreiben
-  einer lokalen Variable; eine `static func` ohne Erfassung kompiliert.
-- **Nicht Teil dieser Phase:** Blockrumpf (`func() { … }`), Expression Trees (12.5) und Lambda-Typinferenz ohne Zieltyp.
+- **`for`-Schleifenvariablen:** Eine Schleifenvariable, die ein Lambda liest, ist heute eine Kopie. Sie soll wie eine `let`-Box geteilt werden.
+- **Deconstruction:** Variablen aus `let (a, b) = ...` werden nicht geboxt und nicht geteilt.
+- **Verschachtelte Lambdas:** Ein `let` innerhalb eines Lambdas wird nicht geboxt, wenn ein weiteres Lambda darin es liest.
+- **Abnahme:** Je ein Fixture mit Zähler in `for` und in verschachtelten Lambdas, sowie ein Test für Deconstruction.
 
 ### 12.14 – Spread in Collection-Literalen (geplant)
 

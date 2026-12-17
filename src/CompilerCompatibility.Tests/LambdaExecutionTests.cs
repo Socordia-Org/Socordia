@@ -71,4 +71,21 @@ public class LambdaExecutionTests
     {
         Assert.Equal(2, Call("counterFromBlockLambda"));
     }
+
+    // A static lambda that captures nothing is an ordinary function value.
+    [Fact]
+    public void StaticLambda_WithoutCapture_Runs()
+    {
+        Assert.Equal(42, Call("staticLambdaWithoutCapture"));
+    }
+
+    // A block body has no expression to infer a delegate type from, so it needs a target type.
+    [Fact]
+    public void BlockLambda_WithoutTargetType_IsReported()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "lambda-no-target.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+
+        Assert.Contains("A lambda needs a delegate type to bind to", ex.Message, StringComparison.Ordinal);
+    }
 }

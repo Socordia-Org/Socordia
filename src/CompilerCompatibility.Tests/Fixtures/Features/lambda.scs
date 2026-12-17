@@ -56,4 +56,8 @@ func counterFromBlockLambda() -> i32 {
     bump();
     return count;
 }
+func staticLambdaWithoutCapture() -> i32 {
+    let double: Func<i32, i32> = static (x: i32) => x * 2;
+    return double(21);
+}
 func main() { }

@@ -1400,6 +1400,19 @@ prüft Argumentanzahl und -typen gegen `Invoke`. Die Deklaration kann mit `publi
 - Der Parser-Stub `DelegateDeclarationParser` ist ersetzt; `delegate` bleibt Schlüsselwort.
 - Belege: `DelegateTypeTests` (Signatur, Aufruf über Variable, Funktion als Argument, falsche Anzahl und falscher Typ,
   falsche Funktionssignatur) und das Feature-Fixture `delegate-modifiers.scs` für `public` mit und ohne Rückgabe.
+## 12.13 – Lambdas und Closures (aus ROADMAP.md)
+
+Lambdas sind als Ausdruck `(params) => ausdruck` und als Block `(params) => { ... }` umgesetzt, auch `static`. Sie
+binden an den erwarteten Delegate-Typ (`Func<...>` oder `Action`), ohne Zieltyp wird der Typ aus einem Ausdruckskörper
+abgeleitet.
+
+- Closures: Eine `let`-Variable, die ein Lambda liest, liegt in einer gemeinsamen Box. Lambda und Funktion sehen
+  dieselbe Variable, und eine Änderung nach dem Erzeugen des Lambdas ist sichtbar. Schreiben aus dem Lambda funktioniert
+  im Blockrumpf, wie in C#.
+- `static`-Lambdas, die eine Variable erfassen, sind ein Fehler an der Lambda.
+- Ein Blockrumpf ohne Zieltyp ist ein Fehler, weil es keinen Ausdruck zum Ableiten gibt.
+- Belege: `LambdaExecutionTests` (Ausdruck und Block, Closure-Lesen, Closure-Änderung nach Erzeugung, Schreiben aus dem
+  Block, `static` mit und ohne Erfassung, Blockrumpf ohne Zieltyp).
 ## Benannte Argumente in Aufrufen (aus ROADMAP.md)
 
 Umgesetzt nach Proposal named-arguments.md: `name: expression` in einem Aufruf bindet das Argument an den Parameter gleichen
