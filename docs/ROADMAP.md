@@ -1164,6 +1164,10 @@ hochgestuft. Bestehende Aufrufe und die delegierten Prozess-Exit-Codes ändern s
 vergleichen und ein leeres Ausgabeverzeichnis nachweisen. Anschließend Formatierungsparität mit dem LSP
 und unveränderte Dateien bei `--check` prüfen. Danach `doc` nach Phase 19. `check` und `format` brauchen keinen Compiler-Server aus Phase 23.
 
+**Offen aus Phase 33:** Refactorings wie Rename bleiben LSP-spezifisch, bis eine Workspace-Abstraktion für die CLI
+existiert; das ist eine eigene Aufgabe. Code-Fixes für die Analyzer aus Phase 26 folgen, sobald diese implementiert
+sind. Die Belege der umgesetzten Teile von Phase 33 stehen in [implemented.md](./implemented.md).
+
 ## Phase 28 – Source-Generatoren (geplant)
 
 Ziel: Compile-Zeit-Codeerzeugung aus Annotationen, unabhängig von Makros und Mixins.
@@ -1196,18 +1200,6 @@ Ziel: Die Standardbibliothek über die vorhandenen Mixins hinaus erweitern.
 - Bibliotheksgrenze mitprüfen: Makros, Mixins und Units reisen über `MacroLibAttribute`/`MeasureAttribute`; Tests über eine Assembly-Grenze.
 
 Abhängigkeit: Phase 12/29 bei Sprachbezug.
-
-## Phase 33 – LSP-Ergänzungen (umgesetzt)
-
-Umgesetzt sind Doku-Kommentar-Vervollständigung, Cross-Assembly-Rename, „Go to Base“ über Basisklassen, Interfaces
-und Mixins, die Code-Fixes für SOC010 und SOC024 sowie `CompileDesignTime`/`MscCommandLineArgs`; die Belege stehen in
-[implemented.md](./implemented.md) unter „Phase 33“. Offen bleibt:
-
-- Formatter ist geteilt (`Socordia.Formatting`, genutzt von LSP und `scc format`). Refactorings wie Rename bleiben
-  LSP-spezifisch, bis eine Workspace-Abstraktion für die CLI existiert; das ist eine eigene Aufgabe.
-- Code-Fixes für die Analyzer aus Phase 26, sobald diese implementiert sind.
-
-Abhängigkeit: Phase 24 (geteilte Formatierung), Phase 25/26 (Analyzer).
 
 ## Phase 34 – `yield return` mit generierter Zustandsmaschine (geplant, viel später)
 
