@@ -17,6 +17,7 @@ public static class DeclarationNames
         TypeAliasDeclaration alias => alias.Name.Name,
         VariableStatement variable => variable.Name,
         PropertyDeclaration property => property.Name,
+        EventDeclaration evt => evt.Name,
         ClassDeclaration type => type.Name,
         EnumDeclaration @enum => @enum.Name,
         EnumMemberDeclaration member => member.Name.Name,
