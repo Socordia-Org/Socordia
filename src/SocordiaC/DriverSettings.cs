@@ -44,6 +44,13 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("documentation", HelpText = "Write the documentation comments to an XML file next to the assembly.")]
     public bool Documentation { get; set; }
 
+    // `text` writes the diagnostics to stderr; `json` writes one JSON document to stdout (used by `scc check`).
+    [CommandLine.Option("error-format", Default = "text", HelpText = "Diagnostic format: text or json.")]
+    public string ErrorFormat { get; set; } = "text";
+
+    // Set by `scc check`: the source is checked, but no assembly, reference assembly or documentation is written.
+    public bool CheckOnly { get; set; }
+
     public bool IsLibrary => Library || string.Equals(OutputType, "Library", StringComparison.OrdinalIgnoreCase);
 
     // Writes a reference assembly next to the output: the public API with no implementation, so a project that

@@ -215,13 +215,16 @@ public class Driver
                 cfg.Add<ValidateGenericConstraintsStage>();
                 cfg.Add<PrintErrorsStage>();
 
-                cfg.When(_ => Settings.ShouldOptimize, _ => {
+                cfg.When(_ => Settings.ShouldOptimize && !Settings.CheckOnly, _ => {
                     _.Add<OptimizeStage>();
                 });
 
-                cfg.Add<SaveModuleStage>();
-                cfg.Add<ReferenceAssemblyStage>();
-                cfg.Add<DocumentationStage>();
+                // A check stops after validation: nothing is written, so no assembly, reference or documentation file.
+                cfg.When(_ => !Settings.CheckOnly, _ => {
+                    _.Add<SaveModuleStage>();
+                    _.Add<ReferenceAssemblyStage>();
+                    _.Add<DocumentationStage>();
+                });
             }
         );
 
