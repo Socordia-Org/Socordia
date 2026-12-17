@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST;
 using MrKWatkins.Ast.Position;
 using Socordia.LSP.Configuration;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.CodeAnalysis.Validation;
 using Socordia.LSP.Analysis;
 using Socordia.LSP.Configuration;
 
@@ -42,6 +43,11 @@ public static class AnalyzerRunner
 
                 foreach (var finding in context.Findings)
                 {
+                    // A finding covered by a SuppressMessage annotation is not reported, in the build as in the editor.
+                    if (SuppressionFilter.IsSuppressed(unit.Declarations.Children.OfType<Declaration>(),
+                            finding.Descriptor.Id, finding.Span))
+                        continue;
+
                     if (ToMessage(finding, unit, severities) is { } message)
                         messages.Add(message);
                 }

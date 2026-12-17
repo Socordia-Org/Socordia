@@ -4,12 +4,12 @@ using Socordia.CodeAnalysis.Parsing;
 
 namespace Socordia.LSP.Analysis;
 
-// SOC029: a class names a sealed class as its base class. The compiler reports the same error when it builds the document,
+// SOC031: a class names a sealed class as its base class. The compiler reports the same error when it builds the document,
 // so the editor shows it before the build.
 public sealed class SealedBaseAnalyzer : IDiagnosticAnalyzer
 {
     public static readonly DiagnosticDescriptor Descriptor =
-        new("SOC029", "Base class is sealed", MessageSeverity.Error);
+        new("SOC031", "Base class is sealed", MessageSeverity.Error);
 
     public IReadOnlyList<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptor];
 

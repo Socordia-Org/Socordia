@@ -1529,16 +1529,41 @@ public static partial class Utils
             return;
         }
 
+        // A positional argument is a constant passed to the constructor. A named argument `Name = constant` sets the
+        // property of that name after the constructor has run, as C# does for attribute properties.
         List<object?> arguments = [];
+        List<CustomAttribProp> properties = [];
         foreach (var child in annotation.Children)
         {
-            if (child is not LiteralNode literal)
+            if (child is LiteralNode literal)
             {
-                reportTo.AddError("Annotation arguments must be constants.");
-                return;
+                arguments.Add(literal.Value);
+                continue;
             }
 
-            arguments.Add(literal.Value);
+            if (child is BinaryOperatorExpression { Operator: "=", Left: Identifier { Name: var propertyName }, Right: LiteralNode value })
+            {
+                // The property's type comes from the attribute type, since the metadata describes that property.
+                var setter = type.Methods.FirstOrDefault(method => method.Name == $"set_{propertyName}");
+                var propertyType = setter is null || setter.ParamSig.Count == 0 ? null : setter.ParamSig[^1].Type;
+                if (propertyType is null)
+                {
+                    reportTo.AddError($"Attribute '{annotation.Name}' has no property '{propertyName}'");
+                    return;
+                }
+
+                properties.Add(new CustomAttribProp
+                {
+                    Name = propertyName,
+                    Type = propertyType,
+                    Value = value.Value,
+                    IsField = false
+                });
+                continue;
+            }
+
+            reportTo.AddError("Annotation arguments must be constants.");
+            return;
         }
 
         // Every constructor is an instance method, so its first signature parameter is the receiver.
@@ -1565,6 +1590,13 @@ public static partial class Utils
             }
 
             arguments.Add(fallback);
+        }
+
+        // Cilica cannot write named arguments into the metadata yet (CustomAttrib.EncodeNamedArgs is not implemented), so an
+        // attribute with a named argument is not emitted. Its meaning still applies at compile time; see SuppressMessage.
+        if (properties.Count > 0)
+        {
+            return;
         }
 
         var attrib = new CustomAttrib(constructor, [.. arguments]);
