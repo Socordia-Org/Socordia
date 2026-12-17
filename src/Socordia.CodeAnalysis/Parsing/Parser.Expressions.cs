@@ -270,10 +270,13 @@ public sealed partial class Parser
     {
         var valueToken = Iterator.NextToken().Text;
 
-        var success = NumberLiterals.TryParseUInt(valueToken, 2, out ulong result);
+        // An integer literal without a suffix is an i32, the same as a decimal one.
+        var success = NumberLiterals.TryParseInt(valueToken, 2, out int result);
 
         if (!success)
         {
+            AddError($"'{valueToken}' is not a binary number that fits an i32");
+
             return null;
         }
 
@@ -292,7 +295,15 @@ public sealed partial class Parser
         var text = Iterator.NextToken().Text;
         var unescaped = NumberLiterals.UnescapeCStyle(text);
 
-        return new LiteralNode(unescaped);
+        // A char literal holds exactly one character, such as 'a' or '\n'.
+        if (unescaped.Length != 1)
+        {
+            AddError($"A char literal holds exactly one character: '{text}'");
+
+            return new LiteralNode(default(char));
+        }
+
+        return new LiteralNode(unescaped[0]);
     }
 
     private AstNode? ParseHexNumber()
@@ -309,11 +320,9 @@ public sealed partial class Parser
         return new LiteralNode(result);
     }
 
-    // The suffix names the type of the number: `1024us` is a `u16`, `1.5f` a `f32`. A number that does not fit is
-    // reported, so a suffix never silently changes the value.
-    // The suffix names the type of the number: `1024us` is a `u16`, `1.5f` a `f32`. A number that does not fit is
-    // reported, so a suffix never silently changes the value. An integer keeps the shape of an `i32` constant, which
-    // the assignment or the return converts to the named type; a float is a `f32` constant of its own.
+    // The suffix names the type of the number: `1024us` is a `u16`, `1.5f` a `f32`. The literal takes that type
+    // directly, so no conversion is needed later. A number that does not fit is reported, so a suffix never silently
+    // changes the value.
     private AstNode? ApplySuffix(AstNode? node, PrimType type)
     {
         if (node is not LiteralNode literal)
@@ -325,9 +334,9 @@ public sealed partial class Parser
         {
             var converted = literal.Value switch
             {
-                int value => CheckFits(value, type),
+                int value => ToSuffixType(value, type),
                 double value when type == PrimType.Single => (object)(float)value,
-                double value => value,
+                double value => (object)value,
                 _ => throw new FormatException()
             };
 
@@ -341,24 +350,26 @@ public sealed partial class Parser
         }
     }
 
-    // A number that the named type cannot hold is reported instead of wrapping around.
-    private static int CheckFits(int value, PrimType type)
+    // The value as the suffix's own .NET type. A checked conversion throws when the number does not fit, so it is
+    // reported instead of wrapping around.
+    private static object ToSuffixType(int value, PrimType type)
     {
-        _ = type switch
+        // Each arm is boxed on its own. Without the cast, C# finds one common numeric type for the arms, which turns
+        // every value into a double and loses the suffix's type.
+        return type switch
         {
-            _ when type == PrimType.Byte => System.Convert.ToByte(value),
-            _ when type == PrimType.SByte => System.Convert.ToSByte(value),
-            _ when type == PrimType.Int16 => System.Convert.ToInt16(value),
-            _ when type == PrimType.UInt16 => System.Convert.ToUInt16(value),
-            _ when type == PrimType.UInt32 => System.Convert.ToUInt32(value),
-            _ when type == PrimType.Int64 => System.Convert.ToInt64(value),
-            _ when type == PrimType.UInt64 => System.Convert.ToUInt64(value),
-            _ when type == PrimType.Single => (float)value,
-            _ when type == PrimType.Double => (double)value,
+            _ when type == PrimType.Byte => (object)checked((byte)value),
+            _ when type == PrimType.SByte => (object)checked((sbyte)value),
+            _ when type == PrimType.Int16 => (object)checked((short)value),
+            _ when type == PrimType.UInt16 => (object)checked((ushort)value),
+            _ when type == PrimType.Int32 => (object)checked(value),
+            _ when type == PrimType.UInt32 => (object)checked((uint)value),
+            _ when type == PrimType.Int64 => (object)(long)value,
+            _ when type == PrimType.UInt64 => (object)checked((ulong)value),
+            _ when type == PrimType.Single => (object)(float)value,
+            _ when type == PrimType.Double => (object)(double)value,
             _ => throw new FormatException()
         };
-
-        return value;
     }
 
     // `1.5m` is read from the written digits with the invariant culture, so the value of the literal does not depend
@@ -394,6 +405,9 @@ public sealed partial class Parser
 
             if (!success)
             {
+                // A number without a suffix is an i32, so a larger one is reported instead of crashing the compile.
+                AddError($"'{text}' does not fit an i32; add a suffix such as 'l' for a larger type");
+
                 result = null;
             }
             else

@@ -458,20 +458,21 @@ public partial class Utils
         return literalValue switch
         {
             bool b => ConstInt.Create(PrimType.Bool, b ? 1 : 0),
-            // An integer constant is an `i32` on the stack, whatever suffix it carried: the assignment or the return
-            // converts it to the named type, which keeps a `u16` or an `i64` literal usable.
-            byte by => ConstInt.CreateI(by),
-            sbyte sb => ConstInt.CreateI(sb),
-            short s => ConstInt.CreateI(s),
-            ushort us => ConstInt.CreateI(us),
+            // An integer constant keeps the type of its literal: a suffix such as `us` or `l` gives `u16` or `i64`, and
+            // a number without a suffix is an `i32`.
+            byte by => ConstInt.Create(PrimType.Byte, by),
+            sbyte sb => ConstInt.Create(PrimType.SByte, sb),
+            short s => ConstInt.Create(PrimType.Int16, s),
+            ushort us => ConstInt.Create(PrimType.UInt16, us),
             int i => ConstInt.CreateI(i),
-            uint ui => ConstInt.CreateI(unchecked((int)ui)),
-            long l => ConstInt.CreateL(l),
-            ulong ul => ConstInt.CreateL(unchecked((long)ul)),
+            uint ui => ConstInt.Create(PrimType.UInt32, ui),
+            long l => ConstInt.Create(PrimType.Int64, l),
+            ulong ul => ConstInt.Create(PrimType.UInt64, unchecked((long)ul)),
             float f => ConstFloat.CreateS(f),
             double d => ConstFloat.CreateD(d),
             string str => CompileTimeString(str),
-            char c => ConstInt.CreateI(c),
+            // A char literal keeps its own type, so it is only assignable to `char`, not to a number.
+            char c => ConstInt.Create(PrimType.Char, c),
             null => ConstNull.Create(),
             _ => throw new NotImplementedException()
         };
