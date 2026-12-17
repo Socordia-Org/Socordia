@@ -1197,16 +1197,6 @@ Ziel: Die Standardbibliothek über die vorhandenen Mixins hinaus erweitern.
 
 Abhängigkeit: Phase 12/29 bei Sprachbezug.
 
-## Phase 31 – Echter Debugger (geplant)
-
-Ziel: Breakpoints, Stepping und Locals auf der kompilierten .NET-Assembly.
-
-- Den `MockRuntime` im Debug-Adapter (`VSCode-Extension/DebugAdapter`) durch einen echten Runner ersetzen; Socordia emittiert IL mit PDB (`DebugSymbols` in `SaveModuleStage`).
-- DAP-Anfragen `launch`, `setBreakpoints`, `stackTrace`, `scopes`, `variables`, `next`, `continue` auf Basis von PDB und Quelldateien umsetzen.
-- Build vor dem Launch (wie `dotnet run`) und Tests/Handprobe mit einem Fixture.
-
-Abhängigkeit: PDB-Qualität aus Phase 19/20; `DebugLocations.cs` existiert.
-
 ## Phase 33 – LSP-Ergänzungen (umgesetzt)
 
 Umgesetzt sind Doku-Kommentar-Vervollständigung, Cross-Assembly-Rename, „Go to Base“ über Basisklassen, Interfaces

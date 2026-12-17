@@ -1344,3 +1344,11 @@ Abhängigkeit: keine.
 - **Umsetzung:** LanguageVersion in SocordiaC/Compilation, LanguageFeature um MinimumVersion und Experimental erweitert.
 - **Tests:** AsyncAwaitTests.LanguageVersion_SelectsFeaturesByTier, LanguageVersion_RejectsUnknownText und InvalidLanguageVersion_IsCompilerError.
 - **Offen:** Die Diagnose als LSP-Code-Fix (Version auf das Minimum anheben) ist noch nicht umgesetzt. Die Stufen wirken derzeit auf sync/await, das einzige eingetragene Feature.
+
+## Phase 31 – Echter Debugger (aus ROADMAP.md)
+
+- **Umsetzung:** Der Debug-Adapter (VSCode-Extension/DebugAdapter) ist kein MockRuntime mehr, sondern leitet DAP an netcoredbg weiter. Ein launch auf .scs/.scsproj baut in Debug, eine DLL braucht ihre untimeconfig.json. Die PDB kommt aus DebugSymbols in SaveModuleStage.
+- **Handprobe:** Ein mit --debug-symbols --is-debug --output-type Exe kompiliertes Fixture stoppt auf einem Breakpoint in Zeile 8 in main(). Stack, Locals (i, 	otal, done) und 
+ext funktionieren über den echten Adapter mit netcoredbg.
+- **Tests:** DebugAdapter.Tests (LaunchPreparationTests, NetcoredbgLocatorTests). DebugSymbolsTests prüft PDB, Sequenzpunkte und Locals.
+- **Offen:** Die DAP-Sitzung (Breakpoint, Stepping, Locals) ist nur von Hand geprüft, nicht automatisiert. .scsproj-Builds scheitern derzeit am SDK-Pfad (The method or operation is not implemented im Build-Task, siehe Multi-Targeting). Ein direkter .scs-Start braucht eine handgeschriebene untimeconfig.json.
