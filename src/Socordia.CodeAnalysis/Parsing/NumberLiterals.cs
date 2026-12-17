@@ -27,7 +27,7 @@ public static class NumberLiterals
                 return false;
             }
 
-            accumulated = accumulated * radix + digit;
+            accumulated = (accumulated * radix) + digit;
             if (accumulated > int.MaxValue)
             {
                 return false;
@@ -57,7 +57,7 @@ public static class NumberLiterals
                 return false;
             }
 
-            var next = accumulated * (ulong)radix + (ulong)digit;
+            var next = (accumulated * (ulong)radix) + (ulong)digit;
             if (next / (ulong)radix != accumulated && accumulated != 0)
             {
                 return false;
