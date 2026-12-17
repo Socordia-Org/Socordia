@@ -1,0 +1,19 @@
+import CSharpSource;
+
+func run() -> i32
+{
+    let source = Source::new();
+    source.Ticked += onTick;
+    source.Fire(5);
+    return 1;
+}
+
+func onTick(value: i32)
+{
+    throw "csharp" + value;
+}
+
+func main()
+{
+    run();
+}

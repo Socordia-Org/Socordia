@@ -31,6 +31,18 @@
     </None>
   </ItemGroup>
 
+  <!-- The C# library a Socordia program subscribes to is its own project. Its sources stay out of this project, and its
+       output DLL is copied next to the test assembly, where the test loads it from. -->
+  <ItemGroup>
+    <Compile Remove="Fixtures\Reference\CSharpSource\**" />
+    <None Remove="Fixtures\Reference\CSharpSource\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildProjectDirectory)\Fixtures\Reference\CSharpSource\out\CSharpSource.dll" Link="CSharpSource.dll" Condition="Exists('$(MSBuildProjectDirectory)\Fixtures\Reference\CSharpSource\out\CSharpSource.dll')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
   <!-- MSTest.TestFramework adds an implicit `using Microsoft.VisualStudio.TestTools.UnitTesting`; this project's tests
        are xunit, so that using makes `Assert` ambiguous with xunit's Assert. -->
   <Target Name="RemoveMSTestImplicitUsing" BeforeTargets="GenerateGlobalUsings">

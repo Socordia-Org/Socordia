@@ -190,6 +190,23 @@ public class EventTests
         Assert.Equal(threads * perThread, held.Count);
     }
 
+    // The interop from the other side: a Socordia program subscribes to an event that C# declares, with `+=`, and the
+    // handler runs when the C# code raises it. The event comes from the imported metadata, not from Socordia source.
+    [Fact]
+    public void CSharpEvent_SubscribedFromSocordia_RunsTheHandler()
+    {
+        var csharp = Path.Combine(AppContext.BaseDirectory, "CSharpSource.dll");
+        var consumer = CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "csharp-event-consumer.scs")],
+            "--output-type", "Library", "--reference", csharp);
+
+        var run = Assembly.LoadFrom(consumer).GetTypes().Single(type => type.Name == "Globals")
+            .GetMethod("run", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        var exception = Assert.Throws<TargetInvocationException>(() => run.Invoke(null, []));
+        Assert.Equal("csharp5", exception.InnerException!.Message);
+    }
+
     // An event must have a delegate type, since handlers are subscribed as delegates.
     [Fact]
     public void Event_WithoutDelegateType_IsRejected()
