@@ -1378,6 +1378,19 @@ den Ausnahmepfad und `check`/`build` gleichermaßen (`DiagnosticPolicy`). Ein Be
   `--nowarn`, `--warn-as-error` und `--treat-warnings-as-errors` auf einer Quelle mit SOC012.
 - Offen: Die Regel-ID steht noch nicht im JSON-Ausgabeformat von `scc check`; das gehört zu Phase 24.
 
+## 12.17 – .NET-Events (aus ROADMAP.md)
+
+Events sind eigene Member mit einem Delegate-Typ. Umgesetzt sind feldbasierte Instanz- und statische Events, das
+Abonnieren und Abmelden über `+=` und `-=` (auch als `Typ::Event`), `raise` zum Auslösen, importierte Events
+über Metadaten, LSP-Unterstützung und die Diagnosen.
+
+- Abweichung von der Syntax im Fahrplan: `public event` wird akzeptiert, aber als Deklaration `event Name: Delegate;`
+  geschrieben. Ausgelöst wird mit `raise Name(wert);` statt `self.Changed(wert);`.
+- Gleichzeitiges An- und Abmelden verliert keine Aktualisierungen. `EventHandlers.Add` und `Remove` in
+  `Socordia.Runtime` sperren den Zugriff auf das Backing Field. Die Sperre gilt prozessweit für alle Events.
+- Belege: `EventTests` (Metadaten, Reihenfolge, Abmeldung, Aufruf ohne Abonnenten, C# abonniert Socordia und umgekehrt,
+  Nebenläufigkeit, statische importierte Events) und die Fehlerfixtures `event-*.scs` für Nicht-Delegate,
+  falschen Handler, Auslösen von außen und direkte Zuweisung.
 ## Benannte Argumente in Aufrufen (aus ROADMAP.md)
 
 Umgesetzt nach Proposal named-arguments.md: `name: expression` in einem Aufruf bindet das Argument an den Parameter gleichen

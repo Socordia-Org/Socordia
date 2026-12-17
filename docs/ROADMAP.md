@@ -822,7 +822,7 @@ public delegate Transform(value: i32) -> i32;
 public delegate Notify(message: string);
 ```
 
-Die Syntax entspricht der Deklaration im Events-Abschnitt (12.17). Ein Delegate ist ein Typ ohne Rumpf; ein
+Die Syntax entspricht der Event-Deklaration aus 12.17 (umgesetzt, siehe implemented.md). Ein Delegate ist ein Typ ohne Rumpf; ein
 Aufruf erfolgt über die Delegate-Variable wie bei einer Funktion.
 
 - **Schritt 1 – Parsen:** `DelegateDeclarationParser` liest Name, Typparameter und Signatur. Der Stub wird ersetzt,
@@ -980,60 +980,6 @@ report(invoice_total + 1); // kein einzelner Name: Standardwert ""
   Überschreibung und fehlenden Namen. C#-Interop für `@CallerArgumentExpression` und einen
   Socordia-Bibliotheks-Roundtrip für `@CallerArgumentName` prüfen. Im LSP bei der Annotation
   Parameternamen derselben Signatur vorschlagen.
-
-### 12.17 – .NET-Events (geplant)
-
-Sprachstufe: 2 (neue Deklarationsform `event`).
-
-Events sind eigene Member mit einem Delegate-Typ, keine öffentlich lesbaren Delegate-Felder.
-Die erste Stufe unterstützt feldbasierte Instanz-Events in Klassen und das Abonnieren importierter
-.NET-Events. Die Syntax im Beispiel ist geplant:
-
-```sc
-public delegate ChangeHandler(value: i32) -> none;
-
-public class Counter
-{
-    public event Changed: ChangeHandler;
-
-    public func Notify(value: i32)
-    {
-        self.Changed(value);
-    }
-}
-
-func subscribe(counter: Counter, handler: ChangeHandler)
-{
-    counter.Changed += handler;
-}
-
-func unsubscribe(counter: Counter, handler: ChangeHandler)
-{
-    counter.Changed -= handler;
-}
-```
-
-- **Abonnieren und abmelden:** `+=` und `-=` rufen bei Events direkt die CLR-Accessoren `add_Changed`
-  bzw. `remove_Changed` auf; kein Lesen und Zurückschreiben wie bei normaler zusammengesetzter
-  Zuweisung. Empfänger und Handler werden je einmal in Quellreihenfolge ausgewertet. Delegate-
-  Kombination und Entfernung folgen .NET, auch bei Mehrfachanmeldungen. Statische importierte
-  Events verwenden den üblichen Zugriff `Typ::Event`.
-- **Auslösen:** Nur der deklarierende Typ kann ein eigenes feldbasiertes Event direkt aufrufen.
-  Dazu einmal einen Snapshot des gespeicherten Delegates lesen; ohne Abonnenten ist der Aufruf
-  wirkungslos und seine Argumente werden nicht ausgewertet. Handler laufen synchron in
-  Anmeldereihenfolge; eine Handler-Exception wird wie bei einem normalen Multicast-Delegate
-  weitergereicht. Abgeleitete Klassen nutzen zum Auslösen bei Bedarf eine bereitgestellte Methode.
-- **.NET-Interop:** Eine echte CLR-Event-Zeile mit `add`-/`remove`-Accessoren, passender
-  Sichtbarkeit und privatem Backing Field emittieren. Gleichzeitiges An- und Abmelden darf keine
-  Aktualisierungen verlieren. Importierte Events über ihre Metadaten auflösen, ohne einen
-  bestimmten Speicher oder eine bestimmte Implementierung der Accessoren vorauszusetzen.
-- **Diagnosen und LSP:** Nicht-Delegate-Typen, inkompatible Handler sowie Auslösen, Lesen oder direkte
-  Zuweisung von außen am jeweiligen Memberzugriff melden. Completion kennzeichnet Events als solche
-  und bietet nach `+=` bzw. `-=` passende Handler an; Hover zeigt die Delegate-Signatur.
-- **Abnahme:** C# abonniert ein Socordia-Event und umgekehrt. Fixtures prüfen Abmeldung,
-  Mehrfachanmeldung, Aufruf ohne Abonnenten und verbotenen Zugriff von außen. Ein Metadatentest
-  prüft den Event-Eintrag und die Accessoren. Eigene statische Events, Interface-Events und
-  benutzerdefinierte `add`-/`remove`-Accessoren folgen separat.
 
 ## Phase 13 – Mixins (offene Erweiterungen)
 
