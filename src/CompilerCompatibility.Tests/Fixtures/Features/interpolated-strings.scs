@@ -47,4 +47,14 @@ func constantHole() -> string
     return "value: ${"abc"}";
 }
 
+func constantArithmetic() -> string
+{
+    return "sum: ${1 + 2}, chain: ${2 * 3 + 4 - 1}";
+}
+
+func divisionHole() -> string
+{
+    return "half: ${10 / 2}";
+}
+
 func main() { }

@@ -58,6 +58,18 @@ public class InterpolatedStringTests
     }
 
     [Fact]
+    public void IntegerArithmeticHole_IsFoldedToItsValue()
+    {
+        Assert.Equal("sum: 3, chain: 9", Call("constantArithmetic"));
+    }
+
+    [Fact]
+    public void DivisionHole_IsComputedAtRunTime()
+    {
+        Assert.Equal("half: 5", Call("divisionHole"));
+    }
+
+    [Fact]
     public void EscapedDollar_IsADollarSign()
     {
         Assert.Equal("costs $5", Call("escapedDollar"));

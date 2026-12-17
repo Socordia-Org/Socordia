@@ -19,7 +19,7 @@ public static class InterpolatedStringLowering
         TypeDesc? expected = null)
     {
         // Constant holes are folded at compile time into one string literal, so the string is not built at run time.
-        if (expected is not TypeDefOrSpec && TryFoldConstant(interpolated) is { } folded)
+        if (expected is not TypeDefOrSpec && TryFoldConstant(interpolated, compilation) is { } folded)
         {
             return Utils.CompileTimeString(folded);
         }
@@ -80,7 +80,7 @@ public static class InterpolatedStringLowering
 
     // The text of the string when every hole is a constant with a single unambiguous text, otherwise null. A hole with a
     // format or an alignment is not folded, because its text depends on the formatting rules of the runtime.
-    private static string? TryFoldConstant(InterpolatedStringExpression interpolated)
+    private static string? TryFoldConstant(InterpolatedStringExpression interpolated, BodyCompilation compilation)
     {
         var builder = new System.Text.StringBuilder();
 
@@ -100,12 +100,36 @@ public static class InterpolatedStringLowering
                         _ => throw new InvalidOperationException()
                     });
                     break;
+                case InterpolatedStringHole { Format: null, Alignment: null } hole
+                    when ConstantValueOf(hole.Value, compilation) is { } number:
+                    builder.Append(number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    break;
                 default:
                     return null;
             }
         }
 
         return builder.ToString();
+    }
+
+    // The value of an integer expression that the compiler folds to a constant, or null. The expression is compiled into
+    // a block that is removed afterwards, so nothing is emitted for it; only a constant result is used.
+    private static long? ConstantValueOf(AstNode expression, BodyCompilation compilation)
+    {
+        var scratch = compilation.Builder.Method.CreateBlock();
+        try
+        {
+            var scratchCompilation = compilation with { Builder = new IRBuilder(scratch) };
+            var value = Utils.CreateValue(expression, scratchCompilation);
+
+            return value is ConstInt { ResultType: PrimType { Kind: TypeKind.Int32 or TypeKind.Int64 or TypeKind.Int16 } } constant
+                ? constant.Value
+                : null;
+        }
+        finally
+        {
+            scratch.Remove();
+        }
     }
 
     // True when the type carries the `InterpolatedStringHandler` attribute, which a struct gets from the annotation.
