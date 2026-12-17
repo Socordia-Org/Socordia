@@ -1,0 +1,12 @@
+module App;
+
+import SealedLibrary;
+
+public class Derived : Hidden
+{
+    public func value2() -> i32 { return 3; }
+}
+
+func main() {
+    print("ok");
+}

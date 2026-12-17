@@ -1,0 +1,11 @@
+module SealedLibrary;
+
+internal class Hidden
+{
+    public func value() -> i32 { return 1; }
+}
+
+public class Open
+{
+    public func value() -> i32 { return 2; }
+}

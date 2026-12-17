@@ -1,0 +1,10 @@
+module App;
+
+public class Derived : NoSuchBase
+{
+    public func value() -> i32 { return 3; }
+}
+
+func main() {
+    print("ok");
+}

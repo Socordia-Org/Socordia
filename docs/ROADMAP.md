@@ -1251,11 +1251,11 @@ Schritte:
 1. [x] Modifizierer sealed in Modifier und TokenType aufnehmen; sealed setzt TypeAttributes.Sealed.
 2. [x] Erbungsprüfung (sealed-Basis; innerhalb derselben Assembly erlaubt): Eine Klasse, die als sealed oder außerhalb der Assembly nicht erbbar deklariert ist, darf nicht als Basis
    verwendet werden. Der Fehler nennt die Basisklasse und die Assembly. Erbung innerhalb derselben Assembly bleibt erlaubt.
-3. [ ] Regel für internal bestätigen: Eine public-Klasse mit geschütztem Konstruktor ist außerhalb nur verwendbar, nicht erbbar. Offen: Basisklassen aus referenzierten Assemblies werden nicht aufgelöst (sie fallen still auf `Object` zurück, auch für public Basen). Die `internal`-Regel lässt sich erst prüfen, wenn das behoben ist.
+3. [x] Regel für internal bestätigen: Eine internal-Klasse einer referenzierten Assembly ist nicht erbbar; eine public-Klasse ist erbbar. Geprüft mit `SealedClassTests`.
 4. [x] Abstract sealed ausschließen, weil eine Klasse dann weder erweitert noch instanziiert werden kann. Die Kombination
    wird als Fehler gemeldet, außer sie ist eine statische Klasse (static setzt bereits Sealed | Abstract).
 5. [ ] LSP: Vervollständigung von sealed als Modifizierer, und eine Diagnose am Basistyp, wenn ein versiegelter Typ als Basis steht.
-6. [~] Tests (`SealedClassTests`): Erbung in derselben Assembly kompiliert; Erbung von einer versiegelten Klasse ist ein Fehler; bstract sealed ist ein Fehler außer bei static. Offen: die Fälle über Assembly-Grenzen (siehe Schritt 3); eine öffentliche
+6. [x] Tests (`SealedClassTests`): Erbung in derselben Assembly kompiliert; Erbung von einer versiegelten Klasse ist ein Fehler; Erbung über Assembly-Grenzen; Abstract sealed ist ein Fehler außer bei static. Offen: eine öffentliche
    Klasse mit internal-Konstruktor ist von außen nicht erbbar; Abstract sealed ist ein Fehler außer bei static.
 
 Abhängigkeit: keine harte. Phase 37 (Sprachstufen) regelt, ab welcher Stufe sealed verfügbar ist.
@@ -1264,11 +1264,11 @@ Abhängigkeit: keine harte. Phase 37 (Sprachstufen) regelt, ab welcher Stufe sea
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).
 
-- [ ] **Basisklasse aus einer referenzierten Assembly wird nicht aufgelöst:** `class Derived : Open` mit `Open` aus einer
-  `--reference`-Bibliothek erzeugt `Derived` mit Basis `System.Object`, ohne Fehler. Das betrifft auch public Basen und
-  ist im unveränderten Stand so (geprüft am Commit `13bec3f5`). Eine Basisklasse, die nicht aufgelöst wird, umgeht
-  zudem jede Erbungsprüfung, etwa die von Phase 38. Fehlermeldungen an einem Basisnamen erscheinen ebenfalls nicht,
-  weil `Driver` Fehler nur aus dem Deklarationsbaum einsammelt.
+- [x] **Unbekannter Basisname wurde still durch `System.Object` ersetzt:** `class Derived : Open` ohne passenden
+  `import` erzeugte `Derived` mit Basis `System.Object` und ohne Fehler. Ursache: Der Fehler hing am Basisnamen, und
+  `Driver` sammelt Fehler nur aus dem Deklarationsbaum. Behoben, indem `ImplementInterfacesStage` den Fehler am
+  Deklarationsknoten meldet (`Type 'Open' not found`). Basisklassen aus referenzierten Assemblies werden korrekt
+  aufgelöst, wenn sie importiert sind und die Assembly einen eigenen Namen hat (`--root-namespace`).
 
 - [ ] **Property ohne Metadaten-Eintrag:** Eine Property wird über ihre Accessoren (`get_X`, `set_X`) emittiert, aber nicht als Property-Zeile in den Metadaten: `Cilica.AsmIO.PropertyDef` hat nur einen internen Konstruktor, und `TypeDef` bietet keine Methode, eine Property anzulegen. Für Socordia-Code ist die Property vollständig nutzbar; ein C#- oder Reflection-Consumer sieht nur `get_X`/`set_X`. Behoben werden kann das erst mit einer öffentlichen API in Cilica.
 

@@ -34,8 +34,9 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
 
                 if (t is not TypeDefOrSpec resolved)
                 {
-                    // GetTypeFromNode reports a missing type itself. The Void placeholder it returns must not become
-                    // a base type below.
+                    // The Void placeholder must not become a base type below. The error GetTypeFromNode puts on the name
+                    // is not part of the tree the driver collects errors from, so it is repeated on the declaration.
+                    node.AddError($"Type '{impl}' not found");
                     continue;
                 }
 
