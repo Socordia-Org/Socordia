@@ -40,4 +40,11 @@ func inferredAction() -> i32 {
     return total;
 }
 
+func sharedAfterChange() -> i32 {
+    let mut value: i32 = 10;
+    let read: Func<i32> = () => value;
+    value = 25;
+    return read();
+}
+
 func main() { }

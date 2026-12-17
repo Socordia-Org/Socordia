@@ -122,7 +122,7 @@ public partial class Utils
 
         var type = item switch
         {
-            VariableScopeItem variable => variable.Slot.Type,
+            VariableScopeItem variable => variable.Type,
             ParameterScopeItem parameter => parameter.Arg.ResultType,
             _ => null
         };
@@ -737,7 +737,8 @@ public partial class Utils
         var closure = globals.Module.CreateType(globals.Namespace, $"<closure>{NextLambdaIndex()}",
             TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class,
             globals.Module.Resolver.SysTypes.Object);
-        var fields = captures.Select(variable => closure.CreateField(variable.Name, new TypeSig(variable.Type),
+        // A boxed variable is captured as its box, so the field has the slot's type; an unboxed one keeps its value type.
+        var fields = captures.Select(variable => closure.CreateField(variable.Name, new TypeSig(variable.Slot.Type),
             FieldAttributes.Public)).ToList();
 
         // A parameterless constructor that calls the constructor of object, so the closure is a valid object.
@@ -773,9 +774,10 @@ public partial class Utils
         // Each captured variable is read from its field, so the body sees it as a variable of its own.
         for (var index = 0; index < captures.Count; index++)
         {
-            var slot = method.Body.CreateVar(captures[index].Type, captures[index].Name);
+            var captured = captures[index];
+            var slot = method.Body.CreateVar(captured.Slot.Type, captured.Name);
             builder.CreateStore(slot, builder.CreateFieldLoad(fields[index], method.Body.Args[0]));
-            scope.Add(new VariableScopeItem { Name = captures[index].Name, Slot = slot });
+            scope.Add(new VariableScopeItem { Name = captured.Name, Slot = slot, BoxField = captured.BoxField });
         }
 
         var inner = new BodyCompilation(compilation.Driver, method, builder, scope);
@@ -797,7 +799,7 @@ public partial class Utils
         foreach (var (field, captured) in fields.Zip(captures))
         {
             compilation.Builder.CreateFieldStore(field, instance, ConvertTo(
-                compilation.Builder.CreateLoad(captured.Slot), captured.Type, compilation));
+                compilation.Builder.CreateLoad(captured.Slot), captured.Slot.Type, compilation));
         }
 
         var pointer = compilation.Builder.Emit(new FuncAddrInst(method, null!, null!));
@@ -955,7 +957,7 @@ public partial class Utils
             switch (item)
             {
                 case VariableScopeItem variable:
-                    return variable.Slot.Type;
+                    return variable.Type;
                 case ParameterScopeItem parameter:
                     return parameter.Arg.ResultType;
             }
@@ -1145,6 +1147,13 @@ public partial class Utils
         {
             switch (item)
             {
+                case VariableScopeItem { BoxField: { } boxed } var:
+                    // A boxed variable is read through its field; a store needs the field itself, so the address comes
+                    // from the box that the slot holds.
+                    var box = compilation.Builder.CreateLoad(var.Slot);
+                    return shouldLoad
+                        ? compilation.Builder.CreateFieldLoad(boxed, box)
+                        : compilation.Builder.CreateFieldAddr(boxed, box);
                 case VariableScopeItem var:
                     return shouldLoad ? compilation.Builder.CreateLoad(var.Slot) : var.Slot;
                 case ParameterScopeItem p:
@@ -1616,6 +1625,8 @@ public partial class Utils
 
         return item switch
         {
+            VariableScopeItem { BoxField: { } boxed } variable => compilation.Builder.CreateFieldAddr(boxed,
+                compilation.Builder.CreateLoad(variable.Slot)),
             VariableScopeItem variable => variable.Slot,
             ParameterScopeItem parameter => parameter.Arg,
             _ => null

@@ -7,6 +7,7 @@ using Socordia.CodeAnalysis.AST.TypeNames;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Scoping.Items;
 
+
 namespace SocordiaC.Compilation.Listeners.Body;
 
 public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, VariableStatement>
@@ -91,6 +92,24 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
         if (value is ConstNull && !node.IsMutable)
         {
             node.AddError("Cannot declare a non mutable variable with a null value");
+        }
+
+        // A variable a lambda reads lives in a box, so the lambda and this function share it. The box is created here, so
+        // each run of the declaration gets its own variable, as a `let` in a loop does.
+        if (context.CapturedNames.Contains(node.Name))
+        {
+            var (box, valueField) = CapturedBoxes.Create(context, type, node.Name);
+            var boxSlot = context.Method.Body!.CreateVar(box, node.Name);
+            var item = new VariableScopeItem { Slot = boxSlot, Name = node.Name, IsMutable = node.IsMutable, BoxField = valueField };
+            if (!context.Scope.Add(item))
+            {
+                node.AddError($"The name '{node.Name}' is already declared");
+                return;
+            }
+
+            context.Builder.CreateStore(boxSlot, context.Builder.CreateNewObj(box.FindMethod(".ctor")!, []));
+            context.Builder.CreateFieldStore(valueField, context.Builder.CreateLoad(boxSlot), value);
+            return;
         }
 
         var slot = context.Method.Body!.CreateVar(type, node.Name);

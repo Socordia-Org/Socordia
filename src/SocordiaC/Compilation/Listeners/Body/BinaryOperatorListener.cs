@@ -118,7 +118,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         if (lvalue is VariableScopeItem vsi)
         {
             //Todo: add System.Runtime.CompilerServices.IsConst as modreq if it's available in Cilica
-            context.Builder.CreateStore(vsi.Slot, Utils.ConvertTo(rvalue, vsi.Slot.Type, context));
+            StoreVariable(context, vsi, Utils.ConvertTo(rvalue, vsi.Type, context));
         }
 
         if (lvalue is ParameterScopeItem psi)
@@ -222,6 +222,18 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             : null;
     }
 
+    // Writes a value into a local variable. A boxed variable stores into the field of its box, the way every reader sees it.
+    private static void StoreVariable(BodyCompilation context, VariableScopeItem variable, Value value)
+    {
+        if (variable.BoxField is { } boxed)
+        {
+            context.Builder.CreateFieldStore(boxed, context.Builder.CreateLoad(variable.Slot), value);
+            return;
+        }
+
+        context.Builder.CreateStore(variable.Slot, value);
+    }
+
     // Calls the overload with the variable's value and the operand, and stores the result back into the variable. A
     // variable that is not mutable cannot take the result, as for a plain assignment.
     private static void EmitLocalCompound(BodyCompilation context, BinaryOperatorExpression node, MethodDef overload)
@@ -241,7 +253,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (item is VariableScopeItem variable)
         {
-            context.Builder.CreateStore(variable.Slot, Utils.ConvertTo(result, variable.Slot.Type, context));
+            StoreVariable(context, variable, Utils.ConvertTo(result, variable.Type, context));
             return;
         }
 

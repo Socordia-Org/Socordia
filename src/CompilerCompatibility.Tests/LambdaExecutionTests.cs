@@ -57,4 +57,11 @@ public class LambdaExecutionTests
 
         Assert.Contains("A static lambda cannot capture the variable 'offset'", ex.Message, StringComparison.Ordinal);
     }
+
+    // A `let` that a lambda reads is shared with it, so a change made by the function after the lambda is created is seen.
+    [Fact]
+    public void Closure_SeesAVariableChangedAfterCreation()
+    {
+        Assert.Equal(25, Call("sharedAfterChange"));
+    }
 }

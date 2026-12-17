@@ -7,7 +7,11 @@ public class VariableScopeItem : ScopeItem
 {
     public LocalSlot Slot { get; set; }
 
-    public override TypeDesc Type => Slot.Type;
+    // The field of the box that holds the value, when the variable lives in a box. The slot then holds the box, and the
+    // value is read and written through this field, so a lambda that captured the box sees the same variable.
+    public FieldDef? BoxField { get; set; }
+
+    public override TypeDesc Type => BoxField?.Type ?? Slot.Type;
 
     public void Deconstruct(out string name, out bool isMutable)
     {
