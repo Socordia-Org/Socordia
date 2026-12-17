@@ -82,6 +82,26 @@ public class EventTests
         Assert.Null(exception);
     }
 
+    // A program that references a library subscribes to its event with `+=` and the handler runs when the library raises
+    // it. The handler throws, so the exception shows that it ran across the library boundary.
+    [Fact]
+    public void ImportedEvent_SubscribedFromAnotherProgram_RunsTheHandler()
+    {
+        var library = CompilerRunner.CompileLibrary(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "events.scs"), "EventsLib");
+        var consumer = CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "events-consumer.scs")],
+            "--output-type", "Library", "--reference", library);
+
+        var assembly = Assembly.LoadFrom(consumer);
+        var run = assembly.GetTypes().Single(type => type.Name == "Globals")
+            .GetMethod("run", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        // The handler throws with the value it received, so the message shows the handler ran with the raised value.
+        var exception = Assert.Throws<TargetInvocationException>(() => run.Invoke(null, []));
+        Assert.Equal("imported1", exception.InnerException!.Message);
+    }
+
     // An event must have a delegate type, since handlers are subscribed as delegates.
     [Fact]
     public void Event_WithoutDelegateType_IsRejected()

@@ -1,0 +1,19 @@
+import EventsLib;
+
+func run() -> i32
+{
+    let counter = Counter::new();
+    counter.Changed += onChange;
+    counter.Notify(1);
+    return 1;
+}
+
+func onChange(value: i32)
+{
+    throw "imported" + value;
+}
+
+func main()
+{
+    run();
+}
