@@ -1,4 +1,3 @@
-using Loyc.Syntax;
 using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints;

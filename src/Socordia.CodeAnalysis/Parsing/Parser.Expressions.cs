@@ -1,6 +1,4 @@
 using Cilica.AsmIO;
-using Loyc;
-using Loyc.Syntax;
 using MrKWatkins.Ast.Position;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
@@ -245,7 +243,6 @@ public sealed partial class Parser
 
     private AstNode ParseArrayLiteral()
     {
-        var startToken = Iterator.Current;
         Iterator.NextToken();
 
         var elements = Expression.ParseList(this, TokenType.CloseSquare);
@@ -271,9 +268,9 @@ public sealed partial class Parser
 
     private AstNode? ParseBinNumber()
     {
-        var valueToken = (UString)Iterator.NextToken().Text;
+        var valueToken = Iterator.NextToken().Text;
 
-        var success = ParseHelpers.TryParseUInt(ref valueToken, out ulong result, 2, ParseNumberFlag.SkipUnderscores);
+        var success = NumberLiterals.TryParseUInt(valueToken, 2, out ulong result);
 
         if (!success)
         {
@@ -293,7 +290,7 @@ public sealed partial class Parser
     private AstNode ParseChar()
     {
         var text = Iterator.NextToken().Text;
-        var unescaped = ParseHelpers.UnescapeCStyle(text);
+        var unescaped = NumberLiterals.UnescapeCStyle(text);
 
         return new LiteralNode(unescaped);
     }
@@ -302,7 +299,7 @@ public sealed partial class Parser
     {
         var valueToken = Iterator.NextToken();
 
-        var parseSuccess = ParseHelpers.TryParseHex(valueToken.Text, out var result);
+        var parseSuccess = NumberLiterals.TryParseHex(valueToken.Text, out var result);
 
         if (!parseSuccess)
         {
@@ -382,18 +379,18 @@ public sealed partial class Parser
     private AstNode ParseNumber()
     {
         var token = Iterator.NextToken();
-        var text = (UString)token.Text;
+        var text = token.Text;
 
         AstNode? result;
         if (text.Contains('.'))
         {
-            var value = ParseHelpers.TryParseDouble(ref text, 10, ParseNumberFlag.SkipUnderscores);
+            var value = NumberLiterals.ParseDouble(text);
 
             result = new LiteralNode(value);
         }
         else
         {
-            var success = ParseHelpers.TryParseInt(ref text, out int value, 10, ParseNumberFlag.SkipUnderscores);
+            var success = NumberLiterals.TryParseInt(text, 10, out int value);
 
             if (!success)
             {
@@ -451,7 +448,7 @@ public sealed partial class Parser
     {
         var valueToken = Iterator.NextToken();
 
-        var unescaped = ParseHelpers.UnescapeCStyle(valueToken.Text);
+        var unescaped = NumberLiterals.UnescapeCStyle(valueToken.Text);
 
         return new LiteralNode(unescaped);
     }

@@ -1,4 +1,3 @@
-using Loyc;
 using Socordia.CodeAnalysis.Core;
 using Socordia.CodeAnalysis.Core.Attributes;
 using System.Reflection;
@@ -210,7 +209,7 @@ public sealed class Lexer : BaseLexer
         }
 
         return new Token(TokenType.BinNumber,
-            _document.Text.Slice(oldpos, _position - oldpos).ToString().Replace("_", string.Empty), oldpos, _position,
+            _document.Text.Substring(oldpos, _position - oldpos).Replace("_", string.Empty), oldpos, _position,
             _line, oldcolumn);
     }
 
@@ -235,7 +234,7 @@ public sealed class Lexer : BaseLexer
 
         _column += 2;
 
-        return new Token(TokenType.CharLiteral, _document.Text.Slice(oldpos, _position - oldpos).ToString(), oldpos - 1,
+        return new Token(TokenType.CharLiteral, _document.Text.Substring(oldpos, _position - oldpos), oldpos - 1,
             ++_position, _line, oldColumn);
     }
 
@@ -262,7 +261,7 @@ public sealed class Lexer : BaseLexer
             }
         }
 
-        return new Token(TokenType.Number, _document.Text.Slice(oldpos, _position - oldpos).ToString(), oldpos,
+        return new Token(TokenType.Number, _document.Text.Substring(oldpos, _position - oldpos), oldpos,
             _position, _line, oldcolumn);
     }
 
@@ -279,7 +278,7 @@ public sealed class Lexer : BaseLexer
                 Messages.Add(Message.Error("Unterminated String-Literal", range));
 
                 return new Token(TokenType.StringLiteral,
-                    _document.Text.Slice(oldpos, _position - oldpos - 1).ToString(), oldpos - 1, _position, _line,
+                    _document.Text.Substring(oldpos, _position - oldpos - 1), oldpos - 1, _position, _line,
                     oldColumn);
             }
 
@@ -289,7 +288,7 @@ public sealed class Lexer : BaseLexer
 
         _column += 2;
 
-        return new Token(TokenType.StringLiteral, _document.Text.Slice(oldpos, _position - oldpos).ToString(),
+        return new Token(TokenType.StringLiteral, _document.Text.Substring(oldpos, _position - oldpos),
             oldpos - 1, ++_position, _line, oldColumn);
     }
 
@@ -308,7 +307,7 @@ public sealed class Lexer : BaseLexer
         }
 
         return new Token(TokenType.HexNumber,
-            _document.Text.Slice(oldpos, _position - oldpos).ToString().Replace("_", string.Empty), oldpos, _position,
+            _document.Text.Substring(oldpos, _position - oldpos).Replace("_", string.Empty), oldpos, _position,
             _line, oldcolumn);
     }
 
@@ -323,7 +322,7 @@ public sealed class Lexer : BaseLexer
             _column++;
         }
 
-        var tokenText = _document.Text.Slice(oldpos, _position - oldpos).ToString();
+        var tokenText = _document.Text.Substring(oldpos, _position - oldpos);
 
         return new Token(TokenUtils.GetTokenType(tokenText), tokenText, oldpos, _position, _line, oldcolumn);
     }

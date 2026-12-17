@@ -6,7 +6,6 @@
 
     <ItemGroup>
         <PackageReference Include="Cilica.Core"/>
-        <PackageReference Include="Loyc.Syntax"/>
         <PackageReference Include="MrKWatkins.Ast"/>
     </ItemGroup>
 
