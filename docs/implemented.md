@@ -1413,6 +1413,18 @@ abgeleitet.
 - Ein Blockrumpf ohne Zieltyp ist ein Fehler, weil es keinen Ausdruck zum Ableiten gibt.
 - Belege: `LambdaExecutionTests` (Ausdruck und Block, Closure-Lesen, Closure-Änderung nach Erzeugung, Schreiben aus dem
   Block, `static` mit und ohne Erfassung, Blockrumpf ohne Zieltyp).
+## 12.13a – Restarbeiten an Lambdas und Closures (aus ROADMAP.md)
+
+Die offenen Reste von 12.13 sind umgesetzt.
+
+- **`for`-Schleifenvariablen:** Liest ein Lambda die Schleifenvariable, bekommt jeder Durchlauf eine eigene Box mit dem
+  aktuellen Wert. Jedes Lambda behält so den Wert seines Durchlaufs. Der Zähler selbst bleibt unverändert. Das ist die
+  Semantik von `foreach` in C#, nicht die von `for`, dessen Zählvariable dort geteilt ist.
+- **Deconstruction:** Namen aus `let (a, b) = ...` werden geboxt, wenn ein Lambda sie liest. `out`-Ziele bleiben als
+  Adressen ohne Box.
+- **Verschachtelte Lambdas:** Ein `let` im Rumpf eines Lambdas wird geboxt, wenn ein darin verschachteltes Lambda es liest.
+- Belege: `LambdaExecutionTests` (Schleifen-Lambdas behalten ihren Durchlauf, verschachtelter Zugriff) und
+  `DeconstructionTests` (Name aus Deconstruction wird von einem Lambda gelesen).
 ## Benannte Argumente in Aufrufen (aus ROADMAP.md)
 
 Umgesetzt nach Proposal named-arguments.md: `name: expression` in einem Aufruf bindet das Argument an den Parameter gleichen

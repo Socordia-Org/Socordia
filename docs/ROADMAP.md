@@ -811,15 +811,6 @@ Unterschied zu `T?` sowie gemischte Zugriffe wie `(found_user?)!.Name`. Für `!.
 nachweisen, dass der Empfänger genau einmal und die Aufrufargumente bei `none` gar nicht ausgewertet
 werden. Das LSP bietet nach `!.` dieselben Member wie nach `.` am nicht-nullbaren Empfängertyp an.
 
-### 12.13a – Restarbeiten an Lambdas und Closures (geplant)
-
-Ergänzungen zu 12.13, die beim Umbau offen geblieben sind:
-
-- **`for`-Schleifenvariablen:** Eine Schleifenvariable, die ein Lambda liest, ist heute eine Kopie. Sie soll wie eine `let`-Box geteilt werden.
-- **Deconstruction:** Variablen aus `let (a, b) = ...` werden nicht geboxt und nicht geteilt.
-- **Verschachtelte Lambdas:** Ein `let` innerhalb eines Lambdas wird nicht geboxt, wenn ein weiteres Lambda darin es liest.
-- **Abnahme:** Je ein Fixture mit Zähler in `for` und in verschachtelten Lambdas, sowie ein Test für Deconstruction.
-
 ### 12.14 – Spread in Collection-Literalen (geplant)
 
 Sprachstufe: 2 (neue Literal-Syntax `..`).
