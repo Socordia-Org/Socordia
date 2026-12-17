@@ -1088,20 +1088,6 @@ Ziel: MSBuild-übliche Steuerung von Warnungen und Fehlern im Compiler-Build.
 
 Abhängigkeit: keine.
 
-## Phase 18 – Diagnose-Unterdrückung in der Sprache (geplant)
-
-Ziel: Einzelne Meldungen lokal abschalten, ohne projektweites `NoWarn`.
-
-- **Syntax:** `@Supress("SOC900")` als Annotation an der betroffenen Deklaration. Das Stringliteral bezeichnet eine
-  Diagnose-ID; kein `#pragma`. Datei- und Blockunterdrückung sind nicht Teil dieses Entwurfs.
-- Bestehenden Parser und AST für Annotationen verwenden. IDs prüfen und die Unterdrückung auf Diagnosen
-  innerhalb der annotierten Deklaration beschränken.
-- Anwendung in `PrintErrorsStage` und im LSP (`DiagnosticsFilter`), dabei bleiben `.editorconfig`-Severities führend.
-- Tests: Die angegebene Diagnose verschwindet innerhalb der Deklaration, bleibt außerhalb sichtbar, und andere
-  Diagnose-IDs sind nicht betroffen. Build und LSP verhalten sich gleich.
-
-Abhängigkeit: Phase 17 (gemeinsame Diagnose-Pipeline).
-
 ## Phase 21 – Multi-Targeting (geplant)
 
 Ziel: `TargetFrameworks` mit mehreren Zielen bauen. Die Referenz-Assemblies sind umgesetzt und in [implemented.md](./implemented.md) beschrieben.

@@ -1352,3 +1352,12 @@ Abhängigkeit: keine.
 ext funktionieren über den echten Adapter mit netcoredbg.
 - **Tests:** DebugAdapter.Tests (LaunchPreparationTests, NetcoredbgLocatorTests). DebugSymbolsTests prüft PDB, Sequenzpunkte und Locals.
 - **Offen:** Die DAP-Sitzung (Breakpoint, Stepping, Locals) ist nur von Hand geprüft, nicht automatisiert. .scsproj-Builds scheitern derzeit am SDK-Pfad (The method or operation is not implemented im Build-Task, siehe Multi-Targeting). Ein direkter .scs-Start braucht eine handgeschriebene untimeconfig.json.
+## Phase 18 – Diagnose-Unterdrückung in der Sprache (aus ROADMAP.md)
+
+Umgesetzt als @SuppressMessage("Kategorie", "ID", Justification = "...") statt @Supress("SOC900"). Die Annotation
+unterdrückt einen Befund nur innerhalb der annotierten Deklaration, nur für die genannte ID, und nur mit nichtleerer
+Begründung. Build und LSP nutzen denselben Filter SuppressionFilter (AnalyzerRunner, AnalysisRunner).
+
+- Belege: SuppressMessageTests (Treffer innen, außerhalb, andere ID, leere und fehlende Begründung).
+- Offen bleibt die Metadaten-Emission der Begründung: Cilica kann benannte Argumente nicht kodieren
+  (CustomAttrib.EncodeNamedArgs), siehe Proposal suppress-message.md.
