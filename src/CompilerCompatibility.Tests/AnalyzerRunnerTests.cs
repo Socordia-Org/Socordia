@@ -175,4 +175,30 @@ public class AnalyzerRunnerTests
 
         Assert.DoesNotContain(messages, m => m.Text.StartsWith("TST001", StringComparison.Ordinal));
     }
+
+    // A lambda in a loop that reads the loop variable shares it across iterations, so SOC032 reports it.
+    [Fact]
+    public void LambdaInLoop_CapturingTheLoopVariable_ReportsSOC032()
+    {
+        var unit = Parse("import System;\nfunc main() {\n"
+                         + "    let fs: Func<i32>[] = [];\n"
+                         + "    for i in 0..3 {\n        let f: Func<i32> = () => i;\n    }\n}\n");
+
+        var messages = AnalyzerRunner.Run([unit], []);
+
+        Assert.Contains(messages, m => m.Text.StartsWith("SOC032", StringComparison.Ordinal));
+    }
+
+    // A variable declared in the loop body is new on every iteration, so a lambda that reads it is not reported.
+    [Fact]
+    public void LambdaInLoop_CapturingAVariableDeclaredInTheBody_IsNotReported()
+    {
+        var unit = Parse("import System;\nfunc main() {\n"
+                         + "    for i in 0..3 {\n        let value: i32 = i;\n"
+                         + "        let f: Func<i32> = () => value;\n    }\n}\n");
+
+        var messages = AnalyzerRunner.Run([unit], []);
+
+        Assert.DoesNotContain(messages, m => m.Text.StartsWith("SOC032", StringComparison.Ordinal));
+    }
 }

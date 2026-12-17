@@ -31,6 +31,7 @@ public static class BuiltIn
         new UnusedTypeAnalyzer(),
         new UnusedPropertyAnalyzer(),
         new ConstantConditionAnalyzer(),
+        new LoopClosureCaptureAnalyzer(),
         new AwaitOutsideAsyncAnalyzer(),
         new DuplicateMemberAnalyzer(),
     ];
