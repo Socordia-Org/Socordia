@@ -122,6 +122,25 @@ public class EventTests
         Assert.Null(Record.Exception(() => Call("notify", 7)));
     }
 
+    // A program that references a library subscribes to a static event of its type with `Type::Event += handler`, and
+    // the handler runs when the library raises it. The handler throws with the value, so the message shows the raised
+    // value reached it across the library boundary.
+    [Fact]
+    public void ImportedStaticEvent_SubscribedFromAnotherProgram_RunsTheHandler()
+    {
+        var library = CompilerRunner.CompileLibrary(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "static-events-lib.scs"), "StaticEventsLib");
+        var consumer = CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "static-events-consumer.scs")],
+            "--output-type", "Library", "--reference", library);
+
+        var run = Assembly.LoadFrom(consumer).GetTypes().Single(type => type.Name == "Globals")
+            .GetMethod("run", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        var exception = Assert.Throws<TargetInvocationException>(() => run.Invoke(null, []));
+        Assert.Equal("imported7", exception.InnerException!.Message);
+    }
+
     // An event must have a delegate type, since handlers are subscribed as delegates.
     [Fact]
     public void Event_WithoutDelegateType_IsRejected()

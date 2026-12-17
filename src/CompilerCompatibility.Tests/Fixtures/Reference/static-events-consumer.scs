@@ -1,0 +1,18 @@
+import StaticEventsLib;
+
+func run() -> i32
+{
+    Hub::Changed += onChanged;
+    Hub::Notify(7);
+    return 1;
+}
+
+func onChanged(value: i32)
+{
+    throw "imported" + value;
+}
+
+func main()
+{
+    run();
+}

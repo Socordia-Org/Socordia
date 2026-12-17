@@ -1,0 +1,11 @@
+public delegate StaticHandler(value: i32) -> none;
+
+public class Hub
+{
+    static event Changed: StaticHandler;
+
+    static func Notify(value: i32)
+    {
+        raise Hub::Changed(value);
+    }
+}
