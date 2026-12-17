@@ -1148,11 +1148,8 @@ Ziel: Kompilieren, Prüfen und Formatieren lokal und in CI, ohne bestehende Comp
 | `scc build <Dateien>` | Baut eine Assembly wie der bisherige Datei-Compiler. Bestehende Aufrufe ohne Unterbefehl und mit bisherigen Optionen funktionieren weiter; die MSBuild-Task behält ihren direkten Aufruf. |
 | `scc check <Dateien>` | Prüft dieselben Quelltext-, Typ- und Analyzer-Fehler wie `build`, einschließlich Funktionsrümpfen und Constraints. Keine Optimierung, keine Ausgabe von DLL, PDB oder XML. |
 | `scc format <Dateien> [--check]` | Nutzt denselben Formatter und dieselben `.editorconfig`-Optionen wie der LSP. Schreibt standardmäßig nur geänderte Dateien; `--check` nennt sie, ohne zu schreiben. Syntaktisch ungültige Dateien nicht überschreiben. |
-| `scc run <Projekt.scsproj> [-- <Argumente>]` | Delegiert den Projekt-Build und Programmstart an `dotnet run --project`. Argumente nach `--` gehören zum Programm; dessen Ausgabe und Exit-Code bleiben erhalten. |
-| `scc watch <Projekt.scsproj> [-- <Argumente>]` | Delegiert an `dotnet watch` für das Projekt. Änderungen an Quellen, Projektdatei und Referenzen über deren Projektgraph erkennen; keine eigene Watch-/Hot-Reload-Logik. `Ctrl+C` beendet auch den Kindprozess. |
 | `scc doc <Dateien> [--format xml\|html] --output <Pfad>` | Schreibt nur Dokumentation: standardmäßig XML in eine Datei (Phase 19), mit `--format html` statische API-Seiten in ein Verzeichnis (Phase 19.1). Für Bibliotheken `--library` verwenden. |
 | `scc --version`, `scc <Befehl> --help` | Zeigt Paketversion bzw. befehlsspezifische Hilfe ohne Zugriff auf Quelldateien. |
-| `scc repl` | Eigener späterer Schritt: zunächst Ausdrücke und Deklarationen mit Sitzungszustand sowie `:reset` und `:quit`. Vorab Ausführung und Zustand prototypisch klären; erfolgreiche frühere Eingaben dürfen nicht bei jeder Zeile erneut Seiteneffekte auslösen. |
 
 **Diagnosen und Exit-Codes:** `build`, `check` und `doc` teilen die Diagnosen und die relevanten Optionen aus
 Phase 17/19/20. Bei `--error-format json` steht genau ein JSON-Dokument auf stdout, mit Schemaversion und
@@ -1165,8 +1162,7 @@ hochgestuft. Bestehende Aufrufe und die delegierten Prozess-Exit-Codes ändern s
 **Reihenfolge und Abnahme:** Zuerst Befehlsrouting und das gemeinsame Diagnoseformat mit Prozess-Tests
 (Altaufruf, Hilfe, JSON ohne Bei-Ausgaben). Dann `check` gegen `build` auf denselben fehlerhaften Quellen
 vergleichen und ein leeres Ausgabeverzeichnis nachweisen. Anschließend Formatierungsparität mit dem LSP
-und unveränderte Dateien bei `--check` prüfen. Danach `run`/`watch` mit Beispielprojekt (Argumente,
-Neustart, Abbruch) und `doc` nach Phase 19. `check` und `format` brauchen keinen Compiler-Server aus Phase 23.
+und unveränderte Dateien bei `--check` prüfen. Danach `doc` nach Phase 19. `check` und `format` brauchen keinen Compiler-Server aus Phase 23.
 
 ## Phase 28 – Source-Generatoren (geplant)
 
@@ -1273,6 +1269,36 @@ Schritte:
    Klasse mit internal-Konstruktor ist von außen nicht erbbar; bstract sealed ist ein Fehler außer bei static.
 
 Abhängigkeit: keine harte. Phase 37 (Sprachstufen) regelt, ab welcher Stufe sealed verfügbar ist.
+
+## Phase 39 – Loyc.Syntax entfernen (geplant)
+
+Ziel: Der Compiler kommt ohne das Paket `Loyc.Syntax` aus. Der Parser und die Makro- und Match-Logik bauen ihre Bäume
+über eigene AST-Knoten aus `Socordia.CodeAnalysis.AST`, und Symbole werden durch einfache Strings ersetzt.
+
+Ausgangslage: `Loyc.Syntax` wird in `Socordia.CodeAnalysis.csproj` referenziert und in `Directory.Packages.props` versioniert.
+Die Typen `LNode`, `LNodeFactory`, `Symbol` und `GSymbol` werden in den Parser-Dateien, in `SyntaxTree.cs`, in der
+Makro- und Match-Logik und in `Lexer.cs` benutzt. Das eigene `BaseLexer` ist von Loyc unabhängig. Der Build läuft aktuell
+nur mit der Referenz.
+
+Schritte:
+
+1. [ ] Baseline: Vollständigen Testlauf von `CompilerCompatibility.Tests` mit Loyc festhalten. Den Lambda-Test als bekannt fehlerhaft markieren.
+2. [ ] Symbole durch Strings ersetzen: `Symbols.cs` (33 Werte) entfällt, die Verwendungen nutzen `string`-Konstanten mit unveränderten Werten.
+3. [ ] `LNode` durch eigene AST-Knoten ersetzen: Jede Fabrikmethode in `SyntaxTree.cs` bekommt einen passenden Typ in `AST/`.
+   Begonnen wird bei den Konstrukten mit wenigen Aufrufern (`Constructor`, `Destructor`, `Bitfield`, `Case`, `Switch`, `When`).
+4. [ ] Makro- und Match-Logik umstellen (`MacroBlockDeclaration`, `MacroBlockStatement`, `MatchRule`, `MatchExpression`, `MacroDeclaration`).
+   Dies ist der riskanteste Schritt, weil Baumtransformationen das Verhalten leicht verändern.
+5. [ ] Hilfsdateien bereinigen: `LNodeExtensions.cs` entfernen, `Lexer.cs` und `UnitPrefixes.cs` prüfen, ungenutzte `using Loyc`-Zeilen entfernen.
+6. [ ] Paket entfernen: `Loyc.Syntax` aus der csproj und aus `Directory.Packages.props`.
+7. [ ] Abschluss: Build und Testlauf gegen die Baseline aus Schritt 1 vergleichen. Keine neuen Fehler.
+
+Offene Entscheidungen:
+
+- Makros und Match-Regeln als eigene Baumtypen modellieren, oder zunächst als einfache Records abbilden?
+- Umbau in einem eigenen Branch durchführen, damit der Stand in `main` unberührt bleibt.
+- Bei Testfehlern während der Umstellung abbrechen oder nur neue Fehler melden?
+
+Abhängigkeit: keine harte. Der Umbau sollte nach dem Behandeln von Phase 5 (Kompatibilitätstests) stattfinden, damit die Baseline stabil ist.
 
 ## Bekannte Fehler (Compiler)
 
