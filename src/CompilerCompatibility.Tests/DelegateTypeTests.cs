@@ -62,6 +62,7 @@ public class DelegateTypeTests
 
         Assert.Contains("Function 'text' does not match delegate 'Transform'", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("Function text not found", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Function t not found", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

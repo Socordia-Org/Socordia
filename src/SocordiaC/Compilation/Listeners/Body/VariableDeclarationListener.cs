@@ -39,6 +39,19 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
         {
             type = declared;
 
+            // A value that failed to compile has no type to check against. The variable is still declared with the
+            // written type, so a later use of its name does not report a second, unrelated error.
+            if (value is Undef)
+            {
+                var failed = context.Method.Body!.CreateVar(declared, node.Name);
+                if (!context.Scope.Add(new VariableScopeItem { Slot = failed, Name = node.Name, IsMutable = node.IsMutable }))
+                {
+                    node.AddError($"The name '{node.Name}' is already declared");
+                }
+
+                return;
+            }
+
             // A unit group declares its base unit, so a value in another unit of the group is converted to it.
             if (type is TypeDef declaredUnit && declaredUnit.IsUnitType() && value.ResultType is TypeDef valueUnit
                 && valueUnit.IsUnitType() && valueUnit != declaredUnit)
