@@ -789,6 +789,22 @@ public partial class Utils
         }
 
         var inner = new BodyCompilation(compilation.Driver, method, builder, scope);
+
+        // A block body runs its statements; a void delegate then returns with nothing. An expression body is the value.
+        if (lambda.Body is Block block)
+        {
+            BodyCompilation.ListenWithLocation(inner, block);
+            if (!BodyCompilation.IsTerminated(builder.Block))
+            {
+                builder.Emit(returnType.Kind == PrimType.Void.Kind
+                    ? new ReturnInst()
+                    : new ReturnInst(builder.CreateDefaultOf(returnType)));
+            }
+
+            method.ILBody = ILGenerator.GenerateCode(method.Body);
+            return CreateDelegateValue(compilation, closure, fields, captures, method, delegateType);
+        }
+
         var result = CreateValue(lambda.Body, inner, expected: returnType);
         if (returnType.Kind != PrimType.Void.Kind)
         {
@@ -800,9 +816,14 @@ public partial class Utils
         }
 
         method.ILBody = ILGenerator.GenerateCode(method.Body);
+        return CreateDelegateValue(compilation, closure, fields, captures, method, delegateType);
+    }
 
-        // The closure object is created here, the fields are filled from the captured variables, and the delegate is
-        // bound to the object: ldftn on the method, then newobj on the constructor that takes the object and the pointer.
+    // The closure object is created here, the fields are filled from the captured variables, and the delegate is bound to
+    // the object: ldftn on the method, then newobj on the constructor that takes the object and the pointer.
+    private static Value CreateDelegateValue(BodyCompilation compilation, TypeDef closure, List<FieldDef> fields,
+        List<VariableScopeItem> captures, MethodDef method, TypeDefOrSpec delegateType)
+    {
         var instance = compilation.Builder.CreateNewObj(closure.FindMethod(".ctor")!, []);
         foreach (var (field, captured) in fields.Zip(captures))
         {
@@ -820,6 +841,12 @@ public partial class Utils
     // no code emitted. Null when the parameter types are not written or the arity has no generic delegate.
     private static TypeDefOrSpec? InferDelegateType(LambdaExpression lambda, BodyCompilation compilation)
     {
+        // A block body has no single expression to type, so its delegate type must come from the target.
+        if (lambda.Body is Block)
+        {
+            return null;
+        }
+
         var parameters = lambda.Parameters.ToList();
         var parameterTypes = new List<TypeDesc>();
         foreach (var parameter in parameters)

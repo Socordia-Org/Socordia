@@ -47,4 +47,13 @@ func sharedAfterChange() -> i32 {
     return read();
 }
 
+func counterFromBlockLambda() -> i32 {
+    let mut count: i32 = 0;
+    let bump: Action = () => {
+        count = count + 1;
+    };
+    bump();
+    bump();
+    return count;
+}
 func main() { }

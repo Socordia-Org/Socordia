@@ -2,6 +2,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
+using Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Expressions;
 
@@ -45,7 +46,11 @@ public sealed class LambdaExpressionParser : IParsePoint
         iterator.Match(TokenType.CloseParen);
         iterator.Match(TokenType.GoesTo);
 
-        var body = Expression.Parse(parser);
+        // A `{` after the arrow starts a block body, whose statements may assign variables; otherwise the body is one
+        // expression.
+        var body = iterator.IsMatch(TokenType.OpenCurly)
+            ? Statement.ParseBlock(parser)
+            : Expression.Parse(parser);
 
         return new LambdaExpression(parameters, body, isStatic);
     }

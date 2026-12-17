@@ -64,4 +64,11 @@ public class LambdaExecutionTests
     {
         Assert.Equal(25, Call("sharedAfterChange"));
     }
+
+    // A block-bodied lambda assigns the outer variable through the shared box, so each call is seen by the function.
+    [Fact]
+    public void BlockLambda_AssignsTheOuterVariable()
+    {
+        Assert.Equal(2, Call("counterFromBlockLambda"));
+    }
 }
