@@ -32,6 +32,7 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
             .With(new BreakListener())
             .With(new DoWhileStatementListener())
             .With(new ThrowStatementListener())
+            .With(new RaiseStatementListener())
             .With(new ReturnStatementListener())
             .With(new WhileStatementListener())
             .With(new ForStatementListener())

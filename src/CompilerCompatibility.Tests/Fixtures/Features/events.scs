@@ -1,15 +1,21 @@
 // A field-backed event: a delegate field behind `add_Changed` and `remove_Changed`. Handlers are combined into the
-// field in subscription order and removed from it again.
+// field in subscription order and removed from it again. `raise` calls the handlers with the value.
 
 public delegate ChangeHandler(value: i32) -> none;
 
 public class Counter
 {
     event Changed: ChangeHandler;
+
+    func Notify(value: i32)
+    {
+        raise Changed(value);
+    }
 }
 
 func onChange(value: i32)
 {
+    throw "handled";
 }
 
 func onOther(value: i32)
@@ -26,9 +32,16 @@ func unsubscribe(counter: Counter, handler: ChangeHandler)
     counter.Changed -= handler;
 }
 
+func notify(counter: Counter, value: i32)
+{
+    counter.Notify(value);
+}
+
 func main()
 {
     let counter = Counter::new();
     subscribe(counter, onChange);
     unsubscribe(counter, onChange);
+    notify(counter, 1);
 }
+

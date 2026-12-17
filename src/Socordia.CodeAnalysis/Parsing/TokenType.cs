@@ -175,6 +175,8 @@ public enum TokenType
 
     [Keyword("event")] Event,
 
+    [Keyword("raise")] Raise,
+
     [Keyword("mut")] Mutable,
 
     [Keyword("implements")] Implements,

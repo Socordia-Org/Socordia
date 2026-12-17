@@ -51,6 +51,7 @@ public sealed partial class Parser
         // AddExpressionParsePoint<MatchExpression>(TokenType.Match);
 
         AddStatementParsePoint<ThrowStatementParser>(TokenType.Throw);
+        AddStatementParsePoint<RaiseStatementParser>(TokenType.Raise);
         AddStatementParsePoint<BreakStatementParser>(TokenType.Break);
         AddStatementParsePoint<ContinueStatementParser>(TokenType.Continue);
         AddStatementParsePoint<ReturnStatementParser>(TokenType.Return);

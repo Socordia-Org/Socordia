@@ -56,6 +56,36 @@ public class EventTests
         Assert.Equal(new[] { "onOther" }, HandlerNames(counter, instance));
     }
 
+    // `raise` calls the handlers the event holds, with the value it is raised with. A handler that throws shows that it
+    // ran: its exception comes out of the raise.
+    [Fact]
+    public void Raise_CallsTheSubscribedHandler()
+    {
+        var (counter, globals) = Compile();
+        var instance = Activator.CreateInstance(counter)!;
+        Subscribe(counter, globals, instance, "onChange");
+
+        var exception = Assert.Throws<TargetInvocationException>(() => Notify(globals, instance, 7));
+
+        Assert.Equal("handled", exception.InnerException!.Message);
+    }
+
+    // Raising with no handler subscribed does nothing and reports no error, since the call is skipped.
+    [Fact]
+    public void Raise_WithoutSubscribers_DoesNothing()
+    {
+        var (counter, globals) = Compile();
+        var instance = Activator.CreateInstance(counter)!;
+
+        var exception = Record.Exception(() => Notify(globals, instance, 7));
+
+        Assert.Null(exception);
+    }
+
+    private static void Notify(Type globals, object instance, int value) =>
+        globals.GetMethod("notify", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, [instance, value]);
+
     // With no handler subscribed the field is empty, so raising the event has nothing to call.
     [Fact]
     public void NoSubscribers_LeavesTheFieldEmpty()
