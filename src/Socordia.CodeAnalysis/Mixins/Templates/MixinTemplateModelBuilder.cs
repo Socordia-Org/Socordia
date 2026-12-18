@@ -61,7 +61,7 @@ public static class MixinTemplateModelBuilder
 
         try
         {
-            graph = SyntaxEncoder.Encode(member);
+            graph = SyntaxEncoder.Encode(member, node => TemplateStrings.Replace(node, parameters, typeParameters));
         }
         catch (NotSupportedException)
         {

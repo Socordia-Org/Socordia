@@ -7,19 +7,25 @@ namespace Socordia.CodeAnalysis.Mixins.Templates.Syntax;
 // children, so one mechanism covers every node class and none of them needs a case of its own.
 public static class SyntaxEncoder
 {
-    public static TemplateSyntax Encode(AstNode node)
+    public static TemplateSyntax Encode(AstNode node) => Encode(node, null);
+
+    // `replace` can describe a node its own way. It returns null for a node that is encoded as usual.
+    public static TemplateSyntax Encode(AstNode node, Func<AstNode, TemplateSyntax?>? replace)
     {
+        if (replace?.Invoke(node) is { } replaced)
+            return replaced;
+
         var properties = new List<KeyValuePair<string, SyntaxValue>>();
 
         foreach (var pair in node.EnumerateProperties())
-            properties.Add(new KeyValuePair<string, SyntaxValue>(pair.Key, EncodeValue(pair.Value)));
+            properties.Add(new KeyValuePair<string, SyntaxValue>(pair.Key, EncodeValue(pair.Value, replace)));
 
         var children = new List<TemplateSyntax>();
 
         foreach (var child in node.Children)
         {
             if (child is AstNode ast)
-                children.Add(Encode(ast));
+                children.Add(Encode(ast, replace));
         }
 
         return new TemplateSyntax(node.GetType().FullName!, properties, children);
@@ -27,14 +33,14 @@ public static class SyntaxEncoder
 
     // A value the graph cannot carry stops the encoding with the name of its type, so a mixin that uses one is found
     // when it is read and never loses a part of its code.
-    private static SyntaxValue EncodeValue(object? value) => value switch
+    private static SyntaxValue EncodeValue(object? value, Func<AstNode, TemplateSyntax?>? replace) => value switch
     {
         null => new PrimitiveValue(null),
         string or bool or int or long or double or char => new PrimitiveValue(value),
         Enum enumValue => new EnumValue(enumValue.GetType().FullName!, enumValue.ToString()),
-        AstNode node => new NodeValue(Encode(node)),
+        AstNode node => new NodeValue(Encode(node, replace)),
         IList list when ElementTypeOf(list) is { } elementType =>
-            new ListValue(elementType.FullName!, [.. list.Cast<object?>().Select(EncodeValue)]),
+            new ListValue(elementType.FullName!, [.. list.Cast<object?>().Select(item => EncodeValue(item, replace))]),
         _ => throw new NotSupportedException(
             $"The property value of type '{value.GetType().FullName}' cannot be part of a template.")
     };

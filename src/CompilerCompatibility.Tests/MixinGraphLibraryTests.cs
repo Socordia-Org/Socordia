@@ -39,11 +39,17 @@ public class MixinGraphLibraryTests
         Assert.Contains(member.Body, fragment => fragment is FieldLoop);
     }
 
+    // A string that names `SELF` is a node of its own, so it travels in the graph as parts and not as text to parse.
     [Fact]
-    public void Template_CarriesNoGraphForAPlaceholderInAString()
+    public void Template_CarriesTheGraphOfAPlaceholderInAString()
     {
-        Assert.Null(Assert.Single(TemplateOf("Labelled").Members).Graph);
+        var graph = Single(TemplateOf("Labelled"));
+
+        Assert.Contains(Descendants(graph), node => node.Kind == "MixinString");
     }
+
+    private static IEnumerable<GraphNode> Descendants(GraphNode node) =>
+        node.Children.SelectMany(child => new[] { child }.Concat(Descendants(child)));
 
     [Fact]
     public void Template_KeepsTheTypeOfAValue()
@@ -56,9 +62,6 @@ public class MixinGraphLibraryTests
         // The literal `0` is an i32, which the consumer reads back as an i32 and not as a string.
         Assert.Equal(typeof(int).FullName, value.Type);
         Assert.Equal("0", value.Text);
-
-        static IEnumerable<GraphNode> Descendants(GraphNode node) =>
-            node.Children.SelectMany(child => new[] { child }.Concat(Descendants(child)));
     }
 
     // The consumer has the template only. The members come from the graph for the loop and the parameter, from the

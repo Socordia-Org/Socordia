@@ -24,9 +24,10 @@ public static class SyntaxDecoder
     // True when every kind, enum and list element of the graph is known to this compiler. A graph written by a compiler
     // whose syntax tree differs is not decoded; the member is rendered from its text instead.
     public static bool CanDecode(TemplateSyntax syntax) =>
-        TryResolveType(syntax.Kind) is { } type && typeof(AstNode).IsAssignableFrom(type)
-        && syntax.Properties.All(pair => CanDecode(pair.Value))
-        && syntax.Children.All(CanDecode);
+        syntax.Kind == TemplateGraph.StringKind
+        || (TryResolveType(syntax.Kind) is { } type && typeof(AstNode).IsAssignableFrom(type)
+            && syntax.Properties.All(pair => CanDecode(pair.Value))
+            && syntax.Children.All(CanDecode));
 
     private static bool CanDecode(SyntaxValue value) => value switch
     {

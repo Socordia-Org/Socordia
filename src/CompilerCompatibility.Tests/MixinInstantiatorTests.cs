@@ -272,9 +272,59 @@ public class MixinInstantiatorTests
         Assert.False(instantiator.TryInstantiate(graph, out _));
     }
 
-    // A placeholder inside a string keeps the text path: the syntax tree holds the string as plain text.
+    // A string that names a placeholder is a node of its own, so `"SELF"` is written with the name of the target.
     [Fact]
-    public void MemberWithSelfInsideAString_HasNoGraph()
+    public void Graph_WritesThePlaceholdersOfAString()
+    {
+        var model = ModelOf("""
+            mixin Texted<T>(label: name) for class
+            {
+                implement SELF
+                {
+                    func Text() -> string
+                    {
+                        return "SELF of T as $label";
+                    }
+                }
+            }
+            """);
+
+        var graph = Assert.IsType<TemplateSyntax>(Assert.Single(model.Members).Graph);
+        var instantiator = InstantiatorFor("Holder", ["T"], [new("label", new Identifier("tag"))],
+            [new("T", new SimpleTypeName("i32"))]);
+
+        Assert.True(instantiator.TryInstantiate(graph, out var node));
+
+        var function = Assert.Single(Assert.IsType<ImplementationDeclaration>(node).Members.OfType<FunctionDefinition>());
+        var returns = Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Children));
+
+        Assert.Equal("Holder of i32 as tag", Assert.IsType<LiteralNode>(Assert.Single(returns.Children)).Value);
+    }
+
+    // A hole of the string's own is a value at run time, which a graph of text cannot describe, so the member keeps the
+    // text path.
+    [Fact]
+    public void MemberWithAHoleOfItsOwn_HasNoGraph()
+    {
+        var model = ModelOf("""
+            mixin Texted for class
+            {
+                implement SELF
+                {
+                    func Text(count: i32) -> string
+                    {
+                        return "SELF has ${count + 1}";
+                    }
+                }
+            }
+            """);
+
+        Assert.Null(Assert.Single(model.Members).Graph);
+    }
+
+    // A string without a placeholder stays a literal and does not make the member different.
+    [Fact]
+    public void MemberWithAPlainString_KeepsAGraph()
     {
         var model = ModelOf("""
             mixin Texted for class
@@ -283,12 +333,59 @@ public class MixinInstantiatorTests
                 {
                     func Text() -> string
                     {
-                        return "SELF";
+                        return "plain";
                     }
                 }
             }
             """);
 
-        Assert.Null(Assert.Single(model.Members).Graph);
+        Assert.NotNull(Assert.Single(model.Members).Graph);
+    }
+
+    // The graph writes the same members as the text path for strings that name `SELF`, a type parameter, a parameter and
+    // the field of a loop.
+    [Theory]
+    [InlineData("Texts", "<i32>(tag)")]
+    public void StringMixin_GraphPathEqualsTheTextPath(string name, string arguments)
+    {
+        var source = $$"""
+            mixin {{name}}<T>(label: name) for class
+            {
+                implement SELF
+                {
+                    func Header() -> string
+                    {
+                        return "SELF of T as $label";
+                    }
+
+                    func Reset()
+                    {
+                        let mut seen = "";
+                        $fields { seen = "$field:$fieldType;"; }
+                    }
+                }
+            }
+            """;
+        var unit = CompilationUnit.FromText("texts.scs", source);
+        Assert.Empty(unit.Messages);
+
+        var mixin = Assert.Single(unit.Declarations.Children.OfType<MixinDeclaration>());
+        var model = MixinTemplateModelBuilder.FromDeclaration(mixin, source);
+
+        Assert.All(model.Members, member => Assert.NotNull(member.Graph));
+
+        var withGraph = ExpandedMembers(model, name, arguments);
+        var withText = ExpandedMembers(
+            model with { Members = [.. model.Members.Select(member => member with { Graph = null })] }, name, arguments);
+
+        Assert.Equal(withText.Count, withGraph.Count);
+
+        for (var index = 0; index < withText.Count; index++)
+        {
+            var difference = SyntaxTreeDiff.FirstDifference(SyntaxEncoder.Encode(withText[index]),
+                SyntaxEncoder.Encode(withGraph[index]));
+
+            Assert.True(difference is null, $"member {index}: {difference}");
+        }
     }
 }

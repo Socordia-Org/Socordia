@@ -14,7 +14,13 @@ public static class TemplateGraph
     public static readonly string SimpleTypeNameKind = typeof(SimpleTypeName).FullName!;
     public static readonly string FieldLoopKind = typeof(FieldLoop).FullName!;
 
-    private static readonly string LiteralNodeKind = typeof(LiteralNode).FullName!;
+    public static readonly string LiteralNodeKind = typeof(LiteralNode).FullName!;
+
+    // A string that names a placeholder: its `Parts` are plain text, and a marker is a part that starts with
+    // `MarkerPrefix` and then names the placeholder: `S` for SELF, `F` for `$field`, `T` for `$fieldType`, `E` for
+    // `$elementType` and `A:name` for a parameter or type parameter of the mixin.
+    public const string StringKind = "MixinString";
+    public const char MarkerPrefix = '\u0001';
     private static readonly string InterpolatedStringKind = typeof(InterpolatedStringExpression).FullName!;
     private static readonly string TypeNameNamespace = typeof(TypeName).Namespace + ".";
 
@@ -30,6 +36,9 @@ public static class TemplateGraph
     public static bool IsUsable(TemplateSyntax node, IReadOnlyCollection<string> parameters,
         IReadOnlyCollection<string> typeParameters, bool inLoop = false)
     {
+        if (node.Kind == StringKind)
+            return StringUsable(node, parameters, typeParameters, inLoop);
+
         if (node.Kind == FieldLoopKind)
         {
             // A loop inside a loop has no field of its own to stand for, and a separator belongs to the expression
@@ -126,6 +135,37 @@ public static class TemplateGraph
         ListValue list => list.Items.All(item => ValueUsable(item, parameters, typeParameters, inLoop)),
         _ => true
     };
+
+    // The markers of a string have to name something the instantiator can write: the field markers need a loop, and a
+    // parameter marker needs a parameter or type parameter of the mixin.
+    private static bool StringUsable(TemplateSyntax node, IReadOnlyCollection<string> parameters,
+        IReadOnlyCollection<string> typeParameters, bool inLoop)
+    {
+        if (node.Properties.FirstOrDefault(pair => pair.Key == "Parts").Value is not ListValue list)
+            return false;
+
+        foreach (var item in list.Items)
+        {
+            if (item is not PrimitiveValue { Value: string part })
+                return false;
+
+            if (part.Length == 0 || part[0] != MarkerPrefix)
+                continue;
+
+            var usable = part.Length > 1 && part[1] switch
+            {
+                'S' => true,
+                'F' or 'T' or 'E' => inLoop,
+                'A' => part.Length > 3 && (parameters.Contains(part[3..]) || typeParameters.Contains(part[3..])),
+                _ => false
+            };
+
+            if (!usable)
+                return false;
+        }
+
+        return true;
+    }
 
     public static int CountLoops(TemplateSyntax node) =>
         (node.Kind == FieldLoopKind ? 1 : 0) + node.Children.Sum(CountLoops);

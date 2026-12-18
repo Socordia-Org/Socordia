@@ -33,6 +33,9 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         if (node.Kind == TemplateGraph.FieldLoopKind)
             return null;
 
+        if (node.Kind == TemplateGraph.StringKind)
+            return ResolveString(node, field);
+
         if (node.Kind == TemplateGraph.PlaceholderKind)
             return ResolvePlaceholder(node, field);
 
@@ -85,6 +88,69 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         return new TemplateSyntax(node.Kind, properties, children);
     }
+
+    // A string that names placeholders becomes a literal with their text written in, the way the text path writes
+    // them before it parses the string.
+    private TemplateSyntax? ResolveString(TemplateSyntax node, TemplateField? field)
+    {
+        if (node.Properties.FirstOrDefault(pair => pair.Key == "Parts").Value is not ListValue parts)
+            return null;
+
+        var text = new System.Text.StringBuilder();
+
+        foreach (var item in parts.Items)
+        {
+            if (item is not PrimitiveValue { Value: string part })
+                return null;
+
+            if (part.Length == 0 || part[0] != TemplateGraph.MarkerPrefix)
+            {
+                text.Append(part);
+                continue;
+            }
+
+            if (MarkerText(part, field) is not { } value)
+                return null;
+
+            text.Append(value);
+        }
+
+        return new TemplateSyntax(TemplateGraph.LiteralNodeKind,
+            [new KeyValuePair<string, SyntaxValue>("Value", new PrimitiveValue(text.ToString()))], []);
+    }
+
+    private string? MarkerText(string marker, TemplateField? field) => marker[1] switch
+    {
+        'S' => context.Target,
+        'F' => field?.Name,
+        'T' => field?.TypeName,
+        'E' => field is null ? null : ArrayElementOf(field.TypeName) ?? field.TypeName,
+        'A' => ArgumentText(marker[3..]),
+        _ => null
+    };
+
+    // The text of a type argument or an argument of the reference, for the ones that are a plain name or a number.
+    private string? ArgumentText(string name)
+    {
+        if (context.TypeParameters.Contains(name))
+            return context.TypeArguments.TryGetValue(name, out var typeArgument) ? TextOf(typeArgument) : null;
+
+        return context.Arguments.TryGetValue(name, out var argument) ? TextOf(argument) : null;
+    }
+
+    private static string? TextOf(TemplateSyntax node)
+    {
+        if (node.Kind == TemplateGraph.IdentifierKind || node.Kind == TemplateGraph.SimpleTypeNameKind)
+            return TemplateGraph.NameOf(node);
+
+        return node.Kind == TemplateGraph.LiteralNodeKind
+               && node.Properties.FirstOrDefault(pair => pair.Key == "Value").Value is PrimitiveValue { Value: { } value }
+            ? Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)
+            : null;
+    }
+
+    private static string? ArrayElementOf(string typeName) =>
+        typeName.EndsWith("[]", StringComparison.Ordinal) && !typeName.Contains(',') ? typeName[..^2] : null;
 
     // `$name` in an expression: the argument's syntax, used as it is. The argument is written in the document of the
     // include, so placeholders of the mixin never apply to it. `$field` inside a loop is the name of its field.
