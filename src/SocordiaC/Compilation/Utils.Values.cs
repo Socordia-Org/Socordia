@@ -1390,6 +1390,13 @@ public partial class Utils
                 return compilation.Builder.CreateConvert(ConstInt.Create(valueField.Type, raw), enumType, false, false);
             }
 
+            // A static field of the type is read without a receiver, as a static field of the current scope is.
+            if (binary.Right is Identifier staticName && ResolveTypeName(binary.Left, compilation) is TypeDef staticOwner
+                && staticOwner.Fields.SingleOrDefault(f => f.IsStatic && f.Name == staticName.Name) is { } staticField)
+            {
+                return compilation.Builder.CreateFieldLoad(staticField, null!);
+            }
+
             return CreateValue(binary.Right, compilation, expected: expected);
         }
 
@@ -2090,7 +2097,7 @@ public partial class Utils
         // type. A type with a shift operator of its own (`BigInteger`) is asked first.
         if (binary.Operator is "<<" or ">>")
         {
-            if (left.ResultType.TryGetOperator(binary.Operator, out var shiftOperator, left.ResultType,
+            if (OperatorOverloadingHelpers.TryGetOperatorAt(binary, left.ResultType, binary.Operator, out var shiftOperator, left.ResultType,
                     right.ResultType))
             {
                 return compilation.Builder.CreateCall(shiftOperator!, left, right);
@@ -2124,7 +2131,7 @@ public partial class Utils
             right = ConvertTo(right, common, compilation);
         }
 
-        if (left.ResultType.TryGetOperator(binary.Operator, out var method, left.ResultType, right.ResultType))
+        if (OperatorOverloadingHelpers.TryGetOperatorAt(binary, left.ResultType, binary.Operator, out var method, left.ResultType, right.ResultType))
         {
             return compilation.Builder.CreateCall(method!, left, right);
         }
@@ -2429,7 +2436,7 @@ public partial class Utils
     private static Value CreateUnary(UnaryOperatorExpression unary, BodyCompilation compilation)
     {
         var left = CreateValue(unary.Operand, compilation);
-        if (left.ResultType.TryGetOperator(unary.Operator, out var method, left.ResultType))
+        if (OperatorOverloadingHelpers.TryGetOperatorAt(unary, left.ResultType, unary.Operator, out var method, left.ResultType))
         {
             return compilation.Builder.CreateCall(method!, left);
         }

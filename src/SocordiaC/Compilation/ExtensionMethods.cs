@@ -196,6 +196,56 @@ public static class ExtensionMethods
         return method.GetSpec(arguments.ToImmutable());
     }
 
+    // The operator with its type parameters bound from all its operands, or null when an operand does not fit or a type
+    // parameter stays open. Each operand must then equal its parameter exactly, as for a non-generic operator.
+    public static MethodDesc? SpecializeForOperands(MethodDesc method, TypeDesc[] operands)
+    {
+        if (method.ParamSig.Count != operands.Length)
+        {
+            return null;
+        }
+
+        var generics = Utils.MethodTypeParameters(method);
+        var inferred = new Dictionary<int, TypeDesc>();
+
+        for (var index = 0; index < operands.Length; index++)
+        {
+            if (!Bind(method.ParamSig[index].Type, operands[index], inferred))
+            {
+                return null;
+            }
+        }
+
+        MethodDesc specialized = method;
+
+        if (generics.Count > 0)
+        {
+            if (inferred.Count != generics.Count)
+            {
+                return null;
+            }
+
+            var arguments = ImmutableArray.CreateBuilder<TypeDesc>(generics.Count);
+            for (var index = 0; index < generics.Count; index++)
+            {
+                arguments.Add(inferred[index]);
+            }
+
+            specialized = method.GetSpec(arguments.ToImmutable());
+        }
+
+        // Binding may accept an implicit conversion; an operator is only used when each operand is its parameter type.
+        for (var index = 0; index < operands.Length; index++)
+        {
+            if (specialized.ParamSig[index].Type != operands[index])
+            {
+                return null;
+            }
+        }
+
+        return specialized;
+    }
+
     // The generic type as the actual type sees it: itself, a base class or an implemented interface that is an
     // instance of the definition. An array is a sequence of its element type, as `List<T>` is.
     public static TypeSpec? ViewAs(TypeDesc actual, TypeDef definition)

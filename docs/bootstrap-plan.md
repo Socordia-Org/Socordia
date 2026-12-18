@@ -75,12 +75,9 @@ Die Liste stammt aus Probeläufen mit dem gebauten Compiler am 2026-12-18 (jewei
 | # | Lücke | Beobachtung | Welle | Weg |
 | --- | --- | --- | --- | --- |
 | G2 | Typtest und `match` | `x is string` und `match`/`switch` im Funktionsrumpf lassen sich nicht parsen. 475 `is`, 109 `switch`. | 2 | Phase 10 der Roadmap (Proposal `pattern-matching`): erst `is`-Typtest mit Bindung, dann `match`-Ausdruck und -Anweisung, dann Vollständigkeitsprüfung. |
-| G4 | Bit-Operatoren | **Umgesetzt** für Ganzzahlen: `&`, `\|`, `^`, `<<`, `>>`, `~`, dazu `**` und der Modulo `%`. | 2 | Keine offenen Punkte. |
 | G5 | `??` und `T?` | `a ?? b` und `string?` werden nicht geparst. 130 `??`. | 2 | Entscheidung mit Proposals `none-operator` und `postfix-unpack-and-null-conditional`: `??` als Operator für `none`-fähige Typen. |
-| G6 | Erweiterungsmethoden und LINQ | **Umgesetzt:** `list.Select(...)`, `Enumerable::Count(l)` und eigene Extension-Methoden über `implement` auf Fremdtypen laufen (Proposal `extension-methods`). 507 LINQ-, 14 Erweiterungsstellen. | 4 | Offen: generische Operatoren und LSP-Completion für Extensions. |
 | G7 | Exceptions als Objekte | **Umgesetzt:** `throw` mit jedem von `System.Exception` abgeleiteten Typ, `catch (e: Typ)` mit Bindung und `finally` (Proposal `exceptions`). Ein String wird nicht mehr geworfen. | 2 | Offen: `throw;` zum erneuten Werfen; danach Proposal `catch-with-when-filter`. |
 | G8 | `return` in `try` | **Behoben:** `TryStatementListener` mit `leave` für `return`, `break` und `continue`; `defer` mit vorzeitigem `return` läuft. | 2 | Offen: `return` innerhalb eines `finally`-Blocks. |
-| G9 | Annotation-Klassen | **Umgesetzt:** Annotationen einer Klasse, die eine Attributklasse derselben Compilation nutzt, werden nach den Konstruktoren geschrieben, also unabhängig von der Deklarationsreihenfolge. `@AttributeUsage(AttributeTargets::Class)` schreibt den Rohwert des Enum-Members. | Keine offenen Punkte. |
 | G10 | `obj` als Zieltyp | **Umgesetzt:** `let o: obj = "a"` und jede andere Referenz passen nach `obj`; ein Werttyp wird geboxt. | 3 | Keine offenen Punkte. |
 
 ### 3.2 Wichtig, aber mit Umweg
@@ -92,7 +89,6 @@ Die Liste stammt aus Probeläufen mit dem gebauten Compiler am 2026-12-18 (jewei
 | G13 | Verengende Casts | `x as i32` aus `i64` → „Cannot cast 'Int64' to 'Int32'“; Zero-Extension unsignierter Typen fehlt (Roadmap). | Cast-Funktion `i32(x)` oder `as` mit Prüfung; Cilica-Korrektur. |
 | G14 | String-Indexer | `s[0]` → „Indexing requires an array or a type with an indexer“; `s.get_Chars(0)` funktioniert. | `Chars`-Indexer als `this[]`-Property auflösen. |
 | G15 | Tupel zerlegen | **Umgesetzt:** `let (a, b) = f();` läuft über die Extension-`Deconstruct` in `Socordia.Base/Extensions/Tuples.scs` (2 bis 8 Elemente). | Keine offenen Punkte. |
-| G16 | Statische Felder | `static let Names: string[] = [...]` und Zugriff `T::Names` → „Names not found“. Funktionierend: statische Methoden (`U::Twice(2)`). | Statische Feld-Initializer und Zugriff über `Typ::Feld`; bis dahin Modul-Initializer (`@ModuleInitializer`). |
 | G19 | Ausdrucks-`if` | `let y = if (c) { 1 } else { 2 };` wird nicht geparst. | Umgesetzt wird stattdessen das Ternary `c ? a : b` (kein Ausdrucks-`if`). Das `?` kollidiert mit dem Postfix-Operator `hello?`, daher Lookahead nötig. |
 
 ### 3.3 Kein Blocker, aber für idiomatischen Code gewünscht

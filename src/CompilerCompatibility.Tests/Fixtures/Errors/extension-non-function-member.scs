@@ -1,0 +1,12 @@
+// A field cannot be added to a type of another assembly, only functions and operators can.
+module App;
+
+import System;
+import System.Text;
+
+implement System.Text.StringBuilder
+{
+    let Capacity: i32 = 0;
+}
+
+func main() { }

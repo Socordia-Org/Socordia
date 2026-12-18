@@ -1,0 +1,16 @@
+// A static field of a class is read through `Type::Field`, without an instance.
+module App;
+
+import System;
+
+class Config
+{
+    static let Names: string[] = ["a", "b", "c"];
+}
+
+func count() -> i32
+{
+    return Config::Names.Length;
+}
+
+func main() { }

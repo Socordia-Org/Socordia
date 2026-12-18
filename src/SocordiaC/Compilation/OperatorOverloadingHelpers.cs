@@ -1,4 +1,5 @@
 using Cilica.AsmIO;
+using Socordia.CodeAnalysis.AST;
 using System.Collections.Immutable;
 using System.Reflection;
 
@@ -53,17 +54,23 @@ public static class OperatorOverloadingHelpers
     // The operator of the type itself, or else one that an `implement` block of this assembly or an extension class of a
     // reference adds to a type of another assembly. The extension operator is found by its operand types alone, so it
     // also works for a primitive on the left, as in `2 * vector`.
+    // `at` is the operation the operator is used in. Its extension operators are filtered by import like any extension
+    // method; without it, every extension operator in the compilation and its references is considered.
     public static bool TryGetOperator(this TypeDesc type, string op, out MethodDesc? opMethod, params TypeDesc[] args)
+        => TryGetOperatorAt(null, type, op, out opMethod, args);
+
+    public static bool TryGetOperatorAt(AstNode? at, TypeDesc type, string op, out MethodDesc? opMethod,
+        params TypeDesc[] args)
     {
         if (TryGetDeclaredOperator(type, op, out opMethod, args))
         {
             return true;
         }
 
-        return TryGetExtensionOperator(op, out opMethod, args);
+        return TryGetExtensionOperator(at, op, out opMethod, args);
     }
 
-    private static bool TryGetExtensionOperator(string op, out MethodDesc? opMethod, TypeDesc[] args)
+    private static bool TryGetExtensionOperator(AstNode? at, string op, out MethodDesc? opMethod, TypeDesc[] args)
     {
         opMethod = null;
 
@@ -79,15 +86,48 @@ public static class OperatorOverloadingHelpers
             return false;
         }
 
+        MethodDesc? first = null;
+        var others = new List<MethodDesc>();
+        // The same operator can be listed more than once; it is one candidate, counted by its definition.
+        var seen = new HashSet<MethodDef>(ReferenceEqualityComparer.Instance);
+
         foreach (var method in ExtensionMethods.OperatorsNamed(cilName))
         {
-            if (method.ParamSig.Count == args.Length && !method.IsGeneric
-                && method.ParamSig.Select((parameter, index) => parameter.Type == args[index]).All(same => same))
+            if (at is not null && !Utils.IsExtensionInScope(at, method.DeclaringType.Namespace))
             {
-                opMethod = method;
-                return true;
+                continue;
+            }
+
+            // A generic operator binds its type parameters from the operands, then must match them exactly.
+            if (ExtensionMethods.SpecializeForOperands(method, args) is not { } specialized
+                || !seen.Add(method))
+            {
+                continue;
+            }
+
+            if (first is null)
+            {
+                first = specialized;
+            }
+            else
+            {
+                others.Add(specialized);
             }
         }
+
+        if (first is null)
+        {
+            return false;
+        }
+
+        // Two operators that fit the same operands are ambiguous, as two extension methods are.
+        if (others.Count > 0 && at is not null)
+        {
+            at.AddError($"Ambiguous operator '{op}': {string.Join(" and ", new[] { first }.Concat(others).Select(m => $"{m.DeclaringType.Namespace}.{m.DeclaringType.Name}"))} both fit");
+        }
+
+        opMethod = first;
+        return true;
 
         return false;
     }

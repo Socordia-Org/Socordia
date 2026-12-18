@@ -1,0 +1,11 @@
+module Hidden;
+
+import System;
+import System.Collections.Generic;
+
+implement System.Collections.Generic.List<T> {
+    operator func add(lhs: List<T>, rhs: T) -> List<T> {
+        lhs.Add(rhs);
+        return lhs;
+    }
+}

@@ -1,6 +1,9 @@
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
+using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Statements;
 using SocordiaC.Compilation;
 
 namespace SocordiaC.Compilation.Listeners;
@@ -18,6 +21,31 @@ public class CollectClassMembersListener : Listener<Driver, AstNode, ClassDeclar
         if (Mappings.Types.TryGetValue(node, out var target))
         {
             CollectImplementationsListener.EmitMembers(target, MembersOf(node), context.Compilation);
+            QueueStaticInitializers(context, node, target);
+        }
+    }
+
+    // A static field with an initializer is written in the type's static constructor, as a global variable is. The
+    // literal ones are recorded directly; the others are compiled with the constructor.
+    private static void QueueStaticInitializers(Driver context, ClassDeclaration node, TypeDef target)
+    {
+        foreach (var variable in node.Children.OfType<VariableStatement>())
+        {
+            if (!variable.HasModifier(Modifier.Static) || variable.Initializer is null or EmptyNode)
+            {
+                continue;
+            }
+
+            var field = target.Fields.Single(f => f.Name == variable.Name);
+
+            if (variable.Initializer is LiteralNode literal)
+            {
+                context.GlobalInitializers.Add((field, Utils.CreateLiteral(literal.Value)));
+            }
+            else
+            {
+                context.GlobalInitializerNodes.Add((field, variable));
+            }
         }
     }
 

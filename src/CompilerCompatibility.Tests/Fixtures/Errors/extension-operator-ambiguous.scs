@@ -1,0 +1,14 @@
+module App;
+
+import System;
+import System.Collections.Generic;
+import OperatorA;
+import OperatorB;
+
+func run() -> i32 {
+    let xs = List<i32>::new();
+    let ys = xs + 5;
+    return ys.Count;
+}
+
+func main() { let n = run(); }

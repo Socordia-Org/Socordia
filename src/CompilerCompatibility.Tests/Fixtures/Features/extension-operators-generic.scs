@@ -1,0 +1,22 @@
+// An operator of an `implement` block on a generic type of another assembly binds its type parameters from its
+// operands, so `list + 5` finds the operator for `List<i32>`.
+import System;
+import System.Collections.Generic;
+
+implement System.Collections.Generic.List<T>
+{
+    operator func add(lhs: List<T>, rhs: T) -> List<T>
+    {
+        lhs.Add(rhs);
+        return lhs;
+    }
+}
+
+func appended() -> i32
+{
+    let list = List<i32>::new();
+    let result = list + 5;
+    return result.Count;
+}
+
+func main() { }

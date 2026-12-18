@@ -66,6 +66,74 @@ public class ExtensionMethodTests
         Assert.Equal("abcd", Call(OperatorsAndEnumerator.Value, "appended"));
     }
 
+    private static readonly Lazy<Assembly> GenericOperators = new(() => Assembly.LoadFrom(
+        CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-operators-generic.scs")],
+            "--root-namespace", "ExtensionGenericOperatorsOut")));
+
+    // The operator is generic over T, so T is bound from the left operand and the right one must be a T.
+    [Fact]
+    public void GenericOperator_OfAGenericForeignType_BindsItsTypeParameters()
+    {
+        Assert.Equal(1, Call(GenericOperators.Value, "appended"));
+    }
+
+    // The operator is in module Hidden. The document that does not import Hidden cannot use it.
+    [Fact]
+    public void Operator_OfAModuleThatIsNotImported_IsNotInScope()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Modules", "extension-operator-module.scs"),
+                Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "extension-operator-not-imported.scs")],
+            "--root-namespace", "ExtensionOperatorNotImportedOut"));
+
+        Assert.Contains("No operator '+' for 'List`1' and 'Int32'", ex.Message, StringComparison.Ordinal);
+    }
+
+    // A static field is read through its type: `Config::Names` is the array of the class, with no instance.
+    [Fact]
+    public void StaticField_IsReadThroughItsType()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "static-field.scs")));
+
+        Assert.Equal(3, Call(assembly, "count"));
+    }
+
+    // Only functions can be added to a type of another assembly, so a field in an implement block is an error.
+    [Fact]
+    public void Implement_OfAForeignTypeWithAField_IsAnError()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "extension-non-function-member.scs")));
+
+        Assert.Contains("Only functions can be added to a type of another assembly", ex.Message, StringComparison.Ordinal);
+    }
+
+    // Two imported operators fit the same operands, so the operation is ambiguous, as two extension methods are.
+    [Fact]
+    public void Operator_FittingTwoImportedModules_IsAmbiguous()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Modules", "extension-operator-ambiguous-a.scs"),
+                Path.Combine(AppContext.BaseDirectory, "Fixtures", "Modules", "extension-operator-ambiguous-b.scs"),
+                Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "extension-operator-ambiguous.scs")],
+            "--root-namespace", "ExtensionOperatorAmbiguousOut"));
+
+        Assert.Contains("Ambiguous operator '+'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Operator_OfAModuleThatIsImported_IsUsed()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Modules", "extension-operator-module.scs"),
+                Path.Combine(AppContext.BaseDirectory, "Fixtures", "Modules", "extension-operator-imported.scs")],
+            "--root-namespace", "ExtensionOperatorImportedOut"));
+
+        Assert.Equal(1, Call(assembly, "run"));
+    }
+
     [Fact]
     public void ForLoop_UsesAnExtensionGetEnumerator()
     {
