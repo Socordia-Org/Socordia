@@ -26,7 +26,7 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd).
 
-- Mustervergleich (`switch`) über Socordia-DUs mit [Vollständigkeitsprüfung](#vollständige-switches-über-unions)
+- Mustervergleich (`match`) über Socordia-DUs mit [Vollständigkeitsprüfung](#vollständige-match-exhaustiveness)
   (offener Teil aus #198, Issue geschlossen).
 - Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe (offener Teil aus #198)
 - Hinweis: Die C#-`case`-Syntax ist im .NET-11-SDK noch nicht verfügbar. Socordia behält seine eigene Syntax (`type X = | Name(feld: typ)`).
@@ -55,10 +55,10 @@ Vorgaben für die offenen Fälle: [ADR 0003](./adr/0003-unit-conversion-rules.md
 
 ## Phase 8 – Type Tags (geplant, später)
 
-Sprachstufe: 3 (Wertebedingungen am Typ, neue Syntax und Compile-Zeit-Prüfung).
+Sprachstufe: 3 (Wertebedingungen am Typ, neue Syntax; Prüfung zur Compile-Zeit, sonst zur Laufzeit).
 
-Ziel: Wertebedingungen direkt am Typ ausdrücken und zur Compile-Zeit prüfen. Die folgende Syntax ist geplant,
-noch nicht verfügbar.
+Ziel: Wertebedingungen direkt am Typ ausdrücken und prüfen: zur Compile-Zeit, wo der Wert bekannt ist, sonst zur
+Laufzeit. Die folgende Syntax ist geplant, noch nicht verfügbar.
 
 ### Tags verwenden und kombinieren
 
@@ -85,10 +85,16 @@ Die Reihenfolge ist egal (`positive even i32` und `even positive i32` sind derse
 wie `even even i32` sind nicht erlaubt.
 
 Ein bereits getaggter Wert kann an seinen Basistyp oder an denselben Basistyp mit weniger der vorhandenen Tags
-übergeben werden (`positive even i32` → `even i32` → `i32`). Einen fehlenden Tag darf ein Wert nur dazubekommen,
-wenn er zur Compile-Zeit bekannt ist und alle geforderten Bedingungen erfüllt. Deshalb ist `divide(12, 3)`
-zulässig, `divide(12, 0)` dagegen ein Compilerfehler. Ein ungetaggter Laufzeitwert ist ebenfalls nicht zulässig;
-es gibt keine implizite Laufzeitprüfung. Aus einem Tag werden keine weiteren Tags implizit abgeleitet.
+übergeben werden (`positive even i32` → `even i32` → `i32`). Einen fehlenden Tag bekommt ein Wert nur, wenn alle
+geforderten Bedingungen erfüllt sind: Ist der Wert zur Compile-Zeit bekannt, prüft der Compiler die Bedingung und
+lehnt eine Verletzung ab (`divide(12, 3)` ist zulässig, `divide(12, 0)` ein Compilerfehler). Ist er nur zur Laufzeit
+bekannt, bekommt er eine Laufzeitprüfung; der Aufruf wird nicht abgelehnt. Bei Parametern läuft die Prüfung zu
+Beginn des Methodenrumpfs und wirft `ArgumentException` (bzw. den Untertyp eines passenden BCL-ThrowIf-Helfers);
+bei Variablen läuft sie vor jedem Speichern und wirft `InvalidOperationException`. Die Exception nennt Tag und
+Funktion bzw. Variable. Vor einer eigenen Parameterprüfung wird ein vorhandener BCL-ThrowIf-Helfer aufgerufen,
+wenn er die Tag-Bedingung exakt abdeckt (z. B. `ThrowIfZero`, `ThrowIfNegative`, `ThrowIfNullOrEmpty`,
+`ThrowIfNull`); sonst emittiert der Compiler die Prüfung selbst. Variablen-Checks verwenden keine BCL-Helfer.
+Aus einem Tag werden keine weiteren Tags implizit abgeleitet.
 
 ### Eigene Tags deklarieren
 
@@ -114,7 +120,9 @@ let even_port: port even i32 = 8080;
 | `even` | Ganzzahlen | Ohne Rest durch zwei teilbar |
 | `odd` | Ganzzahlen | Nicht ohne Rest durch zwei teilbar |
 | `finite` | `f32`, `f64` | Weder `NaN` noch positive oder negative Unendlichkeit |
-| `non_empty` | `string` | Enthält mindestens ein Zeichen; Leerzeichen zählen mit |
+| `non_empty` | `string`, `ArrayList`, `Hashtable`, Arrays, `IList<T>`, `ICollection<T>`, `IDictionary<K, V>` | Enthält mindestens ein Zeichen bzw. mindestens ein Element; Leerzeichen zählen mit |
+| `empty` | `string`, `ArrayList`, `Hashtable`, Arrays, `IList<T>`, `ICollection<T>`, `IDictionary<K, V>` | Gegenstück zu `non_empty`: leere Zeichenfolge (oder `none`) bzw. kein Element |
+| `notnull` | Referenztypen; Wertetypen werden akzeptiert | Ist nicht `none`; Wertetypen erfüllen die Bedingung immer, ohne Wirkung |
 
 Vorzeichenbedingungen allein schließen Unendlichkeit nicht aus. `finite positive f32` fordert beides:
 einen endlichen und einen positiven Wert.
@@ -124,38 +132,44 @@ Array selbst meinen. Der Entwurf legt diese Form deshalb noch nicht fest.
 
 ## Phase 10 – Pattern Matching (geplant, später)
 
-Sprachstufe: 2 (neue Muster-Syntax; Vollständigkeitsprüfung für Switches über Unions).
+Sprachstufe: 2 (neue Muster-Syntax; Vollständigkeitsprüfung für `match`).
 
 Ziel: Muster-Matching wie in C#, sowohl für Werte im Code als auch in Macros. In Macros soll direkt auf AST-Knoten gematcht werden können, ohne dass die Knotenstruktur von Hand geprüft wird.
 
 Geplant:
-- switch-Ausdruck mit Mustern (Konstante, Typ, Eigenschaft, Tupel, Bereich).
+- `match` mit Mustern (Konstante, Typ, Eigenschaft, Tupel, Bereich), einmal als Anweisung und einmal als Ausdruck wie die beiden C#-`switch`-Formen. Der Compiler prüft die Vollständigkeit (Exhaustiveness) für beide Formen.
 - is-Muster in Bedingungen, inklusive Bindung einer Variable (if (x is Call c)).
 - Muster auf AST-Knoten in Macros, z. B. ein Muster auf einen Aufruf mit bestimmten Argumenten.
 
 Offen (noch nicht entschieden):
 - Welche Muster-Formen zuerst umgesetzt werden.
 - Ob Muster-Matching auf Knoten über die Typen von AstNode oder über eine eigene Muster-Syntax für Macros läuft.
-- Wie nicht erschöpfende Matches über andere Typen als Unions behandelt werden.
 
-### Vollständige Switches über Unions
+### Vollständige `match` (Exhaustiveness)
 
-Ein `switch` über eine getaggte Union muss jede Variante abdecken, ob als Ausdruck oder als
-Anweisung. Das gilt für benannte Varianten (`type Shape = | Circle(radius: f64) | Square(side: f64)`)
-und für typbasierte Varianten (`union Shape(Circle, Square);`). Die Prüfung verwendet die
-Varianten der aufgelösten Union, auch aus einer referenzierten Assembly. Überlappende Nutzlasttypen
-machen zwei gespeicherte Varianten nicht zu einer. Memory-Unions ohne Variantentag sind davon ausgenommen.
+Ein `match` muss vollständig sein, ob als Ausdruck oder als Anweisung. Ein Wert, den kein Fall
+abdeckt, ist ein **Compilerfehler am `match`**, keine Warnung. Die Diagnose nennt die fehlenden
+Varianten oder Werte.
+
+Über einer getaggten Union muss jede Variante abgedeckt sein. Das gilt für benannte Varianten
+(`type Shape = | Circle(radius: f64) | Square(side: f64)`) und für typbasierte Varianten
+(`union Shape(Circle, Square);`). Die Prüfung verwendet die Varianten der aufgelösten Union, auch
+aus einer referenzierten Assembly. Überlappende Nutzlasttypen machen zwei gespeicherte Varianten
+nicht zu einer. Memory-Unions ohne Variantentag sind davon ausgenommen.
 
 - Eine Variante zählt nur als vollständig abgedeckt, wenn die Muster zusammen alle ihre Werte
   erfassen. Ein Fall mit `when` oder einem einschränkenden Nutzlastmuster wie `Circle(0)` genügt
-  allein nicht. Ein ungefilterter Auffangfall (`default` bzw. `_`, je nach Switch-Form) deckt
-  alle übrigen Varianten bewusst ab.
-- Eine fehlende Variante ist ein **Compilerfehler am `switch`**, keine Warnung. Die Diagnose nennt
-  alle fehlenden oder nur teilweise abgedeckten Varianten, etwa `Square`. Im LSP die fehlenden
-  Fälle vorschlagen; ein Code-Fix soll einzelne Fälle ergänzen, nicht still einen Auffangfall einsetzen.
-- Abnahme: vollständiger und unvollständiger Switch, gefilterter oder eingeschränkter Fall, expliziter
-  Auffangfall und Union aus einer referenzierten Assembly. Einen Switch ohne Auffangfall nach dem
-  Hinzufügen einer neuen Variante erneut kompilieren: Er muss die neue Variante als fehlend melden.
+  allein nicht. Ein ungefilterter Auffangfall (`default` bzw. `_`, je nach `match`-Form) deckt
+  alle übrigen Werte bewusst ab.
+- Bei anderen Typen müssen alle bekannten Werte abgedeckt sein, etwa `true` und `false` bei `bool`
+  oder alle Mitglieder eines Enums; lässt sich die Wertemenge nicht aufzählen, ist ein
+  ungefilterter Auffangfall nötig.
+- Im LSP die fehlenden Fälle vorschlagen; ein Code-Fix soll einzelne Fälle ergänzen, nicht still
+  einen Auffangfall einsetzen.
+- Abnahme: vollständiger und unvollständiger `match` (auch über Nicht-Unions-Typen), gefilterter
+  oder eingeschränkter Fall, expliziter Auffangfall und Union aus einer referenzierten Assembly.
+  Einen `match` ohne Auffangfall nach dem Hinzufügen einer neuen Variante erneut kompilieren: Er
+  muss die neue Variante als fehlend melden.
 
 ## Phase 11 – Macros (geplant)
 

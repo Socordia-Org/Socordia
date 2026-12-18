@@ -18,6 +18,12 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
 {
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
     {
+        Mappings.FunctionNodes.Clear();
+        foreach (var (mappedNode, mappedMethod) in Mappings.Functions)
+        {
+            Mappings.FunctionNodes[mappedMethod] = mappedNode;
+        }
+
         foreach (var (node, def) in Mappings.Functions)
         {
             if (node.HasModifier(Modifier.Async) && node.Body is not null
@@ -32,13 +38,21 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
 
             var builder = new IRBuilder(def.Body!.CreateBlock());
 
+            var astParameters = node.Signature.Parameters.ToList();
+            var firstParameter = def.Body.Args.Length - astParameters.Count;
+
             var scope = ((Scope)node.Root.Tag!).CreateChildScope();
             for (var i = 0; i < def.Body.Args.Length; i++)
             {
                 var arg = def.Body.Args[i];
                 var param = def.Params[i];
+                var tags = i >= firstParameter && i - firstParameter < astParameters.Count
+                    ? TagChecks.TagsOf(astParameters[i - firstParameter].Type,
+                        arg.ResultType is ByrefType byrefType ? byrefType.ElemType : arg.ResultType,
+                        def.Definition.DeclaringType)
+                    : [];
 
-                var parameter = new ParameterScopeItem { Name = arg.Name, Arg = arg, Parameter = param };
+                var parameter = new ParameterScopeItem { Name = arg.Name, Arg = arg, Parameter = param, Tags = tags };
 
                 // A struct that is passed by value has no storage of its own in the callee: the argument is the value
                 // itself, so a member write cannot reach it, and a member that takes a pointer (a property getter for
@@ -49,7 +63,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 {
                     var slot = def.Body.CreateVar(structType, arg.Name);
                     builder.CreateStore(slot, arg);
-                    scope.Add(new VariableScopeItem { Name = arg.Name, Slot = slot, IsMutable = true });
+                    scope.Add(new VariableScopeItem { Name = arg.Name, Slot = slot, IsMutable = true, Tags = tags });
                     continue;
                 }
 
@@ -84,6 +98,8 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             {
                 EmitBaseConstructorCall(def, bodyCompilation);
             }
+
+            EmitParameterTagChecks(bodyCompilation, node, astParameters, firstParameter);
 
             var effectiveReturnType = RuntimeAsync.EffectiveReturnType(def);
 
@@ -229,6 +245,12 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                         value = Utils.ConvertTo(value, field.Type, bodyCompilation);
                     }
 
+                    if (!TagChecks.Validate(value, TagChecks.TagsOf(node.Type, field.Type, type), field.Type,
+                            node.Initializer, bodyCompilation, node.Type, isParameter: false, field.Name, null))
+                    {
+                        continue;
+                    }
+
                     builder.CreateFieldStore(field, null!, value);
                 }
             }
@@ -282,6 +304,40 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
         }
 
         compilation.Builder.CreateCall(baseCtor, [.. arguments]);
+    }
+
+    private static void EmitParameterTagChecks(BodyCompilation context, FunctionDefinition node,
+        IReadOnlyList<ParameterDeclaration> astParameters, int firstParameter)
+    {
+        var functionName = node.Signature.Name.Name;
+        var body = context.Method.Body!;
+
+        for (var index = 0; index < astParameters.Count && firstParameter + index < body.Args.Length; index++)
+        {
+            var parameter = astParameters[index];
+            if (parameter.IsOut)
+            {
+                continue;
+            }
+
+            var arg = body.Args[firstParameter + index];
+            var baseType = arg.ResultType is ByrefType byref ? byref.ElemType : arg.ResultType;
+            var tags = TagChecks.TagsOf(parameter.Type, baseType, context.Method.Definition.DeclaringType);
+            if (tags.Count == 0)
+            {
+                continue;
+            }
+            foreach (var tag in tags)
+            {
+                if (!TagRules.Allows(tag, baseType, context.Method.Definition.DeclaringType))
+                {
+                    continue;
+                }
+
+                TagChecks.EmitRuntimeCheck(context.Builder, arg, baseType, tag, isParameter: true,
+                    parameter.Name, functionName, context);
+            }
+        }
     }
 
     private void EmitParameterNullChecks(IRBuilder builder, FunctionDefinition node, Driver driver)

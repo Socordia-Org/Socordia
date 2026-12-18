@@ -67,6 +67,17 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
             value = Utils.ConvertTo(value, returnType, context);
         }
 
+        if (!isAsync && Mappings.FunctionNodes.TryGetValue(context.Method, out var function))
+        {
+            var returnTags = TagChecks.TagsOf(function.Signature.ReturnType, returnType,
+                context.Method.Definition.DeclaringType);
+            if (returnTags.Count > 0)
+            {
+                TagChecks.CheckConstantForTags(value, returnTags, returnType, node.Value,
+                    context.Method.Definition.DeclaringType);
+            }
+        }
+
         context.Builder.Emit(new ReturnInst(value));
     }
 

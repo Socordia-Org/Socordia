@@ -103,9 +103,16 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (lvalue is FieldScopeItem field)
         {
+            var fieldValue = Utils.ConvertTo(rvalue, field.Field.Type, context);
+            if (!TagChecks.Validate(fieldValue, field.Tags, field.Field.Type, node.Right, context, node.Left,
+                    isParameter: false, field.Name, null))
+            {
+                return;
+            }
+
             context.Builder.CreateFieldStore(field.Field,
                 field.IsStatic ? null! : context.Method.Body!.Args[0],
-                Utils.ConvertTo(rvalue, field.Field.Type, context));
+                fieldValue);
             return;
         }
 
@@ -118,12 +125,26 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         if (lvalue is VariableScopeItem vsi)
         {
             //Todo: add System.Runtime.CompilerServices.IsConst as modreq if it's available in Cilica
-            StoreVariable(context, vsi, Utils.ConvertTo(rvalue, vsi.Type, context));
+            var variableValue = Utils.ConvertTo(rvalue, vsi.Type, context);
+            if (!TagChecks.Validate(variableValue, vsi.Tags, vsi.Type, node.Right, context, node.Left,
+                    isParameter: false, vsi.Name, null))
+            {
+                return;
+            }
+
+            StoreVariable(context, vsi, variableValue);
         }
 
         if (lvalue is ParameterScopeItem psi)
         {
-            context.Builder.CreateStore(psi.Arg, Utils.ConvertTo(rvalue, psi.Arg.ResultType, context));
+            var parameterValue = Utils.ConvertTo(rvalue, psi.Arg.ResultType, context);
+            if (!TagChecks.Validate(parameterValue, psi.Tags, psi.Arg.ResultType, node.Right, context, node.Left,
+                    isParameter: false, psi.Name, null))
+            {
+                return;
+            }
+
+            context.Builder.CreateStore(psi.Arg, parameterValue);
         }
     }
 

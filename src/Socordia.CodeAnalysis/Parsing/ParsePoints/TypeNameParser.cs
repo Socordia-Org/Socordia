@@ -42,6 +42,21 @@ public sealed class TypeNameParser
         var iterator = parser.Iterator;
         var typeToken = iterator.Current;
 
+        // `positive even i32`: bare identifiers before another type start are tags. A qualified, generic, array or
+        // pointer type keeps its single name, because a `.`, `<`, `[` or `*` follows it instead of a type.
+        var tags = new List<SimpleTypeName>();
+        while (iterator.IsMatch(TokenType.Identifier) && StartsType(iterator.Peek(1).Type))
+        {
+            var tagToken = iterator.Match(TokenType.Identifier);
+            tags.Add(new SimpleTypeName(tagToken.Text) { Span = (tagToken.Start, tagToken.End) });
+        }
+
+        if (tags.Count > 0)
+        {
+            var baseType = ParseCore(parser);
+            return new TaggedTypeName(tags, baseType);
+        }
+
         if (iterator.ConsumeIfMatch(TokenType.Unit))
         {
             var (units, operators) = UnitExpressionParser.Parse(iterator);
@@ -116,6 +131,13 @@ public sealed class TypeNameParser
                     break;
                 }
             }
+        }
+        else if (iterator.IsMatch(TokenType.Underscore))
+        {
+            // `_` is a placeholder in a tag base type, so an overload can name a generic collection or an array whose
+            // element type is left open: `System.Collections.Generic.List<_>`, `_[]`.
+            var placeholder = iterator.NextToken();
+            typeNode = new SimpleTypeName("_") { Span = (placeholder.Start, placeholder.End) };
         }
         else if (iterator.IsMatch(TokenType.None))
         {
@@ -204,6 +226,9 @@ public sealed class TypeNameParser
         iterator.Match(TokenType.GreaterThan);
         return args;
     }
+
+    private static bool StartsType(TokenType type) =>
+        type is TokenType.Identifier or TokenType.None or TokenType.Dollar;
 
     private static TypeName ParseGenericType(TokenIterator iterator, Parser parser, TypeName baseName)
     {

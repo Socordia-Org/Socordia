@@ -35,6 +35,10 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
             context.Builder.Emit(instr);
         }
 
+        var tags = declared is not null
+            ? TagChecks.TagsOf(node.Type, declared, context.Method.Definition.DeclaringType)
+            : [];
+
         TypeDesc type;
         if (declared is not null)
         {
@@ -45,7 +49,10 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
             if (value is Undef)
             {
                 var failed = context.Method.Body!.CreateVar(declared, node.Name);
-                if (!context.Scope.Add(new VariableScopeItem { Slot = failed, Name = node.Name, IsMutable = node.IsMutable }))
+                if (!context.Scope.Add(new VariableScopeItem
+                    {
+                        Slot = failed, Name = node.Name, IsMutable = node.IsMutable, Tags = tags
+                    }))
                 {
                     node.AddError($"The name '{node.Name}' is already declared");
                 }
@@ -94,13 +101,22 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
             node.AddError("Cannot declare a non mutable variable with a null value");
         }
 
+        if (!TagChecks.Validate(value, tags, type, node.Initializer, context, node.Type, isParameter: false,
+                node.Name, null))
+        {
+            return;
+        }
+
         // A variable a lambda reads lives in a box, so the lambda and this function share it. The box is created here, so
         // each run of the declaration gets its own variable, as a `let` in a loop does.
         if (context.CapturedNames.Contains(node.Name))
         {
             var (box, valueField) = CapturedBoxes.Create(context, type, node.Name);
             var boxSlot = context.Method.Body!.CreateVar(box, node.Name);
-            var item = new VariableScopeItem { Slot = boxSlot, Name = node.Name, IsMutable = node.IsMutable, BoxField = valueField };
+            var item = new VariableScopeItem
+            {
+                Slot = boxSlot, Name = node.Name, IsMutable = node.IsMutable, BoxField = valueField, Tags = tags
+            };
             if (!context.Scope.Add(item))
             {
                 node.AddError($"The name '{node.Name}' is already declared");
@@ -116,7 +132,10 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
 
         // A name is declared once per block. A second declaration in the same block would be dropped silently, so it is
         // reported instead; a nested block still shadows the name of the outer one.
-        if (!context.Scope.Add(new VariableScopeItem { Slot = slot, Name = node.Name, IsMutable = node.IsMutable }))
+        if (!context.Scope.Add(new VariableScopeItem
+            {
+                Slot = slot, Name = node.Name, IsMutable = node.IsMutable, Tags = tags
+            }))
         {
             node.AddError($"The name '{node.Name}' is already declared");
             return;

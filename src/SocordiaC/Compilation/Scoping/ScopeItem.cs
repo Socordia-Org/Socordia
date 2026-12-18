@@ -8,4 +8,7 @@ public abstract class ScopeItem
 
     public bool IsMutable { get; init; }
     public abstract TypeDesc Type { get; }
+
+    // The tags the place carries. Reading an identifier of this scope item gives a value with these tags.
+    public IReadOnlyList<TagDefinition> Tags { get; init; } = [];
 }

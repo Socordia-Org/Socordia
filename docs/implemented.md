@@ -213,7 +213,7 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
   - `union Name(T1, T2);` parst und wird ausgegeben (siehe
     [`Union of existing types`](#union-of-existing-types-201-aus-roadmapmd)); die Memory-Union-Form `union Name { … }`
     mit überlappenden Feldern (`FieldOffset`) ist ebenfalls umgesetzt (`MemoryUnionTests`).
-  - Issue am 2026-12-15 geschlossen. Die offenen Teile (`switch` über DUs, Abgleich mit C#-Union-Metadaten) stehen
+  - Issue am 2026-12-15 geschlossen. Die offenen Teile (`match` über DUs, Abgleich mit C#-Union-Metadaten) stehen
     weiter in der [ROADMAP.md](./ROADMAP.md).
 - [x] #199 free functions are implemented
   - Eine freie Funktion steht als statische Methode im `Globals`-Typ ihrer Kompilation; Details unter

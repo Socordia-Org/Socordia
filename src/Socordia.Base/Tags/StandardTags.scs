@@ -1,0 +1,30 @@
+module Socordia.Base;
+
+// The standard type tags. A compilation that references Socordia.Base reads these declarations from the types emitted
+// for them. The compiler applies the exact condition of each standard tag, including NaN and null handling.
+// The representative base type in each declaration names the family; the tag applies to the base types listed for it
+// in the roadmap (integers, decimal and floats where a sign applies, for example).
+
+tag non_zero(value: i32) where value == value && value != 0;
+tag positive(value: i32) where value == value && value > 0;
+tag non_negative(value: i32) where value == value && value >= 0;
+tag negative(value: i32) where value == value && value < 0;
+tag non_positive(value: i32) where value == value && value <= 0;
+tag even(value: i32) where value - value / 2 * 2 == 0;
+tag odd(value: i32) where value - value / 2 * 2 != 0;
+tag finite(value: f64) where value == value && value * 0.0 == 0.0;
+tag non_empty(value: string) where value != none && value != "";
+tag empty(value: string) where value == none || value == "";
+tag not_empty(value: System.Collections.ArrayList) where value.Count > 0;
+tag empty(value: System.Collections.ArrayList) where value.Count == 0;
+tag not_empty(value: System.Collections.Hashtable) where value.Count > 0;
+tag empty(value: System.Collections.Hashtable) where value.Count == 0;
+tag not_empty<T>(value: T[]) where value.Length > 0;
+tag empty<T>(value: T[]) where value.Length == 0;
+tag not_empty<T>(value: System.Collections.Generic.IList<T>) where value.Count > 0;
+tag empty<T>(value: System.Collections.Generic.IList<T>) where value.Count == 0;
+tag not_empty<T>(value: System.Collections.Generic.ICollection<T>) where value.Count > 0;
+tag empty<T>(value: System.Collections.Generic.ICollection<T>) where value.Count == 0;
+tag not_empty<K, V>(value: System.Collections.Generic.IDictionary<K, V>) where value.Count > 0;
+tag empty<K, V>(value: System.Collections.Generic.IDictionary<K, V>) where value.Count == 0;
+tag notnull(value: obj) where value != none;

@@ -1321,6 +1321,34 @@ public partial class Utils
             return CreateValue(binary.Right, compilation, expected: expected);
         }
 
+        // A reference compares with `none` as a null test, so a tag condition can express `value != none`.
+        if ((binary.Operator is "==" or "!=")
+            && (binary.Left is NoneLiteral || binary.Right is NoneLiteral))
+        {
+            if (binary.Left is NoneLiteral && binary.Right is NoneLiteral)
+            {
+                return ConstInt.Create(PrimType.Bool, binary.Operator == "==" ? 1 : 0);
+            }
+
+            var operandNode = binary.Left is NoneLiteral ? binary.Right : binary.Left;
+            var operand = CreateValue(operandNode, compilation);
+
+            if (operand is Undef)
+            {
+                return operand;
+            }
+
+            if (!IsReference(operand.ResultType))
+            {
+                binary.AddError($"Cannot compare '{operand.ResultType.Name}' with none");
+                return new Undef(PrimType.Void);
+            }
+
+            return binary.Operator == "=="
+                ? compilation.Builder.CreateEq(operand, ConstNull.Create())
+                : compilation.Builder.CreateNe(operand, ConstNull.Create());
+        }
+
         // `super.Member`: the member is looked up on the base class and called directly, so an override of the
         // current class is bypassed.
         if (binary.Operator == "." && binary.Left is SuperExpression)
@@ -1824,7 +1852,10 @@ public partial class Utils
 
         if (getter is not null)
         {
-            return compilation.Builder.CreateCall(getter, instance);
+            var dispatched = type.IsInterface || getter.Attribs.HasFlag(MethodAttributes.Virtual);
+            return dispatched
+                ? compilation.Builder.CreateCallVirt(getter, instance)
+                : compilation.Builder.CreateCall(getter, instance);
         }
 
         member.AddError($"Type '{type.Name}' has no member '{member.Name}'");

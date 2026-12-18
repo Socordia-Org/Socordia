@@ -111,11 +111,22 @@ public static partial class Utils
         _ => null
     };
 
-    private static TypeDesc? GetTypeFromNodeImpl(TypeName node, TypeDef containingType, AstNode? lookupNode = null,
+    internal static TypeDesc? GetTypeFromNodeImpl(TypeName node, TypeDef containingType, AstNode? lookupNode = null,
         AstNode? reportNode = null, IReadOnlyList<GenericParamType>? methodParams = null)
     {
         lookupNode ??= node;
         methodParams ??= MethodGenericParamsOf(lookupNode);
+
+        if (node is TaggedTypeName tagged)
+        {
+            var baseType = GetTypeFromNodeImpl(tagged.BaseType, containingType, lookupNode, reportNode, methodParams);
+            if (baseType is not null && !tagged.Errors.Any())
+            {
+                ValidateTags(tagged, baseType, containingType);
+            }
+
+            return baseType;
+        }
 
         if (node is UnitTypeName unitTypeName)
         {
@@ -283,6 +294,30 @@ public static partial class Utils
         }
 
         return null;
+    }
+
+    private static void ValidateTags(TaggedTypeName tagged, TypeDesc baseType, TypeDef containingType)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var tagName in tagged.Tags)
+        {
+            if (!seen.Add(tagName.Name))
+            {
+                tagged.AddError($"Duplicate tag '{tagName.Name}'");
+                continue;
+            }
+
+            if (!TagTable.Exists(tagName.Name))
+            {
+                tagged.AddError($"Unknown tag '{tagName.Name}'");
+                continue;
+            }
+
+            if (TagTable.Resolve(tagName.Name, baseType, containingType) is null)
+            {
+                tagged.AddError($"Tag '{tagName.Name}' does not apply to type '{baseType.Name}'");
+            }
+        }
     }
 
     private static IReadOnlyList<GenericParamType>? MethodGenericParamsOf(AstNode? node)
@@ -502,6 +537,9 @@ public static partial class Utils
         return ResolveDefaultText(text, [.. parameters.Select(p => p.Name)], arguments, containingType.Module,
             containingType.Namespace);
     }
+
+    public static TypeDef? FindGenericDefinition(ModuleDef module, TypeName node, int arity) =>
+        FindGenericTypeDefinitions(module, node, node, arity).FirstOrDefault();
 
     private static TypeDef? FindGenericTypeDefinition(ModuleDef module, AstNode lookupNode, string @namespace,
         string name)

@@ -295,6 +295,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
         }
 
         var method = candidates[0];
+        TagChecks.CheckCallConstants(context, node, method, 0, args);
         CallInstruction = context.Builder.CreateCall(method,
             Utils.ConvertArguments(method, FillCallerArguments(method, node, args, context), 0, context));
         return true;
@@ -499,6 +500,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
                 return true;
             }
 
+            TagChecks.CheckCallConstants(context, node, ctor, 1, args);
             CallInstruction = context.Builder.CreateNewObj(ctor,
                 Utils.ConvertArguments(ctor, FillCallerArguments(ctor, node, args, context, 1), 1, context));
             return true;
@@ -515,6 +517,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
         // Emitted right away, so the value belongs to the calling method.
         var best = PickBest(candidates, [.. args.Select(a => a.ResultType)], 0)!;
 
+        TagChecks.CheckCallConstants(context, node, best, 0, args);
         CallInstruction = context.Builder.CreateCall(best,
             Utils.ConvertArguments(best, FillCallerArguments(best, node, args, context), 0, context));
         return true;
@@ -590,6 +593,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             || (!type.IsValueType && target.Attribs.HasFlag(MethodAttributes.Virtual));
 
         // The receiver counts as the first parameter, so the arguments start after it.
+        TagChecks.CheckCallConstants(context, node, target, 1, args);
         var converted = Utils.ConvertArguments(target, FillCallerArguments(target, node, args, context, 1), 1, context);
 
         CallInstruction = dispatched
@@ -627,6 +631,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             return true;
         }
 
+        TagChecks.CheckCallConstants(context, node, target, 1, args);
         var converted = Utils.ConvertArguments(target, FillCallerArguments(target, node, args, context, 1), 1, context);
         CallInstruction = context.Builder.CreateCall(target, [context.Method.Body!.Args[0], .. converted]);
         return true;

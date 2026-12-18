@@ -94,6 +94,7 @@ public class Driver
         Utils.ForgetReferenceNamespaces();
         Utils.ForgetUnitGroups();
         Utils.ClearGenericConstraintChecks();
+        TagTable.Reset();
 
         var version = ToFullVersion(settings.Version);
         var targetFramework = TargetFrameworkVersion.ParseOrDefault(settings.TargetFramework);
@@ -189,6 +190,7 @@ public class Driver
         var pipeline = Pipeline.Build<Driver, Driver>(
             cfg => {
                 cfg.Add<ParsingStage>();
+                cfg.Add<CollectTagsStage>();
                 cfg.Add<CollectMixinTypesStage>();
                 cfg.Add<MixinExpansionStage>();
                 cfg.Add<PrimaryConstructorStage>();
@@ -202,6 +204,7 @@ public class Driver
                 // any body is compiled.
                 cfg.Add<CollectUnitGroupsStage>();
                 cfg.Add<CollectTypesStage>();
+                cfg.Add<EmitTagEvaluateStage>();
                 cfg.Add<EmitPrefixedUnitConversionsStage>();
 
                 // The interfaces are attached before the bodies are compiled, so a body that passes a value to an

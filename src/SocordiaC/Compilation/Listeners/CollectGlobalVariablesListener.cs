@@ -27,7 +27,10 @@ public class CollectGlobalVariablesListener : Listener<Driver, AstNode, Variable
         // so the value is recorded here and stored there once all globals are known.
         if (node.Initializer is LiteralNode literal)
         {
-            context.GlobalInitializers.Add((field, Utils.CreateLiteral(literal.Value)));
+            var value = Utils.CreateLiteral(literal.Value);
+            TagChecks.CheckConstantForTags(value, TagChecks.TagsOf(node.Type, varType, type), varType, node.Type,
+                type);
+            context.GlobalInitializers.Add((field, value));
         }
         else if (node.Initializer is not EmptyNode)
         {

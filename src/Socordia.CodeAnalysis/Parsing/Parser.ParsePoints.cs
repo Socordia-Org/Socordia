@@ -124,6 +124,18 @@ public sealed partial class Parser
         var type = Iterator.Current.Type;
         var oldPos = Iterator.Position;
 
+        // `tag` is a contextual keyword: a declaration starting with it is a tag declaration, while `tag` stays usable
+        // as a parameter, field or variable name.
+        if (ReferenceEquals(parsePoints, DeclarationParsePoints) && type == TokenType.Identifier
+            && Iterator.Current.Text == "tag")
+        {
+            var tagStart = Iterator.Current;
+            Iterator.NextToken();
+            var tagDeclaration = TagDeclarationParser.Parse(Iterator, this);
+            RecordSpan(tagDeclaration, tagStart);
+            return tagDeclaration;
+        }
+
         if (parsePoints.ContainsKey(type))
         {
             var startToken = Iterator.Current;
