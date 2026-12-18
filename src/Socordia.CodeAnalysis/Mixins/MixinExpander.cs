@@ -305,7 +305,7 @@ public sealed class MixinExpander(List<Message> messages)
     // generated node is tagged with the node of the mixin it was written as, which is where an editor jumps to.
     private static void MarkGenerated(AstNode generated, AstNode origin)
     {
-        generated.Tag = origin;
+        generated.Origin = origin;
 
         var children = generated.Children.ToList();
         var origins = origin.Children.ToList();

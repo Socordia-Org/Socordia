@@ -6,6 +6,10 @@ public class AstNode : PropertyNode<AstNode>
 {
     public object? Tag { get; set; }
 
+    // The node of a mixin this node was generated from, or null for code written in the document. Kept apart from Tag,
+    // because Tag of a document root holds its scope.
+    public AstNode? Origin { get; set; }
+
     // Character offsets of the node's first and last token in its document, or null for synthesized nodes.
     public (int Start, int End)? Span { get; set; }
 
