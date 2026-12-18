@@ -1,0 +1,33 @@
+// `includes Record` brings the value behaviour of a record to a type with a number and a string field.
+module RecordMixin;
+
+public class Person includes Record
+{
+    let Age: i32;
+    let Name: string;
+}
+
+func sameValues() -> bool
+{
+    let a = Person::new(30, "Ada");
+    let b = Person::new(30, "Ada");
+    return a == b;
+}
+
+func differentValues() -> bool
+{
+    let a = Person::new(30, "Ada");
+    let b = Person::new(31, "Ada");
+    return a != b;
+}
+
+func roundTrip() -> bool
+{
+    let a = Person::new(30, "Ada");
+    let text = a.Serialize();
+    let b = Person::new(0, "");
+    b.Deserialize(text);
+    return a == b;
+}
+
+func main() { }
