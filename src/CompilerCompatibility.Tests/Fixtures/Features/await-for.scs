@@ -25,4 +25,14 @@ async func firstTwo(stream: IAsyncEnumerable<i32>) -> Task<i32> {
     return sum;
 }
 
+// `return` inside the loop leaves it early, so the enumerator must still be disposed.
+async func returnEarly(stream: IAsyncEnumerable<i32>) -> Task<i32> {
+    await for x in stream {
+        if x == 2 {
+            return x;
+        }
+    }
+    return 0;
+}
+
 func main() { }

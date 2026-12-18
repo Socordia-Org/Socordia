@@ -58,4 +58,21 @@ public class AwaitForTests
 
         Assert.Equal(before + 1, (int)disposedField.GetValue(null)!);
     }
+
+    // A `return` inside the loop also leaves through the try, so the enumerator is disposed there too.
+    [Fact]
+    public async Task AwaitFor_DisposesEnumeratorOnReturn()
+    {
+        var feed = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "AsyncFeed.dll"));
+        var feedType = feed.GetType("AsyncFeed.Feed")!;
+        var tracked = feedType.GetMethod("Tracked")!.Invoke(null, null);
+        var disposedField = feedType.GetField("Disposed")!;
+        var before = (int)disposedField.GetValue(null)!;
+
+        var returnEarly = CompilerRunner.ProgramGlobals(Compiled.Value)!.GetMethod("returnEarly")!;
+        var result = await (Task<int>)returnEarly.Invoke(null, [tracked])!;
+
+        Assert.Equal(2, result);
+        Assert.Equal(before + 1, (int)disposedField.GetValue(null)!);
+    }
 }
