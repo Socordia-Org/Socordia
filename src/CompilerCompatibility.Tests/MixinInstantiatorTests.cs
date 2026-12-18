@@ -49,21 +49,21 @@ public class MixinInstantiatorTests
     [InlineData("Iterator.scs", true)]
     [InlineData("Ordering.scs", true)]
     [InlineData("Versioned.scs", true)]
-    [InlineData("Aggregates.scs", false)]
-    [InlineData("Arithmetic.scs", false)]
-    [InlineData("Comparable.scs", false)]
-    [InlineData("Copy.scs", false)]
+    [InlineData("Aggregates.scs", true)]
+    [InlineData("Arithmetic.scs", true)]
+    [InlineData("Comparable.scs", true)]
+    [InlineData("Copy.scs", true)]
     [InlineData("DebugPrint.scs", false)]
     [InlineData("Deconstruct.scs", false)]
     [InlineData("Deserialize.scs", false)]
-    [InlineData("Disposable.scs", false)]
-    [InlineData("Equality.scs", false)]
-    [InlineData("Hashing.scs", false)]
-    [InlineData("Increment.scs", false)]
+    [InlineData("Disposable.scs", true)]
+    [InlineData("Equality.scs", true)]
+    [InlineData("Hashing.scs", true)]
+    [InlineData("Increment.scs", true)]
     [InlineData("Packable.scs", false)]
-    [InlineData("Ranging.scs", false)]
+    [InlineData("Ranging.scs", true)]
     [InlineData("Serialize.scs", false)]
-    [InlineData("Tolerance.scs", false)]
+    [InlineData("Tolerance.scs", true)]
     [InlineData("ToString.scs", false)]
     public void BaseMixin_CarriesAGraphOnlyWhenNoPlaceholderWasDropped(string fileName, bool hasGraph)
     {
@@ -76,6 +76,72 @@ public class MixinInstantiatorTests
 
         Assert.NotEmpty(model.Members);
         Assert.All(model.Members, member => Assert.Equal(hasGraph, member.Graph is not null));
+    }
+
+    // The safety net of the migration: a member built from the graph equals the member the text path builds, node for
+    // node. Both paths read the same model; the text path gets it without its graphs.
+    [Theory]
+    [InlineData("Aggregates.scs", "")]
+    [InlineData("Arithmetic.scs", "")]
+    [InlineData("Comparable.scs", "")]
+    [InlineData("Copy.scs", "")]
+    [InlineData("Disposable.scs", "")]
+    [InlineData("Equality.scs", "")]
+    [InlineData("Hashing.scs", "")]
+    [InlineData("Increment.scs", "")]
+    [InlineData("Ranging.scs", "")]
+    [InlineData("Tolerance.scs", "(3)")]
+    [InlineData("EqualityBy.scs", "(Id)")]
+    [InlineData("Ordering.scs", "(Id)")]
+    [InlineData("Identified.scs", "")]
+    [InlineData("Versioned.scs", "")]
+    [InlineData("Collection.scs", "<i32>(Items)")]
+    [InlineData("Iterator.scs", "<i32>(Items)")]
+    public void BaseMixin_GraphPathEqualsTheTextPath(string fileName, string arguments)
+    {
+        var path = Path.Combine(MixinDirectory, fileName);
+        var text = File.ReadAllText(path);
+        var mixin = Assert.Single(CompilationUnit.FromText(path, text).Declarations.Children.OfType<MixinDeclaration>());
+        var model = MixinTemplateModelBuilder.FromDeclaration(mixin, text);
+
+        Assert.Contains(model.Members, member => member.Graph is not null);
+
+        var withGraph = ExpandedMembers(model, mixin.Name, arguments);
+        var withText = ExpandedMembers(
+            model with { Members = [.. model.Members.Select(member => member with { Graph = null })] },
+            mixin.Name, arguments);
+
+        Assert.Equal(withText.Count, withGraph.Count);
+
+        for (var index = 0; index < withText.Count; index++)
+        {
+            var difference = SyntaxTreeDiff.FirstDifference(SyntaxEncoder.Encode(withText[index]),
+                SyntaxEncoder.Encode(withGraph[index]));
+
+            Assert.True(difference is null, $"member {index} of {fileName}: {difference}");
+        }
+    }
+
+    private static List<AstNode> ExpandedMembers(MixinTemplateModel model, string mixin, string arguments)
+    {
+        var unit = CompilationUnit.FromText("use.scs", $"public class Entry includes {mixin}{arguments}\n"
+                                                         + "{\n    let Id: i32;\n    let Items: i32[];\n    let Count: i32;\n}\n");
+        Assert.Empty(unit.Messages);
+
+        var messages = new List<Message>();
+        var expander = new Socordia.CodeAnalysis.Mixins.MixinExpander(messages);
+        expander.Collect(model);
+        expander.Expand(unit);
+
+        Assert.Empty(messages);
+
+        var entry = unit.Declarations.Children.OfType<ClassDeclaration>().Single(type => type.Name == "Entry");
+
+        return
+        [
+            .. entry.Children.Where(child => child is not (Signature or TypeName)),
+            .. unit.Declarations.Children.OfType<ImplementationDeclaration>().SelectMany(block => block.Members)
+        ];
     }
 
     // `$factor` in the body becomes the argument node, here the literal `2`.

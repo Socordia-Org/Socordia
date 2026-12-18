@@ -49,12 +49,12 @@ public static class MixinTemplateModelBuilder
     }
 
     // The member's syntax tree as a graph, or null when the expansion has to render it as text. The parser skips the
-    // body of a `$fields` block and the arguments of a `$code` placeholder, so a member that uses one of them leaves
-    // the text path in its fragments; a placeholder inside a string is plain text in the syntax tree.
+    // arguments of a `$code` placeholder, a `$fields` block it cannot read as statements and the expression form of
+    // `$fields`; a placeholder inside a string is plain text in the syntax tree.
     private static TemplateSyntax? GraphOf(AstNode member, IReadOnlyList<TemplateFragment> body,
         IReadOnlyCollection<string> parameters, IReadOnlyCollection<string> typeParameters)
     {
-        if (body.Any(fragment => fragment is TemplateFieldLoop or TemplateRuleCode))
+        if (ContainsRuleCode(body))
             return null;
 
         TemplateSyntax graph;
@@ -68,8 +68,20 @@ public static class MixinTemplateModelBuilder
             return null;
         }
 
+        // A loop the parser could not read stays an empty node in the tree, so the loops of the text and of the tree
+        // have to match, or the graph would silently lose one.
+        if (CountLoops(body) != TemplateGraph.CountLoops(graph))
+            return null;
+
         return TemplateGraph.IsUsable(graph, parameters, typeParameters) ? graph : null;
     }
+
+    private static bool ContainsRuleCode(IEnumerable<TemplateFragment> body) =>
+        body.Any(fragment => fragment is TemplateRuleCode
+                             || fragment is TemplateFieldLoop loop && ContainsRuleCode(loop.Body));
+
+    private static int CountLoops(IEnumerable<TemplateFragment> body) =>
+        body.Sum(fragment => fragment is TemplateFieldLoop loop ? 1 + CountLoops(loop.Body) : 0);
 
     // A default is written in the mixin's own document, so its text stands where the parameter is declared.
     private static IReadOnlyList<TemplateFragment> DefaultOf(ParameterDeclaration parameter, string documentText,

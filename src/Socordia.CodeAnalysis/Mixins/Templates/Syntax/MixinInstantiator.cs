@@ -9,7 +9,8 @@ public sealed record MixinInstantiationContext(
     string Target,
     IReadOnlyCollection<string> TypeParameters,
     IReadOnlyDictionary<string, TemplateSyntax> Arguments,
-    IReadOnlyDictionary<string, TemplateSyntax> TypeArguments);
+    IReadOnlyDictionary<string, TemplateSyntax> TypeArguments,
+    IReadOnlyList<TemplateField>? Fields = null);
 
 // Builds the syntax tree of a mixin member from its graph: `SELF` becomes the target type, a `$name` placeholder
 // becomes the argument's syntax, and a type parameter becomes the type argument. When the graph names a placeholder
@@ -19,17 +20,21 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 {
     public bool TryInstantiate(TemplateSyntax graph, out AstNode node)
     {
-        var resolved = Resolve(graph);
+        var resolved = Resolve(graph, null);
 
         node = resolved is null ? null! : SyntaxDecoder.Decode(resolved);
 
         return resolved is not null;
     }
 
-    private TemplateSyntax? Resolve(TemplateSyntax node)
+    // `field` is the field of the loop the node stands in, or null outside a loop.
+    private TemplateSyntax? Resolve(TemplateSyntax node, TemplateField? field)
     {
+        if (node.Kind == TemplateGraph.FieldLoopKind)
+            return null;
+
         if (node.Kind == TemplateGraph.PlaceholderKind)
-            return ResolvePlaceholder(node);
+            return ResolvePlaceholder(node, field);
 
         if (node.Kind == TemplateGraph.IdentifierKind)
             return ResolveIdentifier(node);
@@ -41,7 +46,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         foreach (var pair in node.Properties)
         {
-            if (ResolveValue(pair.Value) is not { } value)
+            if (ResolveValue(pair.Value, field) is not { } value)
                 return null;
 
             properties.Add(new KeyValuePair<string, SyntaxValue>(pair.Key, value));
@@ -51,7 +56,28 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         foreach (var child in node.Children)
         {
-            if (Resolve(child) is not { } resolved)
+            // A loop stands once per field, in the place of the loop node, so its statements become children of the
+            // loop's parent.
+            if (child.Kind == TemplateGraph.FieldLoopKind)
+            {
+                if (field is not null || context.Fields is not { } fields)
+                    return null;
+
+                foreach (var current in fields)
+                {
+                    foreach (var statement in child.Children)
+                    {
+                        if (Resolve(statement, current) is not { } resolvedStatement)
+                            return null;
+
+                        children.Add(resolvedStatement);
+                    }
+                }
+
+                continue;
+            }
+
+            if (Resolve(child, field) is not { } resolved)
                 return null;
 
             children.Add(resolved);
@@ -61,12 +87,20 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     }
 
     // `$name` in an expression: the argument's syntax, used as it is. The argument is written in the document of the
-    // include, so placeholders of the mixin never apply to it.
-    private TemplateSyntax? ResolvePlaceholder(TemplateSyntax node)
+    // include, so placeholders of the mixin never apply to it. `$field` inside a loop is the name of its field.
+    private TemplateSyntax? ResolvePlaceholder(TemplateSyntax node, TemplateField? field)
     {
         var name = node.Children.FirstOrDefault(child => child.Kind == TemplateGraph.IdentifierKind) is { } identifier
             ? TemplateGraph.NameOf(identifier)
             : null;
+
+        if (name == "field")
+        {
+            return field is null
+                ? null
+                : new TemplateSyntax(TemplateGraph.IdentifierKind,
+                    [new KeyValuePair<string, SyntaxValue>("Name", new PrimitiveValue(field.Name))], []);
+        }
 
         return name is not null && context.Arguments.TryGetValue(name, out var argument) ? argument : null;
     }
@@ -133,20 +167,20 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         return node;
     }
 
-    private SyntaxValue? ResolveValue(SyntaxValue value) => value switch
+    private SyntaxValue? ResolveValue(SyntaxValue value, TemplateField? field) => value switch
     {
-        NodeValue node => Resolve(node.Node) is { } resolved ? new NodeValue(resolved) : null,
-        ListValue list => ResolveList(list),
+        NodeValue node => Resolve(node.Node, field) is { } resolved ? new NodeValue(resolved) : null,
+        ListValue list => ResolveList(list, field),
         _ => value
     };
 
-    private SyntaxValue? ResolveList(ListValue list)
+    private SyntaxValue? ResolveList(ListValue list, TemplateField? field)
     {
         var items = new List<SyntaxValue>(list.Items.Count);
 
         foreach (var item in list.Items)
         {
-            if (ResolveValue(item) is not { } resolved)
+            if (ResolveValue(item, field) is not { } resolved)
                 return null;
 
             items.Add(resolved);

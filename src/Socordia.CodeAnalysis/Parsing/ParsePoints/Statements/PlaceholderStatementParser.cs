@@ -19,6 +19,12 @@ public sealed class PlaceholderStatementParser : IParsePoint
         // placeholder and the block is skipped instead of being read as statements.
         if (iterator.IsMatch(TokenType.OpenCurly) || iterator.IsMatch(TokenType.OpenParen))
         {
+            var afterName = iterator.Position;
+
+            if (iterator.Prev.Text == "fields" && TryParseFieldLoop(iterator, parser) is { } loop)
+                return loop;
+
+            iterator.Position = afterName;
             parser.SkipPlaceholderArguments();
 
             return new EmptyNode();
@@ -29,5 +35,52 @@ public sealed class PlaceholderStatementParser : IParsePoint
         iterator.Position = start;
 
         return ExpressionStatementParser.Parse(iterator, parser);
+    }
+
+    // Reads `$fields { statements }` as a loop. The body is read ahead: when it does not parse as statements, or no
+    // block follows, nothing is consumed and the caller skips the block as it always did.
+    private static FieldLoop? TryParseFieldLoop(TokenIterator iterator, Parser parser)
+    {
+        var separator = string.Empty;
+
+        if (iterator.IsMatch(TokenType.OpenParen))
+        {
+            iterator.NextToken();
+            var parts = new List<string>();
+
+            while (!iterator.IsMatch(TokenType.CloseParen) && !iterator.IsMatch(TokenType.EOF))
+                parts.Add(iterator.NextToken().Text);
+
+            iterator.Match(TokenType.CloseParen);
+            separator = string.Concat(parts).Trim('"', '\'');
+        }
+
+        if (!iterator.IsMatch(TokenType.OpenCurly))
+            return null;
+
+        var messages = iterator.Messages.Count;
+        var parserMessages = parser.Messages.Count;
+        var body = new List<AstNode>();
+
+        iterator.NextToken();
+
+        while (!iterator.IsMatch(TokenType.CloseCurly) && !iterator.IsMatch(TokenType.EOF)
+               && iterator.Messages.Count == messages && parser.Messages.Count == parserMessages)
+        {
+            body.Add(parser.InvokeStatementParsePoint());
+        }
+
+        if (iterator.Messages.Count != messages || parser.Messages.Count != parserMessages
+                                                || !iterator.IsMatch(TokenType.CloseCurly))
+        {
+            iterator.Messages.RemoveRange(messages, iterator.Messages.Count - messages);
+            parser.Messages.RemoveRange(parserMessages, parser.Messages.Count - parserMessages);
+
+            return null;
+        }
+
+        iterator.NextToken();
+
+        return new FieldLoop(separator, body);
     }
 }

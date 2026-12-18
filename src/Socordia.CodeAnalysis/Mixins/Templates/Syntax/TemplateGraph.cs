@@ -1,6 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace Socordia.CodeAnalysis.Mixins.Templates.Syntax;
@@ -11,6 +12,7 @@ public static class TemplateGraph
     public static readonly string PlaceholderKind = typeof(Placeholder).FullName!;
     public static readonly string IdentifierKind = typeof(Identifier).FullName!;
     public static readonly string SimpleTypeNameKind = typeof(SimpleTypeName).FullName!;
+    public static readonly string FieldLoopKind = typeof(FieldLoop).FullName!;
 
     private static readonly string LiteralNodeKind = typeof(LiteralNode).FullName!;
     private static readonly string InterpolatedStringKind = typeof(InterpolatedStringExpression).FullName!;
@@ -26,13 +28,24 @@ public static class TemplateGraph
     // True when the graph keeps every placeholder and none of them stands inside a string, a `$fields` block or a
     // `$code` placeholder that the parser skipped. Only then can the member be built from the graph instead of text.
     public static bool IsUsable(TemplateSyntax node, IReadOnlyCollection<string> parameters,
-        IReadOnlyCollection<string> typeParameters)
+        IReadOnlyCollection<string> typeParameters, bool inLoop = false)
     {
+        if (node.Kind == FieldLoopKind)
+        {
+            // A loop inside a loop has no field of its own to stand for, and a separator belongs to the expression
+            // form, which the parser does not read as a loop.
+            return !inLoop && StringProperty(node, "Separator") is { Length: 0 }
+                           && node.Children.All(child => IsUsable(child, parameters, typeParameters, true));
+        }
+
         if (node.Kind == PlaceholderKind)
         {
             var name = node.Children.FirstOrDefault(child => child.Kind == IdentifierKind) is { } identifier
                 ? NameOf(identifier)
                 : null;
+
+            if (name == "field")
+                return inLoop;
 
             return name is not null && parameters.Contains(name) && !SpecialPlaceholders.Contains(name);
         }
@@ -58,13 +71,13 @@ public static class TemplateGraph
 
         foreach (var pair in node.Properties)
         {
-            if (!ValueUsable(pair.Value, parameters, typeParameters))
+            if (!ValueUsable(pair.Value, parameters, typeParameters, inLoop))
                 return false;
         }
 
         foreach (var child in node.Children)
         {
-            if (!IsUsable(child, parameters, typeParameters))
+            if (!IsUsable(child, parameters, typeParameters, inLoop))
                 return false;
         }
 
@@ -107,12 +120,15 @@ public static class TemplateGraph
     }
 
     private static bool ValueUsable(SyntaxValue value, IReadOnlyCollection<string> parameters,
-        IReadOnlyCollection<string> typeParameters) => value switch
+        IReadOnlyCollection<string> typeParameters, bool inLoop) => value switch
     {
-        NodeValue node => IsUsable(node.Node, parameters, typeParameters),
-        ListValue list => list.Items.All(item => ValueUsable(item, parameters, typeParameters)),
+        NodeValue node => IsUsable(node.Node, parameters, typeParameters, inLoop),
+        ListValue list => list.Items.All(item => ValueUsable(item, parameters, typeParameters, inLoop)),
         _ => true
     };
+
+    public static int CountLoops(TemplateSyntax node) =>
+        (node.Kind == FieldLoopKind ? 1 : 0) + node.Children.Sum(CountLoops);
 
     public static string? StringProperty(TemplateSyntax node, string key) =>
         node.Properties.FirstOrDefault(pair => pair.Key == key).Value is PrimitiveValue { Value: string text }

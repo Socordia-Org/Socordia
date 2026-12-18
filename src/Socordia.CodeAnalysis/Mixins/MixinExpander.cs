@@ -462,7 +462,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         // A member whose graph keeps every placeholder is built directly as syntax nodes. The others (a `$fields`
         // block, a `$code` placeholder, a placeholder inside a string) take the text path as before.
-        var instantiated = InstantiateMembers(template, reference, targetName);
+        var instantiated = InstantiateMembers(template, reference, targetName, fields);
         var textMembers = new List<MixinMemberTemplate>();
 
         for (var index = 0; index < template.Members.Count; index++)
@@ -501,7 +501,8 @@ public sealed class MixinExpander(List<Message> messages)
 
     // The members the graph can build for this reference, aligned with the template's members; null where the member
     // has no graph or has to take the text path.
-    private AstNode?[] InstantiateMembers(MixinTemplateModel template, MixinReference reference, string targetName)
+    private AstNode?[] InstantiateMembers(MixinTemplateModel template, MixinReference reference, string targetName,
+        IReadOnlyList<MixinField>? fields)
     {
         var argumentGraphs = new Dictionary<string, TemplateSyntax>(StringComparer.Ordinal);
 
@@ -514,7 +515,8 @@ public sealed class MixinExpander(List<Message> messages)
             typeArgumentGraphs[template.TypeParameters[index]] = SyntaxEncoder.Encode(reference.TypeArguments[index]);
 
         var instantiator = new MixinInstantiator(
-            new MixinInstantiationContext(targetName, template.TypeParameters, argumentGraphs, typeArgumentGraphs));
+            new MixinInstantiationContext(targetName, template.TypeParameters, argumentGraphs, typeArgumentGraphs,
+                fields?.Select(field => new TemplateField(field.Name, field.TypeName)).ToList()));
         var instantiated = new AstNode?[template.Members.Count];
 
         for (var index = 0; index < template.Members.Count; index++)
