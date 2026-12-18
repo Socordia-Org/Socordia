@@ -72,6 +72,9 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
         return null;
     }
 
+    private static bool IsQualifiedGeneric(SimpleTypeName name) =>
+        name is GenericTypeName generic && generic.Namespace.Length > 0;
+
     // Names declared at the top level of the document, which are visible without an import.
     private static HashSet<string> DeclaredNames(RootBlock root)
     {
@@ -81,10 +84,11 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
             .ToHashSet();
     }
 
-    // Simple type names that are not part of a qualified name, so the name must be found through an import.
+    // Simple type names that are not part of a qualified name, so the name must be found through an import. A generic
+    // name written with its namespace, such as `System.Collections.Generic.IList<T>`, is qualified too.
     private static IEnumerable<SimpleTypeName> UsedSimpleTypeNames(AstNode node)
     {
-        if (node is SimpleTypeName simple && node.Parent is not QualifiedTypeName)
+        if (node is SimpleTypeName simple && node.Parent is not QualifiedTypeName && !IsQualifiedGeneric(simple))
             yield return simple;
 
         foreach (var child in node.Children)

@@ -1347,11 +1347,13 @@ Abhängigkeit: keine.
 
 ## Phase 31 – Echter Debugger (aus ROADMAP.md)
 
-- **Umsetzung:** Der Debug-Adapter (VSCode-Extension/DebugAdapter) ist kein MockRuntime mehr, sondern leitet DAP an netcoredbg weiter. Ein launch auf .scs/.scsproj baut in Debug, eine DLL braucht ihre untimeconfig.json. Die PDB kommt aus DebugSymbols in SaveModuleStage.
+- **Umsetzung:** Der Debug-Adapter (VSCode-Extension/DebugAdapter) ist kein MockRuntime mehr, sondern leitet DAP an netcoredbg weiter. Ein launch auf .scs/.scsproj baut in Debug, eine DLL braucht ihre 
+untimeconfig.json. Die PDB kommt aus DebugSymbols in SaveModuleStage.
 - **Handprobe:** Ein mit --debug-symbols --is-debug --output-type Exe kompiliertes Fixture stoppt auf einem Breakpoint in Zeile 8 in main(). Stack, Locals (i, 	otal, done) und 
 ext funktionieren über den echten Adapter mit netcoredbg.
 - **Tests:** DebugAdapter.Tests (LaunchPreparationTests, NetcoredbgLocatorTests). DebugSymbolsTests prüft PDB, Sequenzpunkte und Locals.
-- **Offen:** Die DAP-Sitzung (Breakpoint, Stepping, Locals) ist nur von Hand geprüft, nicht automatisiert. .scsproj-Builds scheitern derzeit am SDK-Pfad (The method or operation is not implemented im Build-Task, siehe Multi-Targeting). Ein direkter .scs-Start braucht eine handgeschriebene untimeconfig.json.
+- **Offen:** Die DAP-Sitzung (Breakpoint, Stepping, Locals) ist nur von Hand geprüft, nicht automatisiert. .scsproj-Builds scheitern derzeit am SDK-Pfad (The method or operation is not implemented im Build-Task, siehe Multi-Targeting). Ein direkter .scs-Start braucht eine handgeschriebene 
+untimeconfig.json.
 ## Phase 18 – Diagnose-Unterdrückung in der Sprache (aus ROADMAP.md)
 
 Umgesetzt als @SuppressMessage("Kategorie", "ID", Justification = "...") statt @Supress("SOC900"). Die Annotation
@@ -1488,3 +1490,17 @@ Alle drei Testgruppen sind umgesetzt.
   Mutationstest mit falschem Parameternamen schlägt rot aus.
 - Offen: Der IL-Vergleich deckt nur einfache arithmetische Methoden ab. Verzweigung und Schleife werden über das
   Verhalten geprüft, nicht über die Instruktionen.
+
+## Type Tags (Proposal `type-tags`, Accepted)
+
+- Typtags vor einem Basistyp (positive even i32) mit Compile-Zeit-Prüfung für Konstanten und Laufzeitprüfung sonst. Parameter werfen ArgumentException (bzw. den Untertyp eines passenden BCL-ThrowIf-Helfers), Variablen InvalidOperationException.
+- Jede `tag`-Deklaration erzeugt einen eigenen Typ Tag<Name> mit TagAttribute pro Überladung; die Bedingung steht in statischen Evaluate-Methoden. Standard-Tags sind in Socordia.Base deklariert, inkl. 
+on_empty/mpty und 
+ot_empty/mpty für Collections (ArrayList, Hashtable, Arrays, IList<T>, ICollection<T>, IDictionary<K, V>).
+- Tags sind überladbar und generisch (`tag` not_empty<T>(value: IList<T>)); ein generisches Muster trifft auch über Basisklassen und Schnittstellen.
+- Ein Tag auf T[] gilt für das Array selbst; 
+on_zero i32[] wird abgelehnt.
+- Rückgaben werden nicht beim 
+eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
+- LSP: Tag-Vorschläge an Typpositionen, danach nur die Basistypen, die der Tag erlaubt. Syntax-Hervorhebung für `tag`.
+- Belege: TypeTagTests (Konstanten, Kombinationen, Duplikate, Laufzeitverletzungen je Kontext, Collections, Array-Tags), ExtraRulesTests (Typnamen-Regel, voll qualifizierte generische Typen) und die LSP-Tests TypeTagCompletionTests.

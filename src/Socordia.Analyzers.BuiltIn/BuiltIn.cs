@@ -18,7 +18,7 @@ public static class BuiltIn
         new EmptyBlockAnalyzer(),
         new ShadowedLocalAnalyzer(),
         new MagicNumberAnalyzer(),
-        new ModuleNameAnalyzer(),
+        new TypeNameAnalyzer(),
         new UnusedFunctionAnalyzer(),
         new UnsortedImportsAnalyzer(),
         new ExtraBlankLinesAnalyzer(),

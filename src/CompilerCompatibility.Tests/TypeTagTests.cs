@@ -81,14 +81,32 @@ public class TypeTagTests
     }
 
     [Fact]
-    public void ReturnWithViolatingConstant_IsCompileError()
+    public void ReturnWithViolatingConstant_IsCheckedAtUseNotAtReturn()
     {
-        var error = CompileError("""
+        var asm = CompileProgram("""
             func f() -> positive i32 { return 0 - 1; }
             func main() { }
             """);
+        Assert.NotNull(GlobalsOf(asm));
 
-        Assert.Contains("violates tag 'positive'", error.Message);
+        var use = CompileProgram("""
+            func f() -> positive i32 { return 0 - 1; }
+            func useIt() { let p: positive i32 = f(); }
+            func main() { }
+            """);
+
+        var thrown = Assert.Throws<TargetInvocationException>(() => Method(GlobalsOf(use), "useIt").Invoke(null, []));
+        Assert.IsType<InvalidOperationException>(thrown.InnerException);
+    }
+
+    [Fact]
+    public void ArrayTag_AppliesToTheArrayNotItsElements()
+    {
+        var error = CompileError("""
+            func main() { let values: non_zero i32[] = [1, 2]; }
+            """);
+
+        Assert.Contains("does not apply", error.Message);
     }
 
     [Fact]
