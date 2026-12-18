@@ -81,7 +81,7 @@ Die Liste stammt aus Probeläufen mit dem gebauten Compiler am 2026-12-18 (jewei
 | G7 | Exceptions als Objekte | **Umgesetzt:** `throw` mit jedem von `System.Exception` abgeleiteten Typ, `catch (e: Typ)` mit Bindung und `finally` (Proposal `exceptions`). Ein String wird nicht mehr geworfen. | 2 | Offen: `throw;` zum erneuten Werfen; danach Proposal `catch-with-when-filter`. |
 | G8 | `return` in `try` | **Behoben:** `TryStatementListener` mit `leave` für `return`, `break` und `continue`; `defer` mit vorzeitigem `return` läuft. | 2 | Offen: `return` innerhalb eines `finally`-Blocks. |
 | G9 | Annotation-Klassen | **Umgesetzt:** Annotationen einer Klasse, die eine Attributklasse derselben Compilation nutzt, werden nach den Konstruktoren geschrieben, also unabhängig von der Deklarationsreihenfolge. `@AttributeUsage(AttributeTargets::Class)` schreibt den Rohwert des Enum-Members. | Keine offenen Punkte. |
-| G10 | `obj` als Zieltyp | `let o: obj = "a"` → „Type mismatch: declared 'obj' but value is 'String'“. | 3 | Implizite Referenzkonvertierung nach `obj` in `ImplicitTypeCastTable`. |
+| G10 | `obj` als Zieltyp | **Umgesetzt:** `let o: obj = "a"` und jede andere Referenz passen nach `obj`; ein Werttyp wird geboxt. | 3 | Keine offenen Punkte. |
 
 ### 3.2 Wichtig, aber mit Umweg
 

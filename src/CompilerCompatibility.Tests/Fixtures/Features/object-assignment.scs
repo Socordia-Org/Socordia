@@ -1,0 +1,21 @@
+class Box {
+    let Value: i32;
+}
+
+func asObject(text: string) -> obj {
+    let o: obj = text;
+    return o;
+}
+
+func boxedNumber() -> obj {
+    let n: obj = 42;
+    return n;
+}
+
+func boxedBox(b: Box) -> obj {
+    let o: obj = b;
+    return o;
+}
+
+func main() {
+}

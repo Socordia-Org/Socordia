@@ -31,6 +31,12 @@ public static class ImplicitTypeCastTable
             return true;
         }
 
+        // Every reference fits `obj`, including a `string`, which is a primitive and not a `TypeDef`.
+        if (target == PrimType.Object && IsReference(from))
+        {
+            return true;
+        }
+
         // An array is a sequence of its element type: `i32[]` fits `IEnumerable<i32>`.
         if (from is ArrayType array && target is TypeSpec sequence && IsArraySequence(sequence.Definition))
         {
@@ -86,6 +92,15 @@ public static class ImplicitTypeCastTable
     // supported by the backend, so `u8`, `u16` and `u32` stop at the floats.
     public static bool CanEmitWidening(PrimType from, PrimType target) =>
         !IsUnsigned(from) || target.StackType == StackType.Float;
+
+    // A reference type: a class, an interface, a delegate or an array, and the primitive `string`. A value type is not one.
+    public static bool IsReference(TypeDesc type) => type switch
+    {
+        PrimType primitive => primitive.Kind == TypeKind.String,
+        TypeDefOrSpec declared => !declared.IsValueType,
+        ArrayType => true,
+        _ => false
+    };
 
     // A value type reaches `obj` only through a box, which `Utils.ConvertTo` emits.
     public static bool IsBoxing(TypeDesc from, TypeDesc target) =>

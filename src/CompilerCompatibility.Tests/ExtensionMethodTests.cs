@@ -354,6 +354,31 @@ public class ExtensionMethodTests
         Assert.Equal(false, Call(BitwiseNot.Value, "notBool", true));
     }
 
+    // Every reference fits `obj`, a `string` as well as a class, and the value keeps its runtime type. A number is boxed.
+    private static readonly Lazy<Assembly> ObjectAssignment = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "object-assignment.scs")],
+        "--root-namespace", "ObjectAssignOut")));
+
+    [Fact]
+    public void Object_AcceptsAString_AndKeepsItsText()
+    {
+        Assert.Equal("hi", Call(ObjectAssignment.Value, "asObject", "hi"));
+    }
+
+    [Fact]
+    public void Object_AcceptsANumber_AsABox()
+    {
+        Assert.Equal(42, Call(ObjectAssignment.Value, "boxedNumber"));
+    }
+
+    [Fact]
+    public void Object_AcceptsAClass_KeepingItsType()
+    {
+        var box = Activator.CreateInstance(ObjectAssignment.Value.GetTypes().Single(type => type.Name == "Box"))!;
+
+        Assert.Same(box, Call(ObjectAssignment.Value, "boxedBox", box));
+    }
+
     [Fact]
     public void Tuples_GetDeconstructFromTheBaseLibrary()
     {

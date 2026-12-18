@@ -1595,3 +1595,9 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - Belege: Fixture `exceptions.scs` und `try-throw.scs`, Tests in `ExtensionMethodTests` (gefangene Typen und Reihenfolge der Klauseln, eigene Klasse, Variable im Handler, `finally` mit und ohne `catch`, `return` im Rumpf und im Handler, nicht gefangene Ausnahme, `break`/`continue`, verschachtelte `try`, abgelehnte Werte). `CompilerCompatibility.Tests` hat weiter dieselben 40 Fehler wie vor der Änderung, `TestProject1` dieselben 2.
 - Proposal: [exceptions](../../Proposals/planned/exceptions.md).
 - Offen: `throw;` zum erneuten Werfen (wird nicht geparst), `return` innerhalb eines `finally`-Blocks (IR-Prüfung scheitert), `catch ... when`, ein `catch` ohne Typ.
+
+## `obj` als Zieltyp (aus Bootstrap-Plan G10)
+
+- [x] **Referenz nach `obj`:** `let o: obj = "a"` meldete „Type mismatch: declared 'obj' but value is 'String'“, weil `ImplicitTypeCastTable` nur Werttypen nach `obj` boxte. Jetzt passt jede Referenz nach `obj`, auch ein `string` (ein Primitiv, kein `TypeDef`), eine Klasse, ein Interface oder ein Array. Der Laufzeittyp bleibt erhalten. Die Umwandlung ist in `ConvertTo` nicht nötig, weil die IR eine Referenz ohne Instruktion als `obj` akzeptiert.
+  - Ein Werttyp geht weiter nur über eine Box; die Regel dafür ist unverändert.
+  - Belege: Fixture `object-assignment.scs`, Tests `Object_AcceptsAString_AndKeepsItsText`, `Object_AcceptsANumber_AsABox` und `Object_AcceptsAClass_KeepingItsType` in `ExtensionMethodTests`. `CompilerCompatibility.Tests` hat weiter dieselben 40 Fehler wie vor der Änderung, `TestProject1` dieselben 2.
