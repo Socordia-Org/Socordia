@@ -2,6 +2,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Mixins;
+using Socordia.CodeAnalysis.Mixins.Templates.Syntax;
 
 namespace Socordia.CodeAnalysis.Mixins.Templates;
 
@@ -39,9 +40,35 @@ public static class MixinTemplateModelBuilder
             if (member is EmptyNode)
                 continue;
 
-            yield return new MixinMemberTemplate(KindOf(member),
-                MixinFragmenter.Fragmentize(SourceOf(member, documentText), parameters, typeParameters: typeParameters));
+            var body = MixinFragmenter.Fragmentize(SourceOf(member, documentText), parameters,
+                typeParameters: typeParameters);
+
+            yield return new MixinMemberTemplate(KindOf(member), body,
+                GraphOf(member, body, parameters, typeParameters));
         }
+    }
+
+    // The member's syntax tree as a graph, or null when the expansion has to render it as text. The parser skips the
+    // body of a `$fields` block and the arguments of a `$code` placeholder, so a member that uses one of them leaves
+    // the text path in its fragments; a placeholder inside a string is plain text in the syntax tree.
+    private static TemplateSyntax? GraphOf(AstNode member, IReadOnlyList<TemplateFragment> body,
+        IReadOnlyCollection<string> parameters, IReadOnlyCollection<string> typeParameters)
+    {
+        if (body.Any(fragment => fragment is TemplateFieldLoop or TemplateRuleCode))
+            return null;
+
+        TemplateSyntax graph;
+
+        try
+        {
+            graph = SyntaxEncoder.Encode(member);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+
+        return TemplateGraph.IsUsable(graph, parameters, typeParameters) ? graph : null;
     }
 
     // A default is written in the mixin's own document, so its text stands where the parameter is declared.

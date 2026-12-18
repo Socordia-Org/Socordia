@@ -7,6 +7,7 @@ using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Parsing;
 
 using Socordia.CodeAnalysis.Mixins.Templates;
+using Socordia.CodeAnalysis.Mixins.Templates.Syntax;
 
 namespace Socordia.CodeAnalysis.Mixins;
 // Applies the mixins of an `includes` clause. The declaration of a mixin is parsed again for every type that uses it,
@@ -459,20 +460,111 @@ public sealed class MixinExpander(List<Message> messages)
             return null;
         }
 
-        var source = RenderDeclaration(template, targetName, arguments, fields, reference.Name);
+        // A member whose graph keeps every placeholder is built directly as syntax nodes. The others (a `$fields`
+        // block, a `$code` placeholder, a placeholder inside a string) take the text path as before.
+        var instantiated = InstantiateMembers(template, reference, targetName);
+        var textMembers = new List<MixinMemberTemplate>();
+
+        for (var index = 0; index < template.Members.Count; index++)
+        {
+            if (instantiated[index] is null)
+                textMembers.Add(template.Members[index]);
+        }
+
+        var source = RenderDeclaration(template, targetName, arguments, fields, reference.Name, textMembers);
         var unit = CompilationUnit.FromText("mixin.scs", source);
+        var declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
+
+        // A member that rendered to nothing or to several members: the text path has to take the whole declaration,
+        // so nothing is built from the graph for this mixin.
+        if (declaration is null || declaration.Members.Count() != textMembers.Count)
+        {
+            unit = CompilationUnit.FromText("mixin.scs",
+                RenderDeclaration(template, targetName, arguments, fields, reference.Name));
+            declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
+            instantiated = new AstNode?[template.Members.Count];
+        }
 
         if (unit.Messages.Count > 0)
             messages.AddRange(unit.Messages);
 
-        var declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
+        if (declaration is null)
+        {
+            messages.Add(Message.Error($"The declaration of mixin '{reference.Name}' could not be read."));
+            return null;
+        }
 
-        if (declaration is not null)
-            return declaration;
+        InsertMembers(declaration, instantiated);
 
-        messages.Add(Message.Error($"The declaration of mixin '{reference.Name}' could not be read."));
+        return declaration;
+    }
 
-        return null;
+    // The members the graph can build for this reference, aligned with the template's members; null where the member
+    // has no graph or has to take the text path.
+    private AstNode?[] InstantiateMembers(MixinTemplateModel template, MixinReference reference, string targetName)
+    {
+        var argumentGraphs = new Dictionary<string, TemplateSyntax>(StringComparer.Ordinal);
+
+        foreach (var (parameter, argument) in ArgumentNodes(template, reference))
+            argumentGraphs[parameter.Name] = SyntaxEncoder.Encode(argument);
+
+        var typeArgumentGraphs = new Dictionary<string, TemplateSyntax>(StringComparer.Ordinal);
+
+        for (var index = 0; index < reference.TypeArguments.Count && index < template.TypeParameters.Count; index++)
+            typeArgumentGraphs[template.TypeParameters[index]] = SyntaxEncoder.Encode(reference.TypeArguments[index]);
+
+        var instantiator = new MixinInstantiator(
+            new MixinInstantiationContext(targetName, template.TypeParameters, argumentGraphs, typeArgumentGraphs));
+        var instantiated = new AstNode?[template.Members.Count];
+
+        for (var index = 0; index < template.Members.Count; index++)
+        {
+            if (template.Members[index].Graph is { } graph && instantiator.TryInstantiate(graph, out var node))
+                instantiated[index] = node;
+        }
+
+        return instantiated;
+    }
+
+    // The members that were built from the graph replace the ones the text path produced, in the order the template
+    // declares them.
+    private static void InsertMembers(MixinDeclaration declaration, AstNode?[] instantiated)
+    {
+        if (instantiated.All(node => node is null))
+            return;
+
+        var parsed = declaration.Members.ToList();
+
+        foreach (var member in parsed)
+            declaration.Children.Remove(member);
+
+        var textIndex = 0;
+
+        foreach (var node in instantiated)
+            declaration.Children.Add(node ?? parsed[textIndex++]);
+    }
+
+    // The syntax of the argument for each parameter the reference passes: by name, by position when no argument is
+    // named. A parameter that takes its default has no node in the reference, so it takes the text path.
+    private static IEnumerable<(MixinParameterTemplate Parameter, AstNode Node)> ArgumentNodes(
+        MixinTemplateModel template, MixinReference reference)
+    {
+        var arguments = reference.Arguments.ToList();
+
+        for (var index = 0; index < template.Parameters.Count; index++)
+        {
+            var parameter = template.Parameters[index];
+            var named = arguments.FirstOrDefault(argument => argument.Name == parameter.Name);
+
+            if (named is not null)
+            {
+                yield return (parameter, named.Value);
+                continue;
+            }
+
+            if (arguments.All(argument => argument.Name is null) && index < arguments.Count)
+                yield return (parameter, arguments[index].Value);
+        }
     }
 
     // The text of the argument for a parameter: by name, by position when no argument is named, or the parameter's own
@@ -498,9 +590,11 @@ public sealed class MixinExpander(List<Message> messages)
         members.Any(member => member.Body.OfType<TemplateFieldLoop>().Any());
 
     // Writes the declaration the type asked for. The placeholders of the template are filled while it is written, so
-    // the code is never searched for them.
+    // the code is never searched for them. `members` names the members to render, so the members built from the graph
+    // stay out of the text; null renders every member.
     private string RenderDeclaration(MixinTemplateModel template, string targetName,
-        IReadOnlyDictionary<string, string> arguments, IReadOnlyList<MixinField>? fields, string mixinName)
+        IReadOnlyDictionary<string, string> arguments, IReadOnlyList<MixinField>? fields, string mixinName,
+        IReadOnlyList<MixinMemberTemplate>? members = null)
     {
         var text = new System.Text.StringBuilder();
 
@@ -542,7 +636,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         var context = new RenderContext(targetName, arguments, fields, template.Rules, mixinName, null, null);
 
-        foreach (var member in template.Members)
+        foreach (var member in members ?? template.Members)
             text.Append("    ").AppendLine(RenderBody(member.Body, context));
 
         text.Append('}');

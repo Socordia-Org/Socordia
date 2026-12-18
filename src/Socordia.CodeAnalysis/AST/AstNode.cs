@@ -18,16 +18,18 @@ public class AstNode : PropertyNode<AstNode>
 
     // Writes a property by its key, for code that builds a node from a description instead of a constructor, such as
     // the template graph of a mixin. A property keeps the type it was written with and is read back with that type, so
-    // the value is stored with its own type. A null has none and is stored as an object.
+    // the value is stored with the type the property declares, not the runtime type of the value: a literal stores its
+    // value as `object` and a null default as the node type.
     public void SetProperty(string key, object? value)
     {
-        if (value is null)
-        {
-            Properties.Set<object?>(key, null);
-            return;
-        }
+        var declared = GetType().GetProperty(key,
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)?.PropertyType;
 
-        SetMethod.MakeGenericMethod(value.GetType()).Invoke(Properties, [key, value]);
+        var type = declared is not null && (value is null || declared.IsInstanceOfType(value))
+            ? declared
+            : value?.GetType() ?? typeof(object);
+
+        SetMethod.MakeGenericMethod(type).Invoke(Properties, [key, value]);
     }
 
     private static readonly System.Reflection.MethodInfo SetMethod = typeof(MrKWatkins.Ast.Properties)
