@@ -22,6 +22,7 @@ public static class Formatter
 
         lines = ApplySingleLineBlocks(lines, formatting);
         lines = PlaceOpenBraces(lines, formatting);
+        lines = BreakWhereClauses(lines);
         lines = TidyEmptyLines(lines, formatting);
 
         var output = Layout(lines, formatting, startDepth);
@@ -161,6 +162,90 @@ public static class Formatter
         line.Length > 0 && line.EndsWith(';') && Opens(line) == 0 && Closes(line) == 0 && !HasQuoteOrComment(line);
 
     private static bool HasQuoteOrComment(string line) => line.Contains('"') || line.Contains('\'') || line.Contains("//");
+
+    // `where` clauses of a declaration always stand on their own lines; Layout indents them one level under the header.
+    private static List<string> BreakWhereClauses(List<string> lines)
+    {
+        var result = new List<string>(lines.Count);
+
+        foreach (var line in lines)
+        {
+            var positions = WherePositions(line);
+
+            if (positions.Count == 0)
+            {
+                result.Add(line);
+                continue;
+            }
+
+            var prefix = line[..positions[0]].TrimEnd();
+            var startsWithWhere = positions[0] == 0;
+            var afterHeader = result.Count > 0
+                              && (IsWhereClauseLine(result[^1])
+                                  || CategoryOf(result[^1].TrimEnd('{', ' ')) is BraceLines.Types or BraceLines.Functions);
+
+            if (!(prefix.Length > 0 && CategoryOf(prefix) is BraceLines.Types or BraceLines.Functions)
+                && !(startsWithWhere && afterHeader))
+            {
+                result.Add(line);
+                continue;
+            }
+
+            if (prefix.Length > 0)
+                result.Add(prefix);
+
+            for (var index = 0; index < positions.Count; index++)
+            {
+                var end = index + 1 < positions.Count ? positions[index + 1] : line.Length;
+                var clause = line[positions[index]..end].TrimEnd();
+                if (clause.Length > 0)
+                    result.Add(clause);
+            }
+        }
+
+        return result;
+    }
+
+    // The positions of a `where` token outside strings and comments, as a whole word.
+    private static List<int> WherePositions(string line)
+    {
+        var positions = new List<int>();
+        var index = 0;
+
+        while (index < line.Length)
+        {
+            var current = line[index];
+
+            if (current == '"' || current == '\'')
+            {
+                index = FindClosingQuote(line, index);
+                continue;
+            }
+
+            if (current == '/' && index + 1 < line.Length && line[index + 1] == '/')
+                break;
+
+            if (char.IsLetterOrDigit(current) || current == '_')
+            {
+                var end = index;
+                while (end < line.Length && (char.IsLetterOrDigit(line[end]) || line[end] == '_'))
+                    end++;
+
+                if (line[index..end] == "where")
+                    positions.Add(index);
+
+                index = end;
+                continue;
+            }
+
+            index++;
+        }
+
+        return positions;
+    }
+
+    private static bool IsWhereClauseLine(string line) =>
+        FirstWord(line) == "where" && line.Contains(':');
 
     // Moves the opening brace of each block onto the line the setting asks for. A header whose category is listed gets
     // its brace on a line of its own; a lone brace whose header is not listed is joined back onto that header. Other
@@ -312,7 +397,9 @@ public static class Formatter
             // Inside a match, a case label and the body under it can be indented one level deeper, if the setting asks for it.
             var inMatch = blocks.Count > 0 && blocks[^1];
             var indentLevel = depth;
-            if (inMatch && IsCaseLabel(line))
+            if (IsWhereClauseLine(line))
+                indentLevel = depth + 1;
+            else if (inMatch && IsCaseLabel(line))
                 indentLevel = formatting.IndentCaseLabels ? depth : Math.Max(depth - 1, 0);
             else if (inMatch && formatting.IndentCaseLabels && caseOpen)
                 indentLevel = depth + 1;
@@ -580,8 +667,8 @@ public static class Formatter
         if (tokens.Count < 2 || tokens[^1].Text != "{" || tokens[^1].IsComment)
             return tokens;
 
-        var header = string.Concat(tokens.Take(tokens.Count - 1).Select(token => token.Lead + token.Text));
-        if (CategoryOf(header.TrimEnd()) is BraceLines.Types or BraceLines.Functions)
+        var header = string.Concat(tokens.Take(tokens.Count - 1).Select(token => token.Lead + token.Text)).TrimEnd();
+        if (CategoryOf(header) is BraceLines.Types or BraceLines.Functions || IsWhereClauseLine(header))
             tokens[^1].Lead = " ";
 
         return tokens;
