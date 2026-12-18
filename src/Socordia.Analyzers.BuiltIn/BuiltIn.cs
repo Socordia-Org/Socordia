@@ -34,5 +34,6 @@ public static class BuiltIn
         new LoopClosureCaptureAnalyzer(),
         new AwaitOutsideAsyncAnalyzer(),
         new DuplicateMemberAnalyzer(),
+        new UnknownOperatorNameAnalyzer(),
     ];
 }

@@ -1,4 +1,4 @@
-namespace SocordiaC.Compilation;
+namespace Socordia.CodeAnalysis.Operators;
 
 // An operator is declared with a readable name (`operator func add(...)`), while the runtime looks for the
 // CIL name (`op_Addition`). This table bridges both and matches learn/extended/operator-overloading.md.
@@ -53,4 +53,7 @@ public static class OperatorNames
     public static bool TryGetCilName(string name, out string cilName) => CilNames.TryGetValue(name, out cilName!);
 
     public static bool IsOperatorName(string name) => CilNames.ContainsKey(name);
+
+    // Every name an operator function can have, in the order of the table.
+    public static IEnumerable<string> AllNames => CilNames.Keys;
 }

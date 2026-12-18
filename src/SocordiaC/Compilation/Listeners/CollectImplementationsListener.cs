@@ -9,6 +9,7 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Operators;
 using Socordia.Compilation;
 using System.Collections.Immutable;
 using MethodBody = Cilica.IR.MethodBody;
