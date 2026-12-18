@@ -815,13 +815,12 @@ bleiben ein eigener Schritt.
 
 ## Phase 13 – Mixins (offene Erweiterungen)
 
-Sprachstufe: 2 für `requires` und die generierten Mitglieder aus Bibliotheken. Die offenen `where`-Constraints bei generischen Mixins sind experimentell.
+Sprachstufe: 2 für `requires` und die generierten Mitglieder aus Bibliotheken. `where`-Constraints bei generischen Mixins sind umgesetzt.
 
 Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
 
 - Definition für generierte Mitglieder aus referenzierten Bibliotheken anbieten. Der Mixin-Quelltext steckt in den
   Assembly-Metadaten und hat keinen Dateipfad; dafür etwa ein schreibgeschütztes virtuelles Dokument anbieten.
-- Ob generische Mixins auch `where`-Constraints auf ihren Typparametern erhalten sollen.
 
 ## Phase 21 – Multi-Targeting (geplant)
 

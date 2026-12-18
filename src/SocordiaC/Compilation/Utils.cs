@@ -777,7 +777,25 @@ public static partial class Utils
     private static readonly List<(TypeDef Definition, ImmutableArray<TypeDesc> Arguments, AstNode ReportNode)>
         PendingGenericConstraintChecks = [];
 
-    public static void ClearGenericConstraintChecks() => PendingGenericConstraintChecks.Clear();
+    private static readonly List<(ClassDeclaration Target, MixinReference Reference, MixinDeclaration Mixin)>
+        PendingMixinConstraintChecks = [];
+
+    public static void ClearGenericConstraintChecks()
+    {
+        PendingGenericConstraintChecks.Clear();
+        PendingMixinConstraintChecks.Clear();
+    }
+
+    // Schedules the `where` clauses of a generic mixin against the type arguments of an `includes` clause. The check
+    // runs right after the types and constructors exist, so `new()` sees the constructor a class actually has.
+    public static void ScheduleMixinConstraintCheck(ClassDeclaration target, MixinReference reference,
+        MixinDeclaration mixin)
+    {
+        if (mixin.TypeParameters.Count > 0 && mixin.GenericConstraints.Count > 0)
+        {
+            PendingMixinConstraintChecks.Add((target, reference, mixin));
+        }
+    }
 
     public static void ValidatePendingGenericConstraints()
     {
@@ -788,6 +806,65 @@ public static partial class Utils
         {
             TypeArgumentsSatisfyConstraints(definition, arguments, reportNode);
         }
+    }
+
+    // Checks the type arguments of every applied generic mixin. Runs before `ImplementInterfacesStage` clears the type
+    // mappings, which is why it has a stage of its own directly after `CollectTypesStage`.
+    public static void ValidatePendingMixinConstraints()
+    {
+        var mixinChecks = PendingMixinConstraintChecks.ToList();
+        PendingMixinConstraintChecks.Clear();
+
+        foreach (var (target, reference, mixin) in mixinChecks)
+        {
+            ValidateMixinConstraints(target, reference, mixin);
+        }
+    }
+
+    private static void ValidateMixinConstraints(ClassDeclaration target, MixinReference reference, MixinDeclaration mixin)
+    {
+        if (!Mappings.Types.TryGetValue(target, out var targetType))
+        {
+            return;
+        }
+
+        var arguments = new List<TypeDesc>(mixin.TypeParameters.Count);
+
+        for (var index = 0; index < mixin.TypeParameters.Count; index++)
+        {
+            TypeName? argument = index < reference.TypeArguments.Count
+                ? reference.TypeArguments[index]
+                : index < mixin.TypeParameterDefaults.Count ? mixin.TypeParameterDefaults[index] : null;
+
+            if (argument is null)
+            {
+                return;
+            }
+
+            // A default that names an earlier type parameter of the mixin takes that parameter's argument.
+            if (index >= reference.TypeArguments.Count && argument is SimpleTypeName simple
+                && mixin.TypeParameters.IndexOf(simple.Name) is var earlier && earlier >= 0 && earlier < index)
+            {
+                arguments.Add(arguments[earlier]);
+                continue;
+            }
+
+            var resolved = TryGetTypeFromNode(argument, targetType, reference);
+            if (resolved is null)
+            {
+                return;
+            }
+
+            arguments.Add(resolved);
+        }
+
+        // The clauses are checked as if the mixin's type parameters were method type parameters: they are in scope
+        // while the constraint types are resolved, and their attributes carry class, struct, unmanaged and new().
+        var parameters = CreateGenericParameters(mixin.TypeParameters, mixin.GenericConstraints, isMethodParam: true);
+        ApplyGenericConstraints(target, parameters, mixin.GenericConstraints, targetType, mixin.Name, parameters);
+
+        TypeArgumentsSatisfyConstraints(parameters, arguments, targetType.Module, mixin.Name, target,
+            parameter => parameter.Index >= 0 && parameter.Index < arguments.Count ? arguments[parameter.Index] : null);
     }
 
     private static void ScheduleGenericConstraintCheck(TypeDef definition, ImmutableArray<TypeDesc> arguments,

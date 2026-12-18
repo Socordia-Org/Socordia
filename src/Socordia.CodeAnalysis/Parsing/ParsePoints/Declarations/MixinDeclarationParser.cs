@@ -39,6 +39,8 @@ public sealed class MixinDeclarationParser : IParsePoint
         while (iterator.ConsumeIfMatch(TokenType.Includes))
             includes.AddRange(MixinReferenceParser.ParseList(parser));
 
+        var genericConstraints = ClassDeclarationParser.ParseGenericConstraints(parser);
+
         var implementations = new List<TypeName>();
         var members = new List<AstNode>();
 
@@ -49,7 +51,7 @@ public sealed class MixinDeclarationParser : IParsePoint
             new SimpleTypeName("none"), parameters, []);
 
         var mixin = new MixinDeclaration(signature, targetKinds, requirements, implementations, members,
-            typeParameters, typeParameterDefaults, includes);
+            typeParameters, typeParameterDefaults, includes, genericConstraints);
         mixin.Annotations.AddRange(annotations);
 
         return mixin;

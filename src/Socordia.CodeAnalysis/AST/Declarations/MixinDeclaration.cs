@@ -9,7 +9,8 @@ public class MixinDeclaration : Declaration
 {
     public MixinDeclaration(Signature signature, List<string> targetKinds, List<TypeName> requirements,
         List<TypeName> implementations, List<AstNode> members, List<string>? typeParameters = null,
-        List<TypeName?>? typeParameterDefaults = null, List<MixinReference>? includes = null)
+        List<TypeName?>? typeParameterDefaults = null, List<MixinReference>? includes = null,
+        List<GenericConstraintClause>? genericConstraints = null)
     {
         Children.Add(signature);
         Children.Add(members);
@@ -19,7 +20,12 @@ public class MixinDeclaration : Declaration
         Properties.Set(nameof(TypeParameters), typeParameters ?? []);
         Properties.Set(nameof(TypeParameterDefaults), typeParameterDefaults ?? []);
         Properties.Set(nameof(Includes), includes ?? []);
+        Properties.Set(nameof(GenericConstraints), genericConstraints ?? []);
     }
+
+    // The `where` clauses of a generic mixin, one per written clause.
+    public List<GenericConstraintClause> GenericConstraints =>
+        Properties.GetOrThrow<List<GenericConstraintClause>>(nameof(GenericConstraints));
 
     // The mixins this mixin brings along when a type includes it, such as `Equality` and `Hashing` for a record.
     public List<MixinReference> Includes =>

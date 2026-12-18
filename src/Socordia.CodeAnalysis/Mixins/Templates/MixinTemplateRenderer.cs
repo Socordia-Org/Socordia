@@ -25,6 +25,9 @@ public static class MixinTemplateRenderer
         foreach (var requirement in template.Requirements)
             text.Append(" requires ").Append(requirement).Append(';');
 
+        foreach (var constraint in template.GenericConstraints ?? [])
+            text.Append(" where ").Append(constraint);
+
         text.AppendLine().AppendLine("{");
 
         foreach (var annotation in template.Annotations)

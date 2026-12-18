@@ -229,6 +229,7 @@ public class Driver
                 // any body is compiled.
                 cfg.Add<CollectUnitGroupsStage>();
                 cfg.Add<CollectTypesStage>();
+                cfg.Add<ValidateMixinConstraintsStage>();
                 cfg.Add<EmitTagEvaluateStage>();
                 cfg.Add<EmitPrefixedUnitConversionsStage>();
 

@@ -1,6 +1,6 @@
 // Applies the mixins of the graph library from their templates only.
 
-public class Counter includes Resettable, Scaled<i64>(3), Labelled, Printed
+public class Counter includes Resettable, Scaled<i64>(3), Labelled, Printed, Constrained<string>
 {
     let A: i32;
     let B: i32;

@@ -30,8 +30,13 @@ public static class MixinTemplateModelBuilder
                 .Select(rule => new MixinRuleTemplate(rule.Side, rule.Types,
                     MixinFragmenter.Fragmentize(rule.Code, names, inRule: true, typeParameters),
                     RuleGraphOf(rule.Code, names, typeParameters)))],
-            [.. mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString())]);
+            [.. mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString())],
+            [.. mixin.GenericConstraints.Select(ConstraintText)]);
     }
+
+    // `where T : class, IMarker`: one clause as written after the keyword.
+    private static string ConstraintText(GenericConstraintClause clause) =>
+        clause.Parameter + " : " + string.Join(", ", clause.Constraints.Select(constraint => constraint.ToString()));
 
     private static IEnumerable<MixinMemberTemplate> MembersOf(MixinDeclaration mixin, string documentText,
         IReadOnlyCollection<string> parameters, IReadOnlyCollection<string> typeParameters)

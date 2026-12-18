@@ -44,6 +44,10 @@ public sealed class MixinTemplate(
     // The code a `$code` placeholder needs, by side and declared type.
     public MixinRule[] Rules { get; } = rules;
 
+    // The `where` clauses of the type parameters, as `T : class, IMarker` each. A template written before constraints
+    // existed has none.
+    public string[] GenericConstraints { get; init; } = [];
+
     // The declaration this template describes, with the placeholders as they were written. A tool shows it as the
     // definition of the mixin, because the declaration itself is no longer part of the assembly.
     public string ToSource()
@@ -64,6 +68,9 @@ public sealed class MixinTemplate(
 
         foreach (var requirement in Requirements)
             text.Append(" requires ").Append(requirement).Append(';');
+
+        foreach (var constraint in GenericConstraints)
+            text.Append(" where ").Append(constraint);
 
         text.AppendLine().AppendLine("{");
 

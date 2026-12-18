@@ -969,9 +969,20 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   `$parameter`), `MixinTemplateModel`/Renderer/Writer/Reader und das Laufzeit-`MixinTemplate` transportieren die
   Typparameter auch in referenzierten Bibliotheken. `MixinExpander.ApplySource` bindet die Typargumente und
   substituiert sie in Requirements/Implementations; `RenderDeclaration` schreibt die ersetzten Texte.
-- **Tests:** `GenericMixinTests` (3 Tests, Fixture `Features/generic-mixins.scs`).
-- **Grenzen:** `where`-Constraints auf Mixin-Typparametern sind noch nicht umgesetzt (Roadmap); `$properties` für
-  `Serialize(ignore_fields: bool)` bleibt offen.
+- **`where`-Constraints:** `mixin Tagged<T> for class where T : IMarker` deklariert Constraints wie eine generische
+  Klasse (`class`, `struct`, `unmanaged`, `notnull`, `default`, `new()`, Basisklasse, Interface, anderer Typparameter,
+  mehrere Klauseln). `MixinDeclaration` trägt `GenericConstraints`, gelesen nach `includes`; `MixinTemplateModel`,
+  Renderer, Writer, Reader und das Laufzeit-`MixinTemplate` transportieren sie als Text, sodass eine Bibliothek ihre
+  `where`-Klauseln mitbringt. `MixinExpander` prüft die Klauseln syntaktisch (Widersprüche, unbekannter Parameter,
+  `new()`-Reihenfolge, auch ohne Include) und sammelt jede direkte Anwendung (`MixinApplication`).
+  `ValidateMixinConstraintsStage` läuft direkt nach `CollectTypesStage` (vor `ImplementInterfacesStage`, solange
+  `Mappings.Types` gefüllt ist), löst Typargumente und Constraint-Typen über die vorhandenen
+  Generic-Constraint-Utilities auf (inklusive voneinander abhängiger Typparameter wie `where T : U`) und meldet
+  Verstöße mit denselben Meldungen wie bei Klassen. Die Typargumente werden auch an die Constraints substituiert.
+- **Tests:** `GenericMixinTests` (3 Tests, Fixture `Features/generic-mixins.scs`), `GenericMixinConstraintTests`
+  (8 Tests, Fixture `Features/generic-mixin-constraints.scs`) sowie `MixinGraphLibraryTests` (Constraints und
+  Anwendung über die Bibliotheksgrenze).
+- **Grenzen:** `$properties` für `Serialize(ignore_fields: bool)` bleibt offen.
 
 ## Klassen-Vererbung, Mitglieder im Rumpf und Doku-Syntax
 

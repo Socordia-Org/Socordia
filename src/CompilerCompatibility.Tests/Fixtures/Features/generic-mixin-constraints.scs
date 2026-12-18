@@ -1,0 +1,176 @@
+public interface IMarker
+{
+    func Mark() -> i32;
+}
+
+public class Tagged : IMarker
+{
+}
+
+implement Tagged
+{
+    func Mark() -> i32
+    {
+        return 5;
+    }
+}
+
+class Empty
+{
+}
+
+struct UnmanagedPair
+{
+    let X: i32;
+    let Y: f64;
+}
+
+mixin TaggedUser<T> for class where T : IMarker
+{
+    implement SELF
+    {
+        func MarkOf(value: T) -> i32
+        {
+            return value.Mark();
+        }
+    }
+}
+
+mixin ReferenceUser<T> for class where T : class
+{
+    implement SELF
+    {
+        func Echo(value: T) -> T
+        {
+            return value;
+        }
+    }
+}
+
+mixin ValueUser<T> for class where T : struct
+{
+    implement SELF
+    {
+        func EchoValue(value: T) -> T
+        {
+            return value;
+        }
+    }
+}
+
+mixin NewUser<T> for class where T : new()
+{
+    implement SELF
+    {
+        func Make(value: T) -> T
+        {
+            return value;
+        }
+    }
+}
+
+mixin PairUser<T, U> for class where T : U
+{
+    implement SELF
+    {
+        func First(value: T) -> T
+        {
+            return value;
+        }
+    }
+}
+
+mixin UnmanagedUser<T> for class where T : unmanaged
+{
+    implement SELF
+    {
+        func Pass(value: T) -> T
+        {
+            return value;
+        }
+    }
+}
+
+mixin SelfComparableUser<T> for class where T : System.IComparable<T>
+{
+    implement SELF
+    {
+        func Pass(value: T) -> T
+        {
+            return value;
+        }
+    }
+}
+
+class TaggedHolder includes TaggedUser<Tagged>
+{
+}
+
+class ReferenceHolder includes ReferenceUser<string>
+{
+}
+
+class ValueHolder includes ValueUser<i32>
+{
+}
+
+class NewHolder includes NewUser<Empty>
+{
+}
+
+class PairHolder includes PairUser<Tagged, IMarker>
+{
+}
+
+class UnmanagedHolder includes UnmanagedUser<UnmanagedPair>
+{
+}
+
+class ComparableHolder includes SelfComparableUser<i32>
+{
+}
+
+func taggedMix() -> i32
+{
+    let holder = TaggedHolder::new();
+    return holder.MarkOf(Tagged::new());
+}
+
+func referenceMix() -> string
+{
+    let holder = ReferenceHolder::new();
+    return holder.Echo("text");
+}
+
+func valueMix() -> i32
+{
+    let holder = ValueHolder::new();
+    return holder.EchoValue(7);
+}
+
+func newMix() -> Empty
+{
+    let holder = NewHolder::new();
+    return holder.Make(Empty::new());
+}
+
+func pairMix() -> i32
+{
+    let holder = PairHolder::new();
+    return holder.First(Tagged::new()).Mark();
+}
+
+func unmanagedMix() -> i32
+{
+    let holder = UnmanagedHolder::new();
+    let pair = UnmanagedPair::new(1, 2.5);
+    return holder.Pass(pair).X;
+}
+
+func comparableMix() -> i32
+{
+    let holder = ComparableHolder::new();
+    return holder.Pass(8);
+}
+
+func main() { }

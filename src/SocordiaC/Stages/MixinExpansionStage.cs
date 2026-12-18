@@ -26,6 +26,11 @@ public sealed class MixinExpansionStage : IHandler<Driver, Driver>
         foreach (var tree in context.Trees)
             expander.Expand(tree);
 
+        // The `where` clauses of a generic mixin are checked after the types exist, because they need the resolved
+        // type arguments and the members of the types.
+        foreach (var application in expander.Applications)
+            Utils.ScheduleMixinConstraintCheck(application.Target, application.Reference, application.Mixin);
+
         return await next.Invoke(context);
     }
 }

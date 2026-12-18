@@ -39,6 +39,16 @@ public class MixinGraphLibraryTests
         Assert.Contains(member.Body, fragment => fragment is FieldLoop);
     }
 
+    // The `where` clauses of a generic mixin travel in the template and are read back by the consumer.
+    [Fact]
+    public void Template_CarriesTheGenericConstraints()
+    {
+        var template = TemplateOf("Constrained");
+
+        Assert.Equal("T : class", Assert.Single(template.GenericConstraints));
+        Assert.Contains("where T : class", template.ToSource(), StringComparison.Ordinal);
+    }
+
     // The graph of a `$rule` travels too: the member graph of a `$code` placeholder needs it to be built without text.
     [Fact]
     public void Template_CarriesTheGraphOfARule()
@@ -97,5 +107,6 @@ public class MixinGraphLibraryTests
         Assert.Equal(21, counter.GetMethod("Scale")!.Invoke(instance, [7]));
         Assert.Equal(0L, counter.GetMethod("Make")!.Invoke(instance, null));
         Assert.Equal("Counter", counter.GetMethod("Label")!.Invoke(instance, null));
+        Assert.Equal("ok", counter.GetMethod("Identity")!.Invoke(instance, ["ok"]));
     }
 }

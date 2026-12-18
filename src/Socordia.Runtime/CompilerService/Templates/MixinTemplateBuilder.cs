@@ -9,6 +9,7 @@ public sealed class MixinTemplateBuilder
 {
     private readonly List<string> _typeParameters = [];
     private readonly Dictionary<string, string> _typeParameterDefaults = new(StringComparer.Ordinal);
+    private readonly List<string> _genericConstraints = [];
     private readonly List<MixinParameter> _parameters = [];
     private readonly List<string> _requirements = [];
     private readonly List<string> _implementations = [];
@@ -40,6 +41,9 @@ public sealed class MixinTemplateBuilder
     // list of type parameters.
     public void TypeParameterDefault(string parameter, string type) =>
         _typeParameterDefaults[parameter] = type;
+
+    // A `where` clause of the type parameters, written as `T : class, IMarker`.
+    public void TypeParameterConstraint(string clause) => _genericConstraints.Add(clause);
 
     public void Parameter(string name, string type, string defaultValue) =>
         _parameters.Add(new MixinParameter(name, type,
@@ -161,7 +165,8 @@ public sealed class MixinTemplateBuilder
             [.. _implementations], [.. _annotations], [.. _members], [.. _rules])
         {
             TypeParameterDefaults = [.. _typeParameters.Select(name =>
-                _typeParameterDefaults.TryGetValue(name, out var type) ? type : null)]
+                _typeParameterDefaults.TryGetValue(name, out var type) ? type : null)],
+            GenericConstraints = [.. _genericConstraints]
         };
     }
 

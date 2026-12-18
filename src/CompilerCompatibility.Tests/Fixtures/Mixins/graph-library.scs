@@ -53,3 +53,14 @@ mixin Labelled for class, struct
         }
     }
 }
+
+mixin Constrained<T> for class where T : class
+{
+    implement SELF
+    {
+        func Identity(value: T) -> T
+        {
+            return value;
+        }
+    }
+}

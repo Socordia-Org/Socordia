@@ -147,6 +147,9 @@ public static class MixinTemplateWriter
                 Call("TypeParameterDefault", ConstString.Create(model.TypeParameters[index]), ConstString.Create(text));
         }
 
+        foreach (var constraint in model.GenericConstraints ?? [])
+            Call("TypeParameterConstraint", ConstString.Create(constraint));
+
         foreach (var parameter in model.Parameters)
         {
             Call("Parameter", ConstString.Create(parameter.Name), ConstString.Create(parameter.Type),

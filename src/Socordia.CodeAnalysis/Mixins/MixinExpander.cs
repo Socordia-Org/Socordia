@@ -10,11 +10,21 @@ using Socordia.CodeAnalysis.Mixins.Templates;
 using Socordia.CodeAnalysis.Mixins.Templates.Syntax;
 
 namespace Socordia.CodeAnalysis.Mixins;
+
+// A mixin applied to a type, kept for the compiler: the `where` clauses of a generic mixin are checked after the types
+// of the compilation exist, because they need the resolved type arguments.
+public sealed record MixinApplication(ClassDeclaration Target, MixinReference Reference, MixinDeclaration Mixin);
+
 // Applies the mixins of an `includes` clause. The declaration of a mixin is parsed again for every type that uses it,
 // with `SELF` replaced by that type and the arguments pasted in, so every generated member has its own parent.
 public sealed class MixinExpander(List<Message> messages)
 {
     private readonly Dictionary<string, MixinSource> _mixins = new(StringComparer.Ordinal);
+
+    // The reference of an `includes` clause that is applied to a type, for the constraint check of a generic mixin.
+    private readonly List<MixinApplication> _applications = [];
+
+    public IReadOnlyList<MixinApplication> Applications => _applications;
 
     // The type declarations of the compilation, so `implement Point includes Equality` can check which kind of type
     // Point is and can reach it for the interfaces and annotations of a mixin.
@@ -35,6 +45,7 @@ public sealed class MixinExpander(List<Message> messages)
 
             _mixins[mixin.Name] = new MixinSource(mixin,
                 MixinTemplateModelBuilder.FromDeclaration(mixin, documentText));
+            CheckConstraintDeclarations(mixin);
         }
     }
 
@@ -58,6 +69,61 @@ public sealed class MixinExpander(List<Message> messages)
         }
 
         _mixins[template.Name] = new MixinSource(declaration, template);
+        CheckConstraintDeclarations(declaration);
+    }
+
+    // The constraints a mixin declares are checked without the compiler types first, so a contradiction is reported
+    // even when no type includes the mixin. The constraint types themselves are resolved when the mixin is applied.
+    private void CheckConstraintDeclarations(MixinDeclaration mixin)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var clause in mixin.GenericConstraints)
+        {
+            if (!seen.Add(clause.Parameter))
+            {
+                messages.Add(Message.Error(
+                    $"Type parameter '{clause.Parameter}' has more than one constraint clause"));
+                continue;
+            }
+
+            if (!mixin.TypeParameters.Contains(clause.Parameter))
+            {
+                messages.Add(Message.Error(
+                    $"Type parameter '{clause.Parameter}' is not declared by '{mixin.Name}'"));
+                continue;
+            }
+
+            var hasStruct = clause.Constraints.Any(constraint => constraint.Kind == GenericConstraintKind.Struct);
+            var hasUnmanaged = clause.Constraints.Any(constraint => constraint.Kind == GenericConstraintKind.Unmanaged);
+            var hasClass = clause.Constraints.Any(constraint => constraint.Kind == GenericConstraintKind.Class);
+            var newIndex = clause.Constraints.FindIndex(constraint => constraint.Kind == GenericConstraintKind.New);
+            var valueTypeLike = hasStruct || hasUnmanaged;
+
+            if (valueTypeLike && hasClass)
+            {
+                messages.Add(Message.Error(
+                    $"Type parameter '{clause.Parameter}' cannot have both 'class' and 'struct' constraints"));
+            }
+
+            if (hasStruct && hasUnmanaged)
+            {
+                messages.Add(Message.Error(
+                    $"Type parameter '{clause.Parameter}' cannot have both 'struct' and 'unmanaged' constraints"));
+            }
+
+            if (valueTypeLike && newIndex >= 0)
+            {
+                messages.Add(Message.Error(
+                    $"Type parameter '{clause.Parameter}' cannot combine 'struct' and 'new()' constraints"));
+            }
+
+            if (newIndex >= 0 && newIndex != clause.Constraints.Count - 1)
+            {
+                messages.Add(Message.Error(
+                    $"The 'new()' constraint of '{clause.Parameter}' must be the last constraint"));
+            }
+        }
     }
     
     // Applies every `includes` clause of the unit, so the generated members are part of the tree afterwards. A mixin
@@ -101,6 +167,9 @@ public sealed class MixinExpander(List<Message> messages)
 
             var original = mixins.Original;
             applied.Add(original);
+
+            if (type.Includes.Contains(reference))
+                _applications.Add(new MixinApplication(type, reference, original));
 
             type.Annotations.AddRange(original.Annotations);
             type.Implementations.AddRange(mixins.Generated.Implementations);
@@ -171,6 +240,9 @@ public sealed class MixinExpander(List<Message> messages)
 
             var original = mixins.Original;
             applied.Add(original);
+
+            if (type is not null && implementation.Includes.Contains(reference))
+                _applications.Add(new MixinApplication(type, reference, original));
 
             if (mixins.Generated.Implementations.Count > 0 || original.Annotations.Count > 0)
             {
