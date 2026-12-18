@@ -1,5 +1,6 @@
 using System.Reflection;
 using Socordia.CodeAnalysis.Mixins.Templates;
+using Socordia.CodeAnalysis.Mixins.Templates.Syntax;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.Core.CompilerService;
 using Socordia.Core.CompilerService.Templates;
@@ -91,9 +92,46 @@ public static class MixinTemplateReader
             template.Implementations,
             template.Annotations,
             [.. template.Members.Select(member => new MixinMemberTemplate(member.Kind.ToString(),
-                Fragments(member.Body)))],
+                Fragments(member.Body), GraphOf(member)))],
             [.. template.Rules.Select(rule => new MixinRuleTemplate(rule.Side, rule.Types, Fragments(rule.Code)))],
             [.. template.TypeParameterDefaults]);
+
+    // The graph of a member, or null for a template without one and for a graph this compiler cannot build: an
+    // assembly of another compiler version can name a node kind that does not exist here, and the member is then
+    // rendered from its fragments.
+    private static TemplateSyntax? GraphOf(MixinMember member)
+    {
+        if (member.Graph is null)
+            return null;
+
+        try
+        {
+            var syntax = SyntaxOf(member.Graph);
+
+            return SyntaxDecoder.CanDecode(syntax) ? syntax : null;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                              or FormatException or InvalidCastException)
+        {
+            return null;
+        }
+    }
+
+    private static TemplateSyntax SyntaxOf(GraphNode node) =>
+        new(node.Kind,
+            [.. node.Properties.Select(property =>
+                new KeyValuePair<string, SyntaxValue>(property.Key, ValueOf(property.Value)))],
+            [.. node.Children.Select(SyntaxOf)]);
+
+    private static SyntaxValue ValueOf(GraphValue value) => value switch
+    {
+        GraphPrimitive primitive => new PrimitiveValue(GraphPrimitives.FromText(primitive.Type ?? string.Empty,
+            primitive.Text ?? string.Empty)),
+        GraphEnum enumValue => new EnumValue(enumValue.EnumType, enumValue.Member),
+        GraphNode node => new NodeValue(SyntaxOf(node)),
+        GraphList list => new ListValue(list.ElementType, [.. list.Items.Select(ValueOf)]),
+        _ => throw new NotSupportedException($"The graph value '{value.GetType().Name}' is not known.")
+    };
 
     private static IReadOnlyList<TemplateFragment> Fragments(IEnumerable<Fragment> fragments) =>
         [.. fragments.Select(FragmentOf)];

@@ -25,6 +25,10 @@ public sealed class MixinTemplateBuilder
     private List<Fragment>? _member;
     private MixinMemberKind _memberKind;
 
+    // The nodes and lists of the graph that are still being filled, innermost last, and the finished root.
+    private readonly Stack<GraphFrame> _graphFrames = new();
+    private GraphNode? _graph;
+
     public void Name(string name) => _name = name;
 
     // The value of `MixinKinds`: an `int`, so the compiler writes it as a plain number.
@@ -94,6 +98,50 @@ public sealed class MixinTemplateBuilder
             Body().Add(new FieldLoop(scope.Side, [.. scope.Body]));
     }
 
+    // The graph of the member declared last. `BeginNode` opens a node, `BeginList` a list, and `EndGraph` closes the one
+    // opened last. With an empty key a node is a child of the open node, or an item of the open list; with a key it is
+    // the value of that property. The first node opened outside any other is the root.
+    public void BeginNode(string key, string kind) => _graphFrames.Push(new GraphFrame(key, kind, false));
+
+    public void BeginList(string key, string elementType) => _graphFrames.Push(new GraphFrame(key, elementType, true));
+
+    // A plain value as a property, or as an item of the open list. An empty type is a null value.
+    public void PrimitiveValue(string key, string type, string text) =>
+        Attach(key, new GraphPrimitive(type.Length > 0 ? type : null, type.Length > 0 ? text : null));
+
+    public void EnumValue(string key, string enumType, string member) =>
+        Attach(key, new GraphEnum(enumType, member));
+
+    public void EndGraph()
+    {
+        if (_graphFrames.Count == 0)
+            throw new InvalidOperationException("The template has no open graph node or list to close.");
+
+        var frame = _graphFrames.Pop();
+
+        Attach(frame.Key, frame.IsList
+            ? new GraphList(frame.Kind, [.. frame.Items])
+            : new GraphNode(frame.Kind, [.. frame.Properties], [.. frame.Children]));
+    }
+
+    private void Attach(string key, GraphValue value)
+    {
+        if (_graphFrames.Count == 0)
+        {
+            _graph = value as GraphNode ?? throw new InvalidOperationException("A graph starts with a node.");
+            return;
+        }
+
+        var parent = _graphFrames.Peek();
+
+        if (parent.IsList)
+            parent.Items.Add(value);
+        else if (key.Length > 0)
+            parent.Properties.Add(new GraphProperty(key, value));
+        else
+            parent.Children.Add(value as GraphNode ?? throw new InvalidOperationException("A child is a node."));
+    }
+
     public MixinTemplate Build()
     {
         FinishMember();
@@ -124,10 +172,25 @@ public sealed class MixinTemplateBuilder
         while (_scopes.Count > 0)
             End();
 
-        _members.Add(new MixinMember(_memberKind, [.. _member]));
+        while (_graphFrames.Count > 0)
+            EndGraph();
+
+        _members.Add(new MixinMember(_memberKind, [.. _member], _graph));
         _member = null;
+        _graph = null;
     }
 
     // An open `$fields` block or rule: `Side` is the separator of a loop, or the side of a rule.
     private sealed record Scope(bool IsRule, string Side, string[] Types, List<Fragment> Body);
+
+    // An open node or list of the graph. `Kind` is the kind of a node, or the element type of a list.
+    private sealed class GraphFrame(string key, string kind, bool isList)
+    {
+        public string Key { get; } = key;
+        public string Kind { get; } = kind;
+        public bool IsList { get; } = isList;
+        public List<GraphProperty> Properties { get; } = [];
+        public List<GraphNode> Children { get; } = [];
+        public List<GraphValue> Items { get; } = [];
+    }
 }

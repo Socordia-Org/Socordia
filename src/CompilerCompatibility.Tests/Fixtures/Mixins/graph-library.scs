@@ -1,0 +1,40 @@
+// A library whose mixins carry their syntax as a graph: a member with a `$fields` loop, a member with a parameter and
+// a type parameter, and a member that has to stay text because it writes a placeholder into a string.
+
+mixin Resettable for class, struct
+{
+    implement SELF
+    {
+        func Reset()
+        {
+            $fields { $field = 0; }
+        }
+    }
+}
+
+mixin Scaled<T>(factor: expr) for class, struct
+{
+    implement SELF
+    {
+        func Scale(value: i32) -> i32
+        {
+            return value * $factor;
+        }
+
+        func Make() -> T
+        {
+            return default(T);
+        }
+    }
+}
+
+mixin Labelled for class, struct
+{
+    implement SELF
+    {
+        func Label() -> string
+        {
+            return "SELF";
+        }
+    }
+}

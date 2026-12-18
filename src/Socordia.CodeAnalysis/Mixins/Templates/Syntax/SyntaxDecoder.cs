@@ -21,6 +21,26 @@ public static class SyntaxDecoder
         return node;
     }
 
+    // True when every kind, enum and list element of the graph is known to this compiler. A graph written by a compiler
+    // whose syntax tree differs is not decoded; the member is rendered from its text instead.
+    public static bool CanDecode(TemplateSyntax syntax) =>
+        TryResolveType(syntax.Kind) is { } type && typeof(AstNode).IsAssignableFrom(type)
+        && syntax.Properties.All(pair => CanDecode(pair.Value))
+        && syntax.Children.All(CanDecode);
+
+    private static bool CanDecode(SyntaxValue value) => value switch
+    {
+        PrimitiveValue => true,
+        EnumValue enumValue => TryResolveType(enumValue.EnumType) is { IsEnum: true } type
+                               && Enum.IsDefined(type, enumValue.Member),
+        NodeValue node => CanDecode(node.Node),
+        ListValue list => TryResolveType(list.ElementType) is not null && list.Items.All(CanDecode),
+        _ => false
+    };
+
+    private static Type? TryResolveType(string fullName) =>
+        typeof(AstNode).Assembly.GetType(fullName) ?? Type.GetType(fullName);
+
     private static object? DecodeValue(SyntaxValue value) => value switch
     {
         PrimitiveValue primitive => primitive.Value,

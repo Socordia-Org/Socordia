@@ -1,0 +1,84 @@
+using System.Reflection;
+using Socordia.Core.CompilerService.Templates;
+using SocordiaC.Compilation.Mixins;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+// The template a library carries holds the syntax of a member as a graph, beside its text, so a consumer builds the
+// member from the graph and needs neither the source of the mixin nor a second parse of its text.
+public class MixinGraphLibraryTests
+{
+    private static readonly Lazy<string> Library = new(() => CompilerRunner.CompileLibrary(
+        Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "graph-library.scs"), "GraphLib"));
+
+    private static MixinTemplate TemplateOf(string name)
+    {
+        var type = Assembly.LoadFrom(Library.Value).GetTypes().Single(candidate => candidate.Name == name);
+        var describe = type.GetMethod(MixinTemplateWriter.DescribeName, BindingFlags.Public | BindingFlags.Static)!;
+
+        return Assert.IsType<MixinTemplate>(describe.Invoke(null, null));
+    }
+
+    private static GraphNode Single(MixinTemplate template) => Assert.Single(template.Members).Graph!;
+
+    [Fact]
+    public void Template_CarriesTheGraphOfAMemberWithALoop()
+    {
+        var graph = Single(TemplateOf("Resettable"));
+
+        Assert.EndsWith("ImplementationDeclaration", graph.Kind);
+        Assert.Contains(graph.Children, child => child.Kind.EndsWith("FunctionDefinition", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Template_KeepsTheFragmentsBesideTheGraph()
+    {
+        var member = Assert.Single(TemplateOf("Resettable").Members);
+
+        Assert.Contains(member.Body, fragment => fragment is FieldLoop);
+    }
+
+    [Fact]
+    public void Template_CarriesNoGraphForAPlaceholderInAString()
+    {
+        Assert.Null(Assert.Single(TemplateOf("Labelled").Members).Graph);
+    }
+
+    [Fact]
+    public void Template_KeepsTheTypeOfAValue()
+    {
+        var graph = Single(TemplateOf("Resettable"));
+
+        var literal = Descendants(graph).First(node => node.Kind.EndsWith("LiteralNode", StringComparison.Ordinal));
+        var value = Assert.IsType<GraphPrimitive>(Assert.Single(literal.Properties, property => property.Key == "Value").Value);
+
+        // The literal `0` is an i32, which the consumer reads back as an i32 and not as a string.
+        Assert.Equal(typeof(int).FullName, value.Type);
+        Assert.Equal("0", value.Text);
+
+        static IEnumerable<GraphNode> Descendants(GraphNode node) =>
+            node.Children.SelectMany(child => new[] { child }.Concat(Descendants(child)));
+    }
+
+    // The consumer has the template only. The members come from the graph for the loop and the parameter, from the
+    // text for the string, and all of them work.
+    [Fact]
+    public void Consumer_BuildsTheMembersOfTheLibrary()
+    {
+        var consumer = CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "graph-consumer.scs"), Library.Value, "GraphLib",
+            "GraphConsumer");
+
+        var counter = Assembly.LoadFrom(consumer).GetTypes().Single(type => type.Name == "Counter");
+        var instance = Activator.CreateInstance(counter, 4, 5)!;
+
+        counter.GetMethod("Reset")!.Invoke(instance, null);
+
+        Assert.Equal(0, counter.GetProperty("A")?.GetValue(instance) ?? counter.GetField("A")?.GetValue(instance));
+        Assert.Equal(0, counter.GetProperty("B")?.GetValue(instance) ?? counter.GetField("B")?.GetValue(instance));
+        Assert.Equal(21, counter.GetMethod("Scale")!.Invoke(instance, [7]));
+        Assert.Equal(0L, counter.GetMethod("Make")!.Invoke(instance, null));
+        Assert.Equal("Counter", counter.GetMethod("Label")!.Invoke(instance, null));
+    }
+}

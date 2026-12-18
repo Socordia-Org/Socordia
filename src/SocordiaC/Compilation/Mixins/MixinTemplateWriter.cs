@@ -5,6 +5,7 @@ using Cilica.IR;
 using Cilica.IR.Utils;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.Mixins.Templates;
+using Socordia.CodeAnalysis.Mixins.Templates.Syntax;
 using Socordia.Core.CompilerService;
 using Socordia.Core.CompilerService.Templates;
 using MethodBody = Cilica.IR.MethodBody;
@@ -91,6 +92,47 @@ public static class MixinTemplateWriter
             }
         }
 
+        // The graph of a member, node by node. A node opens with its kind, then its properties and its children follow,
+        // and `EndGraph` closes it; a list and a node as a property carry the key of the property.
+        void Node(TemplateSyntax node, string key)
+        {
+            Call("BeginNode", ConstString.Create(key), ConstString.Create(node.Kind));
+
+            foreach (var pair in node.Properties)
+                GraphEntry(pair.Value, pair.Key);
+
+            foreach (var child in node.Children)
+                Node(child, string.Empty);
+
+            Call("EndGraph");
+        }
+
+        void GraphEntry(SyntaxValue value, string key)
+        {
+            switch (value)
+            {
+                case PrimitiveValue primitive:
+                    var (type, text) = GraphPrimitives.ToText(primitive.Value);
+                    Call("PrimitiveValue", ConstString.Create(key), ConstString.Create(type), ConstString.Create(text));
+                    break;
+                case EnumValue enumValue:
+                    Call("EnumValue", ConstString.Create(key), ConstString.Create(enumValue.EnumType),
+                        ConstString.Create(enumValue.Member));
+                    break;
+                case NodeValue node:
+                    Node(node.Node, key);
+                    break;
+                case ListValue list:
+                    Call("BeginList", ConstString.Create(key), ConstString.Create(list.ElementType));
+
+                    foreach (var item in list.Items)
+                        GraphEntry(item, string.Empty);
+
+                    Call("EndGraph");
+                    break;
+            }
+        }
+
         Text("Name", model.Name);
         Call("Kinds", ConstInt.CreateI((int)KindsOf(mixin)));
 
@@ -124,6 +166,9 @@ public static class MixinTemplateWriter
         {
             Call("Member", ConstInt.CreateI((int)KindOf(member.Kind)));
             Body(member.Body);
+
+            if (member.Graph is { } graph)
+                Node(graph, string.Empty);
         }
 
         // A rule is the code a `$code` placeholder needs; the block itself never becomes a member.
