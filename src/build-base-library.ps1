@@ -27,7 +27,7 @@ $sources = Get-ChildItem $library -Recurse -Filter *.scs |
 
 $assembly = Join-Path $out "Socordia.Base.dll"
 
-$arguments = @($compiler) + $sources + @("--root-namespace", "Socordia.Base", "--output-path", $assembly)
+$arguments = @($compiler) + $sources + @("--root-namespace", "Socordia.Base", "--output-type", "Library", "--output-path", $assembly)
 dotnet @arguments
 
 if ($LASTEXITCODE -ne 0) {
