@@ -1,0 +1,28 @@
+// `await for x in s { body }` consumes an asynchronous sequence: the body runs once per element, in order.
+module AwaitFor;
+
+import System;
+import System.Collections.Generic;
+import System.Threading.Tasks;
+
+async func total(stream: IAsyncEnumerable<i32>) -> Task<i32> {
+    let mut sum = 0;
+    await for x in stream {
+        sum = sum + x;
+    }
+    return sum;
+}
+
+// `break` leaves the loop early, so only the elements before it are consumed.
+async func firstTwo(stream: IAsyncEnumerable<i32>) -> Task<i32> {
+    let mut sum = 0;
+    await for x in stream {
+        if x == 3 {
+            break;
+        }
+        sum = sum + x;
+    }
+    return sum;
+}
+
+func main() { }

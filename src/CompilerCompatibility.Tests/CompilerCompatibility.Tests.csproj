@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Socordia.Build.Tasks\Socordia.Sdk.csproj" />
+    <ProjectReference Include="Fixtures\Reference\AsyncFeed\AsyncFeed.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -37,6 +38,8 @@
   <ItemGroup>
     <Compile Remove="Fixtures\Reference\CSharpSource\**" />
     <None Remove="Fixtures\Reference\CSharpSource\**" />
+    <Compile Remove="Fixtures\Reference\AsyncFeed\**" />
+    <None Remove="Fixtures\Reference\AsyncFeed\**" />
   </ItemGroup>
   <ItemGroup>
     <None Include="$(MSBuildProjectDirectory)\Fixtures\Reference\CSharpSource\out\CSharpSource.dll" Link="CSharpSource.dll" Condition="Exists('$(MSBuildProjectDirectory)\Fixtures\Reference\CSharpSource\out\CSharpSource.dll')">

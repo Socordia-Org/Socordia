@@ -1,6 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Statements.Loops;
 using Socordia.CodeAnalysis.Parsing;
 
 namespace Socordia.LSP.Analysis;
@@ -21,7 +22,10 @@ public sealed class AsyncWithoutAwaitAnalyzer : IDiagnosticAnalyzer
             if (!function.HasModifier(Modifier.Async) || function.Body is null || function.Span is not { } span)
                 continue;
 
-            if (RuleSupport.Descendants(function.Body).OfType<AwaitExpression>().Any())
+            // `await for` consumes an asynchronous sequence, so it counts as an await just like `await expr`.
+            var awaits = RuleSupport.Descendants(function.Body).Any(node =>
+                node is AwaitExpression || node is ForStatement { IsAwait: true });
+            if (awaits)
                 continue;
 
             var name = function.Signature.Name.Name;

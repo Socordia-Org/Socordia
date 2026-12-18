@@ -1,0 +1,45 @@
+using System.Reflection;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+// `await for` consumes an asynchronous sequence through the enumerator protocol.
+public class AwaitForTests
+{
+    private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "await-for.scs")],
+        "--root-namespace", "AwaitForOut")));
+
+    [Fact]
+    public void AwaitFor_Compiles()
+    {
+        Assert.NotNull(CompilerRunner.ProgramGlobals(Compiled.Value));
+    }
+
+    // The loop must run the body once per element, in order, and produce the sum of the sequence.
+    [Fact]
+    public async Task AwaitFor_SumsEveryElement()
+    {
+        var feed = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "AsyncFeed.dll"));
+        var numbers = feed.GetType("AsyncFeed.Feed")!.GetMethod("Numbers")!.Invoke(null, null);
+
+        var total = CompilerRunner.ProgramGlobals(Compiled.Value)!.GetMethod("total")!;
+        var task = (Task<int>)total.Invoke(null, [numbers])!;
+
+        Assert.Equal(6, await task);
+    }
+
+    // `break` stops the loop at the first element that matches, so later elements are never added.
+    [Fact]
+    public async Task AwaitFor_BreakStopsTheLoop()
+    {
+        var feed = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "AsyncFeed.dll"));
+        var numbers = feed.GetType("AsyncFeed.Feed")!.GetMethod("Numbers")!.Invoke(null, null);
+
+        var firstTwo = CompilerRunner.ProgramGlobals(Compiled.Value)!.GetMethod("firstTwo")!;
+        var task = (Task<int>)firstTwo.Invoke(null, [numbers])!;
+
+        Assert.Equal(3, await task);
+    }
+}

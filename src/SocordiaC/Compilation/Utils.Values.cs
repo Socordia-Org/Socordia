@@ -415,7 +415,15 @@ public partial class Utils
                 break;
             }
 
-            converted.Add(ConvertTo(CreateLiteral(fallback), parameters[index + receiverCount].Type, compilation));
+            var parameterType = parameters[index + receiverCount].Type;
+
+            // A struct parameter defaults to its zero value, as `default(T)` does. A null default cannot be a literal of
+            // a struct, so it is written as the default of the parameter type instead.
+            var defaultValue = fallback is null && parameterType is TypeDefOrSpec { IsValueType: true }
+                ? compilation.Builder.CreateDefaultOf(parameterType)
+                : ConvertTo(CreateLiteral(fallback), parameterType, compilation);
+
+            converted.Add(defaultValue);
         }
 
         return [.. converted];
@@ -507,7 +515,14 @@ public partial class Utils
             _ => null
         };
 
-        if (definition is null || definition.Params.IsDefaultOrEmpty || parameterIndex >= definition.Params.Length)
+        // A method without a parameter table of its own (an interface member of a referenced type) has its defaults only in
+        // the runtime, so they are read there.
+        if (definition is null || definition.Params.IsDefaultOrEmpty)
+        {
+            return TryGetRuntimeDefaultValue(method, parameterIndex, out value);
+        }
+
+        if (parameterIndex >= definition.Params.Length)
         {
             return false;
         }
@@ -515,6 +530,47 @@ public partial class Utils
         var parameter = definition.Params[parameterIndex];
         if (!parameter.Attribs.HasFlag(ParameterAttributes.Optional)
             && !parameter.Attribs.HasFlag(ParameterAttributes.HasDefault))
+        {
+            return false;
+        }
+
+        value = parameter.DefaultValue;
+        return true;
+    }
+
+    // The default of a parameter of a referenced runtime method. A method that is not defined in this compilation has no
+    // parameter table, so the default is read from the runtime's own method. The method is found by the full name of its
+    // declaring type, its name, and its parameter count, which is unique for the methods that have optional parameters.
+    private static bool TryGetRuntimeDefaultValue(MethodDesc method, int parameterIndex, out object? value)
+    {
+        value = null;
+
+        if (method.DeclaringType is not { } declaring || method.ParamSig.Count <= parameterIndex)
+        {
+            return false;
+        }
+
+        var fullName = declaring.Namespace.Length == 0 ? declaring.Name : $"{declaring.Namespace}.{declaring.Name}";
+        var runtimeType = AppDomain.CurrentDomain.GetAssemblies()
+            .Select(assembly => assembly.GetType(fullName, throwOnError: false))
+            .FirstOrDefault(type => type is not null);
+
+        if (runtimeType is null)
+        {
+            return false;
+        }
+
+        var runtimeMethod = runtimeType.GetMethods()
+            .Where(candidate => candidate.Name == method.Name && candidate.GetParameters().Length == method.ParamSig.Count)
+            .ToList();
+
+        if (runtimeMethod.Count != 1)
+        {
+            return false;
+        }
+
+        var parameter = runtimeMethod[0].GetParameters()[parameterIndex];
+        if (!parameter.HasDefaultValue)
         {
             return false;
         }

@@ -134,6 +134,17 @@ public class AnalyzerRunnerTests
     }
 
     [Fact]
+    public void AsyncFunctionWithOnlyAwaitFor_DoesNotReportSOC024()
+    {
+        var unit = Parse("async func Work(stream: System.Collections.Generic.IAsyncEnumerable<i32>) -> System.Threading.Tasks.Task {\n"
+                         + "    await for x in stream {\n        let y = x;\n    }\n    return;\n}\n");
+
+        var messages = AnalyzerRunner.Run([unit], []);
+
+        Assert.DoesNotContain(messages, m => m.Text.StartsWith("SOC024", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AsyncFunctionWithAwait_DoesNotReportSOC024()
     {
         var unit = Parse("async func Work() -> System.Threading.Tasks.Task {\n"
