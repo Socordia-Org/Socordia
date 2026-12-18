@@ -1,0 +1,48 @@
+using System.Collections;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.Macros;
+
+namespace Socordia.CodeAnalysis.Mixins.Templates.Syntax;
+
+// Builds the nodes of the syntax tree from the graph, the reverse of SyntaxEncoder.
+public static class SyntaxDecoder
+{
+    public static AstNode Decode(TemplateSyntax syntax)
+    {
+        var type = ResolveType(syntax.Kind);
+        var node = AstCloner.Create(type);
+
+        foreach (var (key, value) in syntax.Properties)
+            node.SetProperty(key, DecodeValue(value));
+
+        foreach (var child in syntax.Children)
+            node.Children.Add(Decode(child));
+
+        return node;
+    }
+
+    private static object? DecodeValue(SyntaxValue value) => value switch
+    {
+        PrimitiveValue primitive => primitive.Value,
+        EnumValue enumValue => Enum.Parse(ResolveType(enumValue.EnumType), enumValue.Member),
+        NodeValue node => Decode(node.Node),
+        ListValue list => DecodeList(list),
+        _ => throw new NotSupportedException($"The template value '{value.GetType().Name}' is not known.")
+    };
+
+    private static IList DecodeList(ListValue list)
+    {
+        var elementType = ResolveType(list.ElementType);
+        var result = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(elementType))!;
+
+        foreach (var item in list.Items)
+            result.Add(DecodeValue(item));
+
+        return result;
+    }
+
+    // Types of the syntax tree live in this assembly; the element of a list can also be a type of the framework.
+    private static Type ResolveType(string fullName) =>
+        typeof(AstNode).Assembly.GetType(fullName) ?? Type.GetType(fullName)
+        ?? throw new InvalidOperationException($"The template names the type '{fullName}', which is not known.");
+}

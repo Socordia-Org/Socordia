@@ -29,6 +29,9 @@ public static class AstCloner
         }
     }
 
+    // An empty node of the type, with its children and properties collections in place.
+    public static AstNode Create(Type type) => Factory.Instance.Create(type);
+
     // Nodes have no parameterless constructor. The copy is created without one, and AstNode's own constructor is run
     // on it, so the children and properties collections exist before Copy fills them.
     private sealed class Factory : INodeFactory<AstNode>
