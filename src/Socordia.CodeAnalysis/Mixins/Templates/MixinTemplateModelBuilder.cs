@@ -125,8 +125,8 @@ public static class MixinTemplateModelBuilder
     // True when a loop of the text starts its body with a parenthesis.
     private static bool StartsWithParenthesis(IEnumerable<TemplateFragment> body) =>
         body.Any(fragment => fragment is TemplateFieldLoop loop
-                             && (loop.Separator.Length > 0 && loop.Body.FirstOrDefault() is TemplateLiteral literal
-                                 && literal.Text.TrimStart().StartsWith('(')
+                             && ((loop.Separator.Length > 0 && loop.Body.FirstOrDefault() is TemplateLiteral literal
+                                 && literal.Text.TrimStart().StartsWith('('))
                                  || StartsWithParenthesis(loop.Body)));
 
     private static int CountLoops(IEnumerable<TemplateFragment> body) =>
