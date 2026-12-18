@@ -1,5 +1,6 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Core;
 
@@ -32,6 +33,12 @@ public sealed class MixinDeclarationParser : IParsePoint
         while (iterator.ConsumeIfMatch(TokenType.Requires))
             requirements.AddRange(ParsingHelpers.ParseSeperated(parser, TokenType.Semicolon, TypeNameParser.Parse));
 
+        // `mixin Record includes Equality, Hashing { ... }`: the mixins whose members this one brings along.
+        var includes = new List<MixinReference>();
+
+        while (iterator.ConsumeIfMatch(TokenType.Includes))
+            includes.AddRange(MixinReferenceParser.ParseList(parser));
+
         var implementations = new List<TypeName>();
         var members = new List<AstNode>();
 
@@ -42,7 +49,7 @@ public sealed class MixinDeclarationParser : IParsePoint
             new SimpleTypeName("none"), parameters, []);
 
         var mixin = new MixinDeclaration(signature, targetKinds, requirements, implementations, members,
-            typeParameters, typeParameterDefaults);
+            typeParameters, typeParameterDefaults, includes);
         mixin.Annotations.AddRange(annotations);
 
         return mixin;

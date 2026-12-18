@@ -1,3 +1,4 @@
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace Socordia.CodeAnalysis.AST.Declarations;
@@ -8,7 +9,7 @@ public class MixinDeclaration : Declaration
 {
     public MixinDeclaration(Signature signature, List<string> targetKinds, List<TypeName> requirements,
         List<TypeName> implementations, List<AstNode> members, List<string>? typeParameters = null,
-        List<TypeName?>? typeParameterDefaults = null)
+        List<TypeName?>? typeParameterDefaults = null, List<MixinReference>? includes = null)
     {
         Children.Add(signature);
         Children.Add(members);
@@ -17,7 +18,12 @@ public class MixinDeclaration : Declaration
         Properties.Set(nameof(Implementations), implementations);
         Properties.Set(nameof(TypeParameters), typeParameters ?? []);
         Properties.Set(nameof(TypeParameterDefaults), typeParameterDefaults ?? []);
+        Properties.Set(nameof(Includes), includes ?? []);
     }
+
+    // The mixins this mixin brings along when a type includes it, such as `Equality` and `Hashing` for a record.
+    public List<MixinReference> Includes =>
+        Properties.GetOrDefault<List<MixinReference>>(nameof(Includes)) ?? [];
 
     public Signature Signature => (Signature)Children[0];
     public string Name => Signature.Name.Name;

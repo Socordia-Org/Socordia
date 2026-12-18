@@ -1,0 +1,28 @@
+// A mixin that includes other mixins brings their members to every type that includes it.
+module MixinIncludes;
+
+public mixin Pair for class includes Equality, Hashing
+{
+}
+
+public class Point includes Pair
+{
+    let X: i32;
+    let Y: i32;
+}
+
+func sameAsCopy() -> bool
+{
+    let a = Point::new(1, 2);
+    let b = Point::new(1, 2);
+    return a == b;
+}
+
+func hashesMatch() -> bool
+{
+    let a = Point::new(1, 2);
+    let b = Point::new(1, 2);
+    return a.GetHashCode() == b.GetHashCode();
+}
+
+func main() { }

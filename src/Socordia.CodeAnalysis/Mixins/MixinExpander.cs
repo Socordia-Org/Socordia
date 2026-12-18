@@ -93,7 +93,7 @@ public sealed class MixinExpander(List<Message> messages)
                 // fields of the type sees all of them, whichever mixin they come from.
         var fields = PlannedFields(type);
 
-        foreach (var reference in type.Includes.ToList())
+        foreach (var reference in FlattenIncludes(type.Includes))
         {
             if (Generate(reference, type.Name, KindOf(type), fields, documentText, unit.Document) is not { } mixins)
                 continue;
@@ -162,7 +162,7 @@ public sealed class MixinExpander(List<Message> messages)
         var generated = new Dictionary<string, string>(StringComparer.Ordinal);
         var applied = new List<MixinDeclaration>();
 
-        foreach (var reference in implementation.Includes.ToList())
+        foreach (var reference in FlattenIncludes(implementation.Includes))
         {
             if (Generate(reference, targetName, type is null ? null : KindOf(type),
                     type is null ? null : FieldsOf(type), documentText, document) is not { } mixins)
@@ -644,13 +644,41 @@ public sealed class MixinExpander(List<Message> messages)
     // The declared type of a field as it is written, so a mixin can pick a member by that type.
     private static string TypeText(TypeName type) => type.ToString();
 
+    // The references of an `includes` clause with the mixins that a mixin includes itself spelled out in their place, so
+    // `mixin Record includes Equality, Hashing` brings both to every type that includes Record. A visited set stops a
+    // cycle between mixins.
+    private List<MixinReference> FlattenIncludes(IEnumerable<MixinReference> references)
+    {
+        var result = new List<MixinReference>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+
+        void Add(MixinReference reference)
+        {
+            if (!visited.Add(reference.Name))
+                return;
+
+            result.Add(reference);
+
+            if (_mixins.TryGetValue(reference.Name, out var mixin))
+            {
+                foreach (var nested in mixin.Declaration.Includes)
+                    Add(nested);
+            }
+        }
+
+        foreach (var reference in references)
+            Add(reference);
+
+        return result;
+    }
+
     // The fields the type will have once all its mixins are applied: the ones it declares and the ones the mixins of
     // its `includes` clause bring. A mixin body reads them while it is expanded, so they are collected up front.
     private IReadOnlyList<MixinField> PlannedFields(ClassDeclaration type)
     {
         var fields = FieldsOf(type).ToList();
 
-        foreach (var reference in type.Includes.ToList())
+        foreach (var reference in FlattenIncludes(type.Includes))
         {
             if (!_mixins.TryGetValue(reference.Name, out var mixin))
                 continue;
