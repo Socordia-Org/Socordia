@@ -1363,6 +1363,13 @@ public static partial class Utils
         return namespaces;
     }
 
+    // Whether an extension method of this holder namespace is in scope at the node. As in C#, an extension is in scope
+    // when its namespace is imported, or when it is the namespace the document itself declares.
+    public static bool IsExtensionInScope(AstNode node, string holderNamespace) =>
+        holderNamespace == (ModuleNamespaceOf(node) ?? RootNamespace)
+        || ImportedNamespaces(node).Contains(holderNamespace, StringComparer.Ordinal)
+        || ReferenceNamespaces.Contains(holderNamespace, StringComparer.Ordinal);
+
     // The namespaces a node can reach a name in: the imports of its document and the references of the compilation.
     public static IEnumerable<string> VisibleNamespaces(AstNode node) =>
         ImportedNamespaces(node).Concat(ReferenceNamespaces).Distinct(StringComparer.Ordinal);

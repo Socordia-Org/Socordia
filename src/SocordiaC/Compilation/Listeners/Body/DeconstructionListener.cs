@@ -51,7 +51,7 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
         var method = FindDeconstruct(type, node.Names.Count);
 
         // A type of another assembly gets its Deconstruct from an extension method, which takes the value itself.
-        if (method is null && FindExtensionDeconstruct(type, node.Names.Count) is { } extension)
+        if (method is null && FindExtensionDeconstruct(type, node.Names.Count, node) is { } extension)
         {
             DeconstructWith(context, node, extension, value);
             return;
@@ -102,10 +102,11 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
 
     // The extension `Deconstruct` for the type, with its type parameters bound from the value. Its first parameter is
     // the value; the rest are the `out` parameters.
-    private static MethodDesc? FindExtensionDeconstruct(TypeDesc type, int count) =>
+    private static MethodDesc? FindExtensionDeconstruct(TypeDesc type, int count, AstNode node) =>
         ExtensionMethods.Named("Deconstruct")
             .Where(method => method.ParamSig.Count == count + 1
-                             && method.ParamSig.Skip(1).All(parameter => parameter.Type is ByrefType))
+                             && method.ParamSig.Skip(1).All(parameter => parameter.Type is ByrefType)
+                             && Utils.IsExtensionInScope(node, method.DeclaringType.Namespace))
             .Select(method => ExtensionMethods.SpecializeFor(method, type))
             .FirstOrDefault(method => method is not null);
 

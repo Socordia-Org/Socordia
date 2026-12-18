@@ -1,0 +1,15 @@
+import System;
+
+implement System.String {
+    func Shout() -> string {
+        return self.ToUpper();
+    }
+}
+
+// `Type::Name(value)` calls an extension method through the type; the value is its first argument.
+func shoutStatic(text: string) -> string {
+    return string::Shout(text);
+}
+
+func main() {
+}

@@ -14,14 +14,14 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("reference-namespace", Separator = ';', HelpText = "Namespace of each referenced assembly.")]
     public IEnumerable<string>? ReferenceNamespaces { get; set; } = new List<string>();
 
-    // The modules of the base library, imported into every compilation, so their units, rules, macros and mixins need
-    // no `import`. They only take effect when the base library is referenced. A mixin is found through the library
-    // that carries its source, so it needs no import either way; the module is listed so the namespace belongs to every
-    // compilation like the other two.
+    // The modules of the base library, imported into every compilation, so their units, rules, macros, mixins and the
+    // extension methods of the runtime's tuples and BigInteger need no `import`. They only take effect when the base
+    // library is referenced. A mixin is found through the library that carries its source, so it needs no import either
+    // way; the module is listed so the namespace belongs to every compilation like the other two.
     public static readonly IReadOnlyList<string> DefaultImports =
-        ["Socordia.Base", "Socordia.Base.Units", "Socordia.Base.Macros", "Socordia.Base.Mixins"];
+        ["Socordia.Base", "Socordia.Base.Units", "Socordia.Base.Macros", "Socordia.Base.Mixins", "Socordia.Base.Extensions"];
 
-    [CommandLine.Option("no-default-imports", HelpText = "Do not import Socordia.Base, Socordia.Base.Units, Socordia.Base.Macros and Socordia.Base.Mixins.")]
+    [CommandLine.Option("no-default-imports", HelpText = "Do not import Socordia.Base, Socordia.Base.Units, Socordia.Base.Macros, Socordia.Base.Mixins and Socordia.Base.Extensions.")]
     public bool NoDefaultImports { get; set; }
 
     // The target framework of the output. Language features that need a newer runtime are rejected for older targets.

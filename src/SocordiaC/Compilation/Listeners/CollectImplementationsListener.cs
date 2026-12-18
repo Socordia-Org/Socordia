@@ -21,6 +21,13 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 {
     protected override void ListenToNode(Driver context, ImplementationDeclaration node)
     {
+        // A primitive such as `i32` is not a type definition, so its extension methods get a holder named after it.
+        if (node.Target is SimpleTypeName primitiveName && TypeDeducer.TypenameTable.TryGetValue(primitiveName.Name, out var primitive))
+        {
+            EmitPrimitiveExtensions(context, node, primitive, primitiveName.Name);
+            return;
+        }
+
         // A written type argument list names the arity, so `ValueTuple<T1, T2>` does not find `ValueTuple<T>` first.
         int? arity = node.Target is GenericTypeName written ? written.GenericArguments.Count : null;
         var target = Utils.FindGenericTypeDefinitions(context.Compilation.Module, node.Target, node.Target, arity)
@@ -71,6 +78,44 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             CollectTypeParameterNames(argument, holder, node, introduced);
         }
 
+        EmitExtensionFunctions(context, node, holder, target, targetArguments, introduced);
+    }
+
+    // `implement i32 { func Name(...) }`: a primitive has no type definition and no type arguments, so its functions go
+    // into a holder named after the primitive, `i32Extensions`, in the namespace of the document.
+    private static void EmitPrimitiveExtensions(Driver context, ImplementationDeclaration node, PrimType primitive,
+        string written)
+    {
+        var holder = PrimitiveHolder(context, node, written);
+
+        EmitExtensionFunctions(context, node, holder, primitive, [], []);
+    }
+
+    private static TypeDef PrimitiveHolder(Driver context, ImplementationDeclaration node, string written)
+    {
+        var module = context.Compilation.Module;
+        var ns = context.GetNamespaceOf(node);
+        var name = written + "Extensions";
+
+        var existing = module.TypeDefs.FirstOrDefault(type => type.Namespace == ns && type.Name == name);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var holder = module.CreateType(ns, name,
+            System.Reflection.TypeAttributes.Public | System.Reflection.TypeAttributes.Abstract
+            | System.Reflection.TypeAttributes.Sealed);
+        holder.AddExtensionAttribute(context.Compilation);
+
+        return holder;
+    }
+
+    // The functions of an `implement` block on a foreign type or a primitive, each as a static method of the holder.
+    // `receiver` is the type the first parameter takes; `introduced` are the names that are type parameters of the methods.
+    private static void EmitExtensionFunctions(Driver context, ImplementationDeclaration node, TypeDef holder,
+        TypeDesc receiver, IReadOnlyList<TypeName> targetArguments, List<string> introduced)
+    {
         foreach (var member in node.Members)
         {
             if (member is not FunctionDefinition function)
@@ -95,7 +140,9 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             }
             else
             {
-                var selfType = SelfTypeOf(target, targetArguments, generics, holder, node);
+                var selfType = receiver is TypeDef definition
+                    ? SelfTypeOf(definition, targetArguments, generics, holder, node)
+                    : receiver;
                 parameters.Add(new ParamDef(new TypeSig(selfType), "self"));
             }
 

@@ -1,0 +1,15 @@
+import System;
+
+// A primitive has no type definition of its own, so its extension methods live in a holder named after it.
+implement i32 {
+    func Doubled() -> i32 {
+        return self * 2;
+    }
+}
+
+func doubled(x: i32) -> i32 {
+    return x.Doubled();
+}
+
+func main() {
+}

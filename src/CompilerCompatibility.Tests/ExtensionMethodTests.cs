@@ -379,6 +379,61 @@ public class ExtensionMethodTests
         Assert.Same(box, Call(ObjectAssignment.Value, "boxedBox", box));
     }
 
+    // `implement i32` puts its functions into a holder named after the primitive, so `x.Doubled()` works on an integer.
+    private static readonly Lazy<Assembly> PrimitiveExtensions = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "primitive-extensions.scs")],
+        "--root-namespace", "PrimitiveExtensionsOut")));
+
+    [Fact]
+    public void Implement_OnAPrimitive_IsCalledLikeAMember()
+    {
+        Assert.Equal(42, Call(PrimitiveExtensions.Value, "doubled", 21));
+    }
+
+    // `Type::Name(value)` calls an extension method through the type, with the value as its first argument.
+    private static readonly Lazy<Assembly> StaticExtensionCall = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "static-extension-call.scs")],
+        "--root-namespace", "StaticExtensionCallOut")));
+
+    [Fact]
+    public void StaticCall_OfAnExtensionThroughTheType_PassesTheValueAsReceiver()
+    {
+        Assert.Equal("AB", Call(StaticExtensionCall.Value, "shoutStatic", "ab"));
+    }
+
+    // An extension is in scope only when its namespace is imported. Without the import the member is not found.
+    [Fact]
+    public void Extension_WithoutAnImport_IsNotFound()
+    {
+        var holder = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(holder, "module Hidden.Holder;\n\nimplement System.String {\n    func Shout() -> string {\n"
+                                  + "        return self.ToUpper();\n    }\n}\n");
+        var user = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(user, "import System;\n\nfunc main() {\n    let s = \"ab\".Shout();\n}\n");
+
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith([holder, user],
+            "--root-namespace", "HiddenOut"));
+        Assert.Contains("No matching member 'Shout'", error.Message);
+    }
+
+    // Two extensions in scope that both fit the receiver are an error, not a silent choice of the first one.
+    [Fact]
+    public void Extension_WhenTwoFit_IsAnAmbiguityError()
+    {
+        var first = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(first, "module Amb.A;\n\nimplement System.String {\n    func Twice() -> string {\n"
+                                 + "        return self + self;\n    }\n}\n");
+        var second = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(second, "module Amb.B;\n\nimplement System.String {\n    func Twice() -> string {\n"
+                                  + "        return self + \"!\";\n    }\n}\n");
+        var user = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(user, "import System;\nimport Amb.A;\nimport Amb.B;\n\nfunc main() {\n    let s = \"ab\".Twice();\n}\n");
+
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith([first, second, user],
+            "--root-namespace", "AmbiguousOut"));
+        Assert.Contains("Ambiguous extension method 'Twice'", error.Message);
+    }
+
     [Fact]
     public void Tuples_GetDeconstructFromTheBaseLibrary()
     {

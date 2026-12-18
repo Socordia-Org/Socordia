@@ -136,13 +136,16 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
                     return null;
                 }
 
+                // A primitive such as `string` has no member list of its own; only a type definition does.
+                var members = type is TypeDefOrSpec ? type.Methods : [];
+
                 if (node.Callee.Name == "new")
                 {
-                    return ExpectedParameters(type.Methods
+                    return ExpectedParameters(members
                         .Where(m => m.IsConstructor && Utils.AcceptsArgumentCount(m, count, 1)), count, 1);
                 }
 
-                return ExpectedParameters(ExpectedCandidates(node, type.Methods
+                return ExpectedParameters(ExpectedCandidates(node, members
                     .Where(m => m.Name == node.Callee.Name && m.IsStatic && Utils.AcceptsArgumentCount(m, count, 0)),
                     context), count, 0);
             }
@@ -506,8 +509,18 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
 
         var candidates = GetStaticMethodCandidates(node, args, type, context);
 
+        // No static member of the type: an extension method that takes the type as its receiver is the next place.
         if (candidates.Length == 0)
         {
+            var extension = ExtensionStaticCandidates(node, type, args, context);
+            if (extension.Length > 0)
+            {
+                var chosen = PickBest(extension, [.. args.Select(a => a.ResultType)], 0)!;
+                CallInstruction = context.Builder.CreateCall(chosen,
+                    Utils.ConvertArguments(chosen, FillCallerArguments(chosen, node, args, context), 0, context));
+                return true;
+            }
+
             node.AddError($"No matching static function '{node.Callee.Name}' on '{type}'");
             return true;
         }
@@ -618,13 +631,26 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             : instance;
         Value[] all = [receiver, .. args];
 
-        var candidates = ApplicableCandidates(node, ExtensionMethods.Named(node.Callee.Name), all, context, 0);
+        // An extension is in scope only when its namespace is imported, or when the document declares it. Two extensions
+        // that fit the arguments equally well are an error, not a silent choice of the first.
+        var inScope = ExtensionMethods.Named(node.Callee.Name)
+            .Where(method => Utils.IsExtensionInScope(node, method.DeclaringType.Namespace));
+        var candidates = ApplicableCandidates(node, inScope, all, context, 0);
         if (candidates.Length == 0)
         {
             return false;
         }
 
-        var target = PickBest(candidates, [.. all.Select(a => a.ResultType)], 0)!;
+        var argumentTypes = all.Select(a => a.ResultType).ToArray();
+        var exact = candidates.Where(m => m.ParamSig.Skip(0)
+            .Zip(argumentTypes, (parameter, argument) => parameter.Type == argument).All(same => same)).ToArray();
+        if (exact.Length > 1)
+        {
+            node.AddError($"Ambiguous extension method '{node.Callee.Name}': {string.Join(" and ", exact.Select(m => $"{m.DeclaringType.Namespace}.{m.DeclaringType.Name}"))} both fit");
+            return true;
+        }
+
+        var target = PickBest(candidates, argumentTypes, 0)!;
         var filled = FillCallerArguments(target, node, args, context, 1);
         var converted = Utils.ConvertArguments(target, [receiver, .. filled], 0, context);
 
@@ -710,8 +736,24 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
     private static MethodDesc[] GetStaticMethodCandidates(CallExpression node, IReadOnlyList<Value> args, TypeDesc type,
         BodyCompilation context)
     {
-        return ApplicableCandidates(node, type.Methods
+        // A primitive has no member list; its statics can only be extension methods.
+        var members = type is TypeDefOrSpec ? type.Methods : [];
+
+        return ApplicableCandidates(node, members
             .Where(m => m.Name == node.Callee.Name && m.IsStatic), args, context, 0);
+    }
+
+    // `Type::Name(value)` for an extension method: the method takes the value as its first argument, so the type on the
+    // left names the receiver. Only the extensions of a type that are in scope count.
+    private static MethodDesc[] ExtensionStaticCandidates(CallExpression node, TypeDesc type, IReadOnlyList<Value> args,
+        BodyCompilation context)
+    {
+        var inScope = ExtensionMethods.Named(node.Callee.Name)
+            .Where(method => Utils.IsExtensionInScope(node, method.DeclaringType.Namespace)
+                             && method.ParamSig.Count == args.Count
+                             && method.ParamSig[0].Type == type);
+
+        return ApplicableCandidates(node, inScope, args, context, 0);
     }
 
     // The types the call writes as type arguments, resolved in the calling body. Null when one of them does not resolve,

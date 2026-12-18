@@ -149,7 +149,7 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
 
         // A type without a GetEnumerator of its own can get one from an extension method, which takes the collection
         // as its argument. The call is static, so the collection is passed by value instead of by its storage.
-        var extensionEnumerator = getEnumerator is null ? FindExtensionGetEnumerator(collectionType) : null;
+        var extensionEnumerator = getEnumerator is null ? FindExtensionGetEnumerator(collectionType, node) : null;
         getEnumerator ??= extensionEnumerator;
 
         if (getEnumerator is null)
@@ -267,9 +267,9 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
     }
 
     // An extension `GetEnumerator` that takes only the collection, with its type parameters bound from the collection.
-    private static MethodDesc? FindExtensionGetEnumerator(TypeDesc collectionType) =>
+    private static MethodDesc? FindExtensionGetEnumerator(TypeDesc collectionType, AstNode node) =>
         ExtensionMethods.Named("GetEnumerator")
-            .Where(method => method.ParamSig.Count == 1)
+            .Where(method => method.ParamSig.Count == 1 && Utils.IsExtensionInScope(node, method.DeclaringType.Namespace))
             .Select(method => ExtensionMethods.SpecializeFor(method, collectionType))
             .FirstOrDefault(method => method is not null);
 
