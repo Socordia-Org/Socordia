@@ -40,9 +40,6 @@ Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umges
 - Abgehakte Punkte stehen in [implemented.md](./implemented.md); diese Datei führt nur noch die offenen.
 - Die Issue-Zusammenfassung stammt von den Titeln. Die Beschreibungen wurden nicht einzeln gelesen.
 
-## Phase 5 – Compiler-Kompatibilitätstests (umgesetzt)
-
-
 ## Phase 6 – Unit-of-Measure-Konvertierungsregeln (offen)
 
 Bezug: #218. Die vorhandenen Konvertierungsregeln sind in
