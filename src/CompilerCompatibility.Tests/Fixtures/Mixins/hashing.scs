@@ -1,0 +1,24 @@
+// `includes Hashing` hashes every field with System.HashCode, so a field of any type, such as a string, takes part.
+module HashingMixin;
+
+public class Tag includes Hashing
+{
+    let Id: i32;
+    let Label: string;
+}
+
+func sameValuesSameHash() -> bool
+{
+    let a = Tag::new(1, "first");
+    let b = Tag::new(1, "first");
+    return a.GetHashCode() == b.GetHashCode();
+}
+
+func differentLabelDifferentHash() -> bool
+{
+    let a = Tag::new(1, "first");
+    let b = Tag::new(1, "second");
+    return a.GetHashCode() != b.GetHashCode();
+}
+
+func main() { }
