@@ -13,6 +13,9 @@ public static class TemplateGraph
     public static readonly string IdentifierKind = typeof(Identifier).FullName!;
     public static readonly string SimpleTypeNameKind = typeof(SimpleTypeName).FullName!;
     public static readonly string FieldLoopKind = typeof(FieldLoop).FullName!;
+    public static readonly string FieldLoopExpressionKind = typeof(FieldLoopExpression).FullName!;
+    public static readonly string BinaryKind = typeof(BinaryOperatorExpression).FullName!;
+    private static readonly string CallKind = typeof(CallExpression).FullName!;
 
     public static readonly string LiteralNodeKind = typeof(LiteralNode).FullName!;
 
@@ -46,6 +49,15 @@ public static class TemplateGraph
             return !inLoop && StringProperty(node, "Separator") is { Length: 0 }
                            && node.Children.All(child => IsUsable(child, parameters, typeParameters, true));
         }
+
+        // The expression loop is only usable as the right operand of its own operator, which `BinaryUsable` checks. Seen
+        // anywhere else, it stands where the text path would join it differently.
+        if (node.Kind == FieldLoopExpressionKind)
+            return false;
+
+        if (node.Kind == BinaryKind && IsLoopOperand(node))
+            return !inLoop && IsUsable(node.Children[0], parameters, typeParameters, inLoop)
+                           && SimpleBody(node.Children[1].Children[1], parameters, typeParameters);
 
         if (node.Kind == PlaceholderKind)
         {
@@ -91,6 +103,29 @@ public static class TemplateGraph
         }
 
         return true;
+    }
+
+    // `left + $fields(' + ", " + ') { body }`: a binary node whose right operand is the loop of the same operator.
+    public static bool IsLoopOperand(TemplateSyntax node) =>
+        node.Children is [_, { Kind: var kind } loop] && kind == FieldLoopExpressionKind
+        && StringProperty(loop, "Operator") is { } loopOperator && StringProperty(node, "Operator") == loopOperator;
+
+    // A body the join can append without its grouping mattering: a tree does not keep a parenthesis, so `a + (b + c)`
+    // and `a + b + c` look alike, and only a body that holds no operator of its own cannot differ. A member access is
+    // no operator that groups, so `$field.Name` is still simple.
+    private static bool SimpleBody(TemplateSyntax body, IReadOnlyCollection<string> parameters,
+        IReadOnlyCollection<string> typeParameters)
+    {
+        if (body.Kind == BinaryKind && StringProperty(body, "Operator") is not ".")
+            return false;
+
+        if (body.Kind == BinaryKind || body.Kind == CallKind)
+            return body.Children.All(child => SimpleBody(child, parameters, typeParameters));
+
+        return body.Kind == PlaceholderKind || body.Kind == IdentifierKind || body.Kind == LiteralNodeKind
+               || body.Kind == StringKind
+            ? IsUsable(body, parameters, typeParameters, true)
+            : false;
     }
 
     public static string? NameOf(TemplateSyntax node) => StringProperty(node, "Name");
@@ -168,7 +203,7 @@ public static class TemplateGraph
     }
 
     public static int CountLoops(TemplateSyntax node) =>
-        (node.Kind == FieldLoopKind ? 1 : 0) + node.Children.Sum(CountLoops);
+        (node.Kind == FieldLoopKind || node.Kind == FieldLoopExpressionKind ? 1 : 0) + node.Children.Sum(CountLoops);
 
     public static string? StringProperty(TemplateSyntax node, string key) =>
         node.Properties.FirstOrDefault(pair => pair.Key == key).Value is PrimitiveValue { Value: string text }

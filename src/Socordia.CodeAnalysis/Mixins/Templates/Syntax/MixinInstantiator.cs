@@ -36,6 +36,9 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         if (node.Kind == TemplateGraph.StringKind)
             return ResolveString(node, field);
 
+        if (node.Kind == TemplateGraph.BinaryKind && TemplateGraph.IsLoopOperand(node))
+            return field is null ? ResolveJoin(node) : null;
+
         if (node.Kind == TemplateGraph.PlaceholderKind)
             return ResolvePlaceholder(node, field);
 
@@ -88,6 +91,36 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         return new TemplateSyntax(node.Kind, properties, children);
     }
+
+    // `left + $fields(' + ", " + ') { body }` becomes `left + body0 + ", " + body1 + …`, a chain that nests to the left
+    // like the text the text path writes. A type without fields has nothing to join, and the member keeps the text path.
+    private TemplateSyntax? ResolveJoin(TemplateSyntax node)
+    {
+        var loop = node.Children[1];
+
+        if (Resolve(node.Children[0], null) is not { } chain || context.Fields is not { Count: > 0 } fields
+            || TemplateGraph.StringProperty(loop, "Operator") is not { } joiner
+            || TemplateGraph.StringProperty(loop, "Separator") is not { } separator)
+            return null;
+
+        for (var index = 0; index < fields.Count; index++)
+        {
+            if (index > 0)
+                chain = Join(joiner, chain, new TemplateSyntax(TemplateGraph.LiteralNodeKind,
+                    [new KeyValuePair<string, SyntaxValue>("Value", new PrimitiveValue(separator))], []));
+
+            if (Resolve(loop.Children[1], fields[index]) is not { } body)
+                return null;
+
+            chain = Join(joiner, chain, body);
+        }
+
+        return chain;
+    }
+
+    private static TemplateSyntax Join(string joiner, TemplateSyntax left, TemplateSyntax right) =>
+        new(TemplateGraph.BinaryKind, [new KeyValuePair<string, SyntaxValue>("Operator", new PrimitiveValue(joiner))],
+            [left, right]);
 
     // A string that names placeholders becomes a literal with their text written in, the way the text path writes
     // them before it parses the string.

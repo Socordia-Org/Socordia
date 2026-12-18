@@ -64,7 +64,7 @@ public class MixinInstantiatorTests
     [InlineData("Ranging.scs", true)]
     [InlineData("Serialize.scs", false)]
     [InlineData("Tolerance.scs", true)]
-    [InlineData("ToString.scs", false)]
+    [InlineData("ToString.scs", true)]
     public void BaseMixin_CarriesAGraphOnlyWhenNoPlaceholderWasDropped(string fileName, bool hasGraph)
     {
         var path = Path.Combine(MixinDirectory, fileName);
@@ -95,6 +95,7 @@ public class MixinInstantiatorTests
     [InlineData("Ordering.scs", "(Id)")]
     [InlineData("Identified.scs", "")]
     [InlineData("Versioned.scs", "")]
+    [InlineData("ToString.scs", "")]
     [InlineData("Collection.scs", "<i32>(Items)")]
     [InlineData("Iterator.scs", "<i32>(Items)")]
     public void BaseMixin_GraphPathEqualsTheTextPath(string fileName, string arguments)
@@ -299,6 +300,115 @@ public class MixinInstantiatorTests
         var returns = Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Children));
 
         Assert.Equal("Holder of i32 as tag", Assert.IsType<LiteralNode>(Assert.Single(returns.Children)).Value);
+    }
+
+    // A body that is an operator of its own could be grouped either way, and a tree does not keep a parenthesis, so it
+    // keeps the text path. A member access is no grouping operator.
+    [Theory]
+    [InlineData("$field + 1", false)]
+    [InlineData("$field.ToString()", true)]
+    [InlineData("$field", true)]
+    public void ExpressionLoop_TakesTheGraphOnlyForASimpleBody(string body, bool hasGraph)
+    {
+        var model = ModelOf($$"""
+            mixin Joined for class
+            {
+                implement SELF
+                {
+                    func Text() -> string
+                    {
+                        return "a" + $fields(' + ", " + ') { {{body}} };
+                    }
+                }
+            }
+            """);
+
+        Assert.Equal(hasGraph, Assert.Single(model.Members).Graph is not null);
+    }
+
+    // A loop that is not the right operand of its own operator joins differently in the text path, so it has no graph.
+    [Fact]
+    public void ExpressionLoop_OutsideItsOperator_HasNoGraph()
+    {
+        var model = ModelOf("""
+            mixin Joined for class
+            {
+                implement SELF
+                {
+                    func Text() -> string
+                    {
+                        return $fields(' + ", " + ') { $field } + "a";
+                    }
+                }
+            }
+            """);
+
+        Assert.Null(Assert.Single(model.Members).Graph);
+    }
+
+    // The graph writes the joined text for the fields of the type, with the separator between them.
+    [Theory]
+    [InlineData("Header", "'x'", "Entry(Id, Items, Count)")]
+    public void ExpressionLoop_JoinsTheFieldsWithTheSeparator(string name, string _, string expected)
+    {
+        var source = $$"""
+            mixin {{name}} for class
+            {
+                implement SELF
+                {
+                    func Text() -> string
+                    {
+                        return "SELF(" + $fields(' + ", " + ') { "$field" } + ")";
+                    }
+                }
+            }
+            """;
+        var unit = CompilationUnit.FromText("joined.scs", source);
+        var mixin = Assert.Single(unit.Declarations.Children.OfType<MixinDeclaration>());
+        var model = MixinTemplateModelBuilder.FromDeclaration(mixin, source);
+        var graph = Assert.IsType<TemplateSyntax>(Assert.Single(model.Members).Graph);
+
+        var instantiator = new MixinInstantiator(new MixinInstantiationContext("Entry", [],
+            new Dictionary<string, TemplateSyntax>(), new Dictionary<string, TemplateSyntax>(),
+            [new TemplateField("Id", "i32"), new TemplateField("Items", "i32[]"), new TemplateField("Count", "i32")]));
+
+        Assert.True(instantiator.TryInstantiate(graph, out var node));
+
+        var function = Assert.Single(Assert.IsType<ImplementationDeclaration>(node).Members.OfType<FunctionDefinition>());
+        var returns = Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Children));
+
+        Assert.Equal(expected, Text(Assert.Single(returns.Children)));
+
+        static string Text(AstNode expression) => expression switch
+        {
+            LiteralNode literal => literal.Value.ToString()!,
+            Socordia.CodeAnalysis.AST.Expressions.BinaryOperatorExpression binary =>
+                Text(binary.Left) + Text(binary.Right),
+            _ => "?"
+        };
+    }
+
+    // A type without fields has nothing to join, so the graph reports failure and the text path decides.
+    [Fact]
+    public void ExpressionLoop_WithoutFields_ReportsFailure()
+    {
+        var model = ModelOf("""
+            mixin Joined for class
+            {
+                implement SELF
+                {
+                    func Text() -> string
+                    {
+                        return "a" + $fields(' + ", " + ') { $field };
+                    }
+                }
+            }
+            """);
+        var graph = Assert.IsType<TemplateSyntax>(Assert.Single(model.Members).Graph);
+        var instantiator = new MixinInstantiator(new MixinInstantiationContext("Entry", [],
+            new Dictionary<string, TemplateSyntax>(), new Dictionary<string, TemplateSyntax>(), []));
+
+        Assert.False(instantiator.TryInstantiate(graph, out _));
     }
 
     // A hole of the string's own is a value at run time, which a graph of text cannot describe, so the member keeps the
