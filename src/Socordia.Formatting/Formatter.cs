@@ -323,7 +323,15 @@ public static class Formatter
             var indent = string.Concat(Enumerable.Repeat(formatting.IndentUnit, indentLevel));
             tokens = SpaceBraceOfDeclaration(tokens);
 
-            var wrapped = Wrap(tokens, indent, formatting).ToList();
+            var wrapped = new List<string>();
+            var steps = formatting.PipeStyle == PipeStyle.Multiline ? SplitPipeSteps(tokens) : [tokens];
+            for (var step = 0; step < steps.Count; step++)
+            {
+                // The first step keeps the line's indentation; the steps after it sit one level deeper, under the value.
+                var stepIndent = step == 0 ? indent : indent + formatting.IndentUnit;
+                wrapped.AddRange(Wrap(steps[step], stepIndent, formatting));
+            }
+
             if (trailing > 0 && wrapped.Count > 0)
                 wrapped[^1] += line[^trailing..];
 
@@ -388,6 +396,34 @@ public static class Formatter
         pieces.Add(currentIndent + RenderFrom(tokens, start));
         foreach (var piece in pieces)
             yield return piece;
+    }
+
+    // Splits a line at each `|>` that is not inside brackets. Every step after the first starts with its `|>`, so the
+    // chain reads `value`, then `|> f()`, then `|> g()`, one step per line. A line without such a `|>` is one step.
+    private static List<List<Token>> SplitPipeSteps(List<Token> tokens)
+    {
+        var steps = new List<List<Token>>();
+        var current = new List<Token>();
+        var depth = 0;
+
+        foreach (var token in tokens)
+        {
+            if (token.Text is "(" or "[" or "{")
+                depth++;
+            else if (token.Text is ")" or "]" or "}")
+                depth = Math.Max(depth - 1, 0);
+
+            if (token.Text == "|>" && depth == 0 && current.Count > 0)
+            {
+                steps.Add(current);
+                current = [];
+            }
+
+            current.Add(token);
+        }
+
+        steps.Add(current);
+        return steps;
     }
 
     // The index of the token after the last comma, inside parentheses, that still fits the limit. -1 when there is none.
@@ -469,12 +505,12 @@ public static class Formatter
 
     private static readonly HashSet<string> TwoCharOperators = new(StringComparer.Ordinal)
     {
-        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "->", "..", "::"
+        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "->", "..", "::", "|>"
     };
 
     private static readonly HashSet<string> BinaryOperators = new(StringComparer.Ordinal)
     {
-        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "="
+        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "=", "|>"
     };
 
     // Words after which a sign or an opening bracket starts an operand, so the sign is unary.

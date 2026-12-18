@@ -29,7 +29,7 @@ public class OperatorOverloadingTests
     {
         // SOC033: a name the language does not overload is an error, so no operator can be emitted under it.
         var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory,
-            "Fixtures", "Features", "operator-unknown-name.scs")));
+            "Fixtures", "Errors", "operator-unknown-name.scs")));
 
         Assert.Contains("SOC033", ex.Message, StringComparison.Ordinal);
         Assert.Contains("'plus' is not an operator name", ex.Message, StringComparison.Ordinal);

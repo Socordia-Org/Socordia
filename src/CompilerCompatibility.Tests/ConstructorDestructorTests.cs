@@ -19,8 +19,10 @@ public class ConstructorDestructorTests
     {
         var resource = CompileResource();
 
+        // The compiler also gives a class a parameterless constructor, so the declared one is the one with a parameter.
         var ctor = Assert.Single(resource.GetConstructors(
-            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            candidate => candidate.GetParameters().Length == 1);
 
         Assert.Equal(".ctor", ctor.Name);
         Assert.True(ctor.IsSpecialName);

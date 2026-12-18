@@ -18,7 +18,7 @@ public class PropertyTests
 
     private static object New(Type type, params object[] arguments) =>
         type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single()
+            .Single(ctor => ctor.GetParameters().Length == arguments.Length)
             .Invoke(arguments);
 
     private static int Call(Type globals, string name, params object[] arguments) =>

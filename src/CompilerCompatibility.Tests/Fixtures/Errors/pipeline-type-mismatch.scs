@@ -1,0 +1,15 @@
+// The left side of the pipe is an integer, but the function takes a string as its first parameter.
+module Pipeline;
+
+func trim(s: string) -> string
+{
+    return s;
+}
+
+func run() -> string
+{
+    let number: i32 = 5;
+    return number |> trim();
+}
+
+func main() { }

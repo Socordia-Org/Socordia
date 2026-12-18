@@ -1,0 +1,26 @@
+// `value |> f(args)` passes `value` as the first argument of `f`, so the steps of a chain read in the order they run.
+module Pipeline;
+
+func trim(s: string) -> string
+{
+    return s;
+}
+
+func parse(s: string, scale: i32) -> i32
+{
+    return s.Length * scale;
+}
+
+func chained() -> i32
+{
+    let input = "  abc  ";
+    return input |> trim() |> parse(10);
+}
+
+func nestedEquivalent() -> i32
+{
+    let input = "  abc  ";
+    return parse(trim(input), 10);
+}
+
+func main() { }

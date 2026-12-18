@@ -33,7 +33,8 @@ public class FieldAccessTests
     {
         var (globals, point) = Compile("fields.scs", "Point");
 
-        var constructor = point.GetConstructors(BindingFlags.Public | BindingFlags.Instance).Single();
+        var constructor = point.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+            .Single(ctor => ctor.GetParameters().Length == 2);
         var instance = constructor.Invoke([1, 2]);
 
         var sum = globals.GetMethod("sum", BindingFlags.Public | BindingFlags.Static)!;
@@ -46,7 +47,7 @@ public class FieldAccessTests
     {
         var (globals, point) = Compile("fields.scs", "Point");
 
-        var instance = point.GetConstructors().Single().Invoke([1, 2]);
+        var instance = point.GetConstructors().Single(ctor => ctor.GetParameters().Length == 2).Invoke([1, 2]);
         var bump = globals.GetMethod("bump", BindingFlags.Public | BindingFlags.Static)!;
 
         bump.Invoke(null, [instance]);

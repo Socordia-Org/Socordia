@@ -14,7 +14,7 @@ public class InstanceMethodTests
 
         return (CompilerRunner.ProgramGlobals(assembly),
             point,
-            point.GetConstructors(BindingFlags.Public | BindingFlags.Instance).Single().Invoke([1, 2]));
+            point.GetConstructors(BindingFlags.Public | BindingFlags.Instance).Single(ctor => ctor.GetParameters().Length == 2).Invoke([1, 2]));
     }
 
     // `p.Doubled()` calls the method on the receiver, and the method reads the fields of that receiver.

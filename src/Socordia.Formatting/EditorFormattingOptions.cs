@@ -31,6 +31,10 @@ public sealed record EditorFormattingOptions
     public bool AlignAssignments { get; init; }
     public bool SortImportsOnSave { get; init; }
 
+    // Each step of a pipeline on a line of its own by default; `inline` keeps the chain on one line.
+    public PipeStyle PipeStyle { get; init; } = PipeStyle.Multiline;
+
+    public const string PipeStyleKey = "socordia_pipe_style";
     public const string BraceKey = "socordia_new_line_before_open_brace";
     public const string OperatorSpaceKey = "socordia_space_around_operators";
     public const string MaxEmptyLinesKey = "socordia_max_empty_lines";
@@ -90,7 +94,8 @@ public sealed record EditorFormattingOptions
             SpaceAroundColon = Mode(values, SpaceAroundColonKey),
             MaxLineLength = Limit(values, MaxLineLengthKey, 1),
             AlignAssignments = Flag(values, AlignAssignmentsKey, Default.AlignAssignments),
-            SortImportsOnSave = Flag(values, SortImportsOnSaveKey, Default.SortImportsOnSave)
+            SortImportsOnSave = Flag(values, SortImportsOnSaveKey, Default.SortImportsOnSave),
+            PipeStyle = ParsePipeStyle(Value(values, PipeStyleKey))
         };
     }
 
@@ -131,6 +136,10 @@ public sealed record EditorFormattingOptions
             "remove" => SpacingMode.Remove,
             _ => SpacingMode.Ignore
         };
+
+    // An unknown value keeps the default, one step per line.
+    private static PipeStyle ParsePipeStyle(string? raw) =>
+        string.Equals(raw, "inline", StringComparison.OrdinalIgnoreCase) ? PipeStyle.Inline : PipeStyle.Multiline;
 
     private static SingleLineBlockMode SingleLine(IReadOnlyDictionary<string, string> values, string key) =>
         Value(values, key)?.ToLowerInvariant() switch
