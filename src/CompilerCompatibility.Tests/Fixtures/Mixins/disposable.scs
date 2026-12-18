@@ -1,6 +1,7 @@
 // `Disposable` makes the type claim `System.IDisposable` and generates a `Dispose` that forwards the call to every
 // field, so a type that holds resources does not write the method itself.
 
+import System;
 public class Inner : System.IDisposable
 {
     let Id: i32;
@@ -10,7 +11,7 @@ implement Inner
 {
     func Dispose()
     {
-        throw "inner disposed";
+        throw Exception::new("inner disposed");
     }
 }
 

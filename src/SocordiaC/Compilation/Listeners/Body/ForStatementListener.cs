@@ -1,4 +1,5 @@
-﻿using SocordiaC.Compilation.Scoping;
+using System.Reflection;
+using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Cilica.AsmIO;
@@ -6,6 +7,7 @@ using Cilica.IR;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements.Loops;
+using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.Compilation;
 
 namespace SocordiaC.Compilation.Listeners.Body;
@@ -22,7 +24,7 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
 
         if (node.Arr is not BinaryOperatorExpression { Operator: ".." or "..<" } range)
         {
-            node.AddError("A for loop needs a range, for example `for x in 1..10` or `for x in 1..<10`");
+            CompileCollectionLoop(context, node, variable);
             return;
         }
 
@@ -81,7 +83,7 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
         context.Builder.Block.SetBranch(cond);
 
         // continue goes through the step, so it does not repeat the same value. break leaves the loop.
-        context.Loops.Push(new LoopBranches(next, after, node.Label));
+        context.Loops.Push(new LoopBranches(next, after, node.Label) { TryDepth = context.Try.Depth });
 
         context.Builder.SetPosition(body);
 
@@ -130,6 +132,146 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
         context.Builder.SetPosition(after);
         context.Loops.Pop();
     }
+
+    // `for x in collection` walks the collection through its enumerator, as C# `foreach` does. The collection is
+    // evaluated once. A struct enumerator is stored in a local, so its methods run on that local and not on a copy.
+    // Arrays expose no GetEnumerator of their own, so they go through IEnumerable<T>.
+    private static void CompileCollectionLoop(BodyCompilation context, ForStatement node, Identifier variable)
+    {
+        var collection = Utils.CreateValue(node.Arr, context);
+        if (collection is Undef || collection.ResultType is null)
+        {
+            return;
+        }
+
+        var collectionType = collection.ResultType;
+        var getEnumerator = FindGetEnumerator(collectionType, context);
+
+        // A type without a GetEnumerator of its own can get one from an extension method, which takes the collection
+        // as its argument. The call is static, so the collection is passed by value instead of by its storage.
+        var extensionEnumerator = getEnumerator is null ? FindExtensionGetEnumerator(collectionType) : null;
+        getEnumerator ??= extensionEnumerator;
+
+        if (getEnumerator is null)
+        {
+            var seen = string.Join(", ", Utils.InstanceMethods(collectionType).Select(m => $"{m.Name}/{m.ParamSig.Count}"));
+            node.Arr.AddError($"'{collectionType.Name}' cannot be iterated: it has no GetEnumerator method. Seen: {seen}");
+            return;
+        }
+
+        var enumeratorType = getEnumerator.ReturnType;
+        var moveNext = InterfaceMethod(enumeratorType, "MoveNext");
+        var current = InterfaceMethod(enumeratorType, "get_Current");
+        if (moveNext is null || current is null)
+        {
+            node.Arr.AddError($"The enumerator of '{collectionType.Name}' has no MoveNext or Current");
+            return;
+        }
+
+        var elementType = current.ReturnType;
+        // A written type (`for x: i32 in a`) must be the element type, so a wrong one is reported and not silently used.
+        if (node.Type is TypeName typeName
+            && Utils.TryGetTypeFromNode(typeName, context.Method.Definition.DeclaringType, node) is { } declared
+            && declared != elementType)
+        {
+            node.AddError($"The loop variable is declared as '{declared.Name}' but the elements are '{elementType.Name}'");
+            return;
+        }
+
+        if (context.Scope.TryGet<ScopeItem>(variable.Name, out _))
+        {
+            variable.AddError($"The name '{variable.Name}' is already declared");
+            return;
+        }
+
+        var body = context.Builder.Method.CreateBlock();
+        var cond = context.Builder.Method.CreateBlock();
+        var after = context.Builder.Method.CreateBlock();
+        cond.SetName("cond");
+        body.SetName("body");
+        after.SetName("after");
+
+        var scope = context.Method.Body!;
+        var enumeratorSlot = scope.CreateVar(enumeratorType, Utils.GenerateIdentifier());
+        var slot = scope.CreateVar(elementType, variable.Name);
+
+        // The collection is kept in a local, so GetEnumerator runs on storage and not on a copy of the collection.
+        var collectionSlot = scope.CreateVar(collectionType, Utils.GenerateIdentifier());
+        context.Builder.CreateStore(collectionSlot, collection);
+        context.Builder.CreateStore(enumeratorSlot, extensionEnumerator is not null
+            ? context.Builder.CreateCall(extensionEnumerator, context.Builder.CreateLoad(collectionSlot))
+            : CallOn(context, getEnumerator, collectionSlot));
+
+        context.Scope.Add(new VariableScopeItem { Slot = slot, Name = variable.Name, IsMutable = true });
+
+        // The loop exits when MoveNext reports no more elements. The next step is the condition itself, so continue
+        // goes to it and break leaves the loop.
+        context.Builder.Block.SetBranch(cond);
+        context.Loops.Push(new LoopBranches(cond, after, node.Label) { TryDepth = context.Try.Depth });
+
+        context.Builder.SetPosition(cond);
+        var more = CallOn(context, moveNext, enumeratorSlot);
+        cond.SetBranch(new BranchInst(more, body, after));
+
+        context.Builder.SetPosition(body);
+        context.Builder.CreateStore(slot, CallOn(context, current, enumeratorSlot));
+
+        BodyCompilation.ListenWithLocation(context, node.Body);
+
+        if (!BodyCompilation.IsTerminated(context.Builder.Block))
+        {
+            context.Builder.Block.SetBranch(cond);
+        }
+
+        context.Builder.SetPosition(after);
+        context.Loops.Pop();
+    }
+
+    // Calls an instance method on the value held in `receiver`. A struct receiver is passed by its storage, so a method
+    // that changes the struct (MoveNext does) changes the stored value. An interface or virtual method is dispatched.
+    private static Value CallOn(BodyCompilation context, MethodDesc method, Value slot)
+    {
+        var receiver = method.DeclaringType.IsValueType ? slot : context.Builder.CreateLoad(slot);
+        return method.DeclaringType.IsInterface || method.Attribs.HasFlag(MethodAttributes.Virtual)
+            ? context.Builder.CreateCallVirt(method, receiver)
+            : context.Builder.CreateCall(method, receiver);
+    }
+
+    // A parameterless instance method called `name`, on the type or on an interface it implements. ParamSig includes the
+    // receiver, so such a method has exactly one entry. Explicit interface implementations are named with the
+    // interface in front (`IEnumerable<T>.GetEnumerator`), so the name is matched on its last part.
+    private static MethodDesc? InterfaceMethod(TypeDesc type, string name)
+    {
+        return Utils.InstanceMethods(type).FirstOrDefault(m => LastNamePart(m.Name) == name && m.ParamSig.Count == 1)
+               ?? type.Interfaces.Select(i => InterfaceMethod(i, name)).FirstOrDefault(m => m is not null);
+    }
+
+    private static string LastNamePart(string name)
+    {
+        var dot = name.LastIndexOf('.');
+        return dot < 0 ? name : name[(dot + 1)..];
+    }
+
+    // The parameterless GetEnumerator of a collection. An array has none of its own, so it uses IEnumerable<T> of its
+    // element type.
+    private static MethodDesc? FindGetEnumerator(TypeDesc collectionType, BodyCompilation context)
+    {
+        if (collectionType is ArrayType array)
+        {
+            var definition = context.Driver.Compilation.Module.Resolver.Import(typeof(IEnumerable<>));
+            var enumerable = definition?.GetSpec([array.ElemType]);
+            return enumerable is null ? null : InterfaceMethod(enumerable, "GetEnumerator");
+        }
+
+        return InterfaceMethod(collectionType, "GetEnumerator");
+    }
+
+    // An extension `GetEnumerator` that takes only the collection, with its type parameters bound from the collection.
+    private static MethodDesc? FindExtensionGetEnumerator(TypeDesc collectionType) =>
+        ExtensionMethods.Named("GetEnumerator")
+            .Where(method => method.ParamSig.Count == 1)
+            .Select(method => ExtensionMethods.SpecializeFor(method, collectionType))
+            .FirstOrDefault(method => method is not null);
 
     protected override bool ShouldListenToChildren(BodyCompilation context, ForStatement node)
     {

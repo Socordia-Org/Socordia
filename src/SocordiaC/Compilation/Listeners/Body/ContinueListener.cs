@@ -18,7 +18,7 @@ public class ContinueListener : Listener<BodyCompilation, AstNode, ContinueState
         }
 
         // Continue goes to the next iteration of the chosen loop.
-        context.Builder.SetBranch(loop.Start);
+        context.Try.JumpTo(context, loop.Start, loop.TryDepth);
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, ContinueStatement node)

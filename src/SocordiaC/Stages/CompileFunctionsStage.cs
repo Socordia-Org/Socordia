@@ -32,8 +32,9 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 def.ImplAttribs |= RuntimeAsync.AsyncMethodImpl;
             }
 
-            // A signature without a body (an abstract member, or an extern function) has no IL to compile.
-            if (node.Body is null)
+            // A signature without a body (an abstract member, or an extern function) has no IL to compile. An extern
+            // function that was written with a body has no IR body either, because its error is already reported.
+            if (node.Body is null || def.Body is null)
                 continue;
 
             var builder = new IRBuilder(def.Body!.CreateBlock());

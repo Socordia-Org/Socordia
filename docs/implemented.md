@@ -201,9 +201,12 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
     Schleifen, typisierte Laufvariable und ein Rumpf ohne Klammern sind abgedeckt (`ForLoopTests`, 14 Fälle). Details
     unter [`for`-Schleife über eine Range](#for-schleife-über-eine-range-195-aus-roadmapmd).
 - [x] #196 extension methods are implemented
-  - Eine Erweiterung ist ein `implement`-Block: die Mitglieder darin werden zu Methoden des Ziels, und ein Aufruf über
-    eine Instanz erreicht sie (`InstanceMethodTests`). Das gilt auch für einen Typ, den das Programm nicht selbst
-    erklärt — `implement System.String { func Shout() -> string { … } }` übersetzt (geprüft mit dem Compiler).
+  - Eine Erweiterung ist ein `implement`-Block. Auf einem Typ derselben Assembly werden die Mitglieder zu Methoden des
+    Typs, und ein Aufruf über eine Instanz erreicht sie (`InstanceMethodTests`).
+  - **Korrektur:** Auf einem Typ einer anderen Assembly (`implement System.String { … }`) übersetzte der Block zwar,
+    schrieb die Methode aber nicht in die Ausgabe; der Aufruf scheiterte zur Laufzeit mit `MissingMethodException`.
+    Erst jetzt erzeugt der Compiler dafür echte Extension-Methoden, siehe
+    [Extension-Methoden auf Fremdtypen](#extension-methoden-auf-fremdtypen-aus-bootstrap-plan-g6-und-g15).
 - [x] #197 unit of measure types are implemented
   - Eine Unit wird als eigener Typ mit einem Rohwertfeld `value__` ausgegeben (`FeatureTests.UnitOffset_WithNumber_KeepsUnit`
     liest den Wert über dieses Feld), und die Regeln rechnen zwischen Units um (`MixedUnitAddition_ConvertsWithRule`,
@@ -1504,3 +1507,91 @@ on_zero i32[] wird abgelehnt.
 eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - LSP: Tag-Vorschläge an Typpositionen, danach nur die Basistypen, die der Tag erlaubt. Syntax-Hervorhebung für `tag`.
 - Belege: TypeTagTests (Konstanten, Kombinationen, Duplikate, Laufzeitverletzungen je Kontext, Collections, Array-Tags), ExtraRulesTests (Typnamen-Regel, voll qualifizierte generische Typen) und die LSP-Tests TypeTagCompletionTests.
+
+## Enum-Member als Typ::Member (aus ROADMAP.md, Phase 38)
+
+- [x] **Enum-Member im Rumpf (G3):** Color::Red ist als Wert, als Argument und als Rückgabe nutzbar.
+- Umsetzung: CreateBinary in Utils.Values.cs liest bei :: auf einen Enum-Typ das Literal-Feld des Members. Vorher lief der Ausdruck nur über den rechten Namen und meldete „Red not found“.
+- Belege: Fixture enum-member-access.scs (Wert, Argument, Rückgabe), FeatureFixtureTests mit 119 grünen Fixtures.
+- Offen: Gleichheit auf Enums, siehe ROADMAP (G3b).
+
+## Gleichheit auf Enums und Verwerfen mit `_ =` (aus ROADMAP.md, Phase 38)
+
+- [x] **Gleichheit auf Enums (G3b):** `Color::Red == Color::Green` und `!=` vergleichen gleiche Enum-Typen. Gemischte Enum-Typen bleiben ein Fehler („No operator '==' for ...“).
+  - Umsetzung: Zweig in `CreateBinary` (`Utils.Values.cs`). Der Vergleich läuft direkt über die Werte. Ein Feldzugriff auf `value__` aus einem Struct-Wert stürzte zur Laufzeit mit `NullReferenceException` ab.
+  - Enum-Member (`Color::Red`) sind Literale ohne Speicher. Der Wert wird über `CreateConvert` aus dem Basistyp in den Enum-Typ gebracht, damit das Ergebnis den Enum-Typ hat und nicht `Int32`.
+  - `default(Color)` ergibt die Null des Basistyps, also `0`. Das entspricht C#: Ist `0` kein deklarierter Member, ist der Wert trotzdem `0`.
+  - Belege: Fixture `eenum-equality.scs`; Laufzeitprüfung: `default(Color) == Color::Red` ist `True`, `Color::Green != Color::Blue` ist `True`.
+- [x] **Verwerfen mit `_ = value;`:** Der Wert wird ausgewertet und nicht gespeichert, ohne Diagnose.
+  - Umsetzung: Parser (`ParseDiscard` in `Parser.Expressions.cs`) liest `_` in Ausdrucksposition als Identifier; `EmitAssignment` in `BinaryOperatorListener.cs` verwirft das Ergebnis.
+  - Belege: Fixture `discard-assignment.scs`; Testsuite grün.
+
+## `for x in <Sammlung>` über den Enumerator (aus ROADMAP.md, Phase 38)
+
+- [x] **`for x in <Sammlung>` (G1):** Eine Schleife über eine Sammlung läuft über ihren Enumerator, wie C# `foreach`. Die Sammlung wird einmal ausgewertet.
+  - Umsetzung: `ForStatementListener` (`CompileCollectionLoop`). Ein Nicht-Range-Ausdruck holt `GetEnumerator`, ruft `MoveNext` auf und setzt die Laufvariable auf `get_Current`. Ein Struct-Enumerator (`List<T>.Enumerator`) bleibt im Speicher eines Locals, damit die Aufrufe nicht auf einer Kopie laufen. Arrays gehen über `IEnumerable<T>` ihres Elementtyps.
+  - `break` und `continue` laufen über dieselben Schleifenziele wie bei einem Range. Eine geschriebene Typangabe (`for x: i32 in a`) wird gegen den Elementtyp geprüft.
+  - Dispose wird nicht aufgerufen, wie vereinbart.
+  - Belege: Fixture `for-in-collection.scs`; Laufzeitprüfung: Array-Summe `6`, `List<i32>` mit `continue` `1`, `break` bei einem Wert `3`, verschachtelte Schleifen, Lambda-Erfassung pro Iteration.
+
+## `extern` wie in C# (aus ROADMAP.md, Bekannte Fehler)
+
+- [x] **`extern` ist ohne Wirkung oder bricht den Compiler ab:** `extern` bedeutet jetzt wie in C#: Die Funktion hat keinen Rumpf, ihre Implementierung liegt außerhalb des Moduls.
+  - Umsetzung: Der Parser nimmt eine Signatur mit `;` als freie Funktion an (`FunctionDefinitionParser`). `CollectFunctionsListener` meldet einen Rumpf auf einer `extern`-Funktion als Fehler („An extern function cannot have a body.“) und eine fehlende Rumpf-Angabe auf einer normalen Funktion als „Function body is missing“. Der Modifier `Extern` hat im Modifier-Switch einen eigenen Fall, damit er nicht mehr mit `NotImplementedException` abbricht.
+  - Member: `CollectImplementationsListener.CreateMethod` gibt einer `extern`-Methode keinen IL-Körper und meldet denselben Fehler bei einem Rumpf.
+  - `CompileFunctionsStage` überspringt Methoden ohne IR-Körper. Vorher lief die Stufe nach dem gemeldeten Fehler in eine `NullReferenceException`.
+  - Grenze: Eine `extern`-Funktion ohne Rumpf wird korrekt emittiert, zur Laufzeit fehlt aber die native Zuordnung. Der Aufruf scheitert mit `BadImageFormatException`, wie bei C# ohne `DllImport`. Eine Zuordnung über eine Annotation (`DllImport`-Art) gibt es noch nicht.
+  - Belege: Fixture `extern-function.scs`; Fehlerfälle geprüft für freie Funktion, Member und `implement`-Block mit Rumpf sowie für eine normale Funktion ohne Rumpf.
+
+## Ternary `c ? a : b` (aus Bootstrap-Plan G19)
+
+- [x] **Ternary `condition ? whenTrue : whenFalse` als Wert:** Ersatz für den Ausdrucks-`if`, der nicht geparst wird (G19). Es wird nur der gewählte Zweig ausgewertet.
+  - Umsetzung: Parser (`ParseTernary`, `IsTernaryAhead` in `Expression.cs`) mit Lookahead, weil `?` auch der Postfix-Operator von `hello?` ist. Ein `?` gilt nur als Ternary, wenn zwei Werte mit `:` dazwischen folgen. Die Codegenerierung (`CreateTernary` in `Utils.Values.cs`) verzweigt auf zwei Blöcke, die in einen gemeinsamen Speicherplatz schreiben.
+  - Ohne Zieltyp ist der Typ der `whenTrue`-Seite maßgeblich. Der Probe-Block bekommt einen Terminator, damit der IR-Verifier ihn akzeptiert.
+  - Belege: Fixture `ternary.scs` (u. a. verschachtelt und mit Vergleich als Bedingung); Fixture-Suite grün.
+
+## Extension-Methoden auf Fremdtypen (aus Bootstrap-Plan G6 und G15)
+
+- [x] **`implement` auf einem Typ einer anderen Assembly erzeugt Extension-Methoden:** Der Block schreibt statische Methoden in eine Holder-Klasse der eigenen Assembly (`StringExtensions`, `ValueTuple2Extensions`), die wie in C# mit `ExtensionAttribute` markiert ist. Der Empfänger ist der erste Parameter, `self` ist ein gewöhnlicher Parameter.
+  - Umsetzung: `CollectImplementationsListener.EmitExtensions` mit Holder je Ziel und Namespace. Ein Name in den Typargumenten des Ziels, der kein Typ ist, wird Typparameter der Methode, auch verschachtelt (`ValueTuple<T1, ValueTuple<T8>>`). Die Anzahl der Typargumente muss zum Ziel passen.
+  - Vorher: Der Block wurde übersetzt, aber nichts ausgegeben (siehe Korrektur bei #196).
+  - Proposal: [extension-methods](../../Proposals/planned/extension-methods.md).
+- [x] **Aufrufe finden Extensions:** `value.Name(args)` fällt auf Extensions zurück, wenn der Typ kein passendes Mitglied hat, auch auf Arrays und für statische Klassen aus referenzierten Assemblies wie `System.Linq.Enumerable`. Ein Instanzmember hat immer Vorrang.
+  - Umsetzung: `ExtensionMethods` (Suche, Typparameter aus dem Empfänger binden), `CallExpressionListener.CreateExtensionCall`. `IEnumerable<T>` wird gegen `List<T>`, andere Implementierer und Arrays inferiert (`ImplicitTypeCastTable.IsArraySequence`).
+  - `System.Linq` ist wie `System` standardmäßig geladen. `System.Runtime.Numerics` kommt dazu, damit `BigInteger` ohne `--reference` auflösbar ist.
+- [x] **Auch `let (a, b) = …`, `for x in …` und Operatoren nutzen Extensions:** `DeconstructionListener` sucht ein Extension-`Deconstruct`, `ForStatementListener` ein Extension-`GetEnumerator`, `OperatorOverloadingHelpers.TryGetOperator` Operatoren, die ein `implement` auf einem Fremdtyp ergänzt. Ein Operator-Extension wird nach den Operandentypen gefunden, auch mit einem Primitiv links.
+  - Neu in `OperatorNames`: `less_than`, `greater_than`, `less_equal`, `greater_equal`, damit ein Vergleichsoperator überhaupt deklariert werden kann.
+- [x] **`Deconstruct` für Tupel (G15):** `Socordia.Base/Extensions/Tuples.scs` liefert es für `System.ValueTuple` und `System.Tuple` mit 2 bis 8 Elementen. Bei 8 Elementen liegt das letzte in `Rest.Item1`.
+- [x] **Gemischte `BigInteger`-Operatoren:** `Socordia.Base/Extensions/BigInteger.scs` ergänzt `+ - * /` und `== != < > <= >=` mit `i32` und `i64`, auf beiden Seiten. `BigInteger` untereinander nutzt die Operatoren des Typs.
+- [x] **Modulo `%` als Binäroperator:** `a % b` und `x % 2 == 0` laufen, auch in einem Lambda. `%` bleibt Postfix-Prozent (`50%`), wenn kein Wert folgt: `Expression.IsBinaryPercent` liest den Operanden vorab und stellt die Position wieder her. `CreateBinary` wählt `FRem` für Gleitkomma, `URem` für vorzeichenlose und `SRem` für übrige Ganzzahlen.
+- Belege: Fixtures `extension-methods`, `extension-methods-linq`, `extension-operators-enumerator`, `modulo` und `tuple-deconstruction`, dazu `ExtensionMethodTests`. `CompilerCompatibility.Tests` hat weiter dieselben 40 Fehler wie vor der Änderung (Mixins, Felder, Interfaces), `TestProject1` dieselben 2.
+- Offen, siehe Phase 38 der [Roadmap](./ROADMAP.md): Sichtbarkeit nur über `import`, Mehrdeutigkeit bei zwei Extensions, `implement` auf Primitiven, generische Operatoren und statische Aufrufe, Shifts `<<`/`>>`, `**` und der Suffix `l`.
+
+## Shifts, Potenz, Bit-Operatoren und breite Zahlen-Suffixe (aus Bootstrap-Plan G4)
+
+- [x] **`<<` und `>>`:** Shifts auf Ganzzahlen. Das Ergebnis hat den Typ der linken Seite, die Anzahl ist ein `i32`; eine breitere Anzahl ist ein Fehler. `>>` erhält bei vorzeichenbehafteten Werten das Vorzeichen und füllt vorzeichenlose mit Nullen.
+  - Umsetzung: Der Lexer liest weiter zwei einzelne `<` oder `>`, weil `List<List<i32>>` mit zwei `>` schließt. `Expression.ShiftAt` fügt zwei direkt aufeinanderfolgende zusammen, `BinaryOpPrecedences.Shift` liegt zwischen Addition und Vergleich. `Parser.ParseNumber` liest `<` nach einer Zahl nicht mehr als Einheit, wenn ein zweites `<` direkt folgt (`1 << 2`). `Utils.CreateShift` wählt `Shl`, `Shra` oder `Shrl`.
+  - Überladbar mit `left_shift` und `right_shift` (`op_LeftShift`, `op_RightShift`). Der Operator-Typ wird vor dem eingebauten Shift gefragt, daher nutzt `BigInteger` seine eigenen.
+- [x] **`**`:** Auf Gleitkommazahlen `Math.Pow` mit Ergebnis `f64`. Auf `i32` und `i64` die exakte Ganzzahl-Potenz `IntegerPower` der Runtime (Quadrieren und Multiplizieren, kein Umweg über `double`), Typ der Basis, Überlauf wie bei `*`, negativer Exponent als Laufzeitfehler. Überladbar mit `power` (`op_Exponentiation`).
+  - Die Operanden werden dafür nicht auf einen gemeinsamen Typ gebracht, sonst würde der `i32`-Exponent zu `i64` erweitert und die Überladung `Pow(long, int)` nicht mehr passen.
+- [x] **`&`, `|` und `^` auf Ganzzahlen und `bool`:** zwei Operanden desselben Typs. Vorher „Unsupported binary operator“. Offen bleibt `~` auf Zahlentypen (Emitter-Fehler).
+- [x] **Suffix `l` und Zahlen über `i32`:** `4000000000l` und `18446744073709551615ul`. Ziffern, die nicht in einen `i32` passen, werden bei direkt folgendem Suffix als `ulong` gehalten und gegen den Zieltyp geprüft; ohne Suffix bleibt „does not fit an i32“.
+- Belege: Fixtures `shift-power-operators` und `literal-suffix-wide`, Tests in `ExtensionMethodTests`. `CompilerCompatibility.Tests` hat weiter dieselben 40 Fehler wie vor der Änderung, `TestProject1` dieselben 2.
+- Proposal: [bit-and-power-operators](../../Proposals/planned/bit-and-power-operators.md); `numeric-literal-suffixes` und `operator-overloading` unter `1.0/` sind angepasst.
+- Offen: `**` auf `u32`, `u64` und kleineren Typen, zusammengesetzte Formen (`<<=`, `**=`), Formatter und Semantic Tokens für `<<` und `>>` als ein Operator.
+
+- [x] **`~` auf Ganzzahlen:** Das bitweise Nicht. Vorher scheiterte `~a` im Emitter mit „Operation is not valid due to the current state of the object“, weil `CreateUnary` für `~` keinen Fall hatte. Jetzt wird `~` auf `UnaryOp.Not` abgebildet und behält den Typ des Operanden (`~5` als `i32` ist `-6`, als `u8` ist `250`). Ein Typ mit `bitwise_not` wird zuerst gefragt, wie bei den übrigen Operatoren. `!` auf `bool` bleibt unverändert.
+  - Belege: Fixture `bitwise-not.scs`, Tests `BitwiseNot_*` und `LogicalNot_OfABool_StaysABool` in `ExtensionMethodTests`.
+
+## Exceptions: `throw` mit jedem Typ, `catch` und `finally` (aus Bootstrap-Plan G7 und G8)
+
+- [x] **`throw` nimmt jeden Exception-Typ:** `throw ArgumentException::new("x")`, `throw AppError::new()` mit einer eigenen Klasse, die von `Exception` erbt. Der Typ muss von `System.Exception` abgeleitet sein, sonst meldet der Compiler „Only a type that derives from System.Exception can be thrown“.
+  - **Änderung:** Ein String wird nicht mehr in eine `System.Exception` verpackt. `throw "x"` ist ein Fehler; die Schreibweise ist `throw Exception::new("x")`. Betroffen waren sechs Fixtures, das Standardmakro `assert` in `Socordia.Base/Macros/System.scs` (wirft jetzt `System.Exception::new($message)`) und die Lern-Doku `macros.md`.
+- [x] **`try`, `catch (e: Typ)` und `finally` laufen:** Vorher hatte `try` keinen Listener, der Rumpf wurde als gewöhnlicher Block übersetzt, und ein `catch` lief nie.
+  - Umsetzung: `TryStatementListener` baut geschützte Bereiche mit Cilicas `GuardInst` (`Catch`, `Finally`), `LeaveInst` und `ResumeInst`. Die Form wurde an der IL eines C#-Compilers abgelesen: Der `finally`-Guard liegt in einem eigenen Block vor den `catch`-Guards, der Rumpf und jeder Handler verlassen ihren Bereich über einen Join-Block, und der `finally`-Handler endet mit `resume`.
+  - Die Variable des `catch` hat den Typ ihrer Klausel und gilt nur im Handler. Eine Klausel fängt ihren Typ und alle abgeleiteten; die erste passende gewinnt. Ein Typ, der nicht von `Exception` erbt, oder ein unbekannter Name wird einmal gemeldet; ein `try` ohne `catch` und `finally` ebenfalls.
+- [x] **`return`, `break` und `continue` in `try` (G8):** Ein `return` legt den Wert in einen Slot und verlässt die Bereiche in einen gemeinsamen Rückgabeblock (`TryState.Return`), `break` und `continue` springen mit `leave` zur Schleife (`TryState.JumpTo`, mit der Tiefe der Try-Statements beim Schleifenbeginn in `LoopBranches.TryDepth`). Der `finally`-Block läuft dabei jeweils vorher. Aus einem `catch`-Handler heraus geht der Sprung über einen Zwischenblock, wie ihn der C#-Compiler schreibt.
+  - Damit läuft auch `defer` mit vorzeitigem `return` und bei einer Ausnahme. `BodyCompilation.IsTerminated` kennt `leave` und `resume`.
+- Belege: Fixture `exceptions.scs` und `try-throw.scs`, Tests in `ExtensionMethodTests` (gefangene Typen und Reihenfolge der Klauseln, eigene Klasse, Variable im Handler, `finally` mit und ohne `catch`, `return` im Rumpf und im Handler, nicht gefangene Ausnahme, `break`/`continue`, verschachtelte `try`, abgelehnte Werte). `CompilerCompatibility.Tests` hat weiter dieselben 40 Fehler wie vor der Änderung, `TestProject1` dieselben 2.
+- Proposal: [exceptions](../../Proposals/planned/exceptions.md).
+- Offen: `throw;` zum erneuten Werfen (wird nicht geparst), `return` innerhalb eines `finally`-Blocks (IR-Prüfung scheitert), `catch ... when`, ein `catch` ohne Typ.

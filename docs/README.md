@@ -2,6 +2,7 @@
 
 - [ROADMAP.md](./ROADMAP.md): open compiler work.
 - [implemented.md](./implemented.md): completed items from the roadmaps.
+- [bootstrap-plan.md](./bootstrap-plan.md): plan to rewrite the compiler and its libraries in Socordia, project by project.
 - [analyzers.md](./analyzers.md): analyzer packages, the `analyzers/socordia/` convention and the `.editorconfig` severities.
 - [adr/](./adr): architecture decisions.
 

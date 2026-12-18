@@ -1,0 +1,18 @@
+// `condition ? whenTrue : whenFalse` yields the value of the branch that is taken. The `?` is also the postfix
+// operator of `hello?`, so it is a ternary only when a value and a `:` follow it.
+
+func pick(c: bool, a: i32, b: i32) -> i32
+{
+    return c ? a : b;
+}
+
+func nested(x: i32) -> i32
+{
+    return x < 0 ? -1 : x == 0 ? 0 : 1;
+}
+
+func main()
+{
+    let first = pick(true, 1, 2);
+    let second: i32 = 3 > 2 ? 10 : 20;
+}

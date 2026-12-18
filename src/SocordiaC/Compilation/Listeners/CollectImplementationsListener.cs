@@ -8,7 +8,9 @@ using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.Compilation;
+using System.Collections.Immutable;
 using MethodBody = Cilica.IR.MethodBody;
 
 namespace SocordiaC.Compilation.Listeners;
@@ -19,7 +21,9 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 {
     protected override void ListenToNode(Driver context, ImplementationDeclaration node)
     {
-        var target = Utils.FindGenericTypeDefinitions(context.Compilation.Module, node.Target, node.Target)
+        // A written type argument list names the arity, so `ValueTuple<T1, T2>` does not find `ValueTuple<T>` first.
+        int? arity = node.Target is GenericTypeName written ? written.GenericArguments.Count : null;
+        var target = Utils.FindGenericTypeDefinitions(context.Compilation.Module, node.Target, node.Target, arity)
             .FirstOrDefault();
 
         if (target is null)
@@ -34,7 +38,204 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             return;
         }
 
+        // A type of another assembly cannot get members, so the members become extension methods of this one.
+        if (!ReferenceEquals(target.Module, context.Compilation.Module))
+        {
+            EmitExtensions(context, node, target);
+            return;
+        }
+
         EmitMembers(target, node.Members, context.Compilation);
+    }
+
+    // `implement Foreign { func Name(...) }` declares static methods in a holder class of this assembly. The target is
+    // the first parameter, so a call `value.Name(...)` reaches them as in C#. A name in the written type arguments that
+    // is not a type (`T1` in `ValueTuple<T1, T2>`) becomes a type parameter of the method.
+    private static void EmitExtensions(Driver context, ImplementationDeclaration node, TypeDef target)
+    {
+        var targetArguments = node.Target is GenericTypeName generic ? generic.GenericArguments : [];
+
+        if (targetArguments.Count != target.GenericParams.Length)
+        {
+            node.Target.AddError($"'{target.Name}' takes {target.GenericParams.Length} type argument(s)");
+            return;
+        }
+
+        var holder = ExtensionHolder(context, node, target);
+
+        // The names are looked up from the holder: the target has type parameters of its own with the same names.
+        var introduced = new List<string>();
+
+        foreach (var argument in targetArguments)
+        {
+            CollectTypeParameterNames(argument, holder, node, introduced);
+        }
+
+        foreach (var member in node.Members)
+        {
+            if (member is not FunctionDefinition function)
+            {
+                member.AddError("Only functions can be added to a type of another assembly");
+                continue;
+            }
+
+            var names = introduced.Concat(function.Signature.TypeParameters).ToList();
+            var generics = Utils.CreateGenericParameters(names, function.Signature.GenericConstraints,
+                isMethodParam: true);
+
+            // An operator is static and takes its operands as parameters, so it has no receiver of its own.
+            var isOperator = function.HasModifier(Modifier.Operator);
+            var name = function.Signature.Name.Name;
+            string? cilName = null;
+            var parameters = new List<ParamDef>();
+
+            if (isOperator)
+            {
+                OperatorNames.TryGetCilName(name, out cilName);
+            }
+            else
+            {
+                var selfType = SelfTypeOf(target, targetArguments, generics, holder, node);
+                parameters.Add(new ParamDef(new TypeSig(selfType), "self"));
+            }
+
+            foreach (var param in function.Signature.Parameters)
+            {
+                var paramType = Utils.GetTypeFromNode(param.Type, holder, param.Type, generics);
+                System.Reflection.ParameterAttributes attributes = 0;
+
+                if (param.IsOut)
+                {
+                    paramType = paramType.CreateByref();
+                    attributes |= System.Reflection.ParameterAttributes.Out;
+                }
+
+                if (param.DefaultValue != null)
+                {
+                    attributes |= System.Reflection.ParameterAttributes.HasDefault
+                                  | System.Reflection.ParameterAttributes.Optional;
+                }
+
+                var paramDef = new ParamDef(new TypeSig(paramType), param.Name, attributes)
+                {
+                    DefaultValue = Utils.GetLiteralValue(param.DefaultValue)
+                };
+
+                if (param.IsParams)
+                {
+                    paramDef.AddParamArrayAttribute(context.Compilation);
+                }
+
+                parameters.Add(paramDef);
+            }
+
+            var returnType = Utils.GetTypeFromNode(function.Signature.ReturnType, holder,
+                function.Signature.ReturnType, generics);
+            var methodAttributes = AccessOf(function) | System.Reflection.MethodAttributes.Static
+                                                      | System.Reflection.MethodAttributes.HideBySig;
+
+            // Only a name from the table is a real operator; the runtime finds it by its CIL name.
+            if (cilName is not null)
+            {
+                name = cilName;
+                methodAttributes |= System.Reflection.MethodAttributes.SpecialName;
+            }
+
+            var method = holder.CreateMethod(name, returnType, [.. parameters], methodAttributes,
+                generics.Length == 0 ? null! : generics);
+
+            if (!isOperator)
+            {
+                method.AddExtensionAttribute(context.Compilation);
+            }
+
+            method.Body = new MethodBody(method);
+
+            Mappings.Functions.Add(function, method);
+
+            if (isOperator)
+            {
+                ExtensionMethods.RegisterOperator(method);
+            }
+            else
+            {
+                ExtensionMethods.Register(method);
+            }
+
+            Utils.EmitAnnotations(function, method);
+
+            if (generics.Length > 0)
+            {
+                Utils.ApplyMethodGenericConstraints(function, holder, method.GenericParams);
+            }
+        }
+    }
+
+    // The static class that holds the extension methods for one target, one per document namespace.
+    private static TypeDef ExtensionHolder(Driver context, ImplementationDeclaration node, TypeDef target)
+    {
+        var module = context.Compilation.Module;
+        var ns = context.GetNamespaceOf(node);
+        var arity = target.GenericParams.Length;
+        var name = Utils.StripTypeArity(target.Name) + (arity == 0 ? "" : arity.ToString()) + "Extensions";
+
+        var existing = module.TypeDefs.FirstOrDefault(type => type.Namespace == ns && type.Name == name);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var holder = module.CreateType(ns, name,
+            System.Reflection.TypeAttributes.Public | System.Reflection.TypeAttributes.Abstract
+            | System.Reflection.TypeAttributes.Sealed);
+        holder.AddExtensionAttribute(context.Compilation);
+
+        return holder;
+    }
+
+    // The names in a written type argument that are not a type. They are looked up through nested arguments too, so
+    // `T8` of `ValueTuple<T8>` in `ValueTuple<T1, ValueTuple<T8>>` becomes a type parameter as well.
+    private static void CollectTypeParameterNames(TypeName argument, TypeDef holder, AstNode node, List<string> names)
+    {
+        if (argument is GenericTypeName generic)
+        {
+            foreach (var inner in generic.GenericArguments)
+            {
+                CollectTypeParameterNames(inner, holder, node, names);
+            }
+
+            return;
+        }
+
+        if (argument is SimpleTypeName simple && Utils.TryGetTypeFromNode(argument, holder, node) is null
+            && !names.Contains(simple.Name))
+        {
+            names.Add(simple.Name);
+        }
+    }
+
+    // The receiver type: the target, specialized with the written type arguments. A written name that is a type
+    // parameter of the method stands for that parameter.
+    private static TypeDesc SelfTypeOf(TypeDef target, IReadOnlyList<TypeName> arguments,
+        IReadOnlyList<GenericParamType> generics, TypeDef holder, AstNode node)
+    {
+        if (arguments.Count == 0)
+        {
+            return target;
+        }
+
+        var resolved = ImmutableArray.CreateBuilder<TypeDesc>(arguments.Count);
+
+        foreach (var argument in arguments)
+        {
+            var parameter = argument is SimpleTypeName { } simple and not GenericTypeName
+                ? generics.FirstOrDefault(candidate => candidate.Name == simple.Name)
+                : null;
+
+            resolved.Add(parameter ?? Utils.GetTypeFromNode(argument, holder, node, generics)!);
+        }
+
+        return target.GetSpec(resolved.ToImmutable());
     }
 
     // Declares the members written in an `implement` block or directly in a class/struct body on the target type.
@@ -348,8 +549,15 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         var method = target.CreateMethod(name, returnType, [.. parameters], attributes,
             genericParams.Length == 0 ? null! : genericParams);
 
-        // An abstract member is only a signature; Cilica writes no body for it.
-        if (!isAbstract)
+        // An abstract or extern member is only a signature: Cilica writes no body for it. As for a free function, an
+        // extern member has no body, and a body on it is an error.
+        var isExtern = function.HasModifier(Modifier.Extern);
+        if (isExtern && function.Body is not null)
+        {
+            function.AddError("An extern function cannot have a body.");
+        }
+
+        if (!isAbstract && !isExtern)
         {
             method.Body = new MethodBody(method);
         }

@@ -1,7 +1,7 @@
-import System.Collections;
-module Socordia.Base;
-
+import System.Collection;
 import System.Linq;
+
+module Socordia.Base;
 
 // The standard type tags. A compilation that references Socordia.Base reads these declarations from the types emitted
 // for them. The compiler applies the exact condition of each standard tag, including NaN and null handling.

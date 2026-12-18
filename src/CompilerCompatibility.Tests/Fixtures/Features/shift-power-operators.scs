@@ -1,0 +1,135 @@
+// `<<` and `>>` shift an integer, `**` raises a number to a power, and `&`, `|` and `^` combine the bits of two
+// integers. A type can overload all of them with an operator function: `left_shift`, `right_shift` and `power`.
+import System;
+import System.Collections.Generic;
+import System.Numerics;
+
+public struct Bits
+{
+    let Value: i32;
+}
+
+implement Bits
+{
+    operator func left_shift(lhs: Bits, count: i32) -> Bits
+    {
+        return Bits::new(lhs.Value * 2);
+    }
+
+    operator func right_shift(lhs: Bits, count: i32) -> Bits
+    {
+        return Bits::new(lhs.Value / 2);
+    }
+
+    operator func power(lhs: Bits, count: i32) -> Bits
+    {
+        return Bits::new(lhs.Value + count);
+    }
+}
+
+func shiftLeft(value: i32, count: i32) -> i32
+{
+    return value << count;
+}
+
+func shiftRight(value: i32, count: i32) -> i32
+{
+    return value >> count;
+}
+
+// A signed value keeps its sign, an unsigned one is filled with zeros.
+func signedRight() -> i32
+{
+    return -16 >> 2;
+}
+
+func unsignedRight() -> u32
+{
+    let value: u32 = 4000000000u;
+    return value >> 4;
+}
+
+func longShift() -> i64
+{
+    let value: i64 = 3;
+    return value << 40;
+}
+
+// A shift binds looser than `+` and tighter than a comparison.
+func precedence() -> i32
+{
+    return 1 + 1 << 2;
+}
+
+func comparison() -> bool
+{
+    return 1 << 2 > 3;
+}
+
+// Two closing `>` of a type stay two tokens.
+func nestedGeneric() -> i32
+{
+    let lists = List<List<i32>>::new();
+    return lists.Count;
+}
+
+func bitAnd(a: i32, b: i32) -> i32
+{
+    return a & b;
+}
+
+func bitOr(a: i32, b: i32) -> i32
+{
+    return a | b;
+}
+
+func bitXor(a: i32, b: i32) -> i32
+{
+    return a ^ b;
+}
+
+func power(value: i32, exponent: i32) -> i32
+{
+    return value ** exponent;
+}
+
+func longPower() -> i64
+{
+    let value: i64 = 3;
+    return value ** 20;
+}
+
+func floatPower() -> f64
+{
+    return 2.0 ** 0.5;
+}
+
+func overloadedShiftLeft() -> i32
+{
+    let bits = Bits::new(10);
+    return (bits << 1).Value;
+}
+
+func overloadedShiftRight() -> i32
+{
+    let bits = Bits::new(10);
+    return (bits >> 1).Value;
+}
+
+func overloadedPower() -> i32
+{
+    let bits = Bits::new(10);
+    return (bits ** 5).Value;
+}
+
+func bigShiftLeft() -> BigInteger
+{
+    return BigInteger::new(3) << 4;
+}
+
+func bigShiftRight() -> BigInteger
+{
+    return BigInteger::new(3) >> 1;
+}
+
+func main() { }

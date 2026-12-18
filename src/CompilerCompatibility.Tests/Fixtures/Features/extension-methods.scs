@@ -1,0 +1,46 @@
+// An `implement` block on a type of another assembly cannot add members to it, so each function becomes an extension
+// method of this assembly: a static method that takes the value as its first parameter. A call `value.Name(...)`
+// reaches it when the type has no member of that name.
+import System;
+
+implement System.String
+{
+    func Shout() -> string
+    {
+        return self.ToUpper();
+    }
+
+    func Around(mark: string) -> string
+    {
+        return mark + self + mark;
+    }
+}
+
+// A name in the written type arguments that is not a type is a type parameter of the extension.
+implement System.ValueTuple<A, B>
+{
+    func Swap() -> (B, A)
+    {
+        return (self.Item2, self.Item1);
+    }
+}
+
+func shout() -> string
+{
+    return "ab".Shout();
+}
+
+func around() -> string
+{
+    let text = "x";
+    return text.Around("-");
+}
+
+func swapped() -> i32
+{
+    let pair = (1, 20);
+    let flipped = pair.Swap();
+    return (flipped.Item1 * 100) + flipped.Item2;
+}
+
+func main() { }

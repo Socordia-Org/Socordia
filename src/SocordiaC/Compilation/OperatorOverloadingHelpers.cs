@@ -16,6 +16,9 @@ public static class OperatorOverloadingHelpers
         ["&"] = "op_BitwiseAnd",
         ["|"] = "op_BitwiseOr",
         ["^"] = "op_ExclusiveOr",
+        ["<<"] = "op_LeftShift",
+        [">>"] = "op_RightShift",
+        ["**"] = "op_Exponentiation",
         ["=="] = "op_Equality",
         ["!="] = "op_Inequality",
         ["<"] = "op_LessThan",
@@ -47,7 +50,50 @@ public static class OperatorOverloadingHelpers
         ["default"] = "op_Default"
     }.ToImmutableDictionary();
 
+    // The operator of the type itself, or else one that an `implement` block of this assembly or an extension class of a
+    // reference adds to a type of another assembly. The extension operator is found by its operand types alone, so it
+    // also works for a primitive on the left, as in `2 * vector`.
     public static bool TryGetOperator(this TypeDesc type, string op, out MethodDesc? opMethod, params TypeDesc[] args)
+    {
+        if (TryGetDeclaredOperator(type, op, out opMethod, args))
+        {
+            return true;
+        }
+
+        return TryGetExtensionOperator(op, out opMethod, args);
+    }
+
+    private static bool TryGetExtensionOperator(string op, out MethodDesc? opMethod, TypeDesc[] args)
+    {
+        opMethod = null;
+
+        var nameMap = args.Length switch
+        {
+            1 => unMap,
+            2 => binMap,
+            _ => null
+        };
+
+        if (nameMap is null || !nameMap.TryGetValue(op, out var cilName))
+        {
+            return false;
+        }
+
+        foreach (var method in ExtensionMethods.OperatorsNamed(cilName))
+        {
+            if (method.ParamSig.Count == args.Length && !method.IsGeneric
+                && method.ParamSig.Select((parameter, index) => parameter.Type == args[index]).All(same => same))
+            {
+                opMethod = method;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryGetDeclaredOperator(TypeDesc type, string op, out MethodDesc? opMethod,
+        params TypeDesc[] args)
     {
         if (type is PrimType)
         {

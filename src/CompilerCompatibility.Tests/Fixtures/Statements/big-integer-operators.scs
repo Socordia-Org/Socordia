@@ -1,0 +1,66 @@
+// BigInteger has no operators for a plain integer in this language, because an operator is matched on the exact operand
+// types. The extension operators of Socordia.Base add them for i32 and i64, on either side.
+import System.Numerics;
+
+func big(value: i32) -> BigInteger
+{
+    return BigInteger::new(value);
+}
+
+func addInt() -> BigInteger
+{
+    return big(5) + 3;
+}
+
+func addIntLeft() -> BigInteger
+{
+    return 3 + big(5);
+}
+
+func subIntLeft() -> BigInteger
+{
+    return 20 - big(5);
+}
+
+func mulInt() -> BigInteger
+{
+    return big(5) * 2;
+}
+
+func divInt() -> BigInteger
+{
+    return big(5) / 2;
+}
+
+func addLong() -> BigInteger
+{
+    let base: i64 = 2000000;
+    return big(5) + (base * base);
+}
+
+func equalInt() -> bool
+{
+    return big(5) == 5;
+}
+
+func equalIntLeft() -> bool
+{
+    return 5 == big(5);
+}
+
+func lessInt() -> bool
+{
+    return big(5) < 9;
+}
+
+func greaterIntLeft() -> bool
+{
+    return 9 > big(5);
+}
+
+func bigWithBig() -> BigInteger
+{
+    return big(5) + big(7);
+}
+
+func main() { }

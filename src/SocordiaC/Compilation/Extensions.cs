@@ -38,6 +38,18 @@ public static class Extensions
             );
     }
 
+    // Marks a static class or one of its methods as holding extension methods, as C# does. The runtime's own marker is
+    // used, so a C# caller sees the method as an extension too.
+    public static void AddExtensionAttribute(this ModuleEntity entity, Cilica.Compilation compilation)
+    {
+        entity.GetCustomAttribs(false)
+            .Add(new CustomAttrib(
+                    compilation.Resolver.Import(typeof(ExtensionAttribute))
+                        .FindMethod(".ctor")
+                )
+            );
+    }
+
     // Marks a method as a module initializer. The runtime only calls the module's own initializer, so the mark is for
     // readers of the assembly; the call itself is emitted into `<Module>..cctor`.
     public static void AddModuleInitializerAttribute(this ModuleEntity entity, Cilica.Compilation compilation)

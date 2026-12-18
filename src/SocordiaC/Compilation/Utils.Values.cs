@@ -688,8 +688,65 @@ public partial class Utils
             InvokeExpression invoke => CreateInvoke(invoke, compilation),
             InterpolatedStringExpression interpolated => InterpolatedStringLowering.Lower(interpolated, compilation,
                 expected),
+            TernaryExpression ternary => CreateTernary(ternary, compilation, expected),
             _ => throw new NotImplementedException()
         };
+    }
+
+    // `condition ? whenTrue : whenFalse` as a value. Only the branch that is taken is evaluated, as in C#: each branch
+    // stores its value in a shared slot, and the result is read from it after the branches join.
+    private static Value CreateTernary(TernaryExpression ternary, BodyCompilation compilation, TypeDesc? expected)
+    {
+        // The result has the expected type. Without one it is the type of the `whenTrue` value, which is read from a
+        // throwaway block so that no instruction of it stays in the code.
+        var resultType = expected ?? TernaryResultType(ternary, compilation);
+        if (resultType is null)
+        {
+            ternary.AddError("The type of this conditional expression is not known; write the type where it is used");
+            return new Undef(PrimType.Void);
+        }
+
+        var slot = compilation.Method.Body!.CreateVar(resultType, GenerateIdentifier());
+
+        var whenTrue = compilation.Method.Body.CreateBlock();
+        var whenFalse = compilation.Method.Body.CreateBlock();
+        var join = compilation.Method.Body.CreateBlock();
+        whenTrue.SetName("ternary_true");
+        whenFalse.SetName("ternary_false");
+        join.SetName("ternary_join");
+
+        var condition = Emitted(CreateValue(ternary.Condition, compilation), compilation);
+        compilation.Builder.Block.SetBranch(new BranchInst(condition, whenTrue, whenFalse));
+
+        compilation.Builder.SetPosition(whenTrue);
+        compilation.Builder.CreateStore(slot,
+            ConvertTo(CreateValue(ternary.WhenTrue, compilation, expected: resultType), resultType, compilation));
+        compilation.Builder.Block.SetBranch(join);
+
+        compilation.Builder.SetPosition(whenFalse);
+        compilation.Builder.CreateStore(slot,
+            ConvertTo(CreateValue(ternary.WhenFalse, compilation, expected: resultType), resultType, compilation));
+        compilation.Builder.Block.SetBranch(join);
+
+        compilation.Builder.SetPosition(join);
+        return compilation.Builder.CreateLoad(slot);
+    }
+
+    // The type of a conditional without an expected type: the type of its `whenTrue` value. The value is built into a
+    // block of its own, which is dropped again, so the condition is not evaluated twice in the code.
+    private static TypeDesc? TernaryResultType(TernaryExpression ternary, BodyCompilation compilation)
+    {
+        var probe = compilation.Method.Body!.CreateBlock();
+        var probeCompilation = compilation with { Builder = new IRBuilder(probe) };
+        var resultType = CreateValue(ternary.WhenTrue, probeCompilation).ResultType;
+
+        // The probe block is never entered, but the IR verifier needs every block to end in a terminator.
+        var returnType = RuntimeAsync.EffectiveReturnType(compilation.Method);
+        probeCompilation.Builder.Emit(returnType == PrimType.Void
+            ? new ReturnInst()
+            : new ReturnInst(probeCompilation.Builder.CreateDefaultOf(returnType)));
+
+        return resultType;
     }
 
     // A lambda is bound to the expected System.Func<...> or System.Action type. Its body becomes a static method of the
@@ -978,6 +1035,11 @@ public partial class Utils
         {
             var baseType = BaseTypeForSuper(superExpression, compilation, reportError: false);
             return baseType is null ? PrimType.Void : baseType;
+        }
+
+        if (expression is SelfExpression && IsExtensionBody(compilation))
+        {
+            return TypeOf(new Identifier("self"), compilation);
         }
 
         if (expression is SelfExpression)
@@ -1318,6 +1380,16 @@ public partial class Utils
         // `Type::member`: the call on the right already resolved against the type on the left.
         if (binary.Operator == "::")
         {
+            // An enum member is a literal with no storage. Its value is written into a temporary of the enum type, so the
+            // member has the enum type and not the type of its raw value.
+            if (binary.Right is Identifier enumName && ResolveTypeName(binary.Left, compilation) is TypeDef { IsEnum: true } enumType
+                && enumType.Fields.SingleOrDefault(f => f.Name == enumName.Name) is { } enumMember)
+            {
+                var valueField = enumType.Fields.Single(f => f.Name == "value__");
+                var raw = Convert.ToInt64(enumMember is FieldDef { HasDefaultValue: true } literal ? literal.DefaultValue : 0);
+                return compilation.Builder.CreateConvert(ConstInt.Create(valueField.Type, raw), enumType, false, false);
+            }
+
             return CreateValue(binary.Right, compilation, expected: expected);
         }
 
@@ -1673,6 +1745,11 @@ public partial class Utils
     // instance of its own, so it has none either.
     internal static Value? StorageOf(AstNode node, BodyCompilation compilation)
     {
+        if (node is SelfExpression && IsExtensionBody(compilation))
+        {
+            return StorageOf(new Identifier("self"), compilation);
+        }
+
         if (node is SelfExpression)
         {
             if (compilation.Method.IsStatic || compilation.Method.Body is null
@@ -1721,8 +1798,17 @@ public partial class Utils
         return new Undef(PrimType.Void);
     }
 
+    // An extension method is static and takes its receiver as the parameter `self`, so `self` is read like any name.
+    private static bool IsExtensionBody(BodyCompilation compilation) =>
+        compilation.Method.IsStatic && ExtensionMethods.IsExtension(compilation.Method.Definition);
+
     private static Value CreateSelf(SelfExpression self, BodyCompilation compilation)
     {
+        if (IsExtensionBody(compilation))
+        {
+            return CreateValue(new Identifier("self") { Span = self.Span }, compilation);
+        }
+
         if (compilation.Method.IsStatic)
         {
             self.AddError("'self' can only be used in an instance member");
@@ -2000,6 +2086,26 @@ public partial class Utils
                 : compilation.Builder.CreateEq(same, ConstInt.Create(PrimType.Bool, 0));
         }
 
+        // A shift keeps the type of its left side, and the count is an i32, so the operands are not widened to a common
+        // type. A type with a shift operator of its own (`BigInteger`) is asked first.
+        if (binary.Operator is "<<" or ">>")
+        {
+            if (left.ResultType.TryGetOperator(binary.Operator, out var shiftOperator, left.ResultType,
+                    right.ResultType))
+            {
+                return compilation.Builder.CreateCall(shiftOperator!, left, right);
+            }
+
+            return CreateShift(binary, left, right, compilation);
+        }
+
+        // `**` on two numbers keeps the type of its base, and the exponent is an i32, so the operands are not widened to
+        // a common type either. A type with an operator of its own is asked below.
+        if (binary.Operator == "**" && left.ResultType is PrimType && right.ResultType is PrimType)
+        {
+            return CreatePower(binary, left, right, compilation);
+        }
+
         // Numeric operands of different types are widened to a common type, so `i64 + i32` adds two `i64`. Comparison
         // operators take the same promotion, so `count > 0` works whatever the type of `count` is.
         if (left.ResultType is PrimType leftNumber && right.ResultType is PrimType rightNumber
@@ -2023,6 +2129,19 @@ public partial class Utils
             return compilation.Builder.CreateCall(method!, left, right);
         }
 
+        // The bitwise operators of two integers of one type. A `bool` takes `&` and `|` the same way, since it is stored
+        // as an integer.
+        if (binary.Operator is "&" or "|" or "^" && left.ResultType is PrimType bitType
+            && right.ResultType == bitType && (bitType.IsInt() || bitType == PrimType.Bool))
+        {
+            return binary.Operator switch
+            {
+                "&" => compilation.Builder.CreateAnd(left, right),
+                "|" => compilation.Builder.CreateOr(left, right),
+                _ => compilation.Builder.CreateXor(left, right)
+            };
+        }
+
         // A range is a value: an array that holds the values between the bounds, in the direction they give. A `for`
         // loop over a written range keeps its counter lowering, so a large range does not allocate there.
         if (binary.Operator is ".." or "..<")
@@ -2035,6 +2154,16 @@ public partial class Utils
             }
 
             return CreateRangeArray(binary, left, right, compilation, binary.Operator == "..");
+        }
+
+        // Two values of the same enum compare by their underlying value, the `value__` field every enum has. Enums
+        // declare no operators, so this is the only way `Color::Red == Color::Green` can be true or false.
+        if ((binary.Operator is "==" or "!=")
+            && left.ResultType is TypeDef { IsEnum: true } leftEnum && right.ResultType == leftEnum)
+        {
+            return binary.Operator == "=="
+                ? compilation.Builder.CreateEq(left, right)
+                : compilation.Builder.CreateNe(left, right);
         }
 
         // A value of a declared type reaches the IR only through an operator of that type. Without one, `+` and its
@@ -2061,6 +2190,7 @@ public partial class Utils
             "-" => compilation.Builder.CreateSub(left, right),
             "*" => compilation.Builder.CreateMul(left, right),
             "/" => compilation.Builder.CreateFDiv(left, right),
+            "%" => compilation.Builder.CreateBin(RemainderOf(left.ResultType), left, right),
             "==" => compilation.Builder.CreateEq(left, right),
             "!=" => compilation.Builder.CreateNe(left, right),
             "<" => compilation.Builder.CreateCmp(CompareOp.Slt, left, right),
@@ -2070,6 +2200,94 @@ public partial class Utils
             _ => throw new InvalidOperationException($"Unsupported binary operator '{binary.Operator}'")
         };
     }
+
+    // `a << n` and `a >> n` on an integer. The result has the type of `a`, and the count is an i32. A signed value
+    // shifts right with its sign, an unsigned one with zeros, as in C#.
+    private static Value CreateShift(BinaryOperatorExpression binary, Value left, Value right,
+        BodyCompilation compilation)
+    {
+        if (left.ResultType is not PrimType value || !value.IsInt() || right.ResultType is not PrimType count
+            || !count.IsInt())
+        {
+            binary.AddError(
+                $"No operator '{binary.Operator}' for '{left.ResultType.Name}' and '{right.ResultType.Name}'");
+
+            return new Undef(PrimType.Void);
+        }
+
+        // The count has to be an i32. A wider one is not narrowed, because that would change its value silently.
+        if (count != PrimType.Int32 && !ImplicitTypeCastTable.CanAssignTo(count, PrimType.Int32))
+        {
+            binary.AddError($"The shift count has to be an i32, not '{count.Name}'");
+
+            return new Undef(PrimType.Void);
+        }
+
+        right = ConvertTo(right, PrimType.Int32, compilation);
+
+        if (binary.Operator == "<<")
+        {
+            return compilation.Builder.CreateShl(left, right);
+        }
+
+        return ImplicitTypeCastTable.IsUnsigned(value)
+            ? compilation.Builder.CreateShrl(left, right)
+            : compilation.Builder.CreateShra(left, right);
+    }
+
+    // `a ** b` on numbers. Floats go through `Math.Pow`, so both sides are widened to f64 and the result is an f64.
+    // Integers use the exact integer power of the runtime, which keeps the type of the left side and does not go through
+    // a float, so the result is exact.
+    private static Value CreatePower(BinaryOperatorExpression binary, Value left, Value right,
+        BodyCompilation compilation)
+    {
+        var resolver = compilation.Driver.Compilation.Module.Resolver;
+
+        if (left.ResultType is PrimType { } baseType && right.ResultType is PrimType exponent
+            && ImplicitTypeCastTable.IsNumeric(baseType) && ImplicitTypeCastTable.IsNumeric(exponent))
+        {
+            if (baseType.IsFloat() || exponent.IsFloat())
+            {
+                var doubleBase = ConvertTo(left, PrimType.Double, compilation);
+                var doubleExponent = ConvertTo(right, PrimType.Double, compilation);
+                var pow = resolver.FindMethod("System.Math::Pow", [doubleBase, doubleExponent]);
+
+                return compilation.Builder.CreateCall(pow, [doubleBase, doubleExponent]);
+            }
+
+            if (baseType.IsInt() && (baseType == PrimType.Int32 || baseType == PrimType.Int64))
+            {
+                if (exponent != PrimType.Int32 && !ImplicitTypeCastTable.CanAssignTo(exponent, PrimType.Int32))
+                {
+                    binary.AddError($"The exponent has to be an i32, not '{exponent.Name}'");
+
+                    return new Undef(PrimType.Void);
+                }
+
+                var helper = resolver.Import(typeof(Socordia.Core.CompilerService.IntegerPower));
+                var intExponent = ConvertTo(right, PrimType.Int32, compilation);
+                // Both overloads are called Pow, so the one for the type of the base is picked by its first parameter.
+                var method = helper.Methods.First(candidate => candidate.Name == "Pow" && candidate.IsStatic
+                                                               && candidate.ParamSig[0].Type == baseType);
+
+                return compilation.Builder.CreateCall(method, [left, intExponent]);
+            }
+        }
+
+        binary.AddError(
+            $"No operator '**' for '{left.ResultType.Name}' and '{right.ResultType.Name}'; use i32, i64 or a float");
+
+        return new Undef(PrimType.Void);
+    }
+
+    // The remainder of two numbers of one type: a float uses the floating-point remainder, an unsigned integer the
+    // unsigned one, and every other integer the signed one, as `%` of C# does.
+    private static BinaryOp RemainderOf(TypeDesc type) => type switch
+    {
+        PrimType prim when prim.IsFloat() => BinaryOp.FRem,
+        PrimType prim when ImplicitTypeCastTable.IsUnsigned(prim) => BinaryOp.URem,
+        _ => BinaryOp.SRem
+    };
 
     // `a..b` and `a..<b` as a value: an array with the values between the bounds, in the direction they give. Both
     // bounds are read once, the length follows their distance, and the two directions only differ in the step.
@@ -2228,6 +2446,9 @@ public partial class Utils
             "!" when unary.Kind == UnaryOperatorKind.Prefix && left.ResultType == PrimType.Bool =>
                 compilation.Builder.CreateEq(left, ConstInt.Create(PrimType.Bool, 0)),
             "!" when unary.Kind == UnaryOperatorKind.Prefix => compilation.Builder.Emit(
+                new UnaryInst(UnaryOp.Not, left)),
+            // A bitwise not flips every bit of an integer and keeps its type, so `~0u8` is 255 and not an int.
+            "~" when unary.Kind == UnaryOperatorKind.Prefix && left.ResultType.IsInt() => compilation.Builder.Emit(
                 new UnaryInst(UnaryOp.Not, left)),
             "*" when unary.Kind == UnaryOperatorKind.Prefix => compilation.Builder.CreateLoad(left),
             _ => throw new InvalidOperationException()

@@ -1724,6 +1724,18 @@ public static partial class Utils
                 continue;
             }
 
+            // An enum constant `Enum::Member` is passed as its raw value, which is how the blob stores an enum argument.
+            if (child is BinaryOperatorExpression { Operator: "::" } enumReference)
+            {
+                if (!TryGetEnumConstant(enumReference, entity.Module, reportTo, out var enumValue))
+                {
+                    return;
+                }
+
+                arguments.Add(enumValue);
+                continue;
+            }
+
             if (child is BinaryOperatorExpression { Operator: "=", Left: Identifier { Name: var propertyName }, Right: LiteralNode value })
             {
                 // The property's type comes from the attribute type, since the metadata describes that property.
@@ -1795,6 +1807,57 @@ public static partial class Utils
         }
     }
 
+    // The type a name in an annotation argument stands for, or null when no type has that name. Unlike GetTypeFromNode
+    // it does not throw, so the caller reports the argument as not constant.
+    private static TypeDesc? FindAnnotationType(TypeName name, ModuleDef module, AstNode lookup)
+    {
+        if (name is SimpleTypeName simple && FindSimpleType(module, lookup, simple.Name) is { } simpleType)
+        {
+            return simpleType;
+        }
+
+        return name is QualifiedTypeName qualified && qualified.Type is SimpleTypeName qualifiedSimple
+            ? module.FindType(qualified.Namespace, qualifiedSimple.Name) ?? module.Resolver.FindType(qualified.ToString()) as TypeDef
+            : null;
+    }
+
+    // Reads `Enum::Member` in an annotation argument as the raw value of the member, boxed in the enum's underlying type.
+    private static bool TryGetEnumConstant(BinaryOperatorExpression reference, ModuleDef module, AstNode reportTo,
+        out object? value)
+    {
+        value = null;
+
+        // The name is looked up from the declaration, whose imports apply to the annotation.
+        var enumType = TypeNameOf(reference.Left) is { } enumName
+            ? FindAnnotationType(enumName, module, reportTo)
+            : null;
+
+        if (enumType is not TypeDef { IsEnum: true } enumDef
+            || reference.Right is not Identifier member
+            || enumDef.Fields.SingleOrDefault(field => field.Name == member.Name) is not { HasDefaultValue: true } literal)
+        {
+            reportTo.AddError("Annotation arguments must be constants.");
+            return false;
+        }
+
+        // The enum stores its raw value in `value__`; the literal already holds that value, so only the boxing type matters.
+        var underlying = enumDef.Fields.Single(field => field.Name == "value__").Type;
+        value = Convert.ChangeType(literal.DefaultValue,
+            underlying.Kind switch
+            {
+                TypeKind.SByte => TypeCode.SByte,
+                TypeKind.Byte => TypeCode.Byte,
+                TypeKind.Int16 => TypeCode.Int16,
+                TypeKind.UInt16 => TypeCode.UInt16,
+                TypeKind.UInt32 => TypeCode.UInt32,
+                TypeKind.Int64 => TypeCode.Int64,
+                TypeKind.UInt64 => TypeCode.UInt64,
+                _ => TypeCode.Int32
+            },
+            System.Globalization.CultureInfo.InvariantCulture);
+        return true;
+    }
+
     // Writes each default type of a generic declaration as a TypeParameterDefaultAttribute, so a consumer in another
     // assembly can fill the missing type arguments. A parameter without a default has no attribute.
     public static void EmitTypeParameterDefaults(ClassDeclaration declaration, ModuleEntity entity,
@@ -1824,6 +1887,13 @@ public static partial class Utils
                 [names[index], defaultType.ToString()]));
         }
     }
+
+    // The annotations of a type are emitted once every type and member exists, so an attribute class declared further
+    // down the file, or in the same file after the annotated type, is already complete when it is read.
+    public static readonly List<Action> DeferredAnnotations = [];
+
+    public static void EmitAnnotationsLater(Declaration declaration, ModuleEntity entity) =>
+        DeferredAnnotations.Add(() => EmitAnnotations(declaration, entity));
 
     public static void EmitAnnotations(Declaration declaration, ModuleEntity entity, bool isModuleInitializerTarget = false)
     {

@@ -1,6 +1,7 @@
 // A field-backed event: a delegate field behind `add_Changed` and `remove_Changed`. Handlers are combined into the
 // field in subscription order and removed from it again. `raise` calls the handlers with the value.
 
+import System;
 public delegate ChangeHandler(value: i32) -> none;
 
 public class Counter
@@ -15,7 +16,7 @@ public class Counter
 
 func onChange(value: i32)
 {
-    throw "handled";
+    throw Exception::new("handled");
 }
 
 func onOther(value: i32)

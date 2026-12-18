@@ -1,3 +1,4 @@
+import System;
 import CSharpSource;
 
 func run() -> i32
@@ -10,7 +11,7 @@ func run() -> i32
 
 func onTick(value: i32)
 {
-    throw "csharp" + value;
+    throw Exception::new("csharp" + value);
 }
 
 func main()

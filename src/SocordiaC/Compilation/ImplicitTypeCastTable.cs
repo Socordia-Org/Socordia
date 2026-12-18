@@ -31,12 +31,24 @@ public static class ImplicitTypeCastTable
             return true;
         }
 
+        // An array is a sequence of its element type: `i32[]` fits `IEnumerable<i32>`.
+        if (from is ArrayType array && target is TypeSpec sequence && IsArraySequence(sequence.Definition))
+        {
+            return sequence.GenericParams.Count == 1 && sequence.GenericParams[0] == array.ElemType;
+        }
+
         // A derived type fits the base it derives from: `MemoryStream` into a `Stream` parameter. An interface is not
         // part of that chain, so it is looked for in the interface list of the type and of its bases. A generic type is
         // a `TypeSpec`, which carries its substituted bases and interfaces itself.
         return from is TypeDefOrSpec declared && !declared.IsValueType
                && (declared.Inherits(target) || Implements(declared, target));
     }
+
+    // The generic interfaces a one-dimensional array implements through its element type.
+    public static bool IsArraySequence(TypeDef definition) =>
+        definition.Namespace == "System.Collections.Generic"
+        && definition.Name is "IEnumerable`1" or "ICollection`1" or "IList`1" or "IReadOnlyCollection`1"
+            or "IReadOnlyList`1";
 
     // True when the type or one of its bases declares the interface, directly or through an inherited interface.
     public static bool Implements(TypeDesc type, TypeDesc target) =>

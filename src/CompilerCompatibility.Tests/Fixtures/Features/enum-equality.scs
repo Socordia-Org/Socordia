@@ -1,0 +1,9 @@
+// Two values of the same enum compare with `==` and `!=`, by their underlying value.
+
+enum Color { Red, Green }
+
+func main()
+{
+    let same = Color::Red == Color::Red;
+    let different = Color::Red != Color::Green;
+}

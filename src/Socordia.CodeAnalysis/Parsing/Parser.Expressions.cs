@@ -64,6 +64,9 @@ public sealed partial class Parser
             TokenType.Hash => ParseMacroCall(),
             TokenType.Dollar => ParsePlaceholder(),
             TokenType.LessThan when Iterator.Peek(1).Type == TokenType.OpenSquare => ParseQuasiQuote(),
+            // `_` is the discard: `_ = value;` evaluates the value and drops it. It reads as an identifier here, so
+            // the assignment parses like any other.
+            TokenType.Underscore => ParseDiscard(),
             TokenType.Super => ParseSuper(),
             TokenType.Self => ParseSelf(),
             TokenType.OpenParen when LambdaExpressionParser.IsLambdaStart(Iterator) => ParseLambda(isStatic: false),
@@ -89,6 +92,13 @@ public sealed partial class Parser
         Iterator.Match(TokenType.Static);
 
         return ParseLambda(isStatic: true);
+    }
+
+    private AstNode ParseDiscard()
+    {
+        var token = Iterator.Match(TokenType.Underscore);
+
+        return new Identifier(token.Text) { Span = (token.Start, token.End) };
     }
 
     private AstNode ParseSuper()
@@ -336,6 +346,7 @@ public sealed partial class Parser
             var converted = literal.Value switch
             {
                 int value => ToSuffixType(value, type),
+                ulong value => ToSuffixType(value, type),
                 double value when type == PrimType.Single => (object)(float)value,
                 double value => (object)value,
                 _ => throw new FormatException()
@@ -373,6 +384,25 @@ public sealed partial class Parser
         };
     }
 
+    // The same conversion for digits that do not fit an i32. A checked conversion throws when they do not fit the type.
+    private static object ToSuffixType(ulong value, PrimType type)
+    {
+        return type switch
+        {
+            _ when type == PrimType.Byte => (object)checked((byte)value),
+            _ when type == PrimType.SByte => (object)checked((sbyte)value),
+            _ when type == PrimType.Int16 => (object)checked((short)value),
+            _ when type == PrimType.UInt16 => (object)checked((ushort)value),
+            _ when type == PrimType.Int32 => (object)checked((int)value),
+            _ when type == PrimType.UInt32 => (object)checked((uint)value),
+            _ when type == PrimType.Int64 => (object)checked((long)value),
+            _ when type == PrimType.UInt64 => (object)value,
+            _ when type == PrimType.Single => (object)(float)value,
+            _ when type == PrimType.Double => (object)(double)value,
+            _ => throw new FormatException()
+        };
+    }
+
     // `1.5m` is read from the written digits with the invariant culture, so the value of the literal does not depend
     // on the machine that compiles it.
     private AstNode? AsDecimal(string text)
@@ -387,6 +417,14 @@ public sealed partial class Parser
 
         return null;
     }
+
+    // True when the current `<` is directly followed by another `<`, which makes the pair a shift operator.
+    private bool IsTouchingLessThan() =>
+        Iterator.Peek(1).Type == TokenType.LessThan && Iterator.Peek(1).Start == Iterator.Current.End;
+
+    // A name written directly behind the number, as in `1024us`. A name after a space is the next token.
+    private bool HasSuffixDirectlyAfter() =>
+        Iterator.Current.Type == TokenType.Identifier && Iterator.Prev.End == Iterator.Current.Start;
 
     private AstNode ParseNumber()
     {
@@ -404,7 +442,12 @@ public sealed partial class Parser
         {
             var success = NumberLiterals.TryParseInt(text, 10, out int value);
 
-            if (!success)
+            if (!success && HasSuffixDirectlyAfter() && NumberLiterals.TryParseUInt(text, 10, out var wide))
+            {
+                // The digits are checked against the type of the suffix below, so `4000000000l` reads as an i64.
+                result = new LiteralNode(wide);
+            }
+            else if (!success)
             {
                 // A number without a suffix is an i32, so a larger one is reported instead of crashing the compile.
                 AddError($"'{text}' does not fit an i32; add a suffix such as 'l' for a larger type");
@@ -442,7 +485,8 @@ public sealed partial class Parser
             Iterator.NextToken();
         }
 
-        if (Iterator.IsMatch(TokenType.LessThan))
+        // `5<m>` gives the number a unit. Two touching `<` are the shift `1 << 2`, which the expression parser joins.
+        if (Iterator.IsMatch(TokenType.LessThan) && !IsTouchingLessThan())
         {
             Iterator.NextToken();
 

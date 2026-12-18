@@ -558,6 +558,11 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             // An array has no members of its own, so a name on it is reported here instead of as an unknown function.
             if (instance.ResultType is ArrayType or MDArrayType)
             {
+                if (CreateExtensionCall(context, node, instance, args))
+                {
+                    return true;
+                }
+
                 node.AddError($"An array has no member '{node.Callee.Name}'");
                 return true;
             }
@@ -567,6 +572,11 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
 
         MethodDesc[] candidates = ApplicableCandidates(node, Utils.InstanceMethods(type)
             .Where(m => m.Name == node.Callee.Name && !m.IsStatic && !m.IsConstructor), args, context, 1);
+
+        if (candidates.Length == 0 && CreateExtensionCall(context, node, instance, args))
+        {
+            return true;
+        }
 
         if (candidates.Length == 0)
         {
@@ -596,6 +606,29 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             ? context.Builder.CreateCallVirt(target, [instance, .. converted])
             : context.Builder.CreateCall(target, [instance, .. converted]);
 
+        return true;
+    }
+
+    // `value.Name(args)` without a member of that name calls an extension method: a static method that takes the value
+    // as its first argument. A receiver that is a pointer is read first, as the method takes the value itself.
+    private bool CreateExtensionCall(BodyCompilation context, CallExpression node, Value instance, Value[] args)
+    {
+        var receiver = instance.ResultType is ByrefType byRef
+            ? context.Builder.CreateLoad(instance, byRef.ElemType, PointerFlags.None)
+            : instance;
+        Value[] all = [receiver, .. args];
+
+        var candidates = ApplicableCandidates(node, ExtensionMethods.Named(node.Callee.Name), all, context, 0);
+        if (candidates.Length == 0)
+        {
+            return false;
+        }
+
+        var target = PickBest(candidates, [.. all.Select(a => a.ResultType)], 0)!;
+        var filled = FillCallerArguments(target, node, args, context, 1);
+        var converted = Utils.ConvertArguments(target, [receiver, .. filled], 0, context);
+
+        CallInstruction = context.Builder.CreateCall(target, converted);
         return true;
     }
 
@@ -940,8 +973,8 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             case GenericParamType:
                 return true;
 
-            case TypeSpec parameterSpec when argumentType is TypeSpec argumentSpec
-                                             && ReferenceEquals(parameterSpec.Definition, argumentSpec.Definition)
+            case TypeSpec parameterSpec when ExtensionMethods.ViewAs(argumentType, parameterSpec.Definition)
+                                                 is { } argumentSpec
                                              && parameterSpec.GenericParams.Count == argumentSpec.GenericParams.Count:
                 for (var i = 0; i < parameterSpec.GenericParams.Count; i++)
                 {

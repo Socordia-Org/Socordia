@@ -1,3 +1,4 @@
+import System;
 import EventsLib;
 
 func run() -> i32
@@ -10,7 +11,7 @@ func run() -> i32
 
 func onChange(value: i32)
 {
-    throw "imported" + value;
+    throw Exception::new("imported" + value);
 }
 
 func main()

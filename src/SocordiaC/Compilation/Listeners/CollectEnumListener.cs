@@ -52,7 +52,7 @@ public class CollectEnumListener : Listener<Driver, AstNode, EnumDeclaration>
                 Utils.GetLiteralValue(member.Value));
         }
 
-        Utils.EmitAnnotations(node, type);
+        Utils.EmitAnnotationsLater(node, type);
     }
 
     private bool ValidateEnumMembers(EnumDeclaration node)

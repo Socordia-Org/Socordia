@@ -1,0 +1,202 @@
+// Any type that derives from System.Exception can be thrown, and `catch (name: Type)` catches it. A catch clause also
+// catches the types derived from its own, the first matching clause wins, and a finally block runs on every way out,
+// including a `return`.
+import System;
+import System.Collections.Generic;
+
+public class AppError : Exception
+{
+}
+
+func risky(kind: i32)
+{
+    if (kind == 0) { throw Exception::new("plain"); }
+    if (kind == 1) { throw ArgumentException::new("arg"); }
+    if (kind == 2) { throw InvalidOperationException::new("invalid"); }
+    if (kind == 3) { throw AppError::new(); }
+    if (kind == 4) { throw ArgumentNullException::new("text"); }
+}
+
+func caught(kind: i32) -> string
+{
+    try
+    {
+        risky(kind);
+        return "none";
+    }
+    catch (e: ArgumentException)
+    {
+        return "arg:" + e.Message;
+    }
+    catch (e: InvalidOperationException)
+    {
+        return "invalid";
+    }
+    catch (e: Exception)
+    {
+        return "base:" + e.Message;
+    }
+}
+
+// The catch variable has the type of its clause, so its members are reachable.
+func messageOf() -> string
+{
+    try
+    {
+        throw ArgumentException::new("the message");
+    }
+    catch (e: ArgumentException)
+    {
+        return e.Message;
+    }
+}
+
+func finallyAfterCatch(kind: i32) -> i32
+{
+    let mut count = 0;
+    try
+    {
+        risky(kind);
+        count = count + 1;
+    }
+    catch (e: Exception)
+    {
+        count = count + 10;
+    }
+    finally
+    {
+        count = count + 100;
+    }
+
+    return count;
+}
+
+func finallyOnly() -> i32
+{
+    let mut count = 0;
+    try
+    {
+        count = 1;
+    }
+    finally
+    {
+        count = count + 10;
+    }
+
+    return count;
+}
+
+// A return in the body still runs the finally block.
+func returnInTry(log: List<string>) -> i32
+{
+    try
+    {
+        return 1;
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
+func returnInCatch(log: List<string>) -> i32
+{
+    try
+    {
+        throw Exception::new("x");
+    }
+    catch (e: Exception)
+    {
+        return 5;
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
+// An exception that no clause fits leaves the function, and its finally block still runs.
+func uncaught(log: List<string>)
+{
+    try
+    {
+        throw ArgumentException::new("arg");
+    }
+    catch (e: InvalidOperationException)
+    {
+        log.Add("wrong clause");
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
+func nested() -> i32
+{
+    let mut count = 0;
+    try
+    {
+        try
+        {
+            throw Exception::new("inner");
+        }
+        catch (e: ArgumentException)
+        {
+            count = count + 1;
+        }
+        finally
+        {
+            count = count + 10;
+        }
+    }
+    catch (e: Exception)
+    {
+        count = count + 100;
+    }
+
+    return count;
+}
+
+// break and continue leave the protected regions on their way, and the finally blocks run in between.
+func breakInTry(log: List<string>) -> i32
+{
+    let mut last = 0;
+    for i in 0..5 {
+        try
+        {
+            if (i == 2) { break; }
+            last = i;
+        }
+        finally
+        {
+            log.Add("f");
+        }
+    }
+
+    return last;
+}
+
+func continueInCatch(log: List<string>) -> i32
+{
+    let mut sum = 0;
+    for i in 0..4 {
+        try
+        {
+            if (i == 1) { throw Exception::new("skip"); }
+            sum = sum + i;
+        }
+        catch (e: Exception)
+        {
+            continue;
+        }
+        finally
+        {
+            log.Add("f");
+        }
+    }
+
+    return sum;
+}
+
+func main() { }

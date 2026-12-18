@@ -1,0 +1,20 @@
+// An enum member is read with `Type::Member`, as a value, as an argument and as a return value.
+
+enum Color { Red, Green, Blue }
+
+func paint(color: Color) -> i32
+{
+    return 1;
+}
+
+func favorite() -> Color
+{
+    return Color::Green;
+}
+
+func main()
+{
+    let first = Color::Red;
+    paint(Color::Blue);
+    let chosen = favorite();
+}

@@ -25,12 +25,19 @@ public static class OperatorNames
         ["exclusive_or"] = "op_ExclusiveOr",
         ["bitwise_and"] = "op_BitwiseAnd",
         ["bitwise_or"] = "op_BitwiseOr",
+        ["left_shift"] = "op_LeftShift",
+        ["right_shift"] = "op_RightShift",
+        ["power"] = "op_Exponentiation",
         ["bitwise_not"] = "op_OnesComplement",
         ["logical_not"] = "op_LogicalNot",
 
         // Comparisons
         ["equality"] = "op_Equality",
         ["inequality"] = "op_Inequality",
+        ["less_than"] = "op_LessThan",
+        ["greater_than"] = "op_GreaterThan",
+        ["less_equal"] = "op_LessThanOrEqual",
+        ["greater_equal"] = "op_GreaterThanOrEqual",
 
         // Memory and other
         ["deref"] = "op_Deref",

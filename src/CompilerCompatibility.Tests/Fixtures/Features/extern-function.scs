@@ -1,0 +1,14 @@
+// An extern function has no body: its implementation lies outside the module, as in C#. The declaration is emitted
+// without IL, so the module compiles. A call to it needs an assembly that provides the implementation.
+
+extern func native_add(a: i32, b: i32) -> i32;
+
+class Native
+{
+    extern func Ping() -> i32;
+}
+
+func main()
+{
+    let sum = native_add(1, 2);
+}

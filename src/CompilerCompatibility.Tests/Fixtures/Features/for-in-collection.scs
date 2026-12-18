@@ -1,0 +1,54 @@
+// `for x in collection` walks an array or any type with a GetEnumerator method through its enumerator, as C# foreach does.
+// The collection is evaluated once, and break and continue work as in a range loop.
+
+import System;
+import System.Collections.Generic;
+
+func sumArray(values: i32[]) -> i32
+{
+    let mut total = 0;
+    for x in values {
+        total = total + x;
+    }
+
+    return total;
+}
+
+func sumList(values: List<i32>) -> i32
+{
+    let mut total = 0;
+    for x: i32 in values {
+        if (x == 2) {
+            continue;
+        }
+
+        total = total + x;
+    }
+
+    return total;
+}
+
+func firstAboveTwo(values: i32[]) -> i32
+{
+    let mut found = 0;
+    for x in values {
+        if (x > 2) {
+            found = x;
+            break;
+        }
+    }
+
+    return found;
+}
+
+func main()
+{
+    let numbers: i32[] = [1, 2, 3];
+    let items = List<i32>::new();
+    items.Add(1);
+    items.Add(2);
+
+    let a = sumArray(numbers);
+    let b = sumList(items);
+    let c = firstAboveTwo(numbers);
+}

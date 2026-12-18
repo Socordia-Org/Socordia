@@ -26,7 +26,9 @@ public sealed class FunctionDefinitionParser : IParsePoint
         }
         else
         {
-            signature.AddError("Function body is missing");
+            // A signature ends with `;` and has no body. Whether that is allowed depends on the `extern` modifier, which
+            // the collect listener checks, so the parser only accepts the form.
+            iterator.Match(TokenType.Semicolon);
         }
 
         return new FunctionDefinition(signature, isExpressionBody, body);

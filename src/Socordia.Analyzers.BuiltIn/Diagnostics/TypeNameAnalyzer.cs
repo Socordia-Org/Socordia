@@ -32,7 +32,8 @@ public sealed class TypeNameAnalyzer : IDiagnosticAnalyzer
         if (first.Declaration.Span is not { } span)
             return;
 
-        context.Report(Descriptor, $"The type is '{first.Name}' but the file is '{fileName}'.", span, data: fileName);
+        // The type's name is passed as the data, so the fix can rename the file to it.
+        context.Report(Descriptor, $"The type is '{first.Name}' but the file is '{fileName}'.", span, data: first.Name);
     }
 
     // The name of a type declaration, or null for anything that is not a type.

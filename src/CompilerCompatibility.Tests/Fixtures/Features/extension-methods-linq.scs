@@ -1,0 +1,84 @@
+// The LINQ methods of System.Linq are extension methods of the runtime: static methods on `Enumerable` that take the
+// sequence as their first parameter. `list.Method(...)` reaches them when the type has no member of that name, and the
+// type parameters are inferred from the receiver and the other arguments.
+import System;
+import System.Collections.Generic;
+import System.Linq;
+
+func numbers() -> List<i32>
+{
+    let values = List<i32>::new();
+    values.Add(1);
+    values.Add(2);
+    values.Add(3);
+    values.Add(4);
+
+    return values;
+}
+
+func count() -> i32
+{
+    return numbers().Count();
+}
+
+func sum() -> i32
+{
+    return numbers().Sum();
+}
+
+func first() -> i32
+{
+    return numbers().First();
+}
+
+func last() -> i32
+{
+    return numbers().Last();
+}
+
+func any() -> bool
+{
+    return numbers().Any();
+}
+
+func anyMatching() -> bool
+{
+    return numbers().Any((x: i32) => x > 3);
+}
+
+func allMatching() -> bool
+{
+    return numbers().All((x: i32) => x > 0);
+}
+
+func countMatching() -> i32
+{
+    return numbers().Count((x: i32) => x % 2 == 0);
+}
+
+func selectSum() -> i32
+{
+    return numbers().Select((x: i32) => x * x).Sum();
+}
+
+func whereSum() -> i32
+{
+    return numbers().Where((x: i32) => x > 2).Sum();
+}
+
+func chain() -> i32
+{
+    return numbers().Where((x: i32) => x % 2 == 0).Select((x: i32) => x + 10).Sum();
+}
+
+func toListCount() -> i32
+{
+    return numbers().Select((x: i32) => x + 1).ToList().Count;
+}
+
+func arraySum(values: i32[]) -> i32
+{
+    return values.Sum();
+}
+
+func main() { }

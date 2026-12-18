@@ -103,7 +103,8 @@ public static class Expression
 
             if (postUnaryOperatorPrecedence != 0 && postUnaryOperatorPrecedence >= parentPrecedence)
             {
-                if (IsPostUnary(parser.Iterator.Current.Type) && left is not null)
+                if (IsPostUnary(parser.Iterator.Current.Type) && left is not null && !IsTernaryAhead(parser, parsePoints)
+                    && !IsBinaryPercent(parser, parsePoints))
                 {
                     var unaryOperatorToken = parser.Iterator.NextToken();
 
@@ -114,13 +115,40 @@ public static class Expression
 
         while (true)
         {
-            var precedence = GetBinaryOperatorPrecedence(parser.Iterator.Current.Type);
+            // `?` is also the postfix operator of `hello?`, so it is a ternary only when a value and a `:` follow.
+            // Otherwise the position is restored and the postfix handling below takes it.
+            if (left is not null && parser.Iterator.Current.Type == TokenType.Questionmark
+                && parentPrecedence == 0 && IsTernaryAhead(parser, parsePoints))
+            {
+                left = ParseTernary(parser, parsePoints, left, startToken);
+                continue;
+            }
+
+            // `<<` and `>>` are two touching tokens. They are joined here, where an operator is expected, so a type such
+            // as `List<List<i32>>` still closes with two single `>`.
+            var shift = ShiftAt(parser);
+            var precedence = shift is not null
+                ? (int)BinaryOpPrecedences.Shift
+                : GetBinaryOperatorPrecedence(parser.Iterator.Current.Type);
             if (precedence == 0 || precedence <= parentPrecedence)
             {
                 break;
             }
 
             var operatorToken = parser.Iterator.NextToken();
+
+            if (shift is not null)
+            {
+                var count = ParseShiftOperand(parser, parsePoints, precedence, shift);
+                if (count is null || left is null)
+                {
+                    break;
+                }
+
+                left = new BinaryOperatorExpression(shift, left, count);
+                left.Span = (startToken.Start, parser.Iterator.Prev.End);
+                continue;
+            }
 
             // The right side of `as` is a type, not an expression.
             if (operatorToken.Type == TokenType.As)
@@ -151,7 +179,8 @@ public static class Expression
 
             if (postUnaryOperatorPrecedence != 0 && postUnaryOperatorPrecedence >= parentPrecedence)
             {
-                if (IsPostUnary(parser.Iterator.Current.Type))
+                if (IsPostUnary(parser.Iterator.Current.Type) && !IsTernaryAhead(parser, parsePoints)
+                    && !IsBinaryPercent(parser, parsePoints))
                 {
                     var unaryOperatorToken = parser.Iterator.NextToken();
 
@@ -166,6 +195,93 @@ public static class Expression
         }
 
         return left;
+    }
+
+    // True when the `?` at the current position starts a ternary. Only the two branches are parsed, and nothing is built,
+    // so no node takes ownership of a condition that the real parse then adds again. The position is restored.
+    private static bool IsTernaryAhead(Parser parser, ParsePointCollection parsePoints)
+    {
+        if (parser.Iterator.Current.Type != TokenType.Questionmark)
+        {
+            return false;
+        }
+
+        var start = parser.Iterator.Position;
+        parser.Iterator.NextToken();
+
+        var isTernary = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Ternary) is not null
+                        && parser.Iterator.Current.Type == TokenType.Colon;
+
+        if (isTernary)
+        {
+            parser.Iterator.NextToken();
+            isTernary = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Ternary) is not null;
+        }
+
+        parser.Iterator.Position = start;
+
+        return isTernary;
+    }
+
+    // `<<` or `>>` when the current token and the next one are the same angle bracket and touch, otherwise null.
+    private static string? ShiftAt(Parser parser)
+    {
+        var current = parser.Iterator.Current;
+
+        if (current.Type is not (TokenType.LessThan or TokenType.GreaterThan))
+        {
+            return null;
+        }
+
+        var next = parser.Iterator.Peek(1);
+
+        return next.Type == current.Type && next.Start == current.End
+            ? current.Type == TokenType.LessThan ? "<<" : ">>"
+            : null;
+    }
+
+    // Consumes the second angle bracket of a shift and parses the right operand.
+    private static AstNode? ParseShiftOperand(Parser parser, ParsePointCollection parsePoints, int precedence,
+        string shift)
+    {
+        parser.Iterator.NextToken();
+
+        return Parse(parser, parsePoints, precedence);
+    }
+
+    // `%` is the postfix percentage of `50%` and the modulo of `a % b`. It is the modulo when a value follows it, so
+    // `x % 2 == 0` reads `x` modulo `2`. Only the operand is parsed, nothing is built, and the position is restored.
+    private static bool IsBinaryPercent(Parser parser, ParsePointCollection parsePoints)
+    {
+        if (parser.Iterator.Current.Type != TokenType.Percent)
+        {
+            return false;
+        }
+
+        var start = parser.Iterator.Position;
+        parser.Iterator.NextToken();
+
+        var hasOperand = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Percent) is not null;
+
+        parser.Iterator.Position = start;
+
+        return hasOperand;
+    }
+
+    // Parses `? whenTrue : whenFalse` after the condition, once IsTernaryAhead has confirmed the form.
+    private static AstNode ParseTernary(Parser parser, ParsePointCollection parsePoints, AstNode condition,
+        Token startToken)
+    {
+        parser.Iterator.NextToken();
+
+        var whenTrue = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Ternary);
+        parser.Iterator.NextToken();
+        var whenFalse = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Ternary);
+
+        var ternary = new TernaryExpression(condition, whenTrue, whenFalse);
+        ternary.Span = (startToken.Start, parser.Iterator.Prev.End);
+
+        return ternary;
     }
 
     public static List<AstNode> ParseList(Parser parser, TokenType terminator, bool consumeTerminator = true)

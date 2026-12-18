@@ -1,0 +1,214 @@
+module Socordia.Base.Extensions;
+
+import System.Numerics;
+
+// BigInteger converts implicitly from the integer types in C#, but a call here is matched on the exact operand types, so
+// `big + 3` and `3 + big` find no operator. These extension operators add the mixed forms for `i32` and `i64`:
+// each one converts the plain integer and applies the operator of BigInteger itself.
+
+implement System.Numerics.BigInteger
+{
+    operator func add(lhs: BigInteger, rhs: i32) -> BigInteger
+    {
+        return lhs + BigInteger::new(rhs);
+    }
+
+    operator func add(lhs: i32, rhs: BigInteger) -> BigInteger
+    {
+        return BigInteger::new(lhs) + rhs;
+    }
+
+    operator func sub(lhs: BigInteger, rhs: i32) -> BigInteger
+    {
+        return lhs - BigInteger::new(rhs);
+    }
+
+    operator func sub(lhs: i32, rhs: BigInteger) -> BigInteger
+    {
+        return BigInteger::new(lhs) - rhs;
+    }
+
+    operator func mul(lhs: BigInteger, rhs: i32) -> BigInteger
+    {
+        return lhs * BigInteger::new(rhs);
+    }
+
+    operator func mul(lhs: i32, rhs: BigInteger) -> BigInteger
+    {
+        return BigInteger::new(lhs) * rhs;
+    }
+
+    operator func div(lhs: BigInteger, rhs: i32) -> BigInteger
+    {
+        return lhs / BigInteger::new(rhs);
+    }
+
+    operator func div(lhs: i32, rhs: BigInteger) -> BigInteger
+    {
+        return BigInteger::new(lhs) / rhs;
+    }
+
+    operator func equality(lhs: BigInteger, rhs: i32) -> bool
+    {
+        return lhs == BigInteger::new(rhs);
+    }
+
+    operator func equality(lhs: i32, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) == rhs;
+    }
+
+    operator func inequality(lhs: BigInteger, rhs: i32) -> bool
+    {
+        return lhs != BigInteger::new(rhs);
+    }
+
+    operator func inequality(lhs: i32, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) != rhs;
+    }
+
+    operator func less_than(lhs: BigInteger, rhs: i32) -> bool
+    {
+        return lhs < BigInteger::new(rhs);
+    }
+
+    operator func less_than(lhs: i32, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) < rhs;
+    }
+
+    operator func greater_than(lhs: BigInteger, rhs: i32) -> bool
+    {
+        return lhs > BigInteger::new(rhs);
+    }
+
+    operator func greater_than(lhs: i32, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) > rhs;
+    }
+
+    operator func less_equal(lhs: BigInteger, rhs: i32) -> bool
+    {
+        return lhs <= BigInteger::new(rhs);
+    }
+
+    operator func less_equal(lhs: i32, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) <= rhs;
+    }
+
+    operator func greater_equal(lhs: BigInteger, rhs: i32) -> bool
+    {
+        return lhs >= BigInteger::new(rhs);
+    }
+
+    operator func greater_equal(lhs: i32, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) >= rhs;
+    }
+}
+
+implement System.Numerics.BigInteger
+{
+    operator func add(lhs: BigInteger, rhs: i64) -> BigInteger
+    {
+        return lhs + BigInteger::new(rhs);
+    }
+
+    operator func add(lhs: i64, rhs: BigInteger) -> BigInteger
+    {
+        return BigInteger::new(lhs) + rhs;
+    }
+
+    operator func sub(lhs: BigInteger, rhs: i64) -> BigInteger
+    {
+        return lhs - BigInteger::new(rhs);
+    }
+
+    operator func sub(lhs: i64, rhs: BigInteger) -> BigInteger
+    {
+        return BigInteger::new(lhs) - rhs;
+    }
+
+    operator func mul(lhs: BigInteger, rhs: i64) -> BigInteger
+    {
+        return lhs * BigInteger::new(rhs);
+    }
+
+    operator func mul(lhs: i64, rhs: BigInteger) -> BigInteger
+    {
+        return BigInteger::new(lhs) * rhs;
+    }
+
+    operator func div(lhs: BigInteger, rhs: i64) -> BigInteger
+    {
+        return lhs / BigInteger::new(rhs);
+    }
+
+    operator func div(lhs: i64, rhs: BigInteger) -> BigInteger
+    {
+        return BigInteger::new(lhs) / rhs;
+    }
+
+    operator func equality(lhs: BigInteger, rhs: i64) -> bool
+    {
+        return lhs == BigInteger::new(rhs);
+    }
+
+    operator func equality(lhs: i64, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) == rhs;
+    }
+
+    operator func inequality(lhs: BigInteger, rhs: i64) -> bool
+    {
+        return lhs != BigInteger::new(rhs);
+    }
+
+    operator func inequality(lhs: i64, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) != rhs;
+    }
+
+    operator func less_than(lhs: BigInteger, rhs: i64) -> bool
+    {
+        return lhs < BigInteger::new(rhs);
+    }
+
+    operator func less_than(lhs: i64, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) < rhs;
+    }
+
+    operator func greater_than(lhs: BigInteger, rhs: i64) -> bool
+    {
+        return lhs > BigInteger::new(rhs);
+    }
+
+    operator func greater_than(lhs: i64, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) > rhs;
+    }
+
+    operator func less_equal(lhs: BigInteger, rhs: i64) -> bool
+    {
+        return lhs <= BigInteger::new(rhs);
+    }
+
+    operator func less_equal(lhs: i64, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) <= rhs;
+    }
+
+    operator func greater_equal(lhs: BigInteger, rhs: i64) -> bool
+    {
+        return lhs >= BigInteger::new(rhs);
+    }
+
+    operator func greater_equal(lhs: i64, rhs: BigInteger) -> bool
+    {
+        return BigInteger::new(lhs) >= rhs;
+    }
+}
+

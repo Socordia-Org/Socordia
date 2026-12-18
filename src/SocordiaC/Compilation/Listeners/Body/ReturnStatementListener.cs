@@ -23,7 +23,7 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
         var returnsNone = returnType.Kind == PrimType.Void.Kind;
         if (value is Undef && returnsNone)
         {
-            context.Builder.Emit(new ReturnInst());
+            EmitReturn(context, null, returnType);
             return;
         }
 
@@ -67,7 +67,20 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
             value = Utils.ConvertTo(value, returnType, context);
         }
 
-        context.Builder.Emit(new ReturnInst(value));
+        EmitReturn(context, value, returnType);
+    }
+
+    // A return inside a try statement, a catch handler or a finally block leaves the region instead of returning, so the
+    // finally blocks on the way run first. Everywhere else it is a plain return.
+    private static void EmitReturn(BodyCompilation context, Value? value, TypeDesc returnType)
+    {
+        if (context.Try.IsInside)
+        {
+            context.Try.Return(context, value, returnType);
+            return;
+        }
+
+        context.Builder.Emit(value is null ? new ReturnInst() : new ReturnInst(value));
     }
 
     // Takes the raw value__ of a unit value and builds the target unit from it.

@@ -8,7 +8,7 @@ macro todo(message: string) {
 }
 
 macro assert(condition: bool, message: string = "assertion failed") {
-    <[ if (!$condition) { throw $message; } ]>;
+    <[ if (!$condition) { throw System.Exception::new($message); } ]>;
 }
 
 macro dbg(expr: i32) {

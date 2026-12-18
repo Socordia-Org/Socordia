@@ -94,10 +94,19 @@ public class Driver
             references.Add(linq);
         }
 
+        // BigInteger lives in System.Runtime.Numerics, so Socordia.Base can add its operators without a `--reference`.
+        if (FrameworkAssembly("System.Runtime.Numerics.dll") is { } numerics && !references.Contains(numerics))
+        {
+            references.Add(numerics);
+        }
+
+        var loaded = new List<ModuleDef>();
         foreach (var reference in references)
         {
-            moduleResolver.Load(reference);
+            loaded.Add(moduleResolver.Load(reference));
         }
+
+        ExtensionMethods.Reset(loaded);
 
         Utils.ReferenceNamespaces.Clear();
         Utils.ReferenceNamespaces.AddRange(settings.EffectiveReferenceNamespaces());

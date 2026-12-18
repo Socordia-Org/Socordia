@@ -1,0 +1,23 @@
+// A suffix names the type of a number, and the digits are checked against that type, not against i32. So a number that
+// does not fit an i32 is valid when its suffix names a wider type.
+func long() -> i64
+{
+    return 4000000000l;
+}
+
+func small() -> i64
+{
+    return 1024l;
+}
+
+func unsignedLong() -> u64
+{
+    return 18446744073709551615ul;
+}
+
+func unsigned() -> u32
+{
+    return 4000000000u;
+}
+
+func main() { }

@@ -1,0 +1,44 @@
+// Tuples of the runtime get `Deconstruct` from the extension methods of Socordia.Base, so `let (a, b) = value;` works
+// on them, and the method can be called by hand.
+import System;
+
+func valuePair() -> (i32, i32)
+{
+    return (3, 4);
+}
+
+func deconstructValueTuple() -> i32
+{
+    let (a, b) = valuePair();
+    return a * 10 + b;
+}
+
+func deconstructTuple() -> string
+{
+    let (n, s) = System.Tuple::Create(5, "x");
+    return s + n;
+}
+
+func deconstructByHand() -> i32
+{
+    let mut x = 0;
+    let mut y = 0;
+    valuePair().Deconstruct(x, y);
+    return x * 10 + y;
+}
+
+func deconstructTriple() -> i32
+{
+    let (a, b, c) = (1, 2, 3);
+    let (d, e, f) = System.ValueTuple::Create(4, 5, 6);
+    return a + b + c + d + e + f;
+}
+
+// A tuple with eight elements keeps its last one in `Rest`, which the extension reads through.
+func deconstructEight() -> i32
+{
+    let (a, b, c, d, e, f, g, h) = (1, 2, 3, 4, 5, 6, 7, 8);
+    return a + b + c + d + e + f + g + h;
+}
+
+func main() { }

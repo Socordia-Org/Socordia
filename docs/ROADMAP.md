@@ -948,16 +948,33 @@ Ziel: Verkettung von Aufrufen von links nach rechts, damit verschachtelte Aufruf
 
 Abhängigkeit: Phase 12 (Funktionsreferenzen und Generika), sonst keine.
 
+## Phase 38 – Blocker für die Selbstübersetzung (geplant)
+
+Ziel: Die Lücken schließen, die beim Portieren des Compilers in Socordia auftreten. Quelle: [bootstrap-plan.md](./bootstrap-plan.md), Abschnitt 3. Die Punkte stammen aus Probeläufen mit dem gebauten `scc`. Die Reihenfolge folgt der Welle 1 des Plans.
+
+- [x] **Bit-Operatoren (G4):** `&`, `|`, `^`, `<<`, `>>`, `**` und `~` laufen für Ganzzahlen (siehe unten und Proposal [bit-and-power-operators](../../Proposals/planned/bit-and-power-operators.md)). `~` auf einen Zahlentyp ist das bitweise Nicht und behält den Typ; ein Typ mit `bitwise_not` ruft seinen Operator. Fixture `bitwise-not.scs`.
+- [ ] **`??` und `T?` (G5):** `a ?? b` und `string?` werden nicht geparst. Entscheidung mit den Proposals `none-operator` und `postfix-unpack-and-null-conditional`.
+- [x] **Exceptions als Objekte (G7):** `throw` nimmt jeden Wert, dessen Typ von `System.Exception` abgeleitet ist (Runtime-Typen und eigene Klassen); ein String wird nicht mehr eingepackt, `throw "x"` ist ein Fehler, und `throw Exception::new("x")` ist die Schreibweise. `catch (e: Typ)` bindet `e` mit diesem Typ, fängt auch abgeleitete Typen, die erste passende Klausel gewinnt. Mit `finally`. Proposal [exceptions](../../Proposals/planned/exceptions.md), Fixture `exceptions.scs`. Offen: `throw;` zum erneuten Werfen, `catch ... when` ([catch-with-when-filter](../../Proposals/planned/catch-with-when-filter.md)) und ein `return` im `finally`-Block.
+- [x] **Annotation-Klassen (G9):** `@MyAttr("x")` mit einer eigenen Klasse aus derselben Compilation funktioniert auch dann, wenn die Klasse weiter unten steht. Annotationen werden nach den Konstruktoren geschrieben. `@AttributeUsage(AttributeTargets::Class)` schreibt den Rohwert des Enum-Members. Fixture `annotation-classes.scs`, Tests `Annotation_OfAClassDeclaredLater_IsWritten` und `Annotation_WithAnEnumConstant_WritesTheRawValue`.
+- [ ] **`obj` als Zieltyp (G10):** `let o: obj = "a"` meldet „Type mismatch“. Implizite Referenzkonvertierung nach `obj` in `ImplicitTypeCastTable` ergänzen.
+- [x] **Erweiterungsmethoden und LINQ (G6):** Ein `implement` auf einem Fremdtyp erzeugt Extension-Methoden, und `list.Select(...)`, `list.Sum()` und `Enumerable::Count(l)` laufen, auch auf Arrays. Generische Inferenz über `IEnumerable<T>` ist umgesetzt. Was noch fehlt, steht im Punkt „Extension-Methoden vervollständigen“ weiter unten. Umsetzung und Belege: Proposal [extension-methods](../../Proposals/planned/extension-methods.md), `ExtensionMethodTests`.
+- [ ] **String-Indexer (G14):** `s[0]` meldet „Indexing requires an array or a type with an indexer“. `s.get_Chars(0)` funktioniert.
+- [x] **Tupel zerlegen (G15):** `let (a, b) = f();` mit `(i32, i32)` läuft über die Extension-`Deconstruct` aus `Socordia.Base/Extensions/Tuples.scs`, für `ValueTuple` und `Tuple` mit 2 bis 7 Elementen. Tupel mit 2 bis 8 Elementen sind abgedeckt.
+- [ ] **Statische Felder (G16):** `static let Names: string[] = [...]` und der Zugriff `T::Names` melden „Names not found“. Statische Methoden funktionieren.
+- [ ] **Klasse ohne Konstruktor (G17):** `Node::new()` ohne deklarierten Konstruktor meldet „No constructor … matches“. Structs bekommen einen Standardkonstruktor, Klassen nicht.
+- [ ] **`is`-Typtest und `match` (G2):** `x is string` und `match`/`switch` im Rumpf werden nicht geparst. Umsetzung nach Phase 10.
+- [x] **Modulo `%` als Binäroperator:** `a % b` und `x % 2 == 0` laufen, auch in einem Lambda. `%` bleibt Postfix-Prozent (`50%`), wenn kein Wert folgt (Lookahead `IsBinaryPercent`); `CreateBinary` wählt `FRem`, `URem` oder `SRem`. Fixture `modulo.scs`. Ein eigenes `op_Modulus` auf einem Typ ist nicht geprüft.
+- [x] **Shift-Operatoren `<<` und `>>`:** `a << 2` und `a >> 1` laufen für `i32`, `i64` und vorzeichenlose Typen und lassen sich mit `left_shift` und `right_shift` überladen (`BigInteger` nutzt seine eigenen). Der Lexer liest weiter zwei einzelne `<` oder `>`, damit `List<List<i32>>` schließt; `Expression.ShiftAt` fügt zwei direkt aufeinanderfolgende zusammen. Neue Rangstufe `Shift` zwischen Addition und Vergleich. Eine Zahl vor zwei `<` ist keine Einheit mehr. Fixture `shift-power-operators.scs`.
+- [x] **Potenz `**`:** Auf Gleitkommazahlen ruft `**` `Math.Pow` auf und liefert `f64`. Auf `i32` und `i64` nutzt es die exakte Ganzzahl-Potenz `IntegerPower` der Runtime, behält den Typ der Basis und läuft über wie `*`; ein negativer Exponent ist ein Laufzeitfehler. Überladbar mit `power` (`op_Exponentiation`). Offen: `**` auf `u32`, `u64` und kleineren Typen. Fixture `shift-power-operators.scs`.
+- [x] **`l`-Suffix und Zahlen über `i32`:** `4000000000l` und `18446744073709551615ul` laufen. `ParseNumber` hält Ziffern, die nicht in einen `i32` passen, als `ulong`, wenn direkt ein Suffix folgt, und `ApplySuffix` prüft sie gegen den Zieltyp; ohne Suffix bleibt „does not fit an i32“. Fixture `literal-suffix-wide.scs`.
+- [ ] **Gemischte Operatoren für weitere Integer-Typen in `Socordia.Base`:** `Extensions/BigInteger.scs` deckt `i32` und `i64` ab. `u32`, `u64` und kleinere Typen fehlen; `u32` und `u64` hängen an der fehlenden Zero-Extension (siehe Bekannte Fehler). Danach die Operatoren für `u32` und `u64` ergänzen und die Datei aus einer Tabelle erzeugen statt von Hand, damit `i16`, `u8` usw. leicht dazukommen.
+- [ ] **Extension-Methoden vervollständigen:** Das Proposal [extension-methods](../../Proposals/planned/extension-methods.md) nennt die offenen Teile: Sichtbarkeit nur über `import` statt für jede Referenz, Auflösung bei zwei passenden Extensions (heute gewinnt die erste, besser ein Fehler wie bei den Unit-Pfaden), `implement` auf Primitiven, generische Operatoren und statische Aufrufe `Type::Name(...)`. Dazu kommen die LSP-Completion für Extensions und Tests für Mehrdeutigkeit, Extension aus einer referenzierten Socordia-Bibliothek und die Fehlerfälle.
+
+Abhängigkeiten: Der Punkt „Property-Metadaten“ aus den bekannten Fehlern (Cilica) bleibt ein Tor für die Welle mit öffentlichen APIs. Die Abnahme jedes Punkts: ein Fixture unter `Fixtures/Features/`, das vorher fehlschlägt.
+
 ## Bekannte Fehler (Compiler)
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).
-
-- [ ] **`extern` ist ohne Wirkung oder bricht den Compiler ab:** Auf einer freien Funktion mit Rumpf
-  (`extern func f() -> i32 { return 1; }`) endet die Kompilierung mit `NotImplementedException`. Auf einem Member einer
-  `implement`-Klasse wird `extern` ignoriert, und die Methode bekommt einen normalen Rumpf. `CollectFunctionsListener`
-  wertet das Modifizierer nur für freie Funktionen aus. Die LSP bietet `extern` deshalb nicht mehr an. Offen: festlegen,
-  was `extern` bedeuten soll (eine Methode ohne Rumpf, deren Implementierung extern liegt), und entweder umsetzen oder
-  als Fehler melden.
 
 - [x] **Unbekannter Basisname wurde still durch `System.Object` ersetzt:** `class Derived : Open` ohne passenden
   `import` erzeugte `Derived` mit Basis `System.Object` und ohne Fehler. Ursache: Der Fehler hing am Basisnamen, und
@@ -971,7 +988,7 @@ Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.m
 - [ ] **Keine ausdrückliche Verengung:** Es gibt keinen Cast, der eine breite Zahl in eine schmale umwandelt. `as` wandelt Einheiten, Referenzen und Boxen um, aber keine Zahl in eine andere, und eine Umwandlungsfunktion wie `i32(x)` ist nicht umgesetzt; ein Wert, der nicht passt, ist deshalb ein Fehler ohne Ausweg.
 
 
-- [ ] **`return` in `try`:** `try { return 1; } finally { … }` scheitert an der IR-Prüfung („Terminator must be last in its block“). Betrifft `defer` mit vorzeitigem `return`. Ein `try` hat keinen eigenen Listener: der Rumpf und der `finally`-Block werden als gewöhnliche Blöcke übersetzt, sodass `finally` beim Durchfallen am Ende läuft, bei einem vorzeitigen `return` aber hinter dem Terminator stünde. `BodyCompilation.RunsOnTheWayOut` hält den `finally`-Block bewusst von der Reachability-Prüfung aus, damit der Fehler gemeldet wird, statt den Block stillschweigend zu verschlucken.
+- [x] **`return` in `try`:** behoben. `TryStatementListener` baut `try`/`catch`/`finally` mit Guards (`GuardInst`), und jeder Ausgang aus einem geschützten Bereich ist ein `leave`: `return` legt den Wert in einen Slot und springt in einen gemeinsamen Rückgabeblock, `break` und `continue` verlassen die Bereiche bis zur Schleife (`TryState.JumpTo`). Ein `finally`-Block läuft dabei vor dem Verlassen, auch bei `defer` mit vorzeitigem `return` und bei einer Ausnahme. Offen: `return` innerhalb eines `finally`-Blocks scheitert weiter an der IR-Prüfung („Block must contain a terminator“).
 
 
 

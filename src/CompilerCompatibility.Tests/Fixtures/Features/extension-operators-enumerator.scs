@@ -1,0 +1,43 @@
+// Extension methods take part in two more lookups. An operator written in an `implement` block of a type of another
+// assembly is found by its operand types, and a `for` loop over a type without a GetEnumerator uses an extension
+// GetEnumerator, as C# foreach does.
+import System;
+import System.Collections.Generic;
+import System.Text;
+
+implement System.Text.StringBuilder
+{
+    // StringBuilder has no operators, so `builder + "text"` finds this one.
+    operator func add(lhs: StringBuilder, rhs: string) -> StringBuilder
+    {
+        return lhs.Append(rhs);
+    }
+
+    // StringBuilder has no GetEnumerator, so `for c in builder` finds this one.
+    func GetEnumerator() -> IEnumerator<char>
+    {
+        return self.ToString().GetEnumerator();
+    }
+}
+
+func appended() -> string
+{
+    let builder = StringBuilder::new();
+    let result = builder + "ab" + "cd";
+    return result.ToString();
+}
+
+func letters() -> i32
+{
+    let builder = StringBuilder::new();
+    builder.Append("hello");
+
+    let mut count = 0;
+    for c in builder {
+        count = count + 1;
+    }
+
+    return count;
+}
+
+func main() { }

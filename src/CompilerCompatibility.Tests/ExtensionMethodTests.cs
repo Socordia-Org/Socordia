@@ -1,0 +1,366 @@
+using System.Reflection;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+// An `implement` block on a type of another assembly becomes extension methods, and the tuples of the runtime get their
+// `Deconstruct` that way from Socordia.Base.
+public class ExtensionMethodTests
+{
+    private static readonly string Tuples = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..",
+        "..", "Socordia.Base", "Extensions", "Tuples.scs"));
+
+    private static readonly Lazy<Assembly> Extensions = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-methods.scs")],
+        "--root-namespace", "ExtensionMethodsOut")));
+
+    private static readonly Lazy<Assembly> TupleDeconstruction = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "tuple-deconstruction.scs"), Tuples],
+        "--root-namespace", "TupleDeconstructionOut")));
+
+    private static readonly Lazy<Assembly> Linq = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-methods-linq.scs")],
+        "--root-namespace", "ExtensionMethodsLinqOut")));
+
+    private static readonly Lazy<Assembly> OperatorsAndEnumerator = new(() => Assembly.LoadFrom(
+        CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-operators-enumerator.scs")],
+            "--root-namespace", "ExtensionOperatorsOut")));
+
+    private static readonly string BigIntegerOperators = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..",
+        "..", "..", "..", "Socordia.Base", "Extensions", "BigInteger.scs"));
+
+    private static readonly Lazy<Assembly> BigIntegers = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "big-integer-operators.scs"),
+            BigIntegerOperators],
+        "--root-namespace", "BigIntegerOperatorsOut")));
+
+    private static object? Call(Assembly assembly, string name, params object[] arguments) =>
+        assembly.GetTypes().Single(type => type.Name == "Globals")
+            .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, arguments.Length == 0 ? null : arguments);
+
+    // The numbers are 1, 2, 3 and 4. The LINQ methods are extension methods of System.Linq.Enumerable.
+    [Theory]
+    [InlineData("count", 4)]
+    [InlineData("sum", 10)]
+    [InlineData("first", 1)]
+    [InlineData("last", 4)]
+    [InlineData("any", true)]
+    [InlineData("anyMatching", true)]
+    [InlineData("allMatching", true)]
+    [InlineData("countMatching", 2)]
+    [InlineData("selectSum", 30)]
+    [InlineData("whereSum", 7)]
+    [InlineData("chain", 26)]
+    [InlineData("toListCount", 4)]
+    public void LinqMethods_AreCalledOnAList(string function, object expected)
+    {
+        Assert.Equal(expected, Call(Linq.Value, function));
+    }
+
+    // The operator is declared on a type of another assembly, so it is found by its operand types.
+    [Fact]
+    public void Operator_OfAnImplementBlockOnAForeignType_IsUsed()
+    {
+        Assert.Equal("abcd", Call(OperatorsAndEnumerator.Value, "appended"));
+    }
+
+    [Fact]
+    public void ForLoop_UsesAnExtensionGetEnumerator()
+    {
+        Assert.Equal(5, Call(OperatorsAndEnumerator.Value, "letters"));
+    }
+
+    // The operators of Socordia.Base add the mixed forms of BigInteger with i32 and i64, on either side.
+    [Theory]
+    [InlineData("addInt", "8")]
+    [InlineData("addIntLeft", "8")]
+    [InlineData("subIntLeft", "15")]
+    [InlineData("mulInt", "10")]
+    [InlineData("divInt", "2")]
+    [InlineData("addLong", "4000000000005")]
+    [InlineData("bigWithBig", "12")]
+    public void BigIntegerOperators_AcceptPlainIntegers(string function, string expected)
+    {
+        Assert.Equal(expected, Call(BigIntegers.Value, function)!.ToString());
+    }
+
+    [Theory]
+    [InlineData("equalInt", true)]
+    [InlineData("equalIntLeft", true)]
+    [InlineData("lessInt", true)]
+    [InlineData("greaterIntLeft", true)]
+    public void BigIntegerComparisons_AcceptPlainIntegers(string function, bool expected)
+    {
+        Assert.Equal(expected, Call(BigIntegers.Value, function));
+    }
+
+    [Fact]
+    public void Modulo_IsTheRemainderWhenAValueFollows()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "modulo.scs")));
+
+        Assert.Equal(2, Call(assembly, "remainder", 17, 5));
+        Assert.Equal(true, Call(assembly, "isEven", 4));
+        Assert.Equal(false, Call(assembly, "isEven", 5));
+        Assert.Equal(-1, Call(assembly, "negative"));
+        Assert.Equal(1.5, Call(assembly, "floating"));
+        Assert.Equal(true, Call(assembly, "inLambda"));
+    }
+
+    private static readonly Lazy<Assembly> ShiftsAndPower = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "shift-power-operators.scs")],
+        "--root-namespace", "ShiftPowerOut")));
+
+    private static readonly Lazy<Assembly> WideSuffixes = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "literal-suffix-wide.scs")],
+        "--root-namespace", "WideSuffixOut")));
+
+    [Theory]
+    [InlineData("shiftLeft", new object[] { 5, 2 }, 20)]
+    [InlineData("shiftRight", new object[] { 5, 1 }, 2)]
+    [InlineData("bitAnd", new object[] { 5, 4 }, 4)]
+    [InlineData("bitOr", new object[] { 5, 2 }, 7)]
+    [InlineData("bitXor", new object[] { 5, 1 }, 4)]
+    [InlineData("power", new object[] { 2, 10 }, 1024)]
+    public void BitAndPowerOperators_WorkOnIntegers(string function, object[] arguments, int expected)
+    {
+        Assert.Equal(expected, Call(ShiftsAndPower.Value, function, arguments));
+    }
+
+    [Fact]
+    public void Shifts_KeepTheTypeAndSignOfTheLeftSide()
+    {
+        Assert.Equal(-4, Call(ShiftsAndPower.Value, "signedRight"));
+        Assert.Equal(250000000u, Call(ShiftsAndPower.Value, "unsignedRight"));
+        Assert.Equal(3298534883328L, Call(ShiftsAndPower.Value, "longShift"));
+    }
+
+    // A shift binds looser than `+` and tighter than a comparison, and `List<List<i32>>` still closes with two `>`.
+    [Fact]
+    public void Shifts_HavePrecedenceBetweenAdditionAndComparison()
+    {
+        Assert.Equal(8, Call(ShiftsAndPower.Value, "precedence"));
+        Assert.Equal(true, Call(ShiftsAndPower.Value, "comparison"));
+        Assert.Equal(0, Call(ShiftsAndPower.Value, "nestedGeneric"));
+    }
+
+    [Fact]
+    public void Power_UsesTheTypeOfItsBase()
+    {
+        Assert.Equal(3486784401L, Call(ShiftsAndPower.Value, "longPower"));
+        Assert.Equal(Math.Sqrt(2), (double)Call(ShiftsAndPower.Value, "floatPower")!, 12);
+    }
+
+    [Fact]
+    public void ShiftsAndPower_CanBeOverloaded()
+    {
+        Assert.Equal(20, Call(ShiftsAndPower.Value, "overloadedShiftLeft"));
+        Assert.Equal(5, Call(ShiftsAndPower.Value, "overloadedShiftRight"));
+        Assert.Equal(15, Call(ShiftsAndPower.Value, "overloadedPower"));
+        Assert.Equal("48", Call(ShiftsAndPower.Value, "bigShiftLeft")!.ToString());
+        Assert.Equal("1", Call(ShiftsAndPower.Value, "bigShiftRight")!.ToString());
+    }
+
+    [Fact]
+    public void LiteralSuffix_ChecksTheDigitsAgainstItsOwnType()
+    {
+        Assert.Equal(4000000000L, Call(WideSuffixes.Value, "long"));
+        Assert.Equal(1024L, Call(WideSuffixes.Value, "small"));
+        Assert.Equal(18446744073709551615UL, Call(WideSuffixes.Value, "unsignedLong"));
+        Assert.Equal(4000000000u, Call(WideSuffixes.Value, "unsigned"));
+    }
+
+    private static readonly Lazy<Assembly> Exceptions = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "exceptions.scs")],
+        "--root-namespace", "ExceptionsOut")));
+
+    // risky(kind) throws a different exception type for each kind; caught() sorts them with several catch clauses.
+    [Theory]
+    [InlineData(0, "base:plain")]
+    [InlineData(1, "arg:arg")]
+    [InlineData(2, "invalid")]
+    [InlineData(4, "arg:Value cannot be null. (Parameter 'text')")]
+    [InlineData(5, "none")]
+    public void Catch_PicksTheFirstClauseThatFits(int kind, string expected)
+    {
+        Assert.Equal(expected, Call(Exceptions.Value, "caught", kind));
+    }
+
+    [Fact]
+    public void Throw_AcceptsAClassOfTheProgramThatDerivesFromException()
+    {
+        var result = (string)Call(Exceptions.Value, "caught", 3)!;
+
+        Assert.StartsWith("base:", result);
+        Assert.Contains("AppError", result);
+    }
+
+    [Fact]
+    public void CatchVariable_HasTheTypeOfItsClause()
+    {
+        Assert.Equal("the message", Call(Exceptions.Value, "messageOf"));
+    }
+
+    [Theory]
+    [InlineData("finallyAfterCatch", 5, 101)]
+    [InlineData("finallyAfterCatch", 0, 110)]
+    public void Finally_RunsAfterTheBodyAndTheHandler(string function, int kind, int expected)
+    {
+        Assert.Equal(expected, Call(Exceptions.Value, function, kind));
+    }
+
+    [Fact]
+    public void Finally_WorksWithoutACatch_AndNested()
+    {
+        Assert.Equal(11, Call(Exceptions.Value, "finallyOnly"));
+        Assert.Equal(110, Call(Exceptions.Value, "nested"));
+    }
+
+    [Fact]
+    public void Return_InsideTry_RunsTheFinallyBlock()
+    {
+        var log = new List<string>();
+        Assert.Equal(1, Call(Exceptions.Value, "returnInTry", log));
+        Assert.Equal(["finally"], log);
+
+        log.Clear();
+        Assert.Equal(5, Call(Exceptions.Value, "returnInCatch", log));
+        Assert.Equal(["finally"], log);
+    }
+
+    [Fact]
+    public void BreakAndContinue_LeaveATryStatementAndRunItsFinallyBlock()
+    {
+        var log = new List<string>();
+        Assert.Equal(1, Call(Exceptions.Value, "breakInTry", log));
+        Assert.Equal(["f", "f", "f"], log);
+
+        log.Clear();
+        Assert.Equal(9, Call(Exceptions.Value, "continueInCatch", log));
+        Assert.Equal(["f", "f", "f", "f", "f"], log);
+    }
+
+    [Fact]
+    public void UncaughtException_StillRunsTheFinallyBlock()
+    {
+        var log = new List<string>();
+        var error = Assert.Throws<TargetInvocationException>(() => Call(Exceptions.Value, "uncaught", log));
+
+        Assert.IsType<ArgumentException>(error.InnerException);
+        Assert.Equal(["finally"], log);
+    }
+
+    // A string is not an exception any more: `throw "text"` and `throw 42` are errors, and the message of an exception is
+    // written with its constructor.
+    [Theory]
+    [InlineData("throw 42;")]
+    [InlineData("throw \"text\";")]
+    public void Throw_OfAValueThatIsNotAnExceptionIsAnError(string statement)
+    {
+        var source = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(source, $"func main()\n{{\n    {statement}\n}}\n");
+
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.Compile(source));
+        Assert.Contains("derives from System.Exception", error.Message);
+    }
+
+    [Fact]
+    public void LinqMethods_AreCalledOnAnArray()
+    {
+        Assert.Equal(6, Call(Linq.Value, "arraySum", new[] { 1, 2, 3 }));
+    }
+
+    [Fact]
+    public void Implement_OnAForeignType_IsCalledLikeAMember()
+    {
+        Assert.Equal("AB", Call(Extensions.Value, "shout"));
+        Assert.Equal("-x-", Call(Extensions.Value, "around"));
+    }
+
+    [Fact]
+    public void Implement_OnAGenericForeignType_InfersTheTypeParameters()
+    {
+        Assert.Equal(2001, Call(Extensions.Value, "swapped"));
+    }
+
+    // C# sees the holder as a static class of extension methods, with the receiver as the first parameter.
+    [Fact]
+    public void ExtensionMethods_AreMarkedLikeCSharpOnes()
+    {
+        var holder = Extensions.Value.GetTypes().Single(type => type.Name == "StringExtensions");
+        var method = holder.GetMethod("Shout")!;
+
+        Assert.True(holder.IsAbstract && holder.IsSealed);
+        Assert.True(method.IsStatic);
+        Assert.Equal(typeof(string), method.GetParameters()[0].ParameterType);
+        Assert.Equal("AB", method.Invoke(null, ["ab"]));
+        Assert.Contains(method.CustomAttributes,
+            attribute => attribute.AttributeType == typeof(System.Runtime.CompilerServices.ExtensionAttribute));
+    }
+
+    // An attribute class of the same compilation is complete when an annotation reads it, even if it is declared after
+    // the annotated type, and an enum constant such as `AttributeTargets::Class` is written as its raw value.
+    private static readonly Lazy<Assembly> AnnotationClasses = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "annotation-classes.scs")],
+        "--root-namespace", "AnnotationClassesOut")));
+
+    [Fact]
+    public void Annotation_OfAClassDeclaredLater_IsWritten()
+    {
+        var early = AnnotationClasses.Value.GetTypes().Single(type => type.Name == "Early");
+        var attribute = early.GetCustomAttributesData().Single(data => data.AttributeType.Name == "MarkedAttribute");
+
+        Assert.Equal("first", attribute.ConstructorArguments[0].Value);
+    }
+
+    [Fact]
+    public void Annotation_WithAnEnumConstant_WritesTheRawValue()
+    {
+        var late = AnnotationClasses.Value.GetTypes().Single(type => type.Name == "Late");
+        var usage = late.GetCustomAttribute<AttributeUsageAttribute>()!;
+
+        Assert.Equal(AttributeTargets.Class, usage.ValidOn);
+    }
+
+    // `~` flips every bit of an integer and keeps its type, and an operator `bitwise_not` of a type is used first.
+    private static readonly Lazy<Assembly> BitwiseNot = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "bitwise-not.scs")],
+        "--root-namespace", "BitwiseNotOut")));
+
+    [Theory]
+    [InlineData("notI32", 5, -6)]
+    [InlineData("notI64", 5L, -6L)]
+    [InlineData("notU32", 5u, 4294967290u)]
+    [InlineData("notU8", (byte)5, (byte)250)]
+    public void BitwiseNot_OfAnInteger_FlipsEveryBit(string function, object argument, object expected)
+    {
+        Assert.Equal(expected, Call(BitwiseNot.Value, function, argument));
+    }
+
+    [Fact]
+    public void BitwiseNot_OfAType_CallsItsOperator()
+    {
+        var flags = Activator.CreateInstance(BitwiseNot.Value.GetTypes().Single(type => type.Name == "Flags"), 7)!;
+
+        Assert.Equal(-100, Call(BitwiseNot.Value, "notFlags", flags));
+    }
+
+    [Fact]
+    public void LogicalNot_OfABool_StaysABool()
+    {
+        Assert.Equal(false, Call(BitwiseNot.Value, "notBool", true));
+    }
+
+    [Fact]
+    public void Tuples_GetDeconstructFromTheBaseLibrary()
+    {
+        Assert.Equal(34, Call(TupleDeconstruction.Value, "deconstructValueTuple"));
+        Assert.Equal("x5", Call(TupleDeconstruction.Value, "deconstructTuple"));
+        Assert.Equal(34, Call(TupleDeconstruction.Value, "deconstructByHand"));
+        Assert.Equal(21, Call(TupleDeconstruction.Value, "deconstructTriple"));
+        Assert.Equal(36, Call(TupleDeconstruction.Value, "deconstructEight"));
+    }
+}

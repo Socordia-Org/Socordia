@@ -129,18 +129,25 @@ public class CollectTypesStage : IHandler<Driver, Driver>
                 {
                     CommonIR.GenerateCtor(type);
                 }
-                else if (!type.Methods.Any(method => method.IsConstructor))
-                {
-                    CommonIR.GenerateEmptyCtor(type);
-                }
             }
 
-            // A parameterless constructor declares only the receiver, so it is the one with a single parameter here.
-            if (declaration is StructDeclaration && !type.Methods.Any(method => method.IsConstructor && method.Params.Length == 1))
+            // A parameterless constructor declares only the receiver, so it is the one with a single parameter here. A
+            // class or struct without a declared constructor gets one, as in C#, so `Type::new()` works even when the type
+            // also has a constructor that takes the fields.
+            if (declaration is StructDeclaration or ClassDeclaration
+                && !type.Methods.Any(method => method.IsConstructor && method.Params.Length == 1))
             {
                 CommonIR.GenerateEmptyCtor(type);
             }
         }
+
+        // The annotations are written once the constructors exist, because an annotation calls one of them.
+        foreach (var emit in Utils.DeferredAnnotations)
+        {
+            emit();
+        }
+
+        Utils.DeferredAnnotations.Clear();
 
         return await next.Invoke(context);
     }

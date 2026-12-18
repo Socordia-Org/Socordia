@@ -79,6 +79,14 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
     private void EmitAssignment(BodyCompilation context, BinaryOperatorExpression node)
     {
+        // `_ = value;` evaluates the value for its effects and drops the result. No variable is stored, so the value
+        // is not reported as unused.
+        if (node.Left is Identifier { Name: "_" })
+        {
+            Utils.CreateValue(node.Right, context);
+            return;
+        }
+
         if (node.Left is IndexExpression index)
         {
             Utils.EmitArrayElementStore(index, Utils.CreateValue(node.Right, context), context);

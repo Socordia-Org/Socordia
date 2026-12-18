@@ -18,7 +18,7 @@ public class BreakListener : Listener<BodyCompilation, AstNode, BreakStatement>
         }
 
         // Break leaves the chosen loop, continuing after it.
-        context.Builder.SetBranch(loop.After);
+        context.Try.JumpTo(context, loop.After, loop.TryDepth);
     }
 
     protected override bool ShouldListenToChildren(BodyCompilation context, BreakStatement node)

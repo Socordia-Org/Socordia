@@ -1,0 +1,11 @@
+// `_ = value;` evaluates the value and drops the result. The result of a call is not reported as unused.
+
+func produce() -> i32
+{
+    return 1;
+}
+
+func main()
+{
+    _ = produce();
+}

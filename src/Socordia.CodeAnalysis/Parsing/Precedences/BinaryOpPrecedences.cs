@@ -8,6 +8,10 @@ public enum BinaryOpPrecedences
     OperationShortcuts = Equals, // += -= *= /=
     SwapOperator = Equals, // <->
 
+    // `c ? a : b` is looser than every binary operator, as in C#. It is read by the expression parser, not by the binary
+    // table, so it has no entry in the operator attributes.
+    Ternary = Equals,
+
     PipeOperator = 2, // |>
 
     Or = 3, // || or
@@ -19,19 +23,17 @@ public enum BinaryOpPrecedences
     EqualsEquals = 6, // == !=
 
     Comparisons = 7, // < <= > >=
-
     Casting = 8, // as
-
     Range = 9, // ..
-
-    DashedOps = 10, // + -
-
-    DottedOps = 11, // * /
+    // `<<` and `>>` bind tighter than a comparison and looser than `+ -`, as in C#. The lexer reads them as two `<` or
+    // `>` tokens, because a type such as `List<List<i32>>` closes with two single `>`; the expression parser joins
+    // two that touch. They have no entry in the operator attributes.
+    Shift = 10, // << >>
+    DashedOps = 11, // + -
+    DottedOps = 12, // * /
     Percent = DottedOps, // %
-
-    Hat = 12, // ** ^
-
-    Dot = 13, // .
+    Hat = 13, // ** ^
+    Dot = 14, // .
 
     // `::` binds like `.` and is left-associative, so both chains read the way they are written:
     // `System.IO.BinaryWriter::new(...)` is `((System.IO).BinaryWriter)::new(...)`, a qualified type and its static

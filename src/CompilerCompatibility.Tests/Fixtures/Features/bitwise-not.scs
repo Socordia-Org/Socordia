@@ -1,0 +1,38 @@
+import System;
+
+public struct Flags {
+    let Bits: i32;
+}
+
+implement Flags {
+    operator func bitwise_not(value: Flags) -> Flags {
+        return Flags::new(-100);
+    }
+}
+
+func notI32(x: i32) -> i32 {
+    return ~x;
+}
+
+func notI64(x: i64) -> i64 {
+    return ~x;
+}
+
+func notU32(x: u32) -> u32 {
+    return ~x;
+}
+
+func notU8(x: u8) -> u8 {
+    return ~x;
+}
+
+func notFlags(f: Flags) -> i32 {
+    return (~f).Bits;
+}
+
+func notBool(b: bool) -> bool {
+    return !b;
+}
+
+func main() {
+}

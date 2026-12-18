@@ -1,0 +1,32 @@
+// `%` is the remainder of two numbers when a value follows it, and the postfix percentage of `50%` otherwise. The
+// remainder works for signed and unsigned integers and for floats, and inside a lambda.
+import System;
+
+func remainder(a: i32, b: i32) -> i32
+{
+    return a % b;
+}
+
+func isEven(x: i32) -> bool
+{
+    return x % 2 == 0;
+}
+
+func negative() -> i32
+{
+    return -7 % 3;
+}
+
+func floating() -> f64
+{
+    let value: f64 = 7.5;
+    return value % 2.0;
+}
+
+func inLambda() -> bool
+{
+    let even = (x: i32) => x % 2 == 0;
+    return even(4);
+}
+
+func main() { }

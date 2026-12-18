@@ -1,3 +1,7 @@
-﻿func main() {
-    try { throw "x"; } catch (e : string) { }
+// A string thrown is the message of a System.Exception, and `catch (name: Type)` catches an exception of that type or of a
+// type derived from it. Any type that derives from System.Exception can be thrown as well.
+import System;
+
+func main() {
+    try { throw Exception::new("x"); } catch (e : Exception) { }
 }

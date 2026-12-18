@@ -54,7 +54,19 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
                 method, context.Compilation.Module);
         }
 
-        if (!node.Modifiers.Contains(Modifier.Extern))
+        // As in C#, an `extern` function has no body: its implementation lies outside the module. Any other function needs
+        // a body, and a body on an `extern` function is an error.
+        var isExtern = node.Modifiers.Contains(Modifier.Extern);
+        if (isExtern && node.Body is not null)
+        {
+            node.AddError("An extern function cannot have a body.");
+        }
+        else if (!isExtern && node.Body is null)
+        {
+            node.AddError("Function body is missing");
+        }
+
+        if (!isExtern)
         {
             method.Body = new MethodBody(method);
         }
@@ -243,6 +255,8 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
                 Modifier.Operator => MethodAttributes.Public | MethodAttributes.Static,
                 // `async` is a method implementation flag, applied when the method body is compiled.
                 Modifier.Async => 0,
+                // `extern` only means that the method has no body; the method's attributes are the same.
+                Modifier.Extern => 0,
                 _ => throw new NotImplementedException()
             };
         }

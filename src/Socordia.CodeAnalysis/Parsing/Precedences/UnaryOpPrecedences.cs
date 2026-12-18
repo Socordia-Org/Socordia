@@ -4,13 +4,13 @@ namespace Socordia.CodeAnalysis.Parsing.Precedences;
 // BinaryOpPrecedences.
 public enum UnaryOpPrecedences
 {
-    Literals = 15, // u ui ub us ul b s l
+    Literals = 16, // u ui ub us ul b s l
 
-    LogicalNot = 16, // !bool
+    LogicalNot = 17, // !bool
     Negate = LogicalNot, // -int
 
-    Ampersand = 17,
+    Ampersand = 18,
     Hat = Ampersand,
 
-    Dollar = 18
+    Dollar = 19
 }

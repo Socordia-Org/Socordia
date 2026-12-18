@@ -50,6 +50,13 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
 
         var method = FindDeconstruct(type, node.Names.Count);
 
+        // A type of another assembly gets its Deconstruct from an extension method, which takes the value itself.
+        if (method is null && FindExtensionDeconstruct(type, node.Names.Count) is { } extension)
+        {
+            DeconstructWith(context, node, extension, value);
+            return;
+        }
+
         // A value without a Deconstruct method hands the same value to every name, as `let (x, y) = 42;` gives both
         // names 42.
         if (method is null)
@@ -92,6 +99,34 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
             && !method.IsConstructor
             && method.ParamSig.Count == count + 1
             && method.ParamSig.Skip(1).All(parameter => parameter.Type is ByrefType));
+
+    // The extension `Deconstruct` for the type, with its type parameters bound from the value. Its first parameter is
+    // the value; the rest are the `out` parameters.
+    private static MethodDesc? FindExtensionDeconstruct(TypeDesc type, int count) =>
+        ExtensionMethods.Named("Deconstruct")
+            .Where(method => method.ParamSig.Count == count + 1
+                             && method.ParamSig.Skip(1).All(parameter => parameter.Type is ByrefType))
+            .Select(method => ExtensionMethods.SpecializeFor(method, type))
+            .FirstOrDefault(method => method is not null);
+
+    private static void DeconstructWith(BodyCompilation context, DeconstructionStatement node, MethodDesc method,
+        Value value)
+    {
+        var targets = DeclareTargets(context, node, method);
+
+        if (targets is null)
+        {
+            return;
+        }
+
+        var converted = Utils.ConvertArguments(method, [value, .. targets], 0, context);
+        var call = context.Builder.CreateCall(method, converted);
+
+        if (call is Instruction { Block: null } emitted)
+        {
+            context.Builder.Emit(emitted);
+        }
+    }
 
     // A member of a struct takes a pointer to the value. A variable provides it directly; any other value is copied
     // into a local the call can take the pointer of.
