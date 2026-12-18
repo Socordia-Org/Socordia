@@ -52,6 +52,7 @@ public class MixinInstantiatorTests
     [InlineData("Aggregates.scs", true)]
     [InlineData("Arithmetic.scs", true)]
     [InlineData("Comparable.scs", true)]
+    [InlineData("Builder.scs", false)]
     [InlineData("Copy.scs", true)]
     [InlineData("DebugPrint.scs", true)]
     [InlineData("Deconstruct.scs", true)]

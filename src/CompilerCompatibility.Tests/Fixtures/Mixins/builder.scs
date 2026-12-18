@@ -1,0 +1,26 @@
+// The Builder mixin adds one fluent `With<Field>` per field and a `Build` method to the type.
+public class Person includes Builder
+{
+    let Name: string;
+    let Age: i32;
+}
+
+public struct Point includes Builder
+{
+    let X: i32;
+    let Y: i32;
+}
+
+func chainedPerson() -> Person
+{
+    let person = Person::new("old", 0);
+    return person.WithName("Ada").WithAge(36).Build();
+}
+
+func chainedPoint() -> Point
+{
+    let point = Point::new(0, 0);
+    return point.WithX(4).WithY(5).Build();
+}
+
+func main() { }

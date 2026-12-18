@@ -1,0 +1,30 @@
+module Socordia.Base.Mixins;
+
+// `includes Builder` adds fluent builder methods to a type: one `With<Field>` per field, which sets the field and
+// returns the same instance, and `Build`, which returns the finished instance.
+//
+//   class Person includes Builder {
+//       let Name: string;
+//       let Age: i32;
+//   }
+//
+//   let person = Person::new("A", 0).WithName("Ada").WithAge(36).Build();
+public mixin Builder for class, struct
+{
+    implement SELF
+    {
+        $fields
+        {
+            func With$field(value: $fieldType) -> SELF
+            {
+                self.$field = value;
+                return self;
+            }
+        }
+
+        func Build() -> SELF
+        {
+            return self;
+        }
+    }
+}
