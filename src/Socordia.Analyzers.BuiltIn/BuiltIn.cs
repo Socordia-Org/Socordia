@@ -35,5 +35,6 @@ public static class BuiltIn
         new AwaitOutsideAsyncAnalyzer(),
         new DuplicateMemberAnalyzer(),
         new UnknownOperatorNameAnalyzer(),
+        new MixinOperatorOnFieldAnalyzer(),
     ];
 }
