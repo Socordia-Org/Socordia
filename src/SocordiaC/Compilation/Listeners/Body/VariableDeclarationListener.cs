@@ -7,7 +7,6 @@ using Socordia.CodeAnalysis.AST.TypeNames;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Scoping.Items;
 
-
 namespace SocordiaC.Compilation.Listeners.Body;
 
 public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, VariableStatement>
