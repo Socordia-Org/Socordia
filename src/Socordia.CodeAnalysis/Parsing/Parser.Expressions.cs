@@ -122,11 +122,74 @@ public sealed partial class Parser
 
         var name = ParseIdentifier();
 
+        if (name.Name == "fields" && TryParseFieldLoop(name) is { } loop)
+            return loop;
+
         // `$fields { … }` and `$fields(", ") { … }` stand for a repetition that the mixin expander replaces. The block
         // is skipped here, because its content is not a statement of this document.
         SkipPlaceholderArguments();
 
         return new Placeholder(name);
+    }
+
+    // Reads `$fields(' + ", " + ') { expression }`: the separator is an operator, a string and the same operator, and the
+    // block holds one expression. Anything else is left for the caller to skip, with the position and the messages as
+    // they were.
+    private FieldLoopExpression? TryParseFieldLoop(Identifier name)
+    {
+        var start = Iterator.Position;
+        var messages = Messages.Count;
+        var iteratorMessages = Iterator.Messages.Count;
+
+        FieldLoopExpression? loop = null;
+
+        if (Iterator.ConsumeIfMatch(TokenType.OpenParen))
+        {
+            var separator = new List<Token>();
+
+            while (!Iterator.IsMatch(TokenType.CloseParen) && !Iterator.IsMatch(TokenType.EOF))
+                separator.Add(Iterator.NextToken());
+
+            if (Iterator.ConsumeIfMatch(TokenType.CloseParen) && Iterator.IsMatch(TokenType.OpenCurly)
+                && ReadSeparator(separator) is var (@operator, text))
+            {
+                Iterator.NextToken();
+                var body = Expression.Parse(this);
+
+                if (body is not null && Iterator.IsMatch(TokenType.CloseCurly)
+                    && Messages.Count == messages && Iterator.Messages.Count == iteratorMessages)
+                {
+                    Iterator.NextToken();
+                    loop = new FieldLoopExpression(name, @operator, text, body);
+                }
+            }
+        }
+
+        if (loop is null)
+        {
+            Iterator.Position = start;
+            Messages.RemoveRange(messages, Messages.Count - messages);
+            Iterator.Messages.RemoveRange(iteratorMessages, Iterator.Messages.Count - iteratorMessages);
+        }
+
+        return loop;
+    }
+
+    // `' + ", " + '` is read as the operator `+`, the text `, ` and the operator again. The lexer reads the quotes of the
+    // separator as one character literal, so the tokens are looked at as the text they stand for.
+    private static (string Operator, string Text)? ReadSeparator(List<Token> tokens)
+    {
+        var text = string.Concat(tokens.Select(token => token.Text));
+        var open = text.IndexOf('"');
+        var close = text.LastIndexOf('"');
+
+        if (open < 0 || close <= open)
+            return null;
+
+        var before = text[..open].Trim(' ', '\'');
+        var after = text[(close + 1)..].Trim(' ', '\'');
+
+        return before.Length > 0 && before == after ? (before, text[(open + 1)..close]) : null;
     }
 
     // Consumes the optional `(", ")` separator and the `{ … }` block of a placeholder, without reading the block.

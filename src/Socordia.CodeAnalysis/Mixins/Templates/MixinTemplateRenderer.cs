@@ -50,7 +50,7 @@ public static class MixinTemplateRenderer
             TemplateArgument argument when typeParameters is not null && typeParameters.Contains(argument.Parameter) =>
                 argument.Parameter,
             TemplateArgument argument => "$" + argument.Parameter,
-            TemplateFieldLoop loop => "$fields" + (loop.Separator.Length > 0 ? "(\"" + loop.Separator + "\")" : "")
+            TemplateFieldLoop loop => "$fields" + SeparatorText(loop.Separator)
                                                      + "{ " + Render(loop.Body, typeParameters) + " }",
             TemplateFieldName => "$field",
             TemplateFieldType => "$fieldType",
@@ -59,6 +59,11 @@ public static class MixinTemplateRenderer
             TemplateValue => "$value",
             _ => string.Empty
         }));
+
+    // A separator that holds a double quote, such as the operator form `+ ", " +`, is written between single quotes, as it was
+    // written in the mixin; any other separator stands between double quotes.
+    public static string SeparatorText(string separator) =>
+        separator.Length == 0 ? string.Empty : separator.Contains('"') ? "('" + separator + "')" : "(\"" + separator + "\")";
 
     private static string Parameter(MixinParameterTemplate parameter,
         IReadOnlyCollection<string>? typeParameters = null)

@@ -51,6 +51,55 @@ public class FieldLoopParsingTests
         Assert.Single(loop.Children);
     }
 
+    [Fact]
+    public void ExpressionLoop_IsReadWithItsOperatorSeparatorAndBody()
+    {
+        var unit = CompilationUnit.FromText("loop.scs", """
+            mixin Texts for class
+            {
+                implement SELF
+                {
+                    func Text() -> string
+                    {
+                        return "SELF(" + $fields(' + ", " + ') { $field } + ")";
+                    }
+                }
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var loop = Assert.Single(Flatten(unit.Declarations).OfType<Socordia.CodeAnalysis.AST.Expressions.FieldLoopExpression>());
+
+        Assert.Equal("+", loop.Operator);
+        Assert.Equal(", ", loop.Separator);
+        Assert.Equal("field", Assert.IsType<Socordia.CodeAnalysis.AST.Expressions.Placeholder>(loop.Body).Name.Name);
+    }
+
+    // A separator that is no operator, a string and the same operator stays a skipped placeholder.
+    [Fact]
+    public void ExpressionLoop_WithAnotherSeparator_IsSkipped()
+    {
+        var unit = CompilationUnit.FromText("loop.scs", """
+            mixin Texts for class
+            {
+                implement SELF
+                {
+                    func Text() -> string
+                    {
+                        return $fields(", ") { $field };
+                    }
+                }
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+        Assert.Empty(Flatten(unit.Declarations).OfType<Socordia.CodeAnalysis.AST.Expressions.FieldLoopExpression>());
+    }
+
+    private static IEnumerable<AstNode> Flatten(AstNode node) =>
+        new[] { node }.Concat(node.Children.SelectMany(Flatten));
+
     // Both `Deconstruct` loops hold a `$` in the middle of a name, which does not read as a statement or a parameter,
     // so the parser leaves them as empty nodes.
     [Fact]

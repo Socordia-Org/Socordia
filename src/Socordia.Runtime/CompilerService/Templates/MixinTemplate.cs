@@ -89,6 +89,10 @@ public sealed class MixinTemplate(
         return text.ToString();
     }
 
+    // A separator that holds a double quote, such as the operator form `+ ", " +`, is written between single quotes.
+    private static string SeparatorText(string separator) =>
+        separator.Length == 0 ? string.Empty : separator.Contains('"') ? "('" + separator + "')" : "(\"" + separator + "\")";
+
     private static string Parameter(MixinParameter parameter) =>
         parameter.DefaultValue.Length > 0
             ? $"{parameter.Name}: {parameter.Type} = {Render(parameter.DefaultValue)}"
@@ -104,7 +108,7 @@ public sealed class MixinTemplate(
             Argument argument when typeParameters is not null && typeParameters.Contains(argument.Parameter) =>
                 argument.Parameter,
             Argument argument => "$" + argument.Parameter,
-            FieldLoop loop => "$fields" + (loop.Separator.Length > 0 ? "(\"" + loop.Separator + "\")" : "")
+            FieldLoop loop => "$fields" + SeparatorText(loop.Separator)
                                            + " { " + Render(loop.Body, typeParameters) + " }",
             FieldName => "$field",
             FieldType => "$fieldType",
