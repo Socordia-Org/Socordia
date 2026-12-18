@@ -1,0 +1,48 @@
+module Socordia.Base.Mixins;
+
+// `includes Freezable` lets a value be made read-only once it is built, like a frozen object of a UI toolkit. It adds
+// the state field `__frozen`, `Freeze`, the property `IsFrozen` and `EnsureMutable`:
+//
+//   class Settings includes Freezable {
+//       let mut Volume: i32;
+//   }
+//
+//   implement Settings {
+//       func SetVolume(value: i32) {
+//           self.EnsureMutable();
+//           Volume = value;
+//       }
+//   }
+//
+//   let settings = Settings::new(3, false);
+//   settings.Freeze();
+//   settings.SetVolume(5);   // throws System.InvalidOperationException
+//
+// The field constructor takes the state as its last argument, as it does for every field of a type: alse builds an
+// unfrozen value and 	rue a frozen one.
+//
+// A mixin cannot guard an assignment to a field, so the type calls `EnsureMutable` in the members that change it.
+// A frozen value stays frozen: there is no way back, which is what makes it safe to share between threads. A copy
+// starts unfrozen, because `Copy` builds a new instance.
+public mixin Freezable for class, struct
+{
+    implement SELF
+    {
+        let mut __frozen: bool;
+
+        func Freeze()
+        {
+            __frozen = true;
+        }
+
+        prop IsFrozen: bool => __frozen;
+
+        func EnsureMutable()
+        {
+            if (__frozen)
+            {
+                throw System.InvalidOperationException::new("The object is frozen and cannot be changed");
+            }
+        }
+    }
+}

@@ -1,0 +1,36 @@
+// `Freezable` makes a value read-only once `Freeze` was called: a member that changes the value asks `EnsureMutable`.
+
+public class Settings includes Freezable
+{
+    let mut Volume: i32;
+}
+
+implement Settings
+{
+    func SetVolume(value: i32)
+    {
+        self.EnsureMutable();
+        Volume = value;
+    }
+
+    func GetVolume() -> i32
+    {
+        return Volume;
+    }
+}
+
+public struct Point includes Freezable
+{
+    let mut X: i32;
+}
+
+implement Point
+{
+    func MoveTo(x: i32)
+    {
+        self.EnsureMutable();
+        X = x;
+    }
+}
+
+func main() { }
