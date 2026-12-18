@@ -150,7 +150,7 @@ public class MixinPlaceholderTests
     {
         var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins",
             "qualified-target.scs"));
-        var globals = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
 
         Assert.Equal("Point", globals.GetMethod("labelOf", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null));

@@ -11,7 +11,7 @@ public class ForLoopTests
         CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "for.scs"))));
 
     private static object? Call(string name) =>
-        Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+        CompilerRunner.ProgramGlobals(Compiled.Value)
             .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null);
 

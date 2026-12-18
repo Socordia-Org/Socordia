@@ -11,7 +11,7 @@ public class BooleanOperatorTests
     {
         var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "boolean-operators.scs"));
 
-        return Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+        return CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
     }
 
     private static int Call(Type globals, string name, params object[] arguments) =>

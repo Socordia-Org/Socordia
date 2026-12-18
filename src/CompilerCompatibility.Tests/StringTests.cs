@@ -11,7 +11,7 @@ public class StringTests
         CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "strings.scs"))));
 
     private static object? Call(string name, params object[] arguments) =>
-        Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+        CompilerRunner.ProgramGlobals(Compiled.Value)
             .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, arguments);
 

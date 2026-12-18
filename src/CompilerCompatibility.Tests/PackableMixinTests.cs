@@ -13,7 +13,7 @@ public class PackableMixinTests
         ], "--root-namespace", "PackableMixinTestOut")));
 
     private static object? Call(string name) =>
-        Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+        CompilerRunner.ProgramGlobals(Compiled.Value)
             .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null);
 
@@ -93,7 +93,7 @@ public class PackableMixinTests
         var asm = Assembly.LoadFrom(CompilerRunner.Compile(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "custom-rules.scs")));
 
-        var describe = asm.GetTypes().Single(type => type.Name == "Globals")
+        var describe = CompilerRunner.ProgramGlobals(asm)
             .GetMethod("describe", BindingFlags.Public | BindingFlags.Static)!;
 
         Assert.Equal("number, text", describe.Invoke(null, null));

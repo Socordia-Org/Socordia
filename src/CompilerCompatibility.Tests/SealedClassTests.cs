@@ -12,7 +12,7 @@ public class SealedClassTests
             null, null, "SealedClassTestOut")));
 
     private static object? Call(string name) =>
-        Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+        CompilerRunner.ProgramGlobals(Compiled.Value)
             .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null);
 

@@ -12,7 +12,7 @@ public class GenericTypeTests
             null, null, "GenericTypeTestOut")));
 
     private static object? Call(string name) =>
-        Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+        CompilerRunner.ProgramGlobals(Compiled.Value)
             .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null);
 
@@ -58,7 +58,7 @@ public class GenericTypeTests
         Assert.Equal(typeof(List<string>), Call("typeOfList"));
         Assert.Equal(2, Call("countThroughParameter"));
 
-        var globals = Compiled.Value.GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(Compiled.Value);
         var cast = globals.GetMethod("castFromObject", BindingFlags.Public | BindingFlags.Static)!;
         var list = new List<string> { "cast" };
         Assert.Same(list, cast.Invoke(null, [list]));

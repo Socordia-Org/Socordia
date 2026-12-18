@@ -10,7 +10,7 @@ public class FieldAccessTests
         var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", fixture));
         var assembly = Assembly.LoadFrom(dll);
 
-        return (assembly.GetTypes().Single(type => type.Name == "Globals"),
+        return (CompilerRunner.ProgramGlobals(assembly),
             assembly.GetTypes().Single(type => type.Name == declaredType));
     }
 

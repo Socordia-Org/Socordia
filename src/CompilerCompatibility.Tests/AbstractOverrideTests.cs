@@ -24,7 +24,7 @@ public class AbstractOverrideTests
     [Fact]
     public void DerivedOverride_IsCalledThroughTheBaseReference()
     {
-        var globals = Compiled.Value.GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(Compiled.Value);
         var dogType = Compiled.Value.GetTypes().Single(type => type.Name == "Dog");
         var dog = Activator.CreateInstance(dogType)!;
 

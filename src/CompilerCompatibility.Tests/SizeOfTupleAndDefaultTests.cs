@@ -16,7 +16,7 @@ public class SizeOfTupleAndDefaultTests
             null, null, "DefaultOperatorTestOut")));
 
     private static object? Call(Assembly assembly, string name) =>
-        assembly.GetTypes().Single(type => type.Name == "Globals")
+        CompilerRunner.ProgramGlobals(assembly)
             .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null);
 

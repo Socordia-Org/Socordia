@@ -257,7 +257,7 @@ public class FeatureTests
     {
         var assembly = Assembly.LoadFrom(CompilerRunner.Compile(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "forward-type.scs")));
-        var globals = assembly.GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(assembly);
 
         Assert.Equal(7, globals.GetMethod("innerSum", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null));

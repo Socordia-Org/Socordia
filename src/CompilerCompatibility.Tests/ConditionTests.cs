@@ -13,7 +13,7 @@ public class ConditionTests
         var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "conditions.scs"));
         var assembly = Assembly.LoadFrom(dll);
 
-        return (assembly.GetTypes().Single(type => type.Name == "Globals"),
+        return (CompilerRunner.ProgramGlobals(assembly),
             assembly.GetTypes().Single(type => type.Name == "Box"));
     }
 
@@ -155,7 +155,7 @@ public class ConditionTests
         var unbox = globals.GetMethod("unbox", BindingFlags.Public | BindingFlags.Static)!;
 
         var instance = box.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single()
+            .Single(ctor => ctor.GetParameters().Length == 1)
             .Invoke([5]);
 
         Assert.Equal(5, unbox.Invoke(null, [instance]));

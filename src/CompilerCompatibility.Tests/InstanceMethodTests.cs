@@ -12,7 +12,7 @@ public class InstanceMethodTests
 
         var point = assembly.GetTypes().Single(type => type.Name == "Point");
 
-        return (assembly.GetTypes().Single(type => type.Name == "Globals"),
+        return (CompilerRunner.ProgramGlobals(assembly),
             point,
             point.GetConstructors(BindingFlags.Public | BindingFlags.Instance).Single().Invoke([1, 2]));
     }

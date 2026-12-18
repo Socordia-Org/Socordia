@@ -13,7 +13,7 @@ public class PropertyTests
         var assembly = Assembly.LoadFrom(dll);
 
         return (assembly.GetTypes().Single(type => type.Name == "Box"),
-            assembly.GetTypes().Single(type => type.Name == "Globals"));
+            CompilerRunner.ProgramGlobals(assembly));
     }
 
     private static object New(Type type, params object[] arguments) =>

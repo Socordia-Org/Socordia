@@ -13,7 +13,7 @@ public class InterpolatedStringHandlerTests
     [Fact]
     public void HandlerParameter_ReceivesTheHandlerNotAString()
     {
-        var globals = Compiled.Value.GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(Compiled.Value);
         var method = globals.GetMethod("handlerArgument", BindingFlags.Public | BindingFlags.Static)!;
 
         Assert.NotNull(method.Invoke(null, null));

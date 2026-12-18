@@ -14,7 +14,7 @@ public class CompoundOperatorTests
 
         return (assembly.GetTypes().Single(type => type.Name == "Wallet"),
             assembly.GetTypes().Single(type => type.Name == "Money"),
-            assembly.GetTypes().Single(type => type.Name == "Globals"));
+            CompilerRunner.ProgramGlobals(assembly));
     }
 
     // The overload adds one more than the plain sum, so a balance of 10 credited with 5 reads 16 and not 15.

@@ -25,17 +25,14 @@ public class OperatorOverloadingTests
     // An operator name that the naming table does not know keeps its declared name and is not marked special, so
     // it never becomes an operator the runtime cannot call.
     [Fact]
-    public void UnknownOperatorName_StaysAPlainStaticMethod()
+    public void UnknownOperatorName_IsAnError()
     {
-        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
-            "operator-unknown-name.scs"));
+        // SOC033: a name the language does not overload is an error, so no operator can be emitted under it.
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory,
+            "Fixtures", "Features", "operator-unknown-name.scs")));
 
-        var amount = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Amount");
-        var plus = amount.GetMethod("plus", BindingFlags.Public | BindingFlags.Static);
-
-        Assert.NotNull(plus);
-        Assert.False(plus!.IsSpecialName);
-        Assert.Equal(2, plus.GetParameters().Length);
+        Assert.Contains("SOC033", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("'plus' is not an operator name", ex.Message, StringComparison.Ordinal);
     }
 
     // The operator is reachable from source: `a + b` on two values of the declaring type calls the emitted method.

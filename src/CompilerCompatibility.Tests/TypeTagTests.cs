@@ -26,7 +26,7 @@ public class TypeTagTests
     }
 
     private static Type GlobalsOf(Assembly assembly) =>
-        assembly.GetTypes().Single(type => type.Name == "Globals");
+        CompilerRunner.ProgramGlobals(assembly);
 
     private static MethodInfo Method(Type globals, string name) =>
         globals.GetMethod(name, BindingFlags.Public | BindingFlags.Static)!;

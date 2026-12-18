@@ -17,7 +17,7 @@ public class DeconstructionTests
         ], "--root-namespace", "DeconstructionTestOut")));
 
     private static object? Call(string name) =>
-        Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+        CompilerRunner.ProgramGlobals(Compiled.Value)
             .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null);
 
@@ -139,7 +139,7 @@ public class DeconstructionTests
             "}\n");
 
         var compiled = Assembly.LoadFrom(CompilerRunner.CompileWith([source, Mixin], "--root-namespace", "DeconstructionCaptureOut"));
-        var result = compiled.GetTypes().Single(type => type.Name == "Globals")
+        var result = CompilerRunner.ProgramGlobals(compiled)
             .GetMethod("capture", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null);
 

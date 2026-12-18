@@ -19,7 +19,7 @@ public class DisjunctionTypeTests
     [Fact]
     public void MemberValue_IsWrappedInTheUnion_AndHoldsTheMember()
     {
-        var union = Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+        var union = CompilerRunner.ProgramGlobals(Compiled.Value)
             .GetMethod("make", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null)!;
 
@@ -33,7 +33,7 @@ public class DisjunctionTypeTests
     [Fact]
     public void MemberValue_InAVariableOfTheUnionType_IsHeld()
     {
-        var union = Compiled.Value.GetTypes().Single(type => type.Name == "Globals")
+        var union = CompilerRunner.ProgramGlobals(Compiled.Value)
             .GetMethod("holdInVariable", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null)!;
 

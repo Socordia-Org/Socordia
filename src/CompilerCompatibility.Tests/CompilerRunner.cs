@@ -9,6 +9,11 @@ public static class CompilerRunner
 
     public static string Compile(string sourceFile) => Compile(sourceFile, null, null, null);
 
+    // The `Globals` type of the compiled program. A program that includes the base library also has the `Globals` of
+    // Socordia.Base, which is not the program's, so that one is skipped.
+    public static Type ProgramGlobals(System.Reflection.Assembly assembly) =>
+        assembly.GetTypes().Single(type => type.Name == "Globals" && !type.Namespace!.StartsWith("Socordia.Base", StringComparison.Ordinal));
+
     // The base library's sources in the repository, so a test can compile the real Socordia.Base.
     public static string[] BaseLibrarySources { get; } =
     [

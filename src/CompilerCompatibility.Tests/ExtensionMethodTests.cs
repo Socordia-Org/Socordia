@@ -36,7 +36,7 @@ public class ExtensionMethodTests
         "--root-namespace", "BigIntegerOperatorsOut")));
 
     private static object? Call(Assembly assembly, string name, params object[] arguments) =>
-        assembly.GetTypes().Single(type => type.Name == "Globals")
+        CompilerRunner.ProgramGlobals(assembly)
             .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, arguments.Length == 0 ? null : arguments);
 

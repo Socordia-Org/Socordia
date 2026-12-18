@@ -41,7 +41,7 @@ public class ReferencedFunctionTests
         try
         {
             var asm = context.LoadFromAssemblyPath(consumer);
-            var globals = asm.GetTypes().Single(type => type.Name == "Globals");
+            var globals = CompilerRunner.ProgramGlobals(asm);
 
             return globals.GetMethod(method)!.Invoke(null, null);
         }

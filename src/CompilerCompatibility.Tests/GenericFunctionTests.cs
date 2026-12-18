@@ -11,7 +11,7 @@ public class GenericFunctionTests
         CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "generic-functions.scs"),
             null, null, "GenericFunctionTestOut")));
 
-    private static Type Globals => Compiled.Value.GetTypes().Single(type => type.Name == "Globals");
+    private static Type Globals => CompilerRunner.ProgramGlobals(Compiled.Value);
 
     private static object? Call(string name) =>
         Globals.GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);

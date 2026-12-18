@@ -13,7 +13,7 @@ public class EventTests
         var assembly = Assembly.LoadFrom(dll);
 
         return (assembly.GetTypes().Single(type => type.Name == "Counter"),
-            assembly.GetTypes().Single(type => type.Name == "Globals"));
+            CompilerRunner.ProgramGlobals(assembly));
     }
 
     // The event is declared on the type with an add and a remove accessor that the event points at.
@@ -94,7 +94,7 @@ public class EventTests
             "--output-type", "Library", "--reference", library);
 
         var assembly = Assembly.LoadFrom(consumer);
-        var run = assembly.GetTypes().Single(type => type.Name == "Globals")
+        var run = CompilerRunner.ProgramGlobals(assembly)
             .GetMethod("run", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
 
         // The handler throws with the value it received, so the message shows the handler ran with the raised value.
@@ -108,7 +108,7 @@ public class EventTests
     public void StaticEvent_SubscribeRaiseAndUnsubscribe()
     {
         var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "events-static.scs"));
-        var globals = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
 
         void Call(string name, params object[] arguments) =>
             globals.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
@@ -134,7 +134,7 @@ public class EventTests
             [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "static-events-consumer.scs")],
             "--output-type", "Library", "--reference", library);
 
-        var run = Assembly.LoadFrom(consumer).GetTypes().Single(type => type.Name == "Globals")
+        var run = CompilerRunner.ProgramGlobals(Assembly.LoadFrom(consumer))
             .GetMethod("run", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
 
         var exception = Assert.Throws<TargetInvocationException>(() => run.Invoke(null, []));
@@ -149,7 +149,7 @@ public class EventTests
         var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "events.scs"));
         var assembly = Assembly.LoadFrom(dll);
         var counter = assembly.GetTypes().Single(type => type.Name == "Counter");
-        var globals = assembly.GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(assembly);
         var handlerType = counter.GetEvent("Changed")!.EventHandlerType!;
 
         var instance = Activator.CreateInstance(counter)!;
@@ -200,7 +200,7 @@ public class EventTests
             [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "csharp-event-consumer.scs")],
             "--output-type", "Library", "--reference", csharp);
 
-        var run = Assembly.LoadFrom(consumer).GetTypes().Single(type => type.Name == "Globals")
+        var run = CompilerRunner.ProgramGlobals(Assembly.LoadFrom(consumer))
             .GetMethod("run", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
 
         var exception = Assert.Throws<TargetInvocationException>(() => run.Invoke(null, []));

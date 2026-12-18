@@ -114,7 +114,7 @@ public class DefaultImportTests
         var library = context.LoadFromAssemblyPath(BaseLibrary.Value);
         context.Resolving += (_, name) => name.Name == "Socordia.Base" ? library : null;
 
-        var globals = context.LoadFromAssemblyPath(dll).GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(context.LoadFromAssemblyPath(dll));
         var result = globals.GetMethod("squareCentimetresInSquareMetres")!.Invoke(null, null)!;
 
         // 4 cm² is 0.0004 m².
@@ -141,7 +141,7 @@ public class DefaultImportTests
         var context = new System.Runtime.Loader.AssemblyLoadContext($"groups-{Guid.NewGuid():N}", isCollectible: true);
         var library = context.LoadFromAssemblyPath(BaseLibrary.Value);
         context.Resolving += (_, name) => name.Name == "Socordia.Base" ? library : null;
-        var globals = context.LoadFromAssemblyPath(dll).GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(context.LoadFromAssemblyPath(dll));
 
         Type LibraryType(string name) => library.GetTypes().Single(type => type.Name == name);
 
@@ -206,7 +206,7 @@ public class DefaultImportTests
         context.Resolving += (_, name) => name.Name == "Socordia.Base" ? library : null;
 
         var assembly = context.LoadFromAssemblyPath(dll);
-        var globals = assembly.GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(assembly);
 
         double RawOf(string method, object? argument = null)
         {

@@ -9,7 +9,7 @@ public class SelfTests
     private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(
         CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "self.scs"))));
 
-    private static Type Globals() => Compiled.Value.GetTypes().Single(type => type.Name == "Globals");
+    private static Type Globals() => CompilerRunner.ProgramGlobals(Compiled.Value);
 
     private static T Call<T>(string name) =>
         (T)Globals().GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null)!;

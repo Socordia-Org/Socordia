@@ -10,7 +10,7 @@ public class CallerInfoTests
         var dll = CompilerRunner.CompileLibrary(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CallerInfo",
             "caller-info.scs"));
 
-        return Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+        return CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
     }
 
     private static Type CompileCallerName()
@@ -18,7 +18,7 @@ public class CallerInfoTests
         var dll = CompilerRunner.CompileLibrary(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CallerInfo",
             "caller-name.scs"));
 
-        return Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+        return CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
     }
 
     // Compiles a small library from source and returns the compiler's error text, or null when it compiles.
@@ -140,7 +140,7 @@ public class CallerInfoTests
     {
         var dll = CompilerRunner.CompileLibrary(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CallerInfo",
             "omitted-default.scs"));
-        var globals = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
 
         Assert.Equal("none", Invoke(globals, "fromInstance", 3));
         Assert.Equal("static", Invoke(globals, "fromStatic", 3));

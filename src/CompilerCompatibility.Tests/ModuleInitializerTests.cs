@@ -9,7 +9,7 @@ public class ModuleInitializerTests
         Path.Combine([AppContext.BaseDirectory, "Fixtures", .. parts]);
 
     private static Type Globals(Assembly asm) =>
-        asm.GetTypes().Single(type => type.Name == "Globals");
+        CompilerRunner.ProgramGlobals(asm);
 
     // The CLI runs the type initializer of `<Module>` at or before the first access to any static member of the
     // module, so both annotated functions run before `main` and in the order they are declared.

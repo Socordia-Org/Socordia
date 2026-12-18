@@ -22,7 +22,7 @@ public class EmbeddedResourceTests
             var name = Path.GetFileName(resource);
             Assert.Contains(name, asm.GetManifestResourceNames());
 
-            var globals = asm.GetTypes().Single(type => type.Name == "Globals");
+            var globals = CompilerRunner.ProgramGlobals(asm);
             var content = globals.GetMethod("readResource")!.Invoke(null, [name]);
 
             Assert.Equal("embedded-content", content);

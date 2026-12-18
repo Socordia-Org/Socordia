@@ -10,7 +10,7 @@ public class ConstructionTests
         var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
             "construction.scs"));
 
-        return Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+        return CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
     }
 
     // `Box::new(5)` has to allocate an instance through the declared constructor.

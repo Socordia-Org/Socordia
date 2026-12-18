@@ -16,7 +16,7 @@ public class StandardMixinTests
         var dll = CompilerRunner.CompileWith([source, .. CompilerRunner.BaseMixinSources]);
         var assembly = Assembly.LoadFrom(dll);
 
-        return (assembly.GetTypes().Single(type => type.Name == "Globals"),
+        return (CompilerRunner.ProgramGlobals(assembly),
             assembly.GetTypes().Single(type => type.Name == "Point"));
     }
 
@@ -225,7 +225,7 @@ public class StandardMixinTests
     // The property of the mixin is readable from a declaration like a property written by hand.
     private static bool IsEmpty(object counter)
     {
-        var globals = Load().GetTypes().Single(type => type.Name == "Globals");
+        var globals = CompilerRunner.ProgramGlobals(Load());
         var isEmpty = globals.GetMethod("isEmpty", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
 
         return (bool)isEmpty.Invoke(null, [counter])!;

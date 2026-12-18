@@ -12,7 +12,7 @@ public class CollectionMixinTests
         var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "collection-mixins.scs");
         var dll = CompilerRunner.CompileWith([source, .. CompilerRunner.BaseMixinSources]);
 
-        return Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Globals");
+        return CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
     });
 
     private static object? Call(string name) => Globals.Value.GetMethod(name)!.Invoke(null, null);
