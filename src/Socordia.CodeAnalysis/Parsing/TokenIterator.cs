@@ -12,8 +12,35 @@ public sealed class TokenIterator
 
     public TokenIterator(List<Token> tokens, TextFile document)
     {
-        _tokens = tokens;
+        _tokens = MergeEmbeddedFieldPlaceholders(tokens);
         _document = document;
+    }
+
+    // A mixin names a local after the field it repeats for, such as `__array_$field`. The lexer reads the name, the `$`
+    // and `field` as three tokens; written without a space they are one name, so the declaration around them parses.
+    private static List<Token> MergeEmbeddedFieldPlaceholders(List<Token> tokens)
+    {
+        List<Token>? merged = null;
+
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            var token = tokens[index];
+
+            if (token.Type == TokenType.Identifier && index + 2 < tokens.Count
+                && tokens[index + 1] is { Type: TokenType.Dollar } dollar && dollar.Start == token.End
+                && tokens[index + 2] is { Type: TokenType.Identifier, Text: "field" } field && field.Start == dollar.End)
+            {
+                merged ??= [.. tokens.Take(index)];
+                merged.Add(new Token(TokenType.Identifier, token.Text + "$field", token.Start, field.End, token.Line,
+                    token.Column));
+                index += 2;
+                continue;
+            }
+
+            merged?.Add(token);
+        }
+
+        return merged ?? tokens;
     }
 
     public Token Current => Peek(0);

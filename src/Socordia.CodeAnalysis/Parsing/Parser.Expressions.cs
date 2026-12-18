@@ -125,11 +125,50 @@ public sealed partial class Parser
         if (name.Name == "fields" && TryParseFieldLoop(name) is { } loop)
             return loop;
 
+        if (name.Name == "code" && TryParseRuleCode(name) is { } code)
+            return code;
+
         // `$fields { … }` and `$fields(", ") { … }` stand for a repetition that the mixin expander replaces. The block
         // is skipped here, because its content is not a statement of this document.
         SkipPlaceholderArguments();
 
         return new Placeholder(name);
+    }
+
+    // Reads `$code(side, subject)`: a side name, a comma and one expression. Anything else is left for the caller to
+    // skip, with the position and the messages as they were.
+    public RuleCode? TryParseRuleCode(Identifier name)
+    {
+        var start = Iterator.Position;
+        var messages = Messages.Count;
+        var iteratorMessages = Iterator.Messages.Count;
+
+        RuleCode? code = null;
+
+        if (Iterator.ConsumeIfMatch(TokenType.OpenParen) && Iterator.IsMatch(TokenType.Identifier)
+                                                          && Iterator.Peek(1).Type == TokenType.Comma)
+        {
+            var side = Iterator.NextToken().Text;
+            Iterator.NextToken();
+
+            var subject = Expression.Parse(this);
+
+            if (subject is not null && Iterator.IsMatch(TokenType.CloseParen)
+                && Messages.Count == messages && Iterator.Messages.Count == iteratorMessages)
+            {
+                Iterator.NextToken();
+                code = new RuleCode(name, side, subject);
+            }
+        }
+
+        if (code is null)
+        {
+            Iterator.Position = start;
+            Messages.RemoveRange(messages, Messages.Count - messages);
+            Iterator.Messages.RemoveRange(iteratorMessages, Iterator.Messages.Count - iteratorMessages);
+        }
+
+        return code;
     }
 
     // Reads `$fields(' + ", " + ') { expression }`: the separator is an operator, a string and the same operator, and the

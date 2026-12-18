@@ -53,16 +53,16 @@ public class MixinInstantiatorTests
     [InlineData("Arithmetic.scs", true)]
     [InlineData("Comparable.scs", true)]
     [InlineData("Copy.scs", true)]
-    [InlineData("DebugPrint.scs", false)]
-    [InlineData("Deconstruct.scs", false)]
-    [InlineData("Deserialize.scs", false)]
+    [InlineData("DebugPrint.scs", true)]
+    [InlineData("Deconstruct.scs", true)]
+    [InlineData("Deserialize.scs", true)]
     [InlineData("Disposable.scs", true)]
     [InlineData("Equality.scs", true)]
     [InlineData("Hashing.scs", true)]
     [InlineData("Increment.scs", true)]
-    [InlineData("Packable.scs", false)]
+    [InlineData("Packable.scs", true)]
     [InlineData("Ranging.scs", true)]
-    [InlineData("Serialize.scs", false)]
+    [InlineData("Serialize.scs", true)]
     [InlineData("Tolerance.scs", true)]
     [InlineData("ToString.scs", true)]
     public void BaseMixin_CarriesAGraphOnlyWhenNoPlaceholderWasDropped(string fileName, bool hasGraph)
@@ -96,9 +96,22 @@ public class MixinInstantiatorTests
     [InlineData("Identified.scs", "")]
     [InlineData("Versioned.scs", "")]
     [InlineData("ToString.scs", "")]
+    [InlineData("Deconstruct.scs", "")]
+    [InlineData("DebugPrint.scs", "")]
+    [InlineData("Packable.scs", "")]
     [InlineData("Collection.scs", "<i32>(Items)")]
     [InlineData("Iterator.scs", "<i32>(Items)")]
-    public void BaseMixin_GraphPathEqualsTheTextPath(string fileName, string arguments)
+    public void BaseMixin_GraphPathEqualsTheTextPath(string fileName, string arguments) =>
+        RoundTrip(fileName, arguments);
+
+    // `Serialize` and `Deserialize` declare no rule for an array field, so the target type of the round trip has none.
+    [Theory]
+    [InlineData("Serialize.scs", "")]
+    [InlineData("Deserialize.scs", "")]
+    public void BaseMixinWithoutArrayField_GraphPathEqualsTheTextPath(string fileName, string arguments) =>
+        RoundTrip(fileName, arguments, includeArray: false);
+
+    private static void RoundTrip(string fileName, string arguments, bool includeArray = true)
     {
         var path = Path.Combine(MixinDirectory, fileName);
         var text = File.ReadAllText(path);
@@ -107,10 +120,10 @@ public class MixinInstantiatorTests
 
         Assert.Contains(model.Members, member => member.Graph is not null);
 
-        var withGraph = ExpandedMembers(model, mixin.Name, arguments);
+        var withGraph = ExpandedMembers(model, mixin.Name, arguments, includeArray);
         var withText = ExpandedMembers(
             model with { Members = [.. model.Members.Select(member => member with { Graph = null })] },
-            mixin.Name, arguments);
+            mixin.Name, arguments, includeArray);
 
         Assert.Equal(withText.Count, withGraph.Count);
 
@@ -123,10 +136,13 @@ public class MixinInstantiatorTests
         }
     }
 
-    private static List<AstNode> ExpandedMembers(MixinTemplateModel model, string mixin, string arguments)
+    private static List<AstNode> ExpandedMembers(MixinTemplateModel model, string mixin, string arguments,
+        bool includeArray = true)
     {
+        var items = includeArray ? "    let Items: i32[];\n" : string.Empty;
         var unit = CompilationUnit.FromText("use.scs", $"public class Entry includes {mixin}{arguments}\n"
-                                                         + "{\n    let Id: i32;\n    let Items: i32[];\n    let Count: i32;\n}\n");
+                                                         + "{\n    let Id: i32;\n" + items
+                                                         + "    let Count: i32;\n}\n");
         Assert.Empty(unit.Messages);
 
         var messages = new List<Message>();
@@ -302,10 +318,11 @@ public class MixinInstantiatorTests
         Assert.Equal("Holder of i32 as tag", Assert.IsType<LiteralNode>(Assert.Single(returns.Children)).Value);
     }
 
-    // A body that is an operator of its own could be grouped either way, and a tree does not keep a parenthesis, so it
-    // keeps the text path. A member access is no grouping operator.
+    // A body joined by the same operator as the loop is one chain with the loop in the text path, so the graph takes
+    // it; a parenthesis would regroup it and cannot be seen in a tree. A member access is no grouping operator.
     [Theory]
-    [InlineData("$field + 1", false)]
+    [InlineData("$field + 1", true)]
+    [InlineData("$field + (1 + 2)", false)]
     [InlineData("$field.ToString()", true)]
     [InlineData("$field", true)]
     public void ExpressionLoop_TakesTheGraphOnlyForASimpleBody(string body, bool hasGraph)

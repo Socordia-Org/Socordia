@@ -461,7 +461,8 @@ public sealed class MixinExpander(List<Message> messages)
         }
 
         // A member whose graph keeps every placeholder is built directly as syntax nodes. The others (a `$fields`
-        // block, a `$code` placeholder, a placeholder inside a string) take the text path as before.
+        // block the parser skipped, a rule without a graph, a placeholder inside a string) take the text path as
+        // before.
         var instantiated = InstantiateMembers(template, reference, targetName, fields);
         var textMembers = new List<MixinMemberTemplate>();
 
@@ -516,7 +517,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         var instantiator = new MixinInstantiator(
             new MixinInstantiationContext(targetName, template.TypeParameters, argumentGraphs, typeArgumentGraphs,
-                fields?.Select(field => new TemplateField(field.Name, field.TypeName)).ToList()));
+                fields?.Select(field => new TemplateField(field.Name, field.TypeName)).ToList(), template.Rules));
         var instantiated = new AstNode?[template.Members.Count];
 
         for (var index = 0; index < template.Members.Count; index++)
@@ -703,7 +704,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         var subject = code.Expression.Replace("$field", field.Name);
 
-        if (RuleFor(context.Rules, code.Side, field.TypeName) is not { } rule)
+        if (MixinRuleTemplate.Select(context.Rules, code.Side, field.TypeName) is not { } rule)
         {
             // Without a rule the placeholder would reach the compiler as code and fail far from here. It stands in as
             // an empty text instead, so the message below is the only one the build reports.
@@ -792,28 +793,6 @@ public sealed class MixinExpander(List<Message> messages)
         }
 
         return fields;
-    }
-
-    // The rule that fits a declared type: an exact type name first, then the array rule, then the rule for any type.
-    private static MixinRuleTemplate? RuleFor(IReadOnlyList<MixinRuleTemplate> rules, string side, string type)
-    {
-        var forSide = rules.Where(rule => rule.Side == side).ToList();
-
-        foreach (var rule in forSide)
-        {
-            if (rule.Types.Any(candidate => candidate == type))
-            {
-                return rule;
-            }
-        }
-
-        if (type.EndsWith("[]", StringComparison.Ordinal)
-            && forSide.FirstOrDefault(rule => rule.Types.Contains("*[]")) is { } array)
-        {
-            return array;
-        }
-
-        return forSide.FirstOrDefault(rule => rule.Types.Contains("*"));
     }
 
     // The element type of an array, or null for anything else.

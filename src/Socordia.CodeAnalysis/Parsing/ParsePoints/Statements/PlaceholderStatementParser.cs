@@ -24,6 +24,10 @@ public sealed class PlaceholderStatementParser : IParsePoint
             if (iterator.Prev.Text == "fields" && TryParseFieldLoop(iterator, parser) is { } loop)
                 return loop;
 
+            if (iterator.Prev.Text == "code"
+                && parser.TryParseRuleCode(new Identifier("code")) is { } code)
+                return code;
+
             iterator.Position = afterName;
             parser.SkipPlaceholderArguments();
 

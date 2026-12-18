@@ -28,7 +28,8 @@ public static class MixinTemplateModelBuilder
             [.. MembersOf(mixin, documentText, names, typeParameters)],
             [.. MixinSourceText.RulesOf(SourceOf(mixin, documentText))
                 .Select(rule => new MixinRuleTemplate(rule.Side, rule.Types,
-                    MixinFragmenter.Fragmentize(rule.Code, names, inRule: true, typeParameters)))],
+                    MixinFragmenter.Fragmentize(rule.Code, names, inRule: true, typeParameters),
+                    RuleGraphOf(rule.Code, names, typeParameters)))],
             [.. mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString())]);
     }
 
@@ -48,13 +49,14 @@ public static class MixinTemplateModelBuilder
         }
     }
 
-    // The member's syntax tree as a graph, or null when the expansion has to render it as text. The parser skips the
-    // arguments of a `$code` placeholder, a `$fields` block it cannot read as statements and the expression form of
-    // `$fields`; a placeholder inside a string is plain text in the syntax tree.
+    // The member's syntax tree as a graph, or null when the expansion has to render it as text. The parser skips a
+    // `$fields` block it cannot read as statements and the expression form of `$fields`; a placeholder inside a string
+    // is plain text in the syntax tree.
     private static TemplateSyntax? GraphOf(AstNode member, IReadOnlyList<TemplateFragment> body,
         IReadOnlyCollection<string> parameters, IReadOnlyCollection<string> typeParameters)
     {
-        if (ContainsRuleCode(body))
+        // A tree does not keep a parenthesis, so a body that starts with one would be joined in another order.
+        if (StartsWithParenthesis(body))
             return null;
 
         TemplateSyntax graph;
@@ -70,18 +72,73 @@ public static class MixinTemplateModelBuilder
 
         // A loop the parser could not read stays an empty node in the tree, so the loops of the text and of the tree
         // have to match, or the graph would silently lose one.
-        if (CountLoops(body) != TemplateGraph.CountLoops(graph))
+        if (CountLoops(body) != TemplateGraph.CountLoops(graph)
+            || CountRuleCodes(body) != TemplateGraph.CountRuleCodes(graph))
             return null;
 
         return TemplateGraph.IsUsable(graph, parameters, typeParameters) ? graph : null;
     }
 
-    private static bool ContainsRuleCode(IEnumerable<TemplateFragment> body) =>
-        body.Any(fragment => fragment is TemplateRuleCode
-                             || fragment is TemplateFieldLoop loop && ContainsRuleCode(loop.Body));
+    // The graph of the code of a rule, or null when the rule is written as text. A rule is a list of statements, which
+    // is a `Block`, or one expression, which is the node itself. It can hold `$value` and `$code` but no loop.
+    private static TemplateSyntax? RuleGraphOf(string code, IReadOnlyCollection<string> parameters,
+        IReadOnlyCollection<string> typeParameters)
+    {
+        var trimmed = code.Trim();
+
+        if (trimmed.Length == 0)
+            return null;
+
+        var isStatements = trimmed[^1] is ';' or '}';
+        var wrapped = "mixin Rule() { implement SELF { func Body() { "
+                      + (isStatements ? trimmed : "return " + trimmed + ";") + " } } }";
+        var unit = CompilationUnit.FromText("rule.scs", wrapped);
+
+        if (unit.Messages.Count > 0
+            || unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault() is not { } mixin
+            || mixin.Members.OfType<ImplementationDeclaration>().SingleOrDefault() is not { } implementation
+            || implementation.Members.OfType<FunctionDefinition>().SingleOrDefault() is not { Body: { } block })
+            return null;
+
+        TemplateSyntax graph;
+
+        try
+        {
+            graph = SyntaxEncoder.Encode(isStatements ? block : block.Children.OfType<ReturnStatement>().Single()
+                .Children[0], node => TemplateStrings.Replace(node, parameters, typeParameters));
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+
+        return TemplateGraph.CountLoops(graph) == 0
+               && TemplateGraph.IsUsable(graph, parameters, typeParameters, inLoop: true, inRule: true)
+            ? graph
+            : null;
+    }
+
+    // True when a loop of the text starts its body with a parenthesis.
+    private static bool StartsWithParenthesis(IEnumerable<TemplateFragment> body) =>
+        body.Any(fragment => fragment is TemplateFieldLoop loop
+                             && (loop.Separator.Length > 0 && loop.Body.FirstOrDefault() is TemplateLiteral literal
+                                 && literal.Text.TrimStart().StartsWith('(')
+                                 || StartsWithParenthesis(loop.Body)));
 
     private static int CountLoops(IEnumerable<TemplateFragment> body) =>
         body.Sum(fragment => fragment is TemplateFieldLoop loop ? 1 + CountLoops(loop.Body) : 0);
+
+    private static int CountRuleCodes(IEnumerable<TemplateFragment> body) =>
+        body.Sum(fragment => fragment switch
+        {
+            TemplateRuleCode => 1,
+            TemplateFieldLoop loop => CountRuleCodes(loop.Body),
+            _ => 0
+        });
 
     // A default is written in the mixin's own document, so its text stands where the parameter is declared.
     private static IReadOnlyList<TemplateFragment> DefaultOf(ParameterDeclaration parameter, string documentText,

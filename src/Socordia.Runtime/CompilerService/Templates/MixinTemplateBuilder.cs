@@ -82,8 +82,13 @@ public sealed class MixinTemplateBuilder
     // `$fields(separator) { … }`: the fragments that follow belong to the body of the repetition until `End()`.
     public void FieldLoop(string separator) => _scopes.Push(new Scope(false, separator, [], []));
 
-    // `$rule(side, Type, …) { … }`: the fragments that follow are the code of the rule until `End()`.
-    public void Rule(string side, string types) => _scopes.Push(new Scope(true, side, SplitTypes(types), []));
+    // `$rule(side, Type, …) { … }`: the fragments that follow are the code of the rule until `End()`. The member before
+    // the rule is finished first, so the graph of the rule does not replace the graph of the last member.
+    public void Rule(string side, string types)
+    {
+        FinishMember();
+        _scopes.Push(new Scope(true, side, SplitTypes(types), []));
+    }
 
     public void End()
     {
@@ -93,9 +98,15 @@ public sealed class MixinTemplateBuilder
         var scope = _scopes.Pop();
 
         if (scope.IsRule)
-            _rules.Add(new MixinRule(scope.Side, scope.Types, [.. scope.Body]));
+        {
+            // The graph of the rule is written before `End()` and belongs to the rule, not to the member.
+            _rules.Add(new MixinRule(scope.Side, scope.Types, [.. scope.Body], _graph));
+            _graph = null;
+        }
         else
+        {
             Body().Add(new FieldLoop(scope.Side, [.. scope.Body]));
+        }
     }
 
     // The graph of the member declared last. `BeginNode` opens a node, `BeginList` a list, and `EndGraph` closes the one

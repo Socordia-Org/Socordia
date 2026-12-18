@@ -28,6 +28,21 @@ mixin Scaled<T>(factor: expr) for class, struct
     }
 }
 
+mixin Printed for class, struct
+{
+    implement SELF
+    {
+        func Print() -> string
+        {
+            let mut text = "";
+            $fields { text = text + $code(text, $field); }
+            return text;
+        }
+
+        $rule(text, i32) { System.Convert::ToString($value) }
+    }
+}
+
 mixin Labelled for class, struct
 {
     implement SELF

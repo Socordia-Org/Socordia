@@ -39,6 +39,18 @@ public class MixinGraphLibraryTests
         Assert.Contains(member.Body, fragment => fragment is FieldLoop);
     }
 
+    // The graph of a `$rule` travels too: the member graph of a `$code` placeholder needs it to be built without text.
+    [Fact]
+    public void Template_CarriesTheGraphOfARule()
+    {
+        var template = TemplateOf("Printed");
+        var rule = Assert.Single(template.Rules);
+
+        Assert.NotNull(Assert.Single(template.Members).Graph);
+        Assert.NotNull(rule.Graph);
+        Assert.Contains(Descendants(rule.Graph!), node => node.Kind.EndsWith("Placeholder", StringComparison.Ordinal));
+    }
+
     // A string that names `SELF` is a node of its own, so it travels in the graph as parts and not as text to parse.
     [Fact]
     public void Template_CarriesTheGraphOfAPlaceholderInAString()
@@ -75,6 +87,8 @@ public class MixinGraphLibraryTests
 
         var counter = Assembly.LoadFrom(consumer).GetTypes().Single(type => type.Name == "Counter");
         var instance = Activator.CreateInstance(counter, 4, 5)!;
+
+        Assert.Equal("45", counter.GetMethod("Print")!.Invoke(instance, null));
 
         counter.GetMethod("Reset")!.Invoke(instance, null);
 

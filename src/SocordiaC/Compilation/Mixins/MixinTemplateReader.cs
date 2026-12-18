@@ -92,21 +92,22 @@ public static class MixinTemplateReader
             template.Implementations,
             template.Annotations,
             [.. template.Members.Select(member => new MixinMemberTemplate(member.Kind.ToString(),
-                Fragments(member.Body), GraphOf(member)))],
-            [.. template.Rules.Select(rule => new MixinRuleTemplate(rule.Side, rule.Types, Fragments(rule.Code)))],
+                Fragments(member.Body), GraphOf(member.Graph)))],
+            [.. template.Rules.Select(rule => new MixinRuleTemplate(rule.Side, rule.Types, Fragments(rule.Code),
+                GraphOf(rule.Graph)))],
             [.. template.TypeParameterDefaults]);
 
     // The graph of a member, or null for a template without one and for a graph this compiler cannot build: an
     // assembly of another compiler version can name a node kind that does not exist here, and the member is then
     // rendered from its fragments.
-    private static TemplateSyntax? GraphOf(MixinMember member)
+    private static TemplateSyntax? GraphOf(GraphNode? graph)
     {
-        if (member.Graph is null)
+        if (graph is null)
             return null;
 
         try
         {
-            var syntax = SyntaxOf(member.Graph);
+            var syntax = SyntaxOf(graph);
 
             return SyntaxDecoder.CanDecode(syntax) ? syntax : null;
         }

@@ -18,7 +18,7 @@ public sealed class SignatureParser
         AstNode? returnType = new SimpleTypeName("none");
         iterator.Match(TokenType.OpenParen);
 
-        var parameters = ParameterDeclarationParser.ParseList(parser);
+        var parameters = ParameterDeclarationParser.ParseList(parser, allowFieldLoop: true);
 
         if (iterator.ConsumeIfMatch(TokenType.Arrow))
         {

@@ -1,7 +1,8 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Core;
+using Socordia.CodeAnalysis.Macros;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
@@ -58,13 +59,20 @@ public sealed class ParameterDeclarationParser : IParsePoint
             isMutable: false, isParams: true);
     }
 
-    public static List<ParameterDeclaration> ParseList(Parser parser)
+    public static List<ParameterDeclaration> ParseList(Parser parser, bool allowFieldLoop = false)
     {
         // A mixin may put a `$fields(…)` marker where the parameters go: the marker is expanded before a consumer
         // reads the mixin, so the declaration only has to stay parseable - the same way a `$rule` placeholder at
         // member position is skipped.
         if (parser.Iterator.IsMatch(TokenType.Dollar))
         {
+            if (allowFieldLoop && TryParseFieldLoop(parser) is { } loop)
+            {
+                parser.Iterator.Match(TokenType.CloseParen);
+
+                return [loop];
+            }
+
             SkipPlaceholder(parser.Iterator);
 
             parser.Iterator.Match(TokenType.CloseParen);
@@ -85,6 +93,54 @@ public sealed class ParameterDeclarationParser : IParsePoint
         }
 
         return parameters;
+    }
+
+    // Reads `$fields(", ") { out __$field: $fieldType }` up to the closing parenthesis of the list. Anything else leaves
+    // the position and the messages as they were, so the caller skips the marker as it always did.
+    private static FieldLoopParameter? TryParseFieldLoop(Parser parser)
+    {
+        var iterator = parser.Iterator;
+        var start = iterator.Position;
+        var messages = parser.Messages.Count;
+        var iteratorMessages = iterator.Messages.Count;
+
+        FieldLoopParameter? loop = null;
+
+        if (iterator.ConsumeIfMatch(TokenType.Dollar) && iterator.IsMatch(TokenType.Identifier)
+                                                       && iterator.Current.Text == "fields")
+        {
+            iterator.NextToken();
+
+            var separator = string.Empty;
+
+            if (iterator.ConsumeIfMatch(TokenType.OpenParen))
+            {
+                var parts = new List<string>();
+
+                while (!iterator.IsMatch(TokenType.CloseParen) && !iterator.IsMatch(TokenType.EOF))
+                    parts.Add(iterator.NextToken().Text);
+
+                iterator.Match(TokenType.CloseParen);
+                separator = string.Concat(parts).Trim('"', '\'');
+            }
+
+            if (iterator.ConsumeIfMatch(TokenType.OpenCurly) && Parse(iterator, parser) is ParameterDeclaration parameter
+                && !parameter.IsParams && iterator.ConsumeIfMatch(TokenType.CloseCurly)
+                && iterator.IsMatch(TokenType.CloseParen) && parser.Messages.Count == messages
+                && iterator.Messages.Count == iteratorMessages)
+            {
+                loop = new FieldLoopParameter(AstCloner.Clone(parameter.Type), parameter.Name, parameter.IsOut, separator);
+            }
+        }
+
+        if (loop is null)
+        {
+            iterator.Position = start;
+            parser.Messages.RemoveRange(messages, parser.Messages.Count - messages);
+            iterator.Messages.RemoveRange(iteratorMessages, iterator.Messages.Count - iteratorMessages);
+        }
+
+        return loop;
     }
 
     // Skips a `$` placeholder with its optional `( … )` and its optional `{ … }` block.

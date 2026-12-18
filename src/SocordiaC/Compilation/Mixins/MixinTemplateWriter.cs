@@ -176,6 +176,10 @@ public static class MixinTemplateWriter
         {
             Call("Rule", ConstString.Create(rule.Side), ConstString.Create(string.Join(", ", rule.Types)));
             Body(rule.Code);
+
+            if (rule.Graph is { } ruleGraph)
+                Node(ruleGraph, string.Empty);
+
             Call("End");
         }
 
