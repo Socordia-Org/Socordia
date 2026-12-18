@@ -358,6 +358,13 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
     // Resolves the field on the type of the instance on the left and stores the value into it.
     private static void EmitMemberStore(BodyCompilation context, BinaryOperatorExpression member, AstNode valueNode)
     {
+        // `instance.Member[i] = value`: the index belongs to the member's value, so its element or indexer is written.
+        if (member.Right is IndexExpression element)
+        {
+            Utils.EmitMemberElementStore(member, element, valueNode, context);
+            return;
+        }
+
         if (member.Right is not Identifier name)
         {
             member.AddError("Expected a field name after '.'");

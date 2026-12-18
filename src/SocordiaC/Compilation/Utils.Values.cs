@@ -1169,6 +1169,31 @@ public partial class Utils
     public static void EmitArrayElementStore(IndexExpression index, Value value, BodyCompilation compilation)
     {
         var array = CreateValue(index.Array, compilation);
+        EmitArrayElementStore(index, array, value, compilation);
+    }
+
+    // `instance.Member[i] = value` and `super.Member[i] = value`: the member is read through its field or getter, and
+    // the element is stored into the array or the indexer of that value.
+    public static void EmitMemberElementStore(BinaryOperatorExpression member, IndexExpression element, AstNode valueNode,
+        BodyCompilation compilation)
+    {
+        if (element.Array is not Identifier elementMember)
+        {
+            element.AddError("Expected a member name before the index");
+            return;
+        }
+
+        var memberValue = member.Left is SuperExpression
+            ? CreateSuperMemberAccess(member, elementMember, compilation)
+            : CreateMemberAccess(member, CreateValue(member.Left, compilation), elementMember, compilation);
+
+        EmitArrayElementStore(element, memberValue, CreateValue(valueNode, compilation), compilation);
+    }
+
+    // The store into an already evaluated array or indexer receiver.
+    public static void EmitArrayElementStore(IndexExpression index, Value array, Value value,
+        BodyCompilation compilation)
+    {
         var indices = index.Indices.Select(i => CreateValue(i, compilation)).ToList();
 
         if (array.ResultType is MDArrayType md)

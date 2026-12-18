@@ -1,0 +1,44 @@
+class Shelf {
+    let items: i32[];
+    prop Items: i32[] {
+        get { return self.items; }
+    }
+
+    func SetPropertyFirst(v: i32) {
+        self.Items[0] = v;
+    }
+
+    func AddPropertyFirst(v: i32) {
+        self.Items[0] += v;
+    }
+}
+
+func makeShelf() -> Shelf {
+    return Shelf::new([1, 2, 3]);
+}
+
+func readField(s: Shelf, i: i32) -> i32 {
+    return s.items[i];
+}
+
+func writeField(s: Shelf, i: i32, v: i32) {
+    s.items[i] = v;
+}
+
+func addField(s: Shelf, i: i32, v: i32) {
+    s.items[i] += v;
+}
+
+func readProperty(s: Shelf) -> i32 {
+    return s.Items[0];
+}
+
+func writeProperty(s: Shelf, v: i32) {
+    s.Items[0] = v;
+}
+
+func addProperty(s: Shelf, v: i32) {
+    s.Items[0] += v;
+}
+
+func main() { }

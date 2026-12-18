@@ -29,6 +29,47 @@ public class IndexerTests
         write.Invoke(null, [box, 7]);
     }
 
+    // `s.Items[0]` and `s.items[i]` on a property and a field: both read and write the element of the array.
+    [Fact]
+    public void IndexedPropertyAndField_CanBeReadAndWritten()
+    {
+        var globals = CompileGlobals("indexer_member.scs");
+        var shelf = globals.GetMethod("makeShelf")!.Invoke(null, null)!;
+
+        Assert.Equal(1, Call(globals, "readProperty", shelf));
+        Call(globals, "writeProperty", shelf, 9);
+        Assert.Equal(9, Call(globals, "readProperty", shelf));
+        Assert.Equal(9, Call(globals, "readField", shelf, 0));
+
+        Call(globals, "addProperty", shelf, 1);
+        Assert.Equal(10, Call(globals, "readProperty", shelf));
+
+        Call(globals, "writeField", shelf, 1, 8);
+        Assert.Equal(8, Call(globals, "readField", shelf, 1));
+
+        Call(globals, "addField", shelf, 1, 2);
+        Assert.Equal(10, Call(globals, "readField", shelf, 1));
+    }
+
+    // `self.Items[0] = v` and `self.Items[0] += v` inside a method write through the property.
+    [Fact]
+    public void IndexedProperty_InsideTheType_UsesTheSelfReceiver()
+    {
+        var globals = CompileGlobals("indexer_member.scs");
+        var shelf = globals.GetMethod("makeShelf")!.Invoke(null, null)!;
+        var shelfType = shelf.GetType();
+
+        shelfType.GetMethod("SetPropertyFirst")!.Invoke(shelf, [4]);
+        Assert.Equal(4, Call(globals, "readProperty", shelf));
+
+        shelfType.GetMethod("AddPropertyFirst")!.Invoke(shelf, [3]);
+        Assert.Equal(7, Call(globals, "readProperty", shelf));
+    }
+
+    private static object? Call(Type globals, string name, params object[] arguments) =>
+        globals.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, arguments);
+
     private static Type CompileGlobals(string fixture)
     {
         var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture));
