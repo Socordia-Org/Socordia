@@ -60,24 +60,28 @@ public class TypeTagTests
     }
 
     [Fact]
-    public void CallWithViolatingConstant_IsCompileError()
+    public void CallWithViolatingConstant_IsCheckedAtRuntime()
     {
-        var error = CompileError("""
+        var asm = CompileProgram("""
             func divide(value: i32, divisor: non_zero i32) -> i32 { return value / divisor; }
-            func main() { let r = divide(12, 0); }
+            func main() { }
             """);
+        var divide = Method(GlobalsOf(asm), "divide");
 
-        Assert.Contains("violates tag 'non_zero'", error.Message);
+        var thrown = Assert.Throws<TargetInvocationException>(() => divide.Invoke(null, [12, 0]));
+        Assert.IsType<ArgumentOutOfRangeException>(thrown.InnerException);
     }
 
     [Fact]
-    public void VariableWithViolatingConstant_IsCompileError()
+    public void VariableWithViolatingConstant_IsCheckedAtRuntime()
     {
-        var error = CompileError("""
-            func main() { let x: non_negative i32 = 0 - 1; }
+        var asm = CompileProgram("""
+            func main() { }
+            func store() { let x: non_negative i32 = 0 - 1; }
             """);
 
-        Assert.Contains("violates tag 'non_negative'", error.Message);
+        var thrown = Assert.Throws<TargetInvocationException>(() => Method(GlobalsOf(asm), "store").Invoke(null, []));
+        Assert.IsType<InvalidOperationException>(thrown.InnerException);
     }
 
     [Fact]
@@ -121,23 +125,29 @@ public class TypeTagTests
     }
 
     [Fact]
-    public void NonEmptyTag_RejectsEmptyString()
+    public void NonEmptyTag_RejectsEmptyStringAtRuntime()
     {
-        var error = CompileError("""
-            func main() { let text: non_empty string = ""; }
+        var asm = CompileProgram("""
+            func requireText(text: non_empty string) { }
+            func main() { }
             """);
+        var requireText = Method(GlobalsOf(asm), "requireText");
 
-        Assert.Contains("violates tag 'non_empty'", error.Message);
+        var thrown = Assert.Throws<TargetInvocationException>(() => requireText.Invoke(null, [""]));
+        Assert.IsType<ArgumentException>(thrown.InnerException);
     }
 
     [Fact]
-    public void EmptyTag_RejectsNonEmptyString()
+    public void EmptyTag_RejectsNonEmptyStringAtRuntime()
     {
-        var error = CompileError("""
-            func main() { let text: empty string = "x"; }
+        var asm = CompileProgram("""
+            func requireBlank(text: empty string) { }
+            func main() { }
             """);
+        var requireBlank = Method(GlobalsOf(asm), "requireBlank");
 
-        Assert.Contains("violates tag 'empty'", error.Message);
+        var thrown = Assert.Throws<TargetInvocationException>(() => requireBlank.Invoke(null, ["x"]));
+        Assert.IsType<ArgumentException>(thrown.InnerException);
     }
 
     [Fact]
@@ -154,13 +164,17 @@ public class TypeTagTests
     }
 
     [Fact]
-    public void EvenTag_RejectsOddConstant()
+    public void EvenTag_RejectsOddValueAtRuntime()
     {
-        var error = CompileError("""
-            func main() { let n: even i32 = 3; }
+        var asm = CompileProgram("""
+            func requireEven(n: even i32) { }
+            func main() { }
             """);
+        var requireEven = Method(GlobalsOf(asm), "requireEven");
 
-        Assert.Contains("violates tag 'even'", error.Message);
+        requireEven.Invoke(null, [4]);
+        var thrown = Assert.Throws<TargetInvocationException>(() => requireEven.Invoke(null, [3]));
+        Assert.IsType<ArgumentException>(thrown.InnerException);
     }
 
     [Fact]
@@ -194,19 +208,18 @@ public class TypeTagTests
     }
 
     [Fact]
-    public void CustomTag_AcceptsConstantInRangeAndRejectsOutside()
+    public void CustomTag_AcceptsValueInRangeAndRejectsOutsideAtRuntime()
     {
         var asm = CompileProgram("""
             tag port(value: i32) where value >= 1 && value <= 65535;
-            func main() { let p: port i32 = 8080; }
+            func requirePort(p: port i32) -> i32 { return p; }
+            func main() { }
             """);
-        Assert.NotNull(GlobalsOf(asm));
+        var requirePort = Method(GlobalsOf(asm), "requirePort");
 
-        var error = CompileError("""
-            tag port(value: i32) where value >= 1 && value <= 65535;
-            func main() { let p: port i32 = 70000; }
-            """);
-        Assert.Contains("violates tag 'port'", error.Message);
+        Assert.Equal(8080, requirePort.Invoke(null, [8080]));
+        var thrown = Assert.Throws<TargetInvocationException>(() => requirePort.Invoke(null, [70000]));
+        Assert.IsType<ArgumentException>(thrown.InnerException);
     }
 
     [Fact]
@@ -252,6 +265,22 @@ public class TypeTagTests
             .Single(method => method.Name == "Evaluate");
         Assert.True(evaluate.IsGenericMethod);
         Assert.Equal(["T"], evaluate.GetGenericArguments().Select(argument => argument.Name).ToArray());
+    }
+
+    [Fact]
+    public void SystemLinq_IsReferencedByDefault()
+    {
+        var asm = CompileProgram("""
+            import System.Linq;
+            import System.Collections.Generic;
+
+            func hasItems(items: List<i32>) -> bool { return Enumerable::Any<i32>(items); }
+            func main() { }
+            """);
+
+        var hasItems = Method(GlobalsOf(asm), "hasItems");
+        Assert.True((bool)hasItems.Invoke(null, [new List<int> { 1 }])!);
+        Assert.False((bool)hasItems.Invoke(null, [new List<int>()])!);
     }
 
     [Fact]
@@ -454,18 +483,14 @@ public class TypeTagTests
     }
 
     [Fact]
-    public void GlobalTaggedVariable_ChecksConstantAndRuntime()
+    public void GlobalTaggedVariable_CompilesWithoutTagCheck()
     {
-        var error = CompileError("""
-            let g: non_negative i32 = 0 - 1;
-            func main() { }
-            """);
-        Assert.Contains("violates tag 'non_negative'", error.Message);
-
         var asm = CompileProgram("""
             let g: positive i32 = 3;
+            let h: non_negative i32 = 0 - 1;
             func main() { }
             """);
+
         Assert.NotNull(GlobalsOf(asm));
     }
 }

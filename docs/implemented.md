@@ -1493,7 +1493,7 @@ Alle drei Testgruppen sind umgesetzt.
 
 ## Type Tags (Proposal `type-tags`, Accepted)
 
-- Typtags vor einem Basistyp (positive even i32) mit Compile-Zeit-Prüfung für Konstanten und Laufzeitprüfung sonst. Parameter werfen ArgumentException (bzw. den Untertyp eines passenden BCL-ThrowIf-Helfers), Variablen InvalidOperationException.
+- Typtags vor einem Basistyp (`positive even i32`) mit einer Laufzeitprüfung an jeder Stelle, an der der Wert gespeichert oder übergeben wird. Parameter werfen `ArgumentException` (bzw. den Untertyp eines passenden BCL-ThrowIf-Helfers), Variablen `InvalidOperationException`. Die Auswertung zur Compile-Zeit ist vorerst entfernt.
 - Jede `tag`-Deklaration erzeugt einen eigenen Typ Tag<Name> mit TagAttribute pro Überladung; die Bedingung steht in statischen Evaluate-Methoden. Standard-Tags sind in Socordia.Base deklariert, inkl. 
 on_empty/mpty und 
 ot_empty/mpty für Collections (ArrayList, Hashtable, Arrays, IList<T>, ICollection<T>, IDictionary<K, V>).

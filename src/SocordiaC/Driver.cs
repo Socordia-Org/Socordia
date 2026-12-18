@@ -72,13 +72,29 @@ public class Driver
         }
     }
 
+    // The runtime's copy of a framework assembly, found next to the runtime the compiler runs on, or null when absent.
+    private static string? FrameworkAssembly(string fileName)
+    {
+        var runtimeDirectory = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
+        var path = Path.Combine(runtimeDirectory, fileName);
+
+        return File.Exists(path) ? path : null;
+    }
+
     public static Driver Create(DriverSettings settings)
     {
         var moduleResolver = new ModuleResolver();
         moduleResolver.AddTrustedSearchPaths();
 
-        // Referenced libraries are loaded first, so their units and types resolve during compilation.
-        foreach (var reference in settings.References ?? [])
+        // Referenced libraries are loaded first, so their units and types resolve during compilation. System.Linq is
+        // loaded by default, as System is, so `import System.Linq;` works without a `--reference` for it.
+        var references = (settings.References ?? []).ToList();
+        if (FrameworkAssembly("System.Linq.dll") is { } linq && !references.Contains(linq))
+        {
+            references.Add(linq);
+        }
+
+        foreach (var reference in references)
         {
             moduleResolver.Load(reference);
         }

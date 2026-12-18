@@ -101,11 +101,7 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
             node.AddError("Cannot declare a non mutable variable with a null value");
         }
 
-        if (!TagChecks.Validate(value, tags, type, node.Initializer, context, node.Type, isParameter: false,
-                node.Name, null))
-        {
-            return;
-        }
+        TagChecks.Validate(value, tags, type, node.Initializer, context, isParameter: false, node.Name, null);
 
         // A variable a lambda reads lives in a box, so the lambda and this function share it. The box is created here, so
         // each run of the declaration gets its own variable, as a `let` in a loop does.

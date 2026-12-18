@@ -1343,7 +1343,7 @@ public static partial class Utils
     public static IEnumerable<string> ImportedNamespaces(AstNode node)
     {
         var root = RootBlockOf(node);
-        if (root is null)
+       if (root is null)
             return [];
 
         List<string> namespaces = [];

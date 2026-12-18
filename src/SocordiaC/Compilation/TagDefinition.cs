@@ -31,8 +31,5 @@ public sealed class TagDefinition
     // The `Evaluate` method emitted for this overload in this compilation; null for a referenced library's tag.
     public MethodDef? EvaluateMethod { get; set; }
 
-    // The reflection type of a referenced library's tag, so a constant can be checked by calling its `Evaluate`.
-    public Type? ClrType { get; init; }
-
     public bool IsStandard => StandardKind is not null;
 }

@@ -69,7 +69,6 @@ public static class TagMetadataReader
                         TypeParameters = typeParameters,
                         BaseTypeName = baseType,
                         StandardKind = kind,
-                        ClrType = type,
                         TagType = type.FullName is { } full
                             ? context.Compilation.Module.Resolver.FindType(full) as TypeDefOrSpec
                             : null

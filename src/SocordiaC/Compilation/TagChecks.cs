@@ -52,21 +52,18 @@ public static class TagChecks
         return [];
     }
 
-    // The checks for one value at one place: a constant is checked at compile time and a non-constant value of a
-    // parameter or variable gets a runtime check before it is stored or used. Returns false when a compile-time
-    // violation was reported.
-    public static bool Validate(Value value, IReadOnlyList<TagDefinition> targetTags, TypeDesc baseType,
-        AstNode? sourceExpression, BodyCompilation context, AstNode reportNode, bool isParameter, string name,
-        string? functionName)
+    // The runtime checks for one value at one place, before it is stored or used. Tags are checked only at runtime for
+    // now, so no compile-time evaluation takes place.
+    public static void Validate(Value value, IReadOnlyList<TagDefinition> targetTags, TypeDesc baseType,
+        AstNode? sourceExpression, BodyCompilation context, bool isParameter, string name, string? functionName)
     {
         if (targetTags.Count == 0)
         {
-            return true;
+            return;
         }
 
         var containingType = context.Method.Definition.DeclaringType;
         var known = KnownTagsOf(sourceExpression, context);
-        var isConstant = TagConditionEvaluator.TryGetConstant(value, out var constant);
 
         foreach (var tag in targetTags)
         {
@@ -82,101 +79,7 @@ public static class TagChecks
                 continue;
             }
 
-            if (isConstant && TagConditionEvaluator.TryEvaluateTag(tag, baseType, constant, out var satisfied))
-            {
-                if (!satisfied)
-                {
-                    reportNode.AddError($"Value {FormatValue(constant)} violates tag '{tag.Name}'");
-                    return false;
-                }
-
-                continue;
-            }
-
             EmitRuntimeCheck(context.Builder, value, baseType, tag, isParameter, name, functionName, context);
-        }
-
-        return true;
-    }
-
-    // Checks a constant against tags where no runtime check is emitted (a global literal or a returned value).
-    public static bool CheckConstantForTags(Value value, IReadOnlyList<TagDefinition> tags, TypeDesc baseType,
-        AstNode reportNode, TypeDef containingType)
-    {
-        if (tags.Count == 0 || !TagConditionEvaluator.TryGetConstant(value, out var constant))
-        {
-            return true;
-        }
-
-        foreach (var tag in tags)
-        {
-            if (!TagRules.Allows(tag, baseType, containingType))
-            {
-                continue;
-            }
-
-            if (TagConditionEvaluator.TryEvaluateTag(tag, baseType, constant, out var satisfied) && !satisfied)
-            {
-                reportNode.AddError($"Value {FormatValue(constant)} violates tag '{tag.Name}'");
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // Checks the constant arguments of a call against the tags of the parameters of the called function. A runtime
-    // argument is checked by the callee at entry; only a violating constant is an error at the call site.
-    public static void CheckCallConstants(BodyCompilation context, CallExpression node, MethodDesc method,
-        int receiverCount, Value[] args)
-    {
-        var definition = method switch
-        {
-            MethodSpec spec => spec.Definition,
-            MethodDef direct => direct,
-            _ => null
-        };
-
-        if (definition is null || !Mappings.FunctionNodes.TryGetValue(definition, out var function))
-        {
-            return;
-        }
-
-        var parameters = function.Signature.Parameters.ToList();
-        var argumentNodes = node.Arguments.ToList();
-
-        for (var index = 0;
-             index < parameters.Count && index < args.Length && index + receiverCount < definition.ParamSig.Count;
-             index++)
-        {
-            var parameterType = definition.ParamSig[index + receiverCount].Type;
-            if (parameterType is ByrefType byref)
-            {
-                parameterType = byref.ElemType;
-            }
-
-            var tags = TagsOf(parameters[index].Type, parameterType, definition.Definition.DeclaringType);
-            if (tags.Count == 0 || args[index] is not { } argument
-                || !TagConditionEvaluator.TryGetConstant(argument, out var constant))
-            {
-                continue;
-            }
-
-            var reportNode = index < argumentNodes.Count ? argumentNodes[index] : (AstNode)node;
-            foreach (var tag in tags)
-            {
-                if (!TagRules.Allows(tag, parameterType, definition.Definition.DeclaringType))
-                {
-                    continue;
-                }
-
-                if (TagConditionEvaluator.TryEvaluateTag(tag, parameterType, constant, out var satisfied)
-                    && !satisfied)
-                {
-                    reportNode.AddError($"Value {FormatValue(constant)} violates tag '{tag.Name}'");
-                    break;
-                }
-            }
         }
     }
 
@@ -558,12 +461,4 @@ public static class TagChecks
         return builder.CreateNewObj(ctor!, ConstString.Create(message), ConstString.Create(parameterName));
     }
 
-    private static string FormatValue(object? constant) => constant switch
-    {
-        null => "none",
-        string text => "\"" + text + "\"",
-        bool flag => flag ? "true" : "false",
-        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-        _ => constant.ToString() ?? string.Empty
-    };
 }

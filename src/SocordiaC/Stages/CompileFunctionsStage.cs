@@ -245,11 +245,8 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                         value = Utils.ConvertTo(value, field.Type, bodyCompilation);
                     }
 
-                    if (!TagChecks.Validate(value, TagChecks.TagsOf(node.Type, field.Type, type), field.Type,
-                            node.Initializer, bodyCompilation, node.Type, isParameter: false, field.Name, null))
-                    {
-                        continue;
-                    }
+                    TagChecks.Validate(value, TagChecks.TagsOf(node.Type, field.Type, type), field.Type,
+                        node.Initializer, bodyCompilation, isParameter: false, field.Name, null);
 
                     builder.CreateFieldStore(field, null!, value);
                 }

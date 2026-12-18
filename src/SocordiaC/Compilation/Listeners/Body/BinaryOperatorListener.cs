@@ -104,11 +104,8 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         if (lvalue is FieldScopeItem field)
         {
             var fieldValue = Utils.ConvertTo(rvalue, field.Field.Type, context);
-            if (!TagChecks.Validate(fieldValue, field.Tags, field.Field.Type, node.Right, context, node.Left,
-                    isParameter: false, field.Name, null))
-            {
-                return;
-            }
+            TagChecks.Validate(fieldValue, field.Tags, field.Field.Type, node.Right, context,
+                isParameter: false, field.Name, null);
 
             context.Builder.CreateFieldStore(field.Field,
                 field.IsStatic ? null! : context.Method.Body!.Args[0],
@@ -126,11 +123,8 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         {
             //Todo: add System.Runtime.CompilerServices.IsConst as modreq if it's available in Cilica
             var variableValue = Utils.ConvertTo(rvalue, vsi.Type, context);
-            if (!TagChecks.Validate(variableValue, vsi.Tags, vsi.Type, node.Right, context, node.Left,
-                    isParameter: false, vsi.Name, null))
-            {
-                return;
-            }
+            TagChecks.Validate(variableValue, vsi.Tags, vsi.Type, node.Right, context,
+                isParameter: false, vsi.Name, null);
 
             StoreVariable(context, vsi, variableValue);
         }
@@ -138,11 +132,8 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         if (lvalue is ParameterScopeItem psi)
         {
             var parameterValue = Utils.ConvertTo(rvalue, psi.Arg.ResultType, context);
-            if (!TagChecks.Validate(parameterValue, psi.Tags, psi.Arg.ResultType, node.Right, context, node.Left,
-                    isParameter: false, psi.Name, null))
-            {
-                return;
-            }
+            TagChecks.Validate(parameterValue, psi.Tags, psi.Arg.ResultType, node.Right, context,
+                isParameter: false, psi.Name, null);
 
             context.Builder.CreateStore(psi.Arg, parameterValue);
         }

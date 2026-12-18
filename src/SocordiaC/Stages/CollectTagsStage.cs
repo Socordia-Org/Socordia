@@ -32,12 +32,6 @@ public sealed class CollectTagsStage : IHandler<Driver, Driver>
                     continue;
                 }
 
-                if (!TagConditionEvaluator.IsSupported(declaration.Condition, declaration.ParameterName))
-                {
-                    declaration.Condition.AddError(
-                        "A tag condition must be a comparison, arithmetic or boolean expression of its value parameter");
-                }
-
                 StandardTagKind? standardKind = isBaseLibrary
                     && StandardTags.IsStandardDeclaration(declaration.Name, declaration.BaseType, out var kind)
                     ? kind

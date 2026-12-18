@@ -1,4 +1,7 @@
+import System.Collections;
 module Socordia.Base;
+
+import System.Linq;
 
 // The standard type tags. A compilation that references Socordia.Base reads these declarations from the types emitted
 // for them. The compiler applies the exact condition of each standard tag, including NaN and null handling.
@@ -22,6 +25,7 @@ tag empty(value: System.Collections.Hashtable) where value.Count == 0;
 tag not_empty<T>(value: T[]) where value.Length > 0;
 tag empty<T>(value: T[]) where value.Length == 0;
 tag not_empty<T>(value: System.Collections.Generic.IList<T>) where value.Count > 0;
+tag non_empty<T>(value: System.Collections.Generic.IEnumerable<T>) where Enumerable::Any<T>(value);
 tag empty<T>(value: System.Collections.Generic.IList<T>) where value.Count == 0;
 tag not_empty<T>(value: System.Collections.Generic.ICollection<T>) where value.Count > 0;
 tag empty<T>(value: System.Collections.Generic.ICollection<T>) where value.Count == 0;
