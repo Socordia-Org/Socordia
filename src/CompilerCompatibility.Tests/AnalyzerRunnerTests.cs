@@ -145,6 +145,22 @@ public class AnalyzerRunnerTests
     }
 
     [Fact]
+    public void PreferCancellationTokenOverload_ReportsBuiltInSOC035Warning()
+    {
+        var unit = Parse(
+            "func Load(path: string) -> i32 { return 1; }\n"
+            + "func Load(path: string, cancellationToken: System.Threading.CancellationToken) -> i32 { return 2; }\n"
+            + "async func Work(cancellationToken: System.Threading.CancellationToken) -> System.Threading.Tasks.Task {\n"
+            + "    let value = Load(\"a\");\n    return;\n}\n");
+
+        var messages = AnalyzerRunner.Run([unit], []);
+
+        var message = Assert.Single(messages, m => m.Text.StartsWith("SOC035", StringComparison.Ordinal));
+        Assert.Equal(MessageSeverity.Warning, message.Severity);
+        Assert.Contains("Load", message.Text);
+    }
+
+    [Fact]
     public void AsyncFunctionWithAwait_DoesNotReportSOC024()
     {
         var unit = Parse("async func Work() -> System.Threading.Tasks.Task {\n"

@@ -36,5 +36,6 @@ public static class BuiltIn
         new DuplicateMemberAnalyzer(),
         new UnknownOperatorNameAnalyzer(),
         new MixinOperatorOnFieldAnalyzer(),
+        new PreferCancellationTokenOverloadAnalyzer(),
     ];
 }
