@@ -1,0 +1,31 @@
+// `includes Comparable` orders by each field with its own CompareTo, so a string field takes part as well.
+module ComparableMixin;
+
+public class Entry includes Comparable
+{
+    let Rank: i32;
+    let Name: string;
+}
+
+func smallerName() -> i32
+{
+    let a = Entry::new(1, "apple");
+    let b = Entry::new(1, "banana");
+    return a.CompareTo(b);
+}
+
+func equalEntries() -> i32
+{
+    let a = Entry::new(1, "apple");
+    let b = Entry::new(1, "apple");
+    return a.CompareTo(b);
+}
+
+func firstFieldWins() -> i32
+{
+    let a = Entry::new(2, "apple");
+    let b = Entry::new(1, "zebra");
+    return a.CompareTo(b);
+}
+
+func main() { }

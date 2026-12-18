@@ -27,6 +27,12 @@ public class RecordMixinTests
     }
 
     [Fact]
+    public void EqualValues_HashTheSame()
+    {
+        Assert.True(Check("equalValuesHashTheSame"));
+    }
+
+    [Fact]
     public void Serialize_ThenDeserialize_RestoresTheSameValue()
     {
         Assert.True(Check("roundTrip"));

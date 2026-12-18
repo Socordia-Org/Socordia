@@ -21,6 +21,13 @@ func differentValues() -> bool
     return a != b;
 }
 
+func equalValuesHashTheSame() -> bool
+{
+    let a = Person::new(30, "Ada");
+    let b = Person::new(30, "Ada");
+    return a.GetHashCode() == b.GetHashCode();
+}
+
 func roundTrip() -> bool
 {
     let a = Person::new(30, "Ada");

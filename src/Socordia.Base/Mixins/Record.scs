@@ -1,10 +1,10 @@
 module Socordia.Base.Mixins;
 
-// `includes Record` gives a type the value behaviour of a record: `Equals`, `==` and `!=` compare every field, and the
-// type can be written as text and read back. It brings `Equality`, `Serialize`, `Deserialize` and `DebugPrint`.
+// `includes Record` gives a type the value behaviour of a record: `Equals`, `==` and `!=` compare every field, the hash
+// code follows the fields, and the type can be written as text and read back. It brings `Equality`, `Hashing`,
+// `Serialize`, `Deserialize` and `DebugPrint`.
 //
-// `Hashing` and `Comparable` are not part of it: they accept only number fields, so a type with a string field could not
-// include them. Include them on the type itself when every field is a number.
-public mixin Record for class, struct includes Equality, Serialize, Deserialize, DebugPrint
+// `Comparable` is not part of it: it accepts only number fields, so a type with a string field could not include it.
+public mixin Record for class, struct includes Equality, Hashing, Serialize, Deserialize, DebugPrint
 {
 }
