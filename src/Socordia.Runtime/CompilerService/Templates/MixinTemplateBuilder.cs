@@ -17,7 +17,7 @@ public sealed class MixinTemplateBuilder
     private readonly List<MixinMember> _members = [];
     private readonly List<MixinRule> _rules = [];
 
-    // The `$fields` blocks and rules that are still being filled, innermost last.
+    // The `$fields`/`$properties` blocks and rules that are still being filled, innermost last.
     private readonly Stack<Scope> _scopes = new();
 
     private string _name = string.Empty;
@@ -71,9 +71,10 @@ public sealed class MixinTemplateBuilder
 
     public void Argument(string parameter) => Body().Add(new Argument(parameter));
 
-    public void FieldName() => Body().Add(new FieldName());
+    // The name of the member of the current repetition; `kind` is a value of `MixinMemberKind`, written as a number.
+    public void MemberName(int kind) => Body().Add(new MemberName((MixinMemberKind)kind));
 
-    public void FieldType() => Body().Add(new FieldType());
+    public void MemberType(int kind) => Body().Add(new MemberType((MixinMemberKind)kind));
 
     public void ElementType() => Body().Add(new ElementType());
 
@@ -83,15 +84,17 @@ public sealed class MixinTemplateBuilder
     // `$value` inside the code of a rule.
     public void Value() => Body().Add(new Value());
 
-    // `$fields(separator) { … }`: the fragments that follow belong to the body of the repetition until `End()`.
-    public void FieldLoop(string separator) => _scopes.Push(new Scope(false, separator, [], []));
+    // `$fields(separator) { … }` or `$properties(separator) { … }`: the fragments that follow belong to the body of the
+    // repetition until `End()`. `kind` is a value of `MixinMemberKind`, written as a number.
+    public void MemberLoop(int kind, string separator) =>
+        _scopes.Push(new Scope(false, separator, [], [], (MixinMemberKind)kind));
 
     // `$rule(side, Type, …) { … }`: the fragments that follow are the code of the rule until `End()`. The member before
     // the rule is finished first, so the graph of the rule does not replace the graph of the last member.
     public void Rule(string side, string types)
     {
         FinishMember();
-        _scopes.Push(new Scope(true, side, SplitTypes(types), []));
+        _scopes.Push(new Scope(true, side, SplitTypes(types), [], MixinMemberKind.Other));
     }
 
     public void End()
@@ -109,7 +112,7 @@ public sealed class MixinTemplateBuilder
         }
         else
         {
-            Body().Add(new FieldLoop(scope.Side, [.. scope.Body]));
+            Body().Add(new MemberLoop(scope.Kind, scope.Side, [.. scope.Body]));
         }
     }
 
@@ -196,8 +199,9 @@ public sealed class MixinTemplateBuilder
         _graph = null;
     }
 
-    // An open `$fields` block or rule: `Side` is the separator of a loop, or the side of a rule.
-    private sealed record Scope(bool IsRule, string Side, string[] Types, List<Fragment> Body);
+    // An open `$fields`/`$properties` block or rule: `Side` is the separator of a loop, or the side of a rule, and
+    // `Kind` is the member kind of a loop.
+    private sealed record Scope(bool IsRule, string Side, string[] Types, List<Fragment> Body, MixinMemberKind Kind);
 
     // An open node or list of the graph. `Kind` is the kind of a node, or the element type of a list.
     private sealed class GraphFrame(string key, string kind, bool isList)

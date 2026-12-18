@@ -6,4 +6,10 @@ public class Counter includes Resettable, Scaled<i64>(3), Labelled, Printed, Con
     let B: i32;
 }
 
+public class Holder includes PropertyResettable
+{
+    prop A: i32 { get; set; }
+    prop B: i32 { get; set; }
+}
+
 func main() { }

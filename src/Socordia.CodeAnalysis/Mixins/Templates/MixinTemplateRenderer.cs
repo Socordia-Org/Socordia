@@ -53,10 +53,10 @@ public static class MixinTemplateRenderer
             TemplateArgument argument when typeParameters is not null && typeParameters.Contains(argument.Parameter) =>
                 argument.Parameter,
             TemplateArgument argument => "$" + argument.Parameter,
-            TemplateFieldLoop loop => "$fields" + SeparatorText(loop.Separator)
-                                                     + "{ " + Render(loop.Body, typeParameters) + " }",
-            TemplateFieldName => "$field",
-            TemplateFieldType => "$fieldType",
+            TemplateMemberLoop loop => "$" + MixinMemberKindText.Plural(loop.Kind) + SeparatorText(loop.Separator)
+                                       + "{ " + Render(loop.Body, typeParameters) + " }",
+            TemplateMemberName name => "$" + MixinMemberKindText.Singular(name.Kind),
+            TemplateMemberType type => "$" + MixinMemberKindText.Singular(type.Kind) + "Type",
             TemplateElementType => "$elementType",
             TemplateRuleCode code => "$code(" + code.Side + ", " + code.Expression + ")",
             TemplateValue => "$value",

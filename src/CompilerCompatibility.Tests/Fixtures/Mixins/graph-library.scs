@@ -64,3 +64,14 @@ mixin Constrained<T> for class where T : class
         }
     }
 }
+
+mixin PropertyResettable for class, struct
+{
+    implement SELF
+    {
+        func ResetProperties()
+        {
+            $properties { self.$property = 0; }
+        }
+    }
+}

@@ -14,11 +14,11 @@ public static class TemplateGraph
     public static readonly string PlaceholderKind = typeof(Placeholder).FullName!;
     public static readonly string IdentifierKind = typeof(Identifier).FullName!;
     public static readonly string SimpleTypeNameKind = typeof(SimpleTypeName).FullName!;
-    public static readonly string FieldLoopKind = typeof(FieldLoop).FullName!;
-    public static readonly string FieldLoopExpressionKind = typeof(FieldLoopExpression).FullName!;
+    public static readonly string MemberLoopKind = typeof(MemberLoop).FullName!;
+    public static readonly string MemberLoopExpressionKind = typeof(MemberLoopExpression).FullName!;
+    public static readonly string MemberLoopParameterKind = typeof(MemberLoopParameter).FullName!;
     public static readonly string BinaryKind = typeof(BinaryOperatorExpression).FullName!;
     public static readonly string RuleCodeKind = typeof(RuleCode).FullName!;
-    public static readonly string FieldLoopParameterKind = typeof(FieldLoopParameter).FullName!;
     public static readonly string ParameterDeclarationKind = typeof(ParameterDeclaration).FullName!;
     public static readonly string BlockKind = typeof(Block).FullName!;
     public static readonly string ImplementationKind = typeof(ImplementationDeclaration).FullName!;
@@ -29,67 +29,98 @@ public static class TemplateGraph
     public static readonly string LiteralNodeKind = typeof(LiteralNode).FullName!;
 
     // A string that names a placeholder: its `Parts` are plain text, and a marker is a part that starts with
-    // `MarkerPrefix` and then names the placeholder: `S` for SELF, `F` for `$field`, `T` for `$fieldType`, `E` for
-    // `$elementType` and `A:name` for a parameter or type parameter of the mixin.
+    // `MarkerPrefix` and then names the placeholder: `S` for SELF, `F` for `$field`, `T` for `$fieldType`, `P` for
+    // `$property`, `Q` for `$propertyType`, `E` for `$elementType` and `A:name` for a parameter or type parameter.
     public const string StringKind = "MixinString";
     public const char MarkerPrefix = '\u0001';
     private static readonly string InterpolatedStringKind = typeof(InterpolatedStringExpression).FullName!;
     private static readonly string TypeNameNamespace = typeof(TypeName).Namespace + ".";
 
-    // The placeholders the text path fills in from the fields and the rules of the mixin, or that the parser skips.
-    // They are never arguments of a mixin, so a member that names one of them cannot be built from the graph.
+    // The placeholders the text path fills in from the fields, properties and rules of the mixin, or that the parser
+    // skips. They are never arguments of a mixin, so a member that names one of them cannot be built from the graph.
     private static readonly HashSet<string> SpecialPlaceholders = new(StringComparer.Ordinal)
     {
-        "fields", "field", "fieldType", "elementType", "value", "code"
+        "fields", "field", "fieldType", "properties", "property", "propertyType", "elementType", "value", "code"
     };
 
-    // `$field` as a whole word, so `$fields` and `$fieldType` are not taken for it.
+    // `$field`/`$property` as whole words, so `$fields`, `$fieldType`, `$properties` and `$propertyType` are not taken
+    // for them.
     private static readonly Regex FieldPlaceholder = new(@"\$field(?![A-Za-z0-9_])", RegexOptions.Compiled);
+    private static readonly Regex PropertyPlaceholder = new(@"\$property(?![A-Za-z0-9_])", RegexOptions.Compiled);
 
     public static bool HasFieldPlaceholder(string text) => FieldPlaceholder.IsMatch(text);
 
+    public static bool HasPropertyPlaceholder(string text) => PropertyPlaceholder.IsMatch(text);
+
     public static string SubstituteField(string text, string fieldName) =>
         FieldPlaceholder.Replace(text, _ => fieldName);
+
+    public static string SubstituteProperty(string text, string propertyName) =>
+        PropertyPlaceholder.Replace(text, _ => propertyName);
 
     // True when the graph keeps every placeholder and none of them stands inside a string, a `$fields` block or a
     // `$code` placeholder that the parser skipped. Only then can the member be built from the graph instead of text.
     // `inRule` is true for the code of a `$rule`, where `$value` stands for the subject of the `$code` placeholder.
     public static bool IsUsable(TemplateSyntax node, IReadOnlyCollection<string> parameters,
-        IReadOnlyCollection<string> typeParameters, bool inLoop = false, bool inRule = false)
+        IReadOnlyCollection<string> typeParameters, bool inLoop = false, bool inRule = false,
+        bool inPropertyLoop = false)
     {
         if (node.Kind == StringKind)
-            return StringUsable(node, parameters, typeParameters, inLoop);
+            return StringUsable(node, parameters, typeParameters, inLoop, inPropertyLoop);
 
-        if (node.Kind == FieldLoopKind)
+        if (node.Kind == MemberLoopKind)
         {
-            // A loop inside a loop has no field of its own to stand for, and a separator belongs to the expression
+            // A loop inside a loop has no member of its own to stand for, and a separator belongs to the expression
             // form, which the parser does not read as a loop.
-            return !inLoop && StringProperty(node, "Separator") is { Length: 0 }
-                           && node.Children.All(child => IsUsable(child, parameters, typeParameters, true, inRule));
+            return !inLoop && !inPropertyLoop && StringProperty(node, "Separator") is { Length: 0 }
+                   && (MemberKindOf(node) switch
+                   {
+                       MixinMemberKindName.Field => node.Children.All(child =>
+                           IsUsable(child, parameters, typeParameters, true, inRule, false)),
+                       MixinMemberKindName.Property => node.Children.All(child =>
+                           IsUsable(child, parameters, typeParameters, false, inRule, true)),
+                       _ => false
+                   });
         }
 
-        // The parameter list repeats one parameter per field: its name and type name the field.
-        if (node.Kind == FieldLoopParameterKind)
+        // The parameter list repeats one parameter per field or property: its name and type name the member.
+        if (node.Kind == MemberLoopParameterKind)
         {
-            return !inLoop
-                   && node.Properties.All(pair => ValueUsable(pair.Value, parameters, typeParameters, true, inRule))
-                   && node.Children.All(child => IsUsable(child, parameters, typeParameters, true, inRule));
+            return !inLoop && !inPropertyLoop
+                   && (MemberKindOf(node) switch
+                   {
+                       MixinMemberKindName.Field => node.Properties.All(pair =>
+                                                        ValueUsable(pair.Value, parameters, typeParameters, true,
+                                                            false, inRule))
+                                                    && node.Children.All(child =>
+                                                        IsUsable(child, parameters, typeParameters, true, inRule,
+                                                            false)),
+                       MixinMemberKindName.Property => node.Properties.All(pair =>
+                                                           ValueUsable(pair.Value, parameters, typeParameters, false,
+                                                               true, inRule))
+                                                       && node.Children.All(child =>
+                                                           IsUsable(child, parameters, typeParameters, false, inRule,
+                                                               true)),
+                       _ => false
+                   });
         }
 
-        // `$code(side, subject)` stands for the code of a rule, so it needs the field of a loop. The first child is the
-        // name of the placeholder.
+        // `$code(side, subject)` stands for the code of a rule, so it needs the member of a loop. The first child is
+        // the name of the placeholder.
         if (node.Kind == RuleCodeKind)
-            return inLoop && IsUsable(node.Children[1], parameters, typeParameters, inLoop, inRule);
+            return (inLoop || inPropertyLoop)
+                   && IsUsable(node.Children[1], parameters, typeParameters, inLoop, inRule, inPropertyLoop);
 
-        // The expression loop is only usable as the right operand of its own operator, which `BinaryUsable` checks. Seen
-        // anywhere else, it stands where the text path would join it differently.
-        if (node.Kind == FieldLoopExpressionKind)
+        // The expression loop is only usable as the right operand of its own operator, which the binary case checks.
+        // Seen anywhere else, it stands where the text path would join it differently.
+        if (node.Kind == MemberLoopExpressionKind)
             return false;
 
-        if (node.Kind == BinaryKind && IsLoopOperand(node))
-            return !inLoop && IsUsable(node.Children[0], parameters, typeParameters, inLoop, inRule)
-                           && SimpleBody(node.Children[1].Children[1], StringProperty(node, "Operator"), parameters,
-                               typeParameters);
+        if (node.Kind == BinaryKind && IsLoopOperand(node, out var isPropertyLoop))
+            return !inLoop && !inPropertyLoop
+                   && IsUsable(node.Children[0], parameters, typeParameters, false, inRule, false)
+                   && SimpleBody(node.Children[1].Children[1], StringProperty(node, "Operator"), parameters,
+                       typeParameters, isPropertyLoop);
 
         if (node.Kind == PlaceholderKind)
         {
@@ -97,8 +128,14 @@ public static class TemplateGraph
                 ? NameOf(identifier)
                 : null;
 
-            if (name == "field" || name == "fieldType" || name == "elementType")
+            if (name == "field" || name == "fieldType")
                 return inLoop;
+
+            if (name == "property" || name == "propertyType")
+                return inPropertyLoop;
+
+            if (name == "elementType")
+                return inLoop || inPropertyLoop;
 
             if (name == "value")
                 return inRule;
@@ -107,10 +144,10 @@ public static class TemplateGraph
         }
 
         if (node.Kind == IdentifierKind)
-            return IdentifierUsable(NameOf(node), parameters, typeParameters, inLoop);
+            return IdentifierUsable(NameOf(node), parameters, typeParameters, inLoop, inPropertyLoop);
 
         if (node.Kind == SimpleTypeNameKind)
-            return TypeNameUsable(NameOf(node), parameters, typeParameters, inLoop);
+            return TypeNameUsable(NameOf(node), parameters, typeParameters, inLoop, inPropertyLoop);
 
         if (node.Kind == LiteralNodeKind)
         {
@@ -127,30 +164,52 @@ public static class TemplateGraph
 
         foreach (var pair in node.Properties)
         {
-            if (!ValueUsable(pair.Value, parameters, typeParameters, inLoop, inRule))
+            if (!ValueUsable(pair.Value, parameters, typeParameters, inLoop, inPropertyLoop, inRule))
                 return false;
         }
 
         foreach (var child in node.Children)
         {
-            if (!IsUsable(child, parameters, typeParameters, inLoop, inRule))
+            if (!IsUsable(child, parameters, typeParameters, inLoop, inRule, inPropertyLoop))
                 return false;
         }
 
         return true;
     }
 
-    // `left + $fields(' + ", " + ') { body }`: a binary node whose right operand is the loop of the same operator.
-    public static bool IsLoopOperand(TemplateSyntax node) =>
-        node.Children is [_, { Kind: var kind } loop] && kind == FieldLoopExpressionKind
-        && StringProperty(loop, "Operator") is { } loopOperator && StringProperty(node, "Operator") == loopOperator;
+    // `left + $fields(' + ", " + ') { body }` and the property form: a binary node whose right operand is the loop of
+    // the same operator.
+    public static bool IsLoopOperand(TemplateSyntax node) => IsLoopOperand(node, out _);
+
+    public static bool IsLoopOperand(TemplateSyntax node, out bool isPropertyLoop)
+    {
+        isPropertyLoop = false;
+
+        if (node.Children is not [_, { Kind: var kind } loop] || kind != MemberLoopExpressionKind)
+            return false;
+
+        if (MemberKindOf(loop) is not (MixinMemberKindName.Field or MixinMemberKindName.Property))
+            return false;
+
+        isPropertyLoop = MemberKindOf(loop) == MixinMemberKindName.Property;
+
+        return StringProperty(loop, "Operator") is { } loopOperator
+               && StringProperty(node, "Operator") == loopOperator;
+    }
+
+    // The member kind a loop, loop expression or loop parameter repeats for.
+    public static MixinMemberKindName? MemberKindOf(TemplateSyntax node) =>
+        node.Properties.FirstOrDefault(pair => pair.Key == "Kind").Value is EnumValue enumValue
+        && Enum.TryParse(enumValue.Member, out MixinMemberKindName kind)
+            ? kind
+            : null;
 
     // A body the join can append without its grouping mattering: a tree does not keep a parenthesis, so `a + (b + c)`
     // and `a + b + c` look alike, and only a body that holds no operator of its own cannot differ. A member access is
     // no operator that groups, so `$field.Name` is still simple. A chain of the joiner itself (`"x=" + $code(text, $field)`)
     // is read as the operands it joins; `joiner` is null below a member access or a call, where a chain would be grouped.
     private static bool SimpleBody(TemplateSyntax body, string? joiner, IReadOnlyCollection<string> parameters,
-        IReadOnlyCollection<string> typeParameters)
+        IReadOnlyCollection<string> typeParameters, bool inPropertyLoop)
     {
         if (body.Kind == BinaryKind && joiner is not null && joiner != "." && StringProperty(body, "Operator") == joiner)
         {
@@ -158,19 +217,19 @@ public static class TemplateGraph
             var right = body.Children[1];
 
             return !(right.Kind == BinaryKind && StringProperty(right, "Operator") == joiner)
-                   && SimpleBody(body.Children[0], joiner, parameters, typeParameters)
-                   && SimpleBody(right, joiner, parameters, typeParameters);
+                   && SimpleBody(body.Children[0], joiner, parameters, typeParameters, inPropertyLoop)
+                   && SimpleBody(right, joiner, parameters, typeParameters, inPropertyLoop);
         }
 
         if (body.Kind == BinaryKind && StringProperty(body, "Operator") is not ".")
             return false;
 
         if (body.Kind == BinaryKind || body.Kind == CallKind)
-            return body.Children.All(child => SimpleBody(child, null, parameters, typeParameters));
+            return body.Children.All(child => SimpleBody(child, null, parameters, typeParameters, inPropertyLoop));
 
         return body.Kind == PlaceholderKind || body.Kind == IdentifierKind || body.Kind == LiteralNodeKind
                || body.Kind == StringKind || body.Kind == RuleCodeKind
-            ? IsUsable(body, parameters, typeParameters, true)
+            ? IsUsable(body, parameters, typeParameters, !inPropertyLoop, false, inPropertyLoop)
             : false;
     }
 
@@ -180,14 +239,23 @@ public static class TemplateGraph
         node.Kind.StartsWith(TypeNameNamespace, StringComparison.Ordinal);
 
     private static bool IdentifierUsable(string? name, IReadOnlyCollection<string> parameters,
-        IReadOnlyCollection<string> typeParameters, bool inLoop)
+        IReadOnlyCollection<string> typeParameters, bool inLoop, bool inPropertyLoop)
     {
         if (name is null)
             return true;
 
-        // `__$field` names a local after the field of the loop.
-        if (HasFieldPlaceholder(name))
-            return inLoop && !SubstituteField(name, string.Empty).Contains('$');
+        // `__$field` or `With$property` names a member after the member of the loop.
+        if (HasFieldPlaceholder(name) || HasPropertyPlaceholder(name))
+        {
+            if (HasFieldPlaceholder(name) && !inLoop)
+                return false;
+
+            if (HasPropertyPlaceholder(name) && !inPropertyLoop)
+                return false;
+
+            var replaced = SubstituteProperty(SubstituteField(name, string.Empty), string.Empty);
+            return !replaced.Contains('$');
+        }
 
         if (name == "SELF" || typeParameters.Contains(name))
             return true;
@@ -199,13 +267,19 @@ public static class TemplateGraph
     }
 
     private static bool TypeNameUsable(string? name, IReadOnlyCollection<string> parameters,
-        IReadOnlyCollection<string> typeParameters, bool inLoop)
+        IReadOnlyCollection<string> typeParameters, bool inLoop, bool inPropertyLoop)
     {
         if (name is null)
             return true;
 
-        if (name is "$fieldType" or "$elementType")
+        if (name is "$fieldType")
             return inLoop;
+
+        if (name is "$propertyType")
+            return inPropertyLoop;
+
+        if (name is "$elementType")
+            return inLoop || inPropertyLoop;
 
         if (name == "SELF" || typeParameters.Contains(name))
             return true;
@@ -217,18 +291,21 @@ public static class TemplateGraph
     }
 
     private static bool ValueUsable(SyntaxValue value, IReadOnlyCollection<string> parameters,
-        IReadOnlyCollection<string> typeParameters, bool inLoop, bool inRule = false) => value switch
-    {
-        NodeValue node => IsUsable(node.Node, parameters, typeParameters, inLoop, inRule),
-        ListValue list => list.Items.All(item => ValueUsable(item, parameters, typeParameters, inLoop, inRule)),
-        PrimitiveValue { Value: string text } => inLoop || !HasFieldPlaceholder(text),
-        _ => true
-    };
+        IReadOnlyCollection<string> typeParameters, bool inLoop, bool inPropertyLoop, bool inRule = false) =>
+        value switch
+        {
+            NodeValue node => IsUsable(node.Node, parameters, typeParameters, inLoop, inRule, inPropertyLoop),
+            ListValue list => list.Items.All(item =>
+                ValueUsable(item, parameters, typeParameters, inLoop, inPropertyLoop, inRule)),
+            PrimitiveValue { Value: string text } =>
+                (!HasFieldPlaceholder(text) || inLoop) && (!HasPropertyPlaceholder(text) || inPropertyLoop),
+            _ => true
+        };
 
-    // The markers of a string have to name something the instantiator can write: the field markers need a loop, and a
-    // parameter marker needs a parameter or type parameter of the mixin.
+    // The markers of a string have to name something the instantiator can write: the field and property markers
+    // need their loop, and a parameter marker needs a parameter or type parameter of the mixin.
     private static bool StringUsable(TemplateSyntax node, IReadOnlyCollection<string> parameters,
-        IReadOnlyCollection<string> typeParameters, bool inLoop)
+        IReadOnlyCollection<string> typeParameters, bool inLoop, bool inPropertyLoop)
     {
         if (node.Properties.FirstOrDefault(pair => pair.Key == "Parts").Value is not ListValue list)
             return false;
@@ -244,7 +321,9 @@ public static class TemplateGraph
             var usable = part.Length > 1 && part[1] switch
             {
                 'S' => true,
-                'F' or 'T' or 'E' => inLoop,
+                'F' or 'T' => inLoop,
+                'P' or 'Q' => inPropertyLoop,
+                'E' => inLoop || inPropertyLoop,
                 'A' => part.Length > 3 && (parameters.Contains(part[3..]) || typeParameters.Contains(part[3..])),
                 _ => false
             };
@@ -257,13 +336,13 @@ public static class TemplateGraph
     }
 
     public static int CountLoops(TemplateSyntax node) =>
-        (node.Kind == FieldLoopKind || node.Kind == FieldLoopExpressionKind || node.Kind == FieldLoopParameterKind
+        (node.Kind == MemberLoopKind || node.Kind == MemberLoopExpressionKind
+            || node.Kind == MemberLoopParameterKind
             ? 1
             : 0) + node.Children.Sum(CountLoops);
 
     public static int CountRuleCodes(TemplateSyntax node) =>
         (node.Kind == RuleCodeKind ? 1 : 0) + node.Children.Sum(CountRuleCodes);
-
     public static string? StringProperty(TemplateSyntax node, string key) =>
         node.Properties.FirstOrDefault(pair => pair.Key == key).Value is PrimitiveValue { Value: string text }
             ? text

@@ -36,8 +36,28 @@ public class MixinGraphLibraryTests
     {
         var member = Assert.Single(TemplateOf("Resettable").Members);
 
-        Assert.Contains(member.Body, fragment => fragment is FieldLoop);
+        Assert.Contains(member.Body, fragment => fragment is MemberLoop { Kind: MixinMemberKind.Field });
     }
+
+    [Fact]
+    public void Template_KeepsPropertyLoopFragmentsBesideTheGraph()
+    {
+        var member = Assert.Single(TemplateOf("PropertyResettable").Members);
+
+        Assert.NotNull(member.Graph);
+
+        var loop = Assert.Single(Descendants(member.Body),
+            fragment => fragment is MemberLoop { Kind: MixinMemberKind.Property });
+        Assert.Contains(((MemberLoop)loop).Body,
+            fragment => fragment is MemberName { Kind: MixinMemberKind.Property });
+    }
+
+    private static IEnumerable<Fragment> Descendants(IEnumerable<Fragment> body) =>
+        body.SelectMany(fragment => new[] { fragment }.Concat(fragment switch
+        {
+            MemberLoop loop => Descendants(loop.Body),
+            _ => []
+        }));
 
     // The `where` clauses of a generic mixin travel in the template and are read back by the consumer.
     [Fact]
@@ -108,5 +128,15 @@ public class MixinGraphLibraryTests
         Assert.Equal(0L, counter.GetMethod("Make")!.Invoke(instance, null));
         Assert.Equal("Counter", counter.GetMethod("Label")!.Invoke(instance, null));
         Assert.Equal("ok", counter.GetMethod("Identity")!.Invoke(instance, ["ok"]));
+
+        var holderType = Assembly.LoadFrom(consumer).GetTypes().Single(type => type.Name == "Holder");
+        var holder = Activator.CreateInstance(holderType)!;
+
+        holderType.GetMethod("set_A", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(holder, [5]);
+        holderType.GetMethod("set_B", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(holder, [7]);
+        holderType.GetMethod("ResetProperties", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(holder, null);
+
+        Assert.Equal(0, holderType.GetMethod("get_A", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(holder, null));
+        Assert.Equal(0, holderType.GetMethod("get_B", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(holder, null));
     }
 }

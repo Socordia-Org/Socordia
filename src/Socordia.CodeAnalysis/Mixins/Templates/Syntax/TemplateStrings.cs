@@ -44,8 +44,10 @@ public static class TemplateStrings
                     throw new NotSupportedException("A string mixes a placeholder with a hole of its own."),
                 TemplateLiteral literal => literal.Text,
                 TemplateSelf => TemplateGraph.MarkerPrefix + "S",
-                TemplateFieldName => TemplateGraph.MarkerPrefix + "F",
-                TemplateFieldType => TemplateGraph.MarkerPrefix + "T",
+                TemplateMemberName { Kind: MixinMemberKindName.Field } => TemplateGraph.MarkerPrefix + "F",
+                TemplateMemberType { Kind: MixinMemberKindName.Field } => TemplateGraph.MarkerPrefix + "T",
+                TemplateMemberName { Kind: MixinMemberKindName.Property } => TemplateGraph.MarkerPrefix + "P",
+                TemplateMemberType { Kind: MixinMemberKindName.Property } => TemplateGraph.MarkerPrefix + "Q",
                 TemplateElementType => TemplateGraph.MarkerPrefix + "E",
                 TemplateArgument argument => TemplateGraph.MarkerPrefix + "A:" + argument.Parameter,
                 _ => throw new NotSupportedException(

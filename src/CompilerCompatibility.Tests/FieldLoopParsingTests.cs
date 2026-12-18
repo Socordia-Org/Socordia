@@ -1,6 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.Mixins.Templates;
 using Socordia.CodeAnalysis.Parsing;
 using Xunit;
 
@@ -13,9 +14,9 @@ public class FieldLoopParsingTests
     private static readonly string MixinDirectory = Path.GetFullPath(
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Mixins"));
 
-    private static IEnumerable<FieldLoop> LoopsOf(AstNode node)
+    private static IEnumerable<MemberLoop> LoopsOf(AstNode node)
     {
-        if (node is FieldLoop loop)
+        if (node is MemberLoop loop)
             yield return loop;
 
         foreach (var child in node.Children)
@@ -47,6 +48,7 @@ public class FieldLoopParsingTests
 
         var loop = Assert.Single(LoopsOf(unit.Declarations));
 
+        Assert.Equal(MixinMemberKindName.Field, loop.Kind);
         Assert.Equal(string.Empty, loop.Separator);
         Assert.Single(loop.Children);
     }
@@ -69,8 +71,9 @@ public class FieldLoopParsingTests
 
         Assert.Empty(unit.Messages);
 
-        var loop = Assert.Single(Flatten(unit.Declarations).OfType<Socordia.CodeAnalysis.AST.Expressions.FieldLoopExpression>());
+        var loop = Assert.Single(Flatten(unit.Declarations).OfType<Socordia.CodeAnalysis.AST.Expressions.MemberLoopExpression>());
 
+        Assert.Equal(MixinMemberKindName.Field, loop.Kind);
         Assert.Equal("+", loop.Operator);
         Assert.Equal(", ", loop.Separator);
         Assert.Equal("field", Assert.IsType<Socordia.CodeAnalysis.AST.Expressions.Placeholder>(loop.Body).Name.Name);
@@ -94,7 +97,7 @@ public class FieldLoopParsingTests
             """);
 
         Assert.Empty(unit.Messages);
-        Assert.Empty(Flatten(unit.Declarations).OfType<Socordia.CodeAnalysis.AST.Expressions.FieldLoopExpression>());
+        Assert.Empty(Flatten(unit.Declarations).OfType<Socordia.CodeAnalysis.AST.Expressions.MemberLoopExpression>());
     }
 
     private static IEnumerable<AstNode> Flatten(AstNode node) =>

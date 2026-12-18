@@ -13,7 +13,8 @@ public sealed record MixinInstantiationContext(
     IReadOnlyDictionary<string, TemplateSyntax> Arguments,
     IReadOnlyDictionary<string, TemplateSyntax> TypeArguments,
     IReadOnlyList<TemplateField>? Fields = null,
-    IReadOnlyList<MixinRuleTemplate>? Rules = null);
+    IReadOnlyList<MixinRuleTemplate>? Rules = null,
+    IReadOnlyList<TemplateField>? Properties = null);
 
 // Builds the syntax tree of a mixin member from its graph: `SELF` becomes the target type, a `$name` placeholder
 // becomes the argument's syntax, and a type parameter becomes the type argument. When the graph names a placeholder
@@ -29,43 +30,45 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
     public bool TryInstantiate(TemplateSyntax graph, out AstNode node)
     {
-        var resolved = Resolve(graph, null);
+        var resolved = Resolve(graph, null, false);
 
         node = resolved is null ? null! : SyntaxDecoder.Decode(resolved);
 
         return resolved is not null;
     }
 
-    // `field` is the field of the loop the node stands in, or null outside a loop.
-    private TemplateSyntax? Resolve(TemplateSyntax node, TemplateField? field)
+    // `field` is the field or property of the loop the node stands in, or null outside a loop; `inProperty` says which
+    // kind of loop it is.
+    private TemplateSyntax? Resolve(TemplateSyntax node, TemplateField? field, bool inProperty)
     {
         // A loop and a loop parameter stand in a list, where the list expands them. Anywhere else they cannot be built.
-        if (node.Kind == TemplateGraph.FieldLoopKind || node.Kind == TemplateGraph.FieldLoopParameterKind)
+        if (node.Kind == TemplateGraph.MemberLoopKind || node.Kind == TemplateGraph.MemberLoopParameterKind
+            || node.Kind == TemplateGraph.MemberLoopExpressionKind)
             return null;
 
         if (node.Kind == TemplateGraph.RuleCodeKind)
-            return ResolveRuleExpression(node, field);
+            return ResolveRuleExpression(node, field, inProperty);
 
         if (node.Kind == TemplateGraph.StringKind)
-            return ResolveString(node, field);
+            return ResolveString(node, field, inProperty);
 
         if (node.Kind == TemplateGraph.BinaryKind && TemplateGraph.IsLoopOperand(node))
             return field is null ? ResolveJoin(node) : null;
 
         if (node.Kind == TemplateGraph.PlaceholderKind)
-            return ResolvePlaceholder(node, field);
+            return ResolvePlaceholder(node, field, inProperty);
 
         if (node.Kind == TemplateGraph.IdentifierKind)
-            return ResolveIdentifier(node, field);
+            return ResolveIdentifier(node, field, inProperty);
 
         if (node.Kind == TemplateGraph.SimpleTypeNameKind)
-            return ResolveTypeName(node, field);
+            return ResolveTypeName(node, field, inProperty);
 
         var properties = new List<KeyValuePair<string, SyntaxValue>>(node.Properties.Count);
 
         foreach (var pair in node.Properties)
         {
-            if (ResolveValue(pair.Value, field) is not { } value)
+            if (ResolveValue(pair.Value, field, inProperty) is not { } value)
                 return null;
 
             properties.Add(new KeyValuePair<string, SyntaxValue>(pair.Key, value));
@@ -80,28 +83,39 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             if (node.Kind == TemplateGraph.ImplementationKind && child.Kind == TemplateGraph.EmptyNodeKind)
                 continue;
 
-            if (!AppendChild(child, field, isList, children))
+            if (!AppendChild(child, field, inProperty, isList, children))
                 return null;
         }
 
         return new TemplateSyntax(node.Kind, properties, children);
     }
 
-    // Adds what a child of a list becomes. A loop stands once per field, in the place of the loop node, so its statements
-    // become children of the loop's parent; a loop parameter becomes one parameter per field; and a `$code` placeholder
-    // in a list of statements becomes the statements of its rule. `isList` is true for a list of statements.
-    private bool AppendChild(TemplateSyntax child, TemplateField? field, bool isList, List<TemplateSyntax> result)
+    // Adds what a child of a list becomes. A loop stands once per field or property, in the place of the loop node, so
+    // its statements become children of the loop's parent; a loop parameter becomes one parameter per member; and a
+    // `$code` placeholder in a list of statements becomes the statements of its rule. `isList` is true for a list of
+    // statements.
+    private bool AppendChild(TemplateSyntax child, TemplateField? field, bool inProperty, bool isList,
+        List<TemplateSyntax> result)
     {
-        if (child.Kind == TemplateGraph.FieldLoopKind)
+        if (child.Kind == TemplateGraph.MemberLoopKind)
         {
-            if (field is not null || context.Fields is not { } fields)
+            var loopKind = TemplateGraph.MemberKindOf(child);
+
+            if (field is not null || inProperty
+                                  || loopKind is not (MixinMemberKindName.Field or MixinMemberKindName.Property))
                 return false;
 
-            foreach (var current in fields)
+            var isProperty = loopKind == MixinMemberKindName.Property;
+            var members = isProperty ? context.Properties : context.Fields;
+
+            if (members is not { } loopMembers)
+                return false;
+
+            foreach (var current in loopMembers)
             {
                 foreach (var statement in child.Children)
                 {
-                    if (!AppendChild(statement, current, true, result))
+                    if (!AppendChild(statement, current, isProperty, true, result))
                         return false;
                 }
             }
@@ -109,14 +123,23 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             return true;
         }
 
-        if (child.Kind == TemplateGraph.FieldLoopParameterKind)
+        if (child.Kind == TemplateGraph.MemberLoopParameterKind)
         {
-            if (field is not null || context.Fields is not { } fields)
+            var loopKind = TemplateGraph.MemberKindOf(child);
+
+            if (field is not null || inProperty
+                                  || loopKind is not (MixinMemberKindName.Field or MixinMemberKindName.Property))
                 return false;
 
-            foreach (var current in fields)
+            var isProperty = loopKind == MixinMemberKindName.Property;
+            var members = isProperty ? context.Properties : context.Fields;
+
+            if (members is not { } loopMembers)
+                return false;
+
+            foreach (var current in loopMembers)
             {
-                if (ResolveParameter(child, current) is not { } parameter)
+                if (ResolveParameter(child, current, isProperty) is not { } parameter)
                     return false;
 
                 result.Add(parameter);
@@ -128,7 +151,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         if (isList && child.Kind == TemplateGraph.RuleCodeKind)
         {
             // A rule written as an expression has no statement to stand for, so the text path decides.
-            if (ApplyRule(child, field) is not { Kind: var kind } applied || kind != TemplateGraph.BlockKind)
+            if (ApplyRule(child, field, inProperty) is not { Kind: var kind } applied || kind != TemplateGraph.BlockKind)
                 return false;
 
             result.AddRange(applied.Children);
@@ -136,7 +159,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             return true;
         }
 
-        if (Resolve(child, field) is not { } resolved)
+        if (Resolve(child, field, inProperty) is not { } resolved)
             return false;
 
         result.Add(resolved);
@@ -144,17 +167,17 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         return true;
     }
 
-    // `out __$field: $fieldType` for one field: the name and the type of the field are written in.
-    private TemplateSyntax? ResolveParameter(TemplateSyntax node, TemplateField field)
+    // `out __$field: $fieldType` for one field or property: the name and the type of the member are written in.
+    private TemplateSyntax? ResolveParameter(TemplateSyntax node, TemplateField field, bool inProperty)
     {
         var properties = new List<KeyValuePair<string, SyntaxValue>>(node.Properties.Count);
 
         foreach (var pair in node.Properties)
         {
-            if (pair.Key == "Separator")
+            if (pair.Key is "Separator" or "Kind")
                 continue;
 
-            if (ResolveValue(pair.Value, field) is not { } value)
+            if (ResolveValue(pair.Value, field, inProperty) is not { } value)
                 return null;
 
             properties.Add(new KeyValuePair<string, SyntaxValue>(pair.Key, value));
@@ -164,7 +187,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         foreach (var child in node.Children)
         {
-            if (Resolve(child, field) is not { } resolved)
+            if (Resolve(child, field, inProperty) is not { } resolved)
                 return null;
 
             children.Add(resolved);
@@ -176,11 +199,11 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     // The code of the rule that fits the type of the field, with `$value` standing for the subject. A rule of an array
     // field repeats per element, so a `$code` inside it applies to the element type. Null when no rule fits or the rule
     // has no graph, so the text path reports it.
-    private TemplateSyntax? ApplyRule(TemplateSyntax code, TemplateField? field)
+    private TemplateSyntax? ApplyRule(TemplateSyntax code, TemplateField? field, bool inProperty)
     {
         if (field is null || context.Rules is not { } rules
                           || TemplateGraph.StringProperty(code, "Side") is not { } side
-                          || Resolve(code.Children[1], field) is not { } subject || !IsAtomic(subject)
+                          || Resolve(code.Children[1], field, inProperty) is not { } subject || !IsAtomic(subject)
                           || MixinRuleTemplate.Select(rules, side, field.TypeName) is not { Graph: { } graph } rule)
             return null;
 
@@ -193,7 +216,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         try
         {
-            return Resolve(graph, nested);
+            return Resolve(graph, nested, inProperty);
         }
         finally
         {
@@ -201,9 +224,9 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         }
     }
 
-    private TemplateSyntax? ResolveRuleExpression(TemplateSyntax node, TemplateField? field)
+    private TemplateSyntax? ResolveRuleExpression(TemplateSyntax node, TemplateField? field, bool inProperty)
     {
-        var applied = ApplyRule(node, field);
+        var applied = ApplyRule(node, field, inProperty);
 
         // The text of a rule is put where the placeholder stood, so a result that holds an operator of its own would be
         // grouped differently than the tree says.
@@ -224,12 +247,15 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     }
 
     // `left + $fields(' + ", " + ') { body }` becomes `left + body0 + ", " + body1 + …`, a chain that nests to the left
-    // like the text the text path writes. A type without fields has nothing to join, and the member keeps the text path.
+    // like the text the text path writes. A type without fields or properties has nothing to join, and the member keeps
+    // the text path.
     private TemplateSyntax? ResolveJoin(TemplateSyntax node)
     {
         var loop = node.Children[1];
+        var isProperty = TemplateGraph.MemberKindOf(loop) == MixinMemberKindName.Property;
+        var members = isProperty ? context.Properties : context.Fields;
 
-        if (Resolve(node.Children[0], null) is not { } chain || context.Fields is not { Count: > 0 } fields
+        if (Resolve(node.Children[0], null, false) is not { } chain || members is not { Count: > 0 } fields
             || TemplateGraph.StringProperty(loop, "Operator") is not { } joiner
             || TemplateGraph.StringProperty(loop, "Separator") is not { } separator)
             return null;
@@ -242,7 +268,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
             foreach (var operand in Operands(loop.Children[1], joiner))
             {
-                if (Resolve(operand, fields[index]) is not { } body)
+                if (Resolve(operand, fields[index], isProperty) is not { } body)
                     return null;
 
                 chain = Join(joiner, chain, body);
@@ -276,7 +302,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
     // A string that names placeholders becomes a literal with their text written in, the way the text path writes
     // them before it parses the string.
-    private TemplateSyntax? ResolveString(TemplateSyntax node, TemplateField? field)
+    private TemplateSyntax? ResolveString(TemplateSyntax node, TemplateField? field, bool inProperty)
     {
         if (node.Properties.FirstOrDefault(pair => pair.Key == "Parts").Value is not ListValue parts)
             return null;
@@ -294,7 +320,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
                 continue;
             }
 
-            if (MarkerText(part, field) is not { } value)
+            if (MarkerText(part, field, inProperty) is not { } value)
                 return null;
 
             text.Append(value);
@@ -304,11 +330,13 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             [new KeyValuePair<string, SyntaxValue>("Value", new PrimitiveValue(text.ToString()))], []);
     }
 
-    private string? MarkerText(string marker, TemplateField? field) => marker[1] switch
+    private string? MarkerText(string marker, TemplateField? field, bool inProperty) => marker[1] switch
     {
         'S' => context.Target,
-        'F' => field?.Name,
-        'T' => field?.TypeName,
+        'F' => inProperty ? null : field?.Name,
+        'T' => inProperty ? null : field?.TypeName,
+        'P' => inProperty ? field?.Name : null,
+        'Q' => inProperty ? field?.TypeName : null,
         'E' => field is null ? null : ArrayElementOf(field.TypeName) ?? field.TypeName,
         'A' => ArgumentText(marker[3..]),
         _ => null
@@ -338,28 +366,33 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         typeName.EndsWith("[]", StringComparison.Ordinal) && !typeName.Contains(',') ? typeName[..^2] : null;
 
     // `$name` in an expression: the argument's syntax, used as it is. The argument is written in the document of the
-    // include, so placeholders of the mixin never apply to it. `$field` inside a loop is the name of its field.
-    private TemplateSyntax? ResolvePlaceholder(TemplateSyntax node, TemplateField? field)
+    // include, so placeholders of the mixin never apply to it. `$field`/`$property` inside a loop is the name of its
+    // member.
+    private TemplateSyntax? ResolvePlaceholder(TemplateSyntax node, TemplateField? field, bool inProperty)
     {
         var name = node.Children.FirstOrDefault(child => child.Kind == TemplateGraph.IdentifierKind) is { } identifier
             ? TemplateGraph.NameOf(identifier)
             : null;
 
-        if (name == "field")
+        if (name is "field" or "property")
         {
-            return field is null
-                ? null
-                : new TemplateSyntax(TemplateGraph.IdentifierKind,
-                    [new KeyValuePair<string, SyntaxValue>("Name", new PrimitiveValue(field.Name))], []);
+            if (field is null || (name == "property") != inProperty)
+                return null;
+
+            return new TemplateSyntax(TemplateGraph.IdentifierKind,
+                [new KeyValuePair<string, SyntaxValue>("Name", new PrimitiveValue(field.Name))], []);
         }
 
         if (name == "value")
             return _value;
 
-        // The type of the field as a name: a plain type is one name, anything else (an array, a generic type) is
+        // The type of the member as a name: a plain type is one name, anything else (an array, a generic type) is
         // written in a position the graph cannot take its text from.
-        if (name is "fieldType" or "elementType")
+        if (name is "fieldType" or "propertyType" or "elementType")
         {
+            if (name == "fieldType" && inProperty || name == "propertyType" && !inProperty)
+                return null;
+
             var text = TypeTextOf(name, field);
 
             return text is not null && IsPlainName(text) ? NewNode(TemplateGraph.IdentifierKind,
@@ -369,13 +402,23 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         return name is not null && context.Arguments.TryGetValue(name, out var argument) ? argument : null;
     }
 
-    private TemplateSyntax? ResolveIdentifier(TemplateSyntax node, TemplateField? field)
+    private TemplateSyntax? ResolveIdentifier(TemplateSyntax node, TemplateField? field, bool inProperty)
     {
         if (TemplateGraph.NameOf(node) is { } name)
         {
-            // `__$field` names a local after the field of the loop.
-            if (TemplateGraph.HasFieldPlaceholder(name))
-                return field is null ? null : ReplaceName(node, TemplateGraph.SubstituteField(name, field.Name));
+            // `__$field` or `With$property` names a local or a member after the member of the loop.
+            if (TemplateGraph.HasFieldPlaceholder(name) || TemplateGraph.HasPropertyPlaceholder(name))
+            {
+                if (field is null || TemplateGraph.HasFieldPlaceholder(name) && inProperty
+                                  || TemplateGraph.HasPropertyPlaceholder(name) && !inProperty)
+                    return null;
+
+                var substituted = inProperty
+                    ? TemplateGraph.SubstituteProperty(name, field.Name)
+                    : TemplateGraph.SubstituteField(name, field.Name);
+
+                return substituted.Contains('$') ? null : ReplaceName(node, substituted);
+            }
 
             if (name == "SELF")
                 return ReplaceName(node, context.Target);
@@ -408,12 +451,17 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         return node;
     }
 
-    private TemplateSyntax? ResolveTypeName(TemplateSyntax node, TemplateField? field)
+    private TemplateSyntax? ResolveTypeName(TemplateSyntax node, TemplateField? field, bool inProperty)
     {
         if (TemplateGraph.NameOf(node) is { } name)
         {
-            if (name is "$fieldType" or "$elementType")
+            if (name is "$fieldType" or "$propertyType" or "$elementType")
+            {
+                if (name == "$fieldType" && inProperty || name == "$propertyType" && !inProperty)
+                    return null;
+
                 return TypeNameOf(TypeTextOf(name[1..], field));
+            }
 
             if (name == "SELF")
                 return ReplaceName(node, context.Target);
@@ -438,23 +486,36 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         return node;
     }
 
-    private SyntaxValue? ResolveValue(SyntaxValue value, TemplateField? field) => value switch
+    private SyntaxValue? ResolveValue(SyntaxValue value, TemplateField? field, bool inProperty) => value switch
     {
-        PrimitiveValue { Value: string text } when TemplateGraph.HasFieldPlaceholder(text) => field is null
-            ? null
-            : new PrimitiveValue(TemplateGraph.SubstituteField(text, field.Name)),
-        NodeValue node => Resolve(node.Node, field) is { } resolved ? new NodeValue(resolved) : null,
-        ListValue list => ResolveList(list, field),
+        PrimitiveValue { Value: string text }
+            when TemplateGraph.HasFieldPlaceholder(text) || TemplateGraph.HasPropertyPlaceholder(text) =>
+            SubstituteText(text, field, inProperty),
+        NodeValue node => Resolve(node.Node, field, inProperty) is { } resolved ? new NodeValue(resolved) : null,
+        ListValue list => ResolveList(list, field, inProperty),
         _ => value
     };
 
-    private SyntaxValue? ResolveList(ListValue list, TemplateField? field)
+    private static SyntaxValue? SubstituteText(string text, TemplateField? field, bool inProperty)
+    {
+        if (field is null || TemplateGraph.HasFieldPlaceholder(text) && inProperty
+                          || TemplateGraph.HasPropertyPlaceholder(text) && !inProperty)
+            return null;
+
+        var substituted = inProperty
+            ? TemplateGraph.SubstituteProperty(text, field.Name)
+            : TemplateGraph.SubstituteField(text, field.Name);
+
+        return substituted.Contains('$') ? null : new PrimitiveValue(substituted);
+    }
+
+    private SyntaxValue? ResolveList(ListValue list, TemplateField? field, bool inProperty)
     {
         var items = new List<SyntaxValue>(list.Items.Count);
 
         foreach (var item in list.Items)
         {
-            if (ResolveValue(item, field) is not { } resolved)
+            if (ResolveValue(item, field, inProperty) is not { } resolved)
                 return null;
 
             items.Add(resolved);
@@ -466,6 +527,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     private static string? TypeTextOf(string placeholder, TemplateField? field) => placeholder switch
     {
         "fieldType" => field?.TypeName,
+        "propertyType" => field?.TypeName,
         "elementType" => field is null ? null : ArrayElementOf(field.TypeName) ?? field.TypeName,
         _ => null
     };

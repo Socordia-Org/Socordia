@@ -10,9 +10,9 @@ using Socordia.Core.CompilerService;
 using Socordia.Core.CompilerService.Templates;
 using MethodBody = Cilica.IR.MethodBody;
 using TemplateArgument = Socordia.CodeAnalysis.Mixins.Templates.TemplateArgument;
-using TemplateFieldLoop = Socordia.CodeAnalysis.Mixins.Templates.TemplateFieldLoop;
-using TemplateFieldName = Socordia.CodeAnalysis.Mixins.Templates.TemplateFieldName;
-using TemplateFieldType = Socordia.CodeAnalysis.Mixins.Templates.TemplateFieldType;
+using TemplateMemberLoop = Socordia.CodeAnalysis.Mixins.Templates.TemplateMemberLoop;
+using TemplateMemberName = Socordia.CodeAnalysis.Mixins.Templates.TemplateMemberName;
+using TemplateMemberType = Socordia.CodeAnalysis.Mixins.Templates.TemplateMemberType;
 using TemplateElementType = Socordia.CodeAnalysis.Mixins.Templates.TemplateElementType;
 using TemplateRuleCode = Socordia.CodeAnalysis.Mixins.Templates.TemplateRuleCode;
 using TemplateLiteral = Socordia.CodeAnalysis.Mixins.Templates.TemplateLiteral;
@@ -68,16 +68,16 @@ public static class MixinTemplateWriter
                     case TemplateArgument argument:
                         Text("Argument", argument.Parameter);
                         break;
-                    case TemplateFieldLoop loop:
-                        Text("FieldLoop", loop.Separator);
+                    case TemplateMemberLoop loop:
+                        Call("MemberLoop", ConstInt.CreateI((int)KindOf(loop.Kind)), ConstString.Create(loop.Separator));
                         Body(loop.Body);
                         Call("End");
                         break;
-                    case TemplateFieldName:
-                        Call("FieldName");
+                    case TemplateMemberName name:
+                        Call("MemberName", ConstInt.CreateI((int)KindOf(name.Kind)));
                         break;
-                    case TemplateFieldType:
-                        Call("FieldType");
+                    case TemplateMemberType type:
+                        Call("MemberType", ConstInt.CreateI((int)KindOf(type.Kind)));
                         break;
                     case TemplateElementType:
                         Call("ElementType");
@@ -204,13 +204,16 @@ public static class MixinTemplateWriter
         return kinds == MixinKinds.None ? MixinKinds.Any : kinds;
     }
 
-    private static MixinMemberKind KindOf(string kind) => kind switch
+    private static MixinMemberKind KindOf(string kind) =>
+        Enum.TryParse(kind, out MixinMemberKindName name) ? KindOf(name) : MixinMemberKind.Other;
+
+    private static MixinMemberKind KindOf(MixinMemberKindName kind) => kind switch
     {
-        nameof(MixinMemberKindName.Field) => MixinMemberKind.Field,
-        nameof(MixinMemberKindName.Property) => MixinMemberKind.Property,
-        nameof(MixinMemberKindName.Function) => MixinMemberKind.Function,
-        nameof(MixinMemberKindName.Indexer) => MixinMemberKind.Indexer,
-        nameof(MixinMemberKindName.Implementation) => MixinMemberKind.Implementation,
+        MixinMemberKindName.Field => MixinMemberKind.Field,
+        MixinMemberKindName.Property => MixinMemberKind.Property,
+        MixinMemberKindName.Function => MixinMemberKind.Function,
+        MixinMemberKindName.Indexer => MixinMemberKind.Indexer,
+        MixinMemberKindName.Implementation => MixinMemberKind.Implementation,
         _ => MixinMemberKind.Other
     };
 }

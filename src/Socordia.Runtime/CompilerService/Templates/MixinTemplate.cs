@@ -115,10 +115,10 @@ public sealed class MixinTemplate(
             Argument argument when typeParameters is not null && typeParameters.Contains(argument.Parameter) =>
                 argument.Parameter,
             Argument argument => "$" + argument.Parameter,
-            FieldLoop loop => "$fields" + SeparatorText(loop.Separator)
-                                           + " { " + Render(loop.Body, typeParameters) + " }",
-            FieldName => "$field",
-            FieldType => "$fieldType",
+            MemberLoop loop => "$" + MixinMemberKindText.Plural(loop.Kind) + SeparatorText(loop.Separator)
+                               + " { " + Render(loop.Body, typeParameters) + " }",
+            MemberName name => "$" + MixinMemberKindText.Singular(name.Kind),
+            MemberType type => "$" + MixinMemberKindText.Singular(type.Kind) + "Type",
             ElementType => "$elementType",
             RuleCode code => "$code(" + code.Side + ", " + code.Expression + ")",
             Value => "$value",

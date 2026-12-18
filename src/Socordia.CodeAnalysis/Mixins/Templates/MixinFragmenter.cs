@@ -12,11 +12,14 @@ public static class MixinFragmenter
     // The markers that stand furthest into the text first, so `$fieldType` is not read as `$field` and a following
     // letter.
     private const string FieldLoopMarker = "$fields";
+    private const string PropertyLoopMarker = "$properties";
     private const string RuleMarker = "$rule(";
     private const string RuleCodeMarker = "$code(";
     private const string FieldTypeMarker = "$fieldType";
+    private const string PropertyTypeMarker = "$propertyType";
     private const string ElementTypeMarker = "$elementType";
     private const string FieldNameMarker = "$field";
+    private const string PropertyNameMarker = "$property";
     private const string ValueMarker = "$value";
     private const string SelfMarker = "SELF";
 
@@ -70,9 +73,9 @@ public static class MixinFragmenter
         // `__$field` names a parameter after a field.
         var partOfName = index > 0 && MixinSourceText.TextPart(code[index - 1]);
 
-        if (!partOfName && StartsAt(code, index, FieldLoopMarker))
+        if (!partOfName && LoopMarkerAt(code, index, out var loopKind, out var loopMarker))
         {
-            var after = index + FieldLoopMarker.Length;
+            var after = index + loopMarker.Length;
 
             if (IdentifierEnd(code, after))
             {
@@ -83,7 +86,7 @@ public static class MixinFragmenter
                 {
                     var body = Fragmentize(code[(open + 1)..close], parameters, inRule, typeParameters);
 
-                    return (new TemplateFieldLoop(separator ?? string.Empty, body), close + 1);
+                    return (new TemplateMemberLoop(loopKind, separator ?? string.Empty, body), close + 1);
                 }
             }
         }
@@ -103,13 +106,19 @@ public static class MixinFragmenter
         }
 
         if (StartsAt(code, index, FieldTypeMarker) && IdentifierEnd(code, index + FieldTypeMarker.Length))
-            return (new TemplateFieldType(), index + FieldTypeMarker.Length);
+            return (new TemplateMemberType(MixinMemberKindName.Field), index + FieldTypeMarker.Length);
+
+        if (StartsAt(code, index, PropertyTypeMarker) && IdentifierEnd(code, index + PropertyTypeMarker.Length))
+            return (new TemplateMemberType(MixinMemberKindName.Property), index + PropertyTypeMarker.Length);
 
         if (StartsAt(code, index, ElementTypeMarker) && IdentifierEnd(code, index + ElementTypeMarker.Length))
             return (new TemplateElementType(), index + ElementTypeMarker.Length);
 
         if (StartsAt(code, index, FieldNameMarker) && IdentifierEnd(code, index + FieldNameMarker.Length))
-            return (new TemplateFieldName(), index + FieldNameMarker.Length);
+            return (new TemplateMemberName(MixinMemberKindName.Field), index + FieldNameMarker.Length);
+
+        if (StartsAt(code, index, PropertyNameMarker) && IdentifierEnd(code, index + PropertyNameMarker.Length))
+            return (new TemplateMemberName(MixinMemberKindName.Property), index + PropertyNameMarker.Length);
 
         if (inRule && StartsAt(code, index, ValueMarker) && IdentifierEnd(code, index + ValueMarker.Length))
             return (new TemplateValue(), index + ValueMarker.Length);
@@ -141,6 +150,21 @@ public static class MixinFragmenter
 
     private static bool StartsAt(string code, int index, string marker) =>
         index + marker.Length <= code.Length && string.CompareOrdinal(code, index, marker, 0, marker.Length) == 0;
+
+    // The loop marker at the position, and the member kind it repeats for.
+    private static bool LoopMarkerAt(string code, int index, out MixinMemberKindName kind, out string marker)
+    {
+        if (StartsAt(code, index, PropertyLoopMarker))
+        {
+            kind = MixinMemberKindName.Property;
+            marker = PropertyLoopMarker;
+            return true;
+        }
+
+        kind = MixinMemberKindName.Field;
+        marker = FieldLoopMarker;
+        return StartsAt(code, index, FieldLoopMarker);
+    }
 
     // The position after the `$rule(side, Type, …) { … }` block at the index, or -1 when it is not one.
     private static int RuleBlockEnd(string code, int index)

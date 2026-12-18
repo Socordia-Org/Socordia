@@ -1,4 +1,5 @@
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.Mixins.Templates;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Core;
@@ -61,12 +62,12 @@ public sealed class ParameterDeclarationParser : IParsePoint
 
     public static List<ParameterDeclaration> ParseList(Parser parser, bool allowFieldLoop = false)
     {
-        // A mixin may put a `$fields(…)` marker where the parameters go: the marker is expanded before a consumer
-        // reads the mixin, so the declaration only has to stay parseable - the same way a `$rule` placeholder at
-        // member position is skipped.
+        // A mixin may put a `$fields(…)` or `$properties(…)` marker where the parameters go: the marker is expanded
+        // before a consumer reads the mixin, so the declaration only has to stay parseable - the same way a `$rule`
+        // placeholder at member position is skipped.
         if (parser.Iterator.IsMatch(TokenType.Dollar))
         {
-            if (allowFieldLoop && TryParseFieldLoop(parser) is { } loop)
+            if (allowFieldLoop && TryParseMemberLoop(parser) is { } loop)
             {
                 parser.Iterator.Match(TokenType.CloseParen);
 
@@ -95,20 +96,22 @@ public sealed class ParameterDeclarationParser : IParsePoint
         return parameters;
     }
 
-    // Reads `$fields(", ") { out __$field: $fieldType }` up to the closing parenthesis of the list. Anything else leaves
-    // the position and the messages as they were, so the caller skips the marker as it always did.
-    private static FieldLoopParameter? TryParseFieldLoop(Parser parser)
+    // Reads `$fields(", ") { out __$field: $fieldType }` or `$properties(", ") { out __$property: $propertyType }` up
+    // to the closing parenthesis of the list. Anything else leaves the position and the messages as they were, so the
+    // caller skips the marker as it always did.
+    private static ParameterDeclaration? TryParseMemberLoop(Parser parser)
     {
         var iterator = parser.Iterator;
         var start = iterator.Position;
         var messages = parser.Messages.Count;
         var iteratorMessages = iterator.Messages.Count;
 
-        FieldLoopParameter? loop = null;
+        ParameterDeclaration? loop = null;
 
         if (iterator.ConsumeIfMatch(TokenType.Dollar) && iterator.IsMatch(TokenType.Identifier)
-                                                       && iterator.Current.Text == "fields")
+                                                       && iterator.Current.Text is "fields" or "properties")
         {
+            var isProperties = iterator.Current.Text == "properties";
             iterator.NextToken();
 
             var separator = string.Empty;
@@ -129,7 +132,9 @@ public sealed class ParameterDeclarationParser : IParsePoint
                 && iterator.IsMatch(TokenType.CloseParen) && parser.Messages.Count == messages
                 && iterator.Messages.Count == iteratorMessages)
             {
-                loop = new FieldLoopParameter(AstCloner.Clone(parameter.Type), parameter.Name, parameter.IsOut, separator);
+                loop = new MemberLoopParameter(
+                    isProperties ? MixinMemberKindName.Property : MixinMemberKindName.Field,
+                    AstCloner.Clone(parameter.Type), parameter.Name, parameter.IsOut, separator);
             }
         }
 

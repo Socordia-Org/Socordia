@@ -1,5 +1,6 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.Mixins.Templates;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
 
@@ -21,7 +22,8 @@ public sealed class PlaceholderStatementParser : IParsePoint
         {
             var afterName = iterator.Position;
 
-            if (iterator.Prev.Text == "fields" && TryParseFieldLoop(iterator, parser) is { } loop)
+            if (iterator.Prev.Text is "fields" or "properties"
+                && TryParseMemberLoop(iterator, parser, iterator.Prev.Text == "properties") is { } loop)
                 return loop;
 
             if (iterator.Prev.Text == "code"
@@ -41,9 +43,10 @@ public sealed class PlaceholderStatementParser : IParsePoint
         return ExpressionStatementParser.Parse(iterator, parser);
     }
 
-    // Reads `$fields { statements }` as a loop. The body is read ahead: when it does not parse as statements, or no
-    // block follows, nothing is consumed and the caller skips the block as it always did.
-    private static FieldLoop? TryParseFieldLoop(TokenIterator iterator, Parser parser)
+    // Reads `$fields { statements }` or `$properties { statements }` as a loop. The body is read ahead: when it does
+    // not parse as statements, or no block follows, nothing is consumed and the caller skips the block as it always
+    // did.
+    private static AstNode? TryParseMemberLoop(TokenIterator iterator, Parser parser, bool isProperties)
     {
         var separator = string.Empty;
 
@@ -85,6 +88,7 @@ public sealed class PlaceholderStatementParser : IParsePoint
 
         iterator.NextToken();
 
-        return new FieldLoop(separator, body);
+        return new MemberLoop(isProperties ? MixinMemberKindName.Property : MixinMemberKindName.Field, separator,
+            body);
     }
 }

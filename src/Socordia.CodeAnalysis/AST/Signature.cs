@@ -20,7 +20,7 @@ public class Signature : AstNode
     public Identifier Name => (Identifier)Children[0];
     public TypeName? ReturnType => (TypeName)Children[1];
     public IEnumerable<ParameterDeclaration> Parameters =>
-        Children.OfType<ParameterDeclaration>().Where(parameter => parameter is not FieldLoopParameter);
+        Children.OfType<ParameterDeclaration>().Where(parameter => parameter is not MemberLoopParameter);
     public List<string> TypeParameters => Properties.GetOrThrow<List<string>>(nameof(TypeParameters));
     public List<GenericConstraintClause> GenericConstraints =>
         Properties.GetOrThrow<List<GenericConstraintClause>>(nameof(GenericConstraints));

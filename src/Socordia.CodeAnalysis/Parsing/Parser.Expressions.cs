@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using MrKWatkins.Ast.Position;
 using System.Text;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.Mixins.Templates;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.Parsing.ParsePoints;
@@ -122,7 +123,7 @@ public sealed partial class Parser
 
         var name = ParseIdentifier();
 
-        if (name.Name == "fields" && TryParseFieldLoop(name) is { } loop)
+        if (name.Name is "fields" or "properties" && TryParseMemberLoop(name) is { } loop)
             return loop;
 
         if (name.Name == "code" && TryParseRuleCode(name) is { } code)
@@ -171,16 +172,16 @@ public sealed partial class Parser
         return code;
     }
 
-    // Reads `$fields(' + ", " + ') { expression }`: the separator is an operator, a string and the same operator, and the
-    // block holds one expression. Anything else is left for the caller to skip, with the position and the messages as
-    // they were.
-    private FieldLoopExpression? TryParseFieldLoop(Identifier name)
+    // Reads `$fields(' + ", " + ') { expression }` and `$properties(' + ", " + ') { expression }`: the separator is an
+    // operator, a string and the same operator, and the block holds one expression. Anything else is left for the
+    // caller to skip, with the position and the messages as they were.
+    private AstNode? TryParseMemberLoop(Identifier name)
     {
         var start = Iterator.Position;
         var messages = Messages.Count;
         var iteratorMessages = Iterator.Messages.Count;
 
-        FieldLoopExpression? loop = null;
+        AstNode? loop = null;
 
         if (Iterator.ConsumeIfMatch(TokenType.OpenParen))
         {
@@ -199,7 +200,9 @@ public sealed partial class Parser
                     && Messages.Count == messages && Iterator.Messages.Count == iteratorMessages)
                 {
                     Iterator.NextToken();
-                    loop = new FieldLoopExpression(name, @operator, text, body);
+                    loop = new MemberLoopExpression(name,
+                        name.Name == "properties" ? MixinMemberKindName.Property : MixinMemberKindName.Field, @operator,
+                        text, body);
                 }
             }
         }

@@ -143,13 +143,17 @@ public static class MixinTemplateReader
         Socordia.Core.CompilerService.Templates.Literal literal => new TemplateLiteral(literal.Text),
         Socordia.Core.CompilerService.Templates.SelfType => new TemplateSelf(),
         Socordia.Core.CompilerService.Templates.Argument argument => new TemplateArgument(argument.Parameter),
-        Socordia.Core.CompilerService.Templates.FieldLoop loop =>
-            new TemplateFieldLoop(loop.Separator, Fragments(loop.Body)),
-        Socordia.Core.CompilerService.Templates.FieldName => new TemplateFieldName(),
-        Socordia.Core.CompilerService.Templates.FieldType => new TemplateFieldType(),
+        Socordia.Core.CompilerService.Templates.MemberLoop loop =>
+            new TemplateMemberLoop(NameOf(loop.Kind), loop.Separator, Fragments(loop.Body)),
+        Socordia.Core.CompilerService.Templates.MemberName name => new TemplateMemberName(NameOf(name.Kind)),
+        Socordia.Core.CompilerService.Templates.MemberType type => new TemplateMemberType(NameOf(type.Kind)),
         Socordia.Core.CompilerService.Templates.ElementType => new TemplateElementType(),
         Socordia.Core.CompilerService.Templates.RuleCode code => new TemplateRuleCode(code.Side, code.Expression),
         Socordia.Core.CompilerService.Templates.Value => new TemplateValue(),
         _ => new TemplateLiteral(string.Empty)
     };
+
+    // The member kind of a template as the code analysis names it.
+    private static MixinMemberKindName NameOf(MixinMemberKind kind) =>
+        Enum.TryParse(kind.ToString(), out MixinMemberKindName name) ? name : MixinMemberKindName.Other;
 }
