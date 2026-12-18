@@ -14,12 +14,11 @@ module Socordia.Base.Mixins;
 //       }
 //   }
 //
-//   let settings = Settings::new(3, false);
+//   let settings = Settings::new(3);
 //   settings.Freeze();
 //   settings.SetVolume(5);   // throws System.InvalidOperationException
 //
-// The field constructor takes the state as its last argument, as it does for every field of a type: alse builds an
-// unfrozen value and 	rue a frozen one.
+// The state field starts with `__`, so the field constructor leaves it out and a value is always built unfrozen.
 //
 // A mixin cannot guard an assignment to a field, so the type calls `EnsureMutable` in the members that change it.
 // A frozen value stays frozen: there is no way back, which is what makes it safe to share between threads. A copy

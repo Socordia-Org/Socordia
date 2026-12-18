@@ -1,0 +1,32 @@
+// A field whose name starts with `__` is internal state: the generated field constructor takes no parameter for it.
+
+public class Cache
+{
+    let Key: i32;
+    let mut __hits: i32;
+}
+
+public class OnlyInternal
+{
+    let mut __state: i32;
+}
+
+public class Base
+{
+    let Id: i32;
+    let mut __seen: bool;
+}
+
+public class Derived : Base
+{
+    let Name: string;
+    let mut __touched: bool;
+}
+
+public struct Reading
+{
+    let Value: i32;
+    let mut __read: bool;
+}
+
+func main() { }

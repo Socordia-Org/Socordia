@@ -31,7 +31,7 @@ public class FreezableMixinTests
     [Fact]
     public void NewValue_IsNotFrozen()
     {
-        var settings = New(Named("Settings"), 3, false);
+        var settings = New(Named("Settings"), 3);
 
         Assert.False(IsFrozen(settings));
         Assert.Equal(3, Call(settings, "GetVolume"));
@@ -40,7 +40,7 @@ public class FreezableMixinTests
     [Fact]
     public void BeforeFreeze_AMemberCanChangeTheValue()
     {
-        var settings = New(Named("Settings"), 3, false);
+        var settings = New(Named("Settings"), 3);
 
         Call(settings, "SetVolume", 5);
 
@@ -50,7 +50,7 @@ public class FreezableMixinTests
     [Fact]
     public void Freeze_MakesTheValueFrozen()
     {
-        var settings = New(Named("Settings"), 3, false);
+        var settings = New(Named("Settings"), 3);
 
         Call(settings, "Freeze");
 
@@ -60,7 +60,7 @@ public class FreezableMixinTests
     [Fact]
     public void AfterFreeze_ChangingTheValueThrows()
     {
-        var settings = New(Named("Settings"), 3, false);
+        var settings = New(Named("Settings"), 3);
         Call(settings, "Freeze");
 
         var thrown = Assert.Throws<TargetInvocationException>(() => Call(settings, "SetVolume", 9));
@@ -72,21 +72,12 @@ public class FreezableMixinTests
     [Fact]
     public void Freeze_Twice_KeepsTheValueFrozen()
     {
-        var settings = New(Named("Settings"), 3, false);
+        var settings = New(Named("Settings"), 3);
 
         Call(settings, "Freeze");
         Call(settings, "Freeze");
 
         Assert.True(IsFrozen(settings));
-    }
-
-    [Fact]
-    public void ConstructedFrozen_RejectsChangesFromTheStart()
-    {
-        var settings = New(Named("Settings"), 3, true);
-
-        Assert.True(IsFrozen(settings));
-        Assert.Throws<TargetInvocationException>(() => Call(settings, "SetVolume", 9));
     }
 
     [Fact]

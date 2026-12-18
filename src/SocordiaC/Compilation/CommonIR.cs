@@ -10,9 +10,12 @@ namespace SocordiaC.Compilation;
 public class CommonIR
 {
     // The fields the generated constructor takes: the ones the type declares, without the fields the compiler created
-    // for an auto property (`<Name>k__BackingField`).
+    // for an auto property (`<Name>k__BackingField`) and without internal state, whose name starts with `__`.
     private static IReadOnlyList<FieldDesc> OwnInstanceFields(TypeDesc type) =>
-        [.. type.Fields.Where(field => !field.IsStatic && !IsGeneratedBackingField(field.Name))];
+        [.. type.Fields.Where(field => !field.IsStatic && !IsGeneratedBackingField(field.Name)
+                                       && !IsInternalField(field.Name))];
+
+    public static bool IsInternalField(string name) => name.StartsWith("__", StringComparison.Ordinal);
 
     private static bool IsObjectOrValueType(TypeDesc? type) =>
         type is TypeDefOrSpec declared && declared.Namespace == "System"
