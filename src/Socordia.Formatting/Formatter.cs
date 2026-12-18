@@ -704,7 +704,7 @@ public static class Formatter
             var word = tokens[index];
             var paren = tokens[index + 1];
 
-            if (word.IsComment || word.IsString || paren.Text != "(" || !char.IsLetterOrDigit(word.Text[0]) && word.Text[0] != '_')
+            if (word.IsComment || word.IsString || paren.Text != "(" || (!char.IsLetterOrDigit(word.Text[0]) && word.Text[0] != '_'))
                 continue;
 
             if (ControlKeywords.Contains(word.Text, StringComparer.Ordinal) || DeclarationKeywords.Contains(word.Text, StringComparer.Ordinal))
