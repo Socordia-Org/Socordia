@@ -19,6 +19,16 @@ public static class Feed
 
     public static IAsyncEnumerable<int> Tracked() => new TrackedSequence(Numbers());
 
+    // Yields one value, then throws, so a test can check the loop disposes when an exception escapes it.
+    public static IAsyncEnumerable<int> Faulting() => new TrackedSequence(FaultAfterOne());
+
+    private static async IAsyncEnumerable<int> FaultAfterOne()
+    {
+        yield return 1;
+        await System.Threading.Tasks.Task.Yield();
+        throw new System.InvalidOperationException("boom");
+    }
+
     private sealed class TrackedSequence(IAsyncEnumerable<int> inner) : IAsyncEnumerable<int>
     {
         public async IAsyncEnumerator<int> GetAsyncEnumerator(System.Threading.CancellationToken cancellationToken = default)

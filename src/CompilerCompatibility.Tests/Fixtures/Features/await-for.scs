@@ -35,4 +35,13 @@ async func returnEarly(stream: IAsyncEnumerable<i32>) -> Task<i32> {
     return 0;
 }
 
+// An exception from the sequence leaves the loop, so the enumerator must still be disposed.
+async func sumUntilFault(stream: IAsyncEnumerable<i32>) -> Task<i32> {
+    let mut sum = 0;
+    await for x in stream {
+        sum = sum + x;
+    }
+    return sum;
+}
+
 func main() { }

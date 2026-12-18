@@ -75,4 +75,22 @@ public class AwaitForTests
         Assert.Equal(2, result);
         Assert.Equal(before + 1, (int)disposedField.GetValue(null)!);
     }
+
+    // An exception raised by the sequence propagates out of the loop, and the enumerator is still disposed.
+    [Fact]
+    public async Task AwaitFor_DisposesEnumeratorOnException()
+    {
+        var feed = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "AsyncFeed.dll"));
+        var feedType = feed.GetType("AsyncFeed.Feed")!;
+        var faulting = feedType.GetMethod("Faulting")!.Invoke(null, null);
+        var disposedField = feedType.GetField("Disposed")!;
+        var before = (int)disposedField.GetValue(null)!;
+
+        var sumUntilFault = CompilerRunner.ProgramGlobals(Compiled.Value)!.GetMethod("sumUntilFault")!;
+        var task = (Task<int>)sumUntilFault.Invoke(null, [faulting])!;
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => task);
+        Assert.Equal("boom", ex.Message);
+        Assert.Equal(before + 1, (int)disposedField.GetValue(null)!);
+    }
 }
