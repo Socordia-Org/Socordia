@@ -510,7 +510,7 @@ public static class Formatter
 
     private static readonly HashSet<string> BinaryOperators = new(StringComparer.Ordinal)
     {
-        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "=", "|>"
+        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "=", "|>", "and", "or"
     };
 
     // Words after which a sign or an opening bracket starts an operand, so the sign is unary.
@@ -684,7 +684,7 @@ public static class Formatter
             return true;
 
         return previous.Text is "(" or "[" or "{" or "," or ";" or "=" or "+=" or "-=" or "*=" or "/=" or "+" or "-"
-            or "*" or "/" or "%" or "==" or "!=" or "<=" or ">=" or "&&" or "||" or "<" or ">"
+            or "*" or "/" or "%" or "==" or "!=" or "<=" or ">=" or "&&" or "||" or "and" or "or" or "<" or ">"
             || ExpressionKeywords.Contains(previous.Text);
     }
 
