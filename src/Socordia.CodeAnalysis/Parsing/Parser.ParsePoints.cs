@@ -173,6 +173,17 @@ public sealed partial class Parser
             return statement ?? new EmptyNode();
         }
 
+        // `await for`: a loop over an asynchronous sequence. Only `await` followed by `for` takes this path, so any other
+        // `await` is still an expression.
+        if (AwaitForParser.IsAwaitFor(Iterator))
+        {
+            var awaitStart = Iterator.Current;
+            var awaitLoop = AwaitForParser.Parse(Iterator, this);
+            RecordSpan(awaitLoop, awaitStart);
+
+            return awaitLoop;
+        }
+
         // name: while / do / for. Checked before the expression fallback, so the name is not read as an expression.
         if (LabeledLoopParser.IsLabel(Iterator))
         {

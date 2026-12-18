@@ -16,4 +16,8 @@ public class ForStatement : AstNode
     public Block Body => (Block)Children[3];
 
     // The name the loop or jump is written with. Null when it has no label.
-    public string? Label { get; set; }}
+    public string? Label { get; set; }
+
+    // True for `await for`, a loop over an asynchronous sequence.
+    public bool IsAwait { get; set; }
+}
