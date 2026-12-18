@@ -5,6 +5,9 @@ namespace AsyncFeed;
 // A real IAsyncEnumerable from the framework only: three values, each produced after an await.
 public static class Feed
 {
+    // Counts how many enumerators were disposed, so a test can check the loop disposes on every exit path.
+    public static int Disposed;
+
     public static async IAsyncEnumerable<int> Numbers()
     {
         yield return 1;
@@ -12,5 +15,24 @@ public static class Feed
         yield return 2;
         await System.Threading.Tasks.Task.Yield();
         yield return 3;
+    }
+
+    public static IAsyncEnumerable<int> Tracked() => new TrackedSequence(Numbers());
+
+    private sealed class TrackedSequence(IAsyncEnumerable<int> inner) : IAsyncEnumerable<int>
+    {
+        public async IAsyncEnumerator<int> GetAsyncEnumerator(System.Threading.CancellationToken cancellationToken = default)
+        {
+            await using var e = inner.GetAsyncEnumerator(cancellationToken);
+            try
+            {
+                while (await e.MoveNextAsync())
+                    yield return e.Current;
+            }
+            finally
+            {
+                System.Threading.Interlocked.Increment(ref Disposed);
+            }
+        }
     }
 }

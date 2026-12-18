@@ -42,4 +42,20 @@ public class AwaitForTests
 
         Assert.Equal(3, await task);
     }
+
+    // The enumerator is disposed when the loop leaves early through `break`, not only at a normal end.
+    [Fact]
+    public async Task AwaitFor_DisposesEnumeratorOnBreak()
+    {
+        var feed = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "AsyncFeed.dll"));
+        var feedType = feed.GetType("AsyncFeed.Feed")!;
+        var tracked = feedType.GetMethod("Tracked")!.Invoke(null, null);
+        var disposedField = feedType.GetField("Disposed")!;
+        var before = (int)disposedField.GetValue(null)!;
+
+        var firstTwo = CompilerRunner.ProgramGlobals(Compiled.Value)!.GetMethod("firstTwo")!;
+        await (Task<int>)firstTwo.Invoke(null, [tracked])!;
+
+        Assert.Equal(before + 1, (int)disposedField.GetValue(null)!);
+    }
 }
