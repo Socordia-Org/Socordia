@@ -110,6 +110,36 @@ public class ExtensionMethodTests
         Assert.Contains("Only functions can be added to a type of another assembly", ex.Message, StringComparison.Ordinal);
     }
 
+    // A mixin with `for class, struct` applies to ValueTuple (a struct) and Tuple (a class) alike.
+    [Fact]
+    public void Mixin_AppliedToForeignTuples_DeconstructsBoth()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-mixin-tuples.scs")));
+
+        Assert.Equal(18, Call(assembly, "run"));
+    }
+
+    // A mixin whose `for` clause does not contain the kind of the foreign type is an error.
+    [Fact]
+    public void Mixin_WithAKindThatDoesNotFitTheForeignType_IsAnError()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "extension-mixin-wrong-kind.scs")));
+
+        Assert.Contains("cannot be used on struct 'ValueTuple", ex.Message, StringComparison.Ordinal);
+    }
+
+    // A foreign enum is its own kind, so a mixin declared `for class` does not apply to it.
+    [Fact]
+    public void Mixin_WithAKindThatDoesNotFitAForeignEnum_IsAnError()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "extension-mixin-wrong-enum-kind.scs")));
+
+        Assert.Contains("cannot be used on enum 'DayOfWeek'", ex.Message, StringComparison.Ordinal);
+    }
+
     // Two imported operators fit the same operands, so the operation is ambiguous, as two extension methods are.
     [Fact]
     public void Operator_FittingTwoImportedModules_IsAmbiguous()

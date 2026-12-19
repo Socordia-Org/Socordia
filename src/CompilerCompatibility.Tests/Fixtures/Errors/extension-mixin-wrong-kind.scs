@@ -1,0 +1,13 @@
+mixin Deconstruct<T1, T2> for class
+{
+    implement SELF
+    {
+        func Deconstruct(out item1: T1, out item2: T2)
+        {
+            item1 = self.Item1;
+            item2 = self.Item2;
+        }
+    }
+}
+
+implement System.ValueTuple<T1, T2> includes Deconstruct<T1, T2>;

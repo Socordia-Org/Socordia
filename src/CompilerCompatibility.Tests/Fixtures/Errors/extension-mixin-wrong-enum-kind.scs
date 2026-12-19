@@ -1,0 +1,12 @@
+mixin Describe for class
+{
+    implement SELF
+    {
+        func Describe() -> string
+        {
+            return "day";
+        }
+    }
+}
+
+implement System.DayOfWeek includes Describe;

@@ -1,0 +1,30 @@
+import System;
+
+mixin Deconstruct<T1, T2> for class, struct
+{
+    implement SELF
+    {
+        func Deconstruct(out item1: T1, out item2: T2)
+        {
+            item1 = self.Item1;
+            item2 = self.Item2;
+        }
+    }
+}
+
+implement System.ValueTuple<T1, T2> includes Deconstruct<T1, T2>;
+implement System.Tuple<T1, T2> includes Deconstruct<T1, T2>;
+
+func valuePair() -> (i32, i32)
+{
+    return (3, 4);
+}
+
+func run() -> i32
+{
+    let (a, b) = valuePair();
+    let (c, d) = System.Tuple::Create(5, 6);
+    return a + b + c + d;
+}
+
+func main() { }

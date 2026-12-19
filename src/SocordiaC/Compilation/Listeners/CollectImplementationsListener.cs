@@ -69,6 +69,9 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             return;
         }
 
+        if (!MixinKindsFit(node, target))
+            return;
+
         var holder = ExtensionHolder(context, node, target);
 
         // The names are looked up from the holder: the target has type parameters of its own with the same names.
@@ -80,6 +83,29 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         }
 
         EmitExtensionFunctions(context, node, holder, target, targetArguments, introduced);
+    }
+
+    // A mixin applied to a type of another assembly must name the kind of that type in its `for` clause. A union is a
+    // struct marked with `UnionAttribute`, so it is told apart by that attribute.
+    private static bool MixinKindsFit(ImplementationDeclaration node, TypeDef target)
+    {
+        var kind = target.IsInterface ? "interface"
+            : target.IsEnum ? "enum"
+            : target.GetCustomAttribs().Any(a => a.Type.Name == "UnionAttribute") ? "union"
+            : target.IsValueType ? "struct"
+            : "class";
+
+        foreach (var targetKinds in node.MixinTargets)
+        {
+            if (targetKinds.Kinds.Count == 0 || targetKinds.Kinds.Contains(kind))
+                continue;
+
+            node.Target.AddError($"Mixin '{targetKinds.MixinName}' cannot be used on {kind} '{target.Name}', "
+                                 + $"it fits {string.Join(" and ", targetKinds.Kinds)}.");
+            return false;
+        }
+
+        return true;
     }
 
     // `implement i32 { func Name(...) }`: a primitive has no type definition and no type arguments, so its functions go

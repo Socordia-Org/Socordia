@@ -261,6 +261,10 @@ public sealed class MixinExpander(List<Message> messages)
             var original = mixins.Original;
             applied.Add(original);
 
+            // A type of another assembly has no declaration here, so its kinds are checked when it is resolved.
+            if (type is null)
+                implementation.MixinTargets.Add(new MixinTargetKinds(original.Name, original.TargetKinds));
+
             if (type is not null && implementation.Includes.Contains(reference))
                 _applications.Add(new MixinApplication(type, reference, original));
 

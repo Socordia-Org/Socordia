@@ -19,4 +19,21 @@ public class ImplementationDeclaration : Declaration
     // The mixins this block adds to the type, as in `implement Point includes Equality;`.
     public List<MixinReference> Includes =>
         Properties.GetOrDefault<List<MixinReference>>(nameof(Includes)) ?? [];
+
+    // The `for` kinds of the included mixins, filled in when the mixins are applied to a type of another assembly.
+    public List<MixinTargetKinds> MixinTargets
+    {
+        get
+        {
+            var targets = Properties.GetOrDefault<List<MixinTargetKinds>>(nameof(MixinTargets));
+
+            if (targets is null)
+            {
+                targets = [];
+                Properties.Set(nameof(MixinTargets), targets);
+            }
+
+            return targets;
+        }
+    }
 }
