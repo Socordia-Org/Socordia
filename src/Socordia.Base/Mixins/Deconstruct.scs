@@ -1,26 +1,26 @@
 module Socordia.Base.Mixins;
 
-// `includes Deconstruct` adds `Deconstruct`, which hands every field to the caller through `out` parameters, in
+// `includes Deconstruct` adds `Deconstruct`, which hands every property to the caller through `out` parameters, in
 // declaration order - the counterpart of C#'s deconstruction:
 //
 //   let (x, y) = point;
 //
-// That declaration is the shorthand for one name per field. Written out, it calls the method itself:
+// That declaration is the shorthand for one name per property. Written out, it calls the method itself:
 //
 //   let mut x = 0;
 //   let mut y = 0;
 //   point.Deconstruct(x, y);
 //
-// A type with the fields `X` and `Y` gets `func Deconstruct(out __X: i32, out __Y: i32)`. The parameters carry the
-// field names with `__` in front, so the generated names never collide with the fields they fill and the body can keep
-// the short field name. The position is what a caller uses; the names are only what an editor shows.
+// A type with the properties `X` and `Y` gets `func Deconstruct(out __X: i32, out __Y: i32)`. The parameters carry the
+// property names with `__` in front, so the generated names never collide with the properties they fill and the body can keep
+// the short property name. The position is what a caller uses; the names are only what an editor shows.
 public mixin Deconstruct for class, struct
 {
     implement SELF
     {
-        func Deconstruct($fields(", ") { out __$field: $fieldType })
+        func Deconstruct($properties(", ") { out __$property: $propertyType })
         {
-            $fields { __$field = $field; }
+            $properties { __$property = $property; }
         }
     }
 }
