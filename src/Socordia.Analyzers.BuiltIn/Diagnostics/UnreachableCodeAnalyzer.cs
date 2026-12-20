@@ -132,6 +132,8 @@ public sealed class UnreachableCodeAnalyzer : IDiagnosticAnalyzer
             {
                 Walk(catchStatement.ExceptionType);
                 Walk(catchStatement.ExceptionValueName);
+                if (catchStatement.Filter is not null)
+                    Walk(catchStatement.Filter);
                 Walk(catchStatement.Body);
             }
 

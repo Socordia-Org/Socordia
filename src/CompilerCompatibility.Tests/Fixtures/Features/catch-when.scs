@@ -1,0 +1,27 @@
+// A catch clause can have a `when (expression)` filter. The filter runs after the type matched, sees the exception
+// variable and only runs the handler when it returns true.
+import System;
+import System.Collections.Generic;
+
+func check(log: List<string>) -> string
+{
+    try
+    {
+        throw ArgumentException::new("arg");
+    }
+    catch (e: ArgumentException) when (e.Message == "other")
+    {
+        return "wrong";
+    }
+    catch (e: ArgumentException) when (e.Message == "arg")
+    {
+        log.Add("matched");
+        return e.Message;
+    }
+    catch (e: Exception)
+    {
+        return "fallback";
+    }
+}
+
+func main() { }

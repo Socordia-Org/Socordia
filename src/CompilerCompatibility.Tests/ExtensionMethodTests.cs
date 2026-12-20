@@ -342,6 +342,68 @@ public class ExtensionMethodTests
         Assert.Equal(["f", "f", "f", "f", "f"], log);
     }
 
+    // A `when` filter runs only after the exception type matched, sees the catch variable and decides the handler.
+    [Fact]
+    public void WhenFilter_MatchesAndSkipsClausesByTypeAndResult()
+    {
+        var log = new List<string>();
+        Assert.Equal("filtered:arg", Call(Exceptions.Value, "whenMatches", 1, log));
+        Assert.Equal(["filter:arg"], log);
+
+        log.Clear();
+        Assert.Equal("fallback:plain", Call(Exceptions.Value, "whenMatches", 0, log));
+        Assert.Equal(["filter:base"], log);
+    }
+
+    [Fact]
+    public void WhenFilter_ExceptionInsideTheFilterContinuesSearchingWithTheOriginalException()
+    {
+        var log = new List<string>();
+
+        Assert.Equal("next:original", Call(Exceptions.Value, "filterThrows", log));
+        Assert.Equal(["filter:boom"], log);
+    }
+
+    [Fact]
+    public void WhenFilter_RunsBeforeAnInnerFinallyAndBeforeTheHandler()
+    {
+        var log = new List<string>();
+
+        Assert.Equal("inner", Call(Exceptions.Value, "whenOrder", log));
+        Assert.Equal(["filter:when", "finally", "handler"], log);
+    }
+
+    [Fact]
+    public void WhenFilter_WithoutAMatchPropagatesTheOriginalExceptionAndRunsFinally()
+    {
+        var log = new List<string>();
+        var error = Assert.Throws<TargetInvocationException>(() => Call(Exceptions.Value, "whenNoMatch", log));
+
+        Assert.IsType<ArgumentException>(error.InnerException);
+        Assert.Equal(["filter:no", "finally"], log);
+    }
+
+    [Fact]
+    public void WhenFilter_EarlierFilteredClauseDoesNotHideALaterOne()
+    {
+        var log = new List<string>();
+
+        Assert.Equal("second", Call(Exceptions.Value, "firstFilteredWins", log));
+        Assert.Equal(["filter:first", "filter:second"], log);
+    }
+
+    [Fact]
+    public void WhenFilter_ReturnsFromTheHandlerAndTheTryBodyStillRunFinally()
+    {
+        var log = new List<string>();
+        Assert.Equal(7, Call(Exceptions.Value, "returnInFilteredCatch", log));
+        Assert.Equal(["filter:ret", "finally"], log);
+
+        log.Clear();
+        Assert.Equal(3, Call(Exceptions.Value, "returnInTryWithFilteredCatch", log));
+        Assert.Equal(["finally"], log);
+    }
+
     [Fact]
     public void UncaughtException_StillRunsTheFinallyBlock()
     {
@@ -350,6 +412,109 @@ public class ExtensionMethodTests
 
         Assert.IsType<ArgumentException>(error.InnerException);
         Assert.Equal(["finally"], log);
+    }
+
+    // A filter must be a bool, and an unfiltered earlier clause makes a later one unreachable. A filtered earlier
+    // clause does not, because its filter may return false.
+    [Fact]
+    public void WhenFilter_MustBeABool()
+    {
+        var source = WriteTempSource("""
+            import System;
+
+            func main()
+            {
+                try { throw Exception::new("x"); }
+                catch (e: Exception) when (e.Message) { }
+            }
+            """);
+
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.Compile(source));
+        Assert.Contains("Expected value of type System.Boolean", error.Message);
+    }
+
+    [Fact]
+    public void Catch_AfterUnfilteredBaseType_IsUnreachable()
+    {
+        var source = WriteTempSource("""
+            import System;
+
+            func main()
+            {
+                try { throw Exception::new("x"); }
+                catch (e: Exception) { }
+                catch (e: ArgumentException) { }
+            }
+            """);
+
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.Compile(source));
+        Assert.Contains("This catch clause is unreachable; an earlier catch clause already catches it", error.Message);
+    }
+
+    [Fact]
+    public void Catch_AfterFilteredSameType_IsReachable()
+    {
+        var source = WriteTempSource("""
+            import System;
+
+            func main()
+            {
+                try { throw Exception::new("x"); }
+                catch (e: Exception) when (e.Message == "a") { }
+                catch (e: Exception) { }
+            }
+            """);
+
+        Assert.NotNull(CompilerRunner.Compile(source));
+    }
+
+    [Theory]
+    [InlineData("when", "Expected '(' after 'when'")]
+    [InlineData("when ()", "Expected a filter expression after 'when'")]
+    [InlineData("when (e.Message == \"x\"", "Expected ')' after the filter expression")]
+    public void WhenFilter_SyntaxErrorIsReportedByTheCompiler(string filter, string expected)
+    {
+        var source = WriteTempSource($$"""
+            import System;
+
+            func main()
+            {
+                try { throw Exception::new("x"); }
+                catch (e: Exception) {{filter}} { }
+            }
+            """);
+
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.Compile(source));
+        Assert.Contains(expected, error.Message);
+    }
+
+    // CLR filter regions have no catch type, so the filter IL checks the type itself and ends with `endfilter`.
+    [Fact]
+    public void WhenFilter_EmitsAClrFilterRegionWithEndfilter()
+    {
+        var method = CompilerRunner.ProgramGlobals(Exceptions.Value)
+            .GetMethod("whenMatches", BindingFlags.Public | BindingFlags.Static)!;
+        var body = method.GetMethodBody()!;
+        var il = body.GetILAsByteArray()!;
+        var filters = body.ExceptionHandlingClauses
+            .Where(clause => clause.Flags == ExceptionHandlingClauseOptions.Filter)
+            .ToList();
+
+        Assert.Equal(2, filters.Count);
+        foreach (var filter in filters)
+        {
+            Assert.True(filter.FilterOffset < filter.HandlerOffset);
+            var region = il[filter.FilterOffset..filter.HandlerOffset];
+            Assert.Contains(Enumerable.Range(0, region.Length - 1),
+                index => region[index] == 0xFE && region[index + 1] == 0x11);
+        }
+    }
+
+    private static string WriteTempSource(string source)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(path, source);
+        return path;
     }
 
     // A string is not an exception any more: `throw "text"` and `throw 42` are errors, and the message of an exception is

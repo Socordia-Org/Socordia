@@ -1,9 +1,11 @@
+using Cilica.Analysis;
 using Cilica.AsmIO;
 using Cilica.IR;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.Compilation;
 using SocordiaC.Compilation.Scoping.Items;
 
 namespace SocordiaC.Compilation.Listeners.Body;
@@ -80,13 +82,21 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
             bodyStart.SetName("try_body");
         }
 
-        var handlers = new List<(GuardInst Guard, BasicBlock Block, CatchStatement Catch)>();
+        var handlers = new List<(GuardInst Guard, BasicBlock Block, BasicBlock? FilterBlock, CatchStatement Catch)>();
         foreach (var (catchStatement, type) in catches)
         {
             var handlerBlock = method.CreateBlock();
             handlerBlock.SetName("catch");
-            handlers.Add((context.Builder.Emit(new GuardInst(GuardKind.Catch, handlerBlock, type, null!)),
-                handlerBlock, catchStatement));
+
+            BasicBlock? filterBlock = null;
+            if (catchStatement.Filter is not null)
+            {
+                filterBlock = method.CreateBlock();
+                filterBlock.SetName("catch_filter");
+            }
+
+            handlers.Add((context.Builder.Emit(new GuardInst(GuardKind.Catch, handlerBlock, type, filterBlock)),
+                handlerBlock, filterBlock, catchStatement));
         }
 
         if (dispatchBlock is not null && bodyStart is not null)
@@ -122,7 +132,25 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
             iterator.CloseTryFrame(frame);
         }
 
-        foreach (var (guard, handlerBlock, catchStatement) in handlers)
+        // A filter resumes to every exit of its protected region, as the verifier expects. The exits are known only
+        // after the body is compiled, so the filters are compiled before the handlers.
+        if (handlers.Any(handler => handler.FilterBlock is not null))
+        {
+            var protectedRegion = new ProtectedRegionAnalysis(method).GetBlockRegion(protectedBlock);
+            var filterExits = protectedRegion.GetExitBlocks()
+                .Select(block => ((LeaveInst)block.Last).Target)
+                .ToHashSet();
+
+            foreach (var (guard, _, filterBlock, catchStatement) in handlers)
+            {
+                if (filterBlock is not null)
+                {
+                    CompileFilter(context, guard, filterBlock, catchStatement, filterExits);
+                }
+            }
+        }
+
+        foreach (var (guard, handlerBlock, _, catchStatement) in handlers)
         {
             joined |= CompileHandler(context, guard, handlerBlock, catchStatement, join);
         }
@@ -209,6 +237,7 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
         var exception = context.Driver.KnownTypes.ExceptionType!;
         var containing = context.Method.Definition.DeclaringType;
 
+        var unfilteredTypes = new List<TypeDesc>();
         foreach (var catchStatement in node.Catches)
         {
             var name = new SimpleTypeName(catchStatement.ExceptionType.Name);
@@ -228,10 +257,74 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
                 continue;
             }
 
+            // An unfiltered earlier handler of the same or a base type already catches every exception of this type.
+            // A filtered handler does not make a later one unreachable, since its filter may return false.
+            if (unfilteredTypes.Any(earlier => type == earlier || ImplicitTypeCastTable.CanAssignTo(type, earlier)))
+            {
+                catchStatement.AddError("This catch clause is unreachable; an earlier catch clause already catches it");
+                continue;
+            }
+
+            if (catchStatement.Filter is null)
+            {
+                unfilteredTypes.Add(type);
+            }
+
             result.Add((catchStatement, type));
         }
 
         return result;
+    }
+
+    // Compiles the filter of a catch clause into its own block. A false result or an exception inside the filter lets
+    // the runtime keep searching with the original exception.
+    private static void CompileFilter(BodyCompilation context, GuardInst guard, BasicBlock filterBlock,
+        CatchStatement catchStatement, IReadOnlySet<BasicBlock> exits)
+    {
+        context.Builder.SetPosition(filterBlock);
+
+        // A CLR filter region has no catch type, so the filter checks the type itself before it touches the catch
+        // variable. A non-matching exception returns false without evaluating the user expression.
+        var typed = context.Builder.Emit(new CilIntrinsic.AsInstance(guard.CatchType!, guard));
+        var matched = context.Builder.CreateNe(typed, ConstNull.Create());
+
+        var matchBlock = context.Builder.Method.CreateBlock();
+        matchBlock.SetName("catch_filter_match");
+        var noMatchBlock = context.Builder.Method.CreateBlock();
+        noMatchBlock.SetName("catch_filter_no_match");
+        context.Builder.Emit(new BranchInst(matched, matchBlock, noMatchBlock));
+
+        context.Builder.SetPosition(noMatchBlock);
+        context.Builder.Emit(new ResumeInst(exits, ConstInt.Create(PrimType.Bool, 0)));
+
+        context.Builder.SetPosition(matchBlock);
+        var filterContext = context with { Scope = context.Scope.CreateChildScope() };
+        var slot = context.Method.Body!.CreateVar(guard.CatchType, catchStatement.ExceptionValueName.Name);
+
+        context.Builder.CreateStore(slot, typed);
+        filterContext.Scope.Add(new VariableScopeItem
+        {
+            Slot = slot, Name = catchStatement.ExceptionValueName.Name, IsMutable = false
+        });
+
+        // The exception variable is part of the filter's scope, and a throw inside the filter must not be caught by
+        // the try statement the filter belongs to.
+        context.Try.EnterHandler();
+
+        var filter = catchStatement.Filter!;
+        var result = Utils.CreateValue(filter, filterContext);
+        result.EnsureType<bool>(filter);
+
+        if (result is Instruction { Block: null } instruction)
+        {
+            result = context.Builder.Emit(instruction);
+        }
+
+        // A non-bool filter has already been reported. A false result is still needed so the region stays valid.
+        var filterResult = result.ResultType == PrimType.Bool ? result : ConstInt.Create(PrimType.Bool, 0);
+
+        context.Try.ExitHandler();
+        context.Builder.Emit(new ResumeInst(exits, filterResult));
     }
 
     // Compiles one handler. True when its end is reachable, so it leaves to the join block.

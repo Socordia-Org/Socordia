@@ -199,4 +199,149 @@ func continueInCatch(log: List<string>) -> i32
     return sum;
 }
 
+func accept(log: List<string>, label: string) -> bool
+{
+    log.Add("filter:" + label);
+    return true;
+}
+
+func reject(log: List<string>, label: string) -> bool
+{
+    log.Add("filter:" + label);
+    return false;
+}
+
+func explode(log: List<string>, label: string) -> bool
+{
+    log.Add("filter:" + label);
+    throw InvalidOperationException::new("filter failed");
+}
+
+func whenMatches(kind: i32, log: List<string>) -> string
+{
+    try
+    {
+        risky(kind);
+        return "none";
+    }
+    catch (e: ArgumentException) when (accept(log, "arg"))
+    {
+        return "filtered:" + e.Message;
+    }
+    catch (e: Exception) when (reject(log, "base"))
+    {
+        return "rejected";
+    }
+    catch (e: Exception)
+    {
+        return "fallback:" + e.Message;
+    }
+}
+
+func filterThrows(log: List<string>) -> string
+{
+    try
+    {
+        throw ArgumentException::new("original");
+    }
+    catch (e: ArgumentException) when (explode(log, "boom"))
+    {
+        return "wrong";
+    }
+    catch (e: Exception)
+    {
+        return "next:" + e.Message;
+    }
+}
+
+func whenOrder(log: List<string>) -> string
+{
+    try
+    {
+        try
+        {
+            throw Exception::new("inner");
+        }
+        finally
+        {
+            log.Add("finally");
+        }
+    }
+    catch (e: Exception) when (accept(log, "when"))
+    {
+        log.Add("handler");
+        return e.Message;
+    }
+}
+
+func whenNoMatch(log: List<string>) -> i32
+{
+    try
+    {
+        throw ArgumentException::new("arg");
+    }
+    catch (e: ArgumentException) when (reject(log, "no"))
+    {
+        return 1;
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+
+    return 2;
+}
+
+func firstFilteredWins(log: List<string>) -> string
+{
+    try
+    {
+        throw Exception::new("x");
+    }
+    catch (e: Exception) when (reject(log, "first"))
+    {
+        return "first";
+    }
+    catch (e: Exception) when (accept(log, "second"))
+    {
+        return "second";
+    }
+    catch (e: Exception)
+    {
+        return "base";
+    }
+}
+
+func returnInFilteredCatch(log: List<string>) -> i32
+{
+    try
+    {
+        throw Exception::new("x");
+    }
+    catch (e: Exception) when (accept(log, "ret"))
+    {
+        return 7;
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
+func returnInTryWithFilteredCatch(log: List<string>) -> i32
+{
+    try
+    {
+        return 3;
+    }
+    catch (e: Exception) when (accept(log, "never"))
+    {
+        return 9;
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
 func main() { }

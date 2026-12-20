@@ -1,6 +1,6 @@
 # Socordia – Roadmap
 
-Stand: 2026-12-16 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (6 offen), den Projektdateien der geklonten Repos und der SDK-Analyse.
+Stand: 2026-12-20 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (6 offen), den Projektdateien der geklonten Repos und der SDK-Analyse.
 
 Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, socordia-templates, socordia-org.github.io, Proposals) haben **keine offenen Issues**. Die Upgrades dieser Repos (Zielframework, NuGet-Pakete) sind abgeschlossen und in [implemented.md](./implemented.md) dokumentiert.
 
@@ -408,7 +408,7 @@ struct Counter
   Completion und Hervorhebung im LSP für `readonly struct`, `readonly func`, `readonly get` und `ref struct`
   im jeweiligen Deklarationskontext ergänzen.
 
-### 12.3 – `catch` mit `when`-Filter (geplant)
+### 12.3 – `catch` mit `when`-Filter (umgesetzt)
 
 Sprachstufe: 2 (CLR-Filterregionen müssen von der Codegenerierung erzeugt werden).
 
@@ -845,11 +845,46 @@ Ziel: Die Lücken schließen, die beim Portieren des Compilers in Socordia auftr
 - [ ] **Klasse ohne Konstruktor (G17):** `Node::new()` ohne deklarierten Konstruktor meldet „No constructor … matches“. Structs bekommen einen Standardkonstruktor, Klassen nicht.
 - [ ] **`is`-Typtest und `match` (G2):** `x is string` und `match`/`switch` im Rumpf werden nicht geparst. Umsetzung nach Phase 10.
 - [ ] **Gemischte Operatoren für weitere Integer-Typen in `Socordia.Base`:** `Extensions/BigInteger.scs` deckt `i32` und `i64` ab. `u32`, `u64` und kleinere Typen fehlen; `u32` und `u64` hängen an der fehlenden Zero-Extension (siehe Bekannte Fehler). Danach die Operatoren für `u32` und `u64` ergänzen und die Datei aus einer Tabelle erzeugen statt von Hand, damit `i16`, `u8` usw. leicht dazukommen.
-- [ ] **Exceptions: offene Formen:** `throw;` zum erneuten Werfen und `catch ... when` ([catch-with-when-filter](../../Proposals/planned/catch-with-when-filter.md)).
+- [ ] **Exceptions: offene Formen:** `throw;` zum erneuten Werfen ([exceptions](../../Proposals/planned/exceptions.md)).
 - [ ] **Potenz `**` für weitere Typen:** `**` auf `u32`, `u64` und kleineren Typen.
 - [ ] **Modulo `%` auf eigenen Typen:** Ein eigenes `op_Modulus` auf einem Typ ist nicht geprüft.
 
 Abhängigkeiten: Der Punkt „Property-Metadaten“ aus den bekannten Fehlern (Cilica) bleibt ein Tor für die Welle mit öffentlichen APIs. Die Abnahme jedes Punkts: ein Fixture unter `Fixtures/Features/`, das vorher fehlschlägt.
+
+## Phase 39 – Typdeklaration im `implement`-Block (geplant)
+
+Sprachstufe: 2 (neue Deklarationsform; `class` und `struct` sind bereits Schlüsselwörter).
+
+Ziel: Eine Klasse oder einen Struct direkt im `implement`-Block deklarieren, damit keine leere Typdeklaration vorher geschrieben werden muss. Der Block ist dann die vollständige Typdeklaration; ein späteres `implement <Typ>` bleibt eine Erweiterung dieses Typs.
+
+```scs
+public implement class Counter
+{
+    let value: i32;
+
+    func Increment()
+    {
+        value++;
+    }
+}
+
+implement struct Point
+{
+    let x: i32;
+    let y: i32;
+}
+```
+
+Die Form mit `class`/`struct` nach `implement` ist die geplante Syntax. Eine Annotation (`@ImplementClass`/`@ImplementStruct`) wird nicht gewählt: Sie würde eine Deklarationsart über Metadaten ausdrücken und den vollständigen Klassenkopf zusätzlich im `implement`-Parser nötig machen.
+
+- **Kopf und Inhalt:** Der Kopf entspricht der normalen Deklaration, nur mit vorangestelltem `implement`: Typparameter, Primärkonstruktor, Basisklasse/Schnittstellen, `includes`, `where`-Constraints und alle normalen Klassen-/Struct-Member einschließlich Feldern. Modifikatoren stehen wie bei anderen Deklarationen vor `implement` (`public implement class Counter`).
+- **Gültigkeit:** Nur ein einzelner, lokaler, einfacher Typname mit `class` oder `struct`; keine Typ-Ranges, keine fremden oder qualifizierten Ziele. In Mixin-Rümpfen und für `implement SELF` ist die Deklaration verboten.
+- **Kein Zusammenführen:** Existiert der Typ bereits (auch in einer referenzierten Assembly), ist es ein Fehler; die Form deklariert immer einen neuen Typ. Weitere normale `implement <Typ>`-Blöcke dürfen folgen und erweitern den deklarierten Typ.
+- **Bestehendes Verhalten:** `implement <Typ>` ohne `class`/`struct` bleibt unverändert (lokale Member bzw. Extension Methods für fremde Typen). `Box<T>` nach `implement class` bedeutet Typparameter, in einem normalen `implement`-Block weiterhin Typargumente.
+- **Umsetzung:** Der Parser leitet `implement class`/`implement struct` auf die vorhandenen Typdeklarationsparser um; der Block umfasst den vollständigen Typkörper. Sammel- und Analyzer-Stufen behandeln den Knoten wie eine normale Typdeklaration; `implement <Typ>` bleibt der Erweiterungspfad.
+- **Ausgabe und Abnahme:** Der Typ wird wie eine gewöhnliche Klassen-/Struct-Deklaration emittiert und ist für C# und Reflection sichtbar. Fixture mit Klasse und Struct inline (Felder, Konstruktor, Destruktor), generischer Klasse mit Primärkonstruktor und Basisklasse/Schnittstelle; Fehler bei existierendem Typ, Typ-Range und Mixin; nachfolgender `implement`-Block erweitert den Typ; bestehende Implement-Block-Fixtures unverändert; LSP-Highlighting, Hover, Go-to-Definition und Completion nach `implement` (`class`, `struct`).
+
+Abhängigkeit: keine neuen Laufzeittypen; baut auf den vorhandenen Klassen-/Struct-Parsern und Implement-Block-Tests auf.
 
 ## Bekannte Fehler (Compiler)
 
