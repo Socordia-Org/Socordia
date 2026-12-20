@@ -69,7 +69,7 @@ public sealed class EmitTagEvaluateStage : IHandler<Driver, Driver>
             Parameter = method.Params[0]
         });
 
-        var bodyCompilation = new BodyCompilation(context, method, builder, scope);
+        var bodyCompilation = new BodyCompilation(context, method, builder, scope) { RootScope = scope };
         var result = Utils.CreateValue(definition.Condition!, bodyCompilation, expected: PrimType.Bool);
         builder.Emit(new ReturnInst(result));
         method.ILBody = ILGenerator.GenerateCode(method.Body);

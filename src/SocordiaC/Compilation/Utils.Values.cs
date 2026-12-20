@@ -943,7 +943,8 @@ public partial class Utils
         // A `let` in this body that a nested lambda reads is boxed as well, so the body gets its own set of names.
         var inner = new BodyCompilation(compilation.Driver, method, builder, scope)
         {
-            CapturedNames = LambdaCaptures.NamesReadByLambdas(lambda.Body)
+            CapturedNames = LambdaCaptures.NamesReadByLambdas(lambda.Body),
+            RootScope = scope
         };
 
         // A block body runs its statements; a void delegate then returns with nothing. An expression body is the value.

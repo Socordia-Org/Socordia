@@ -30,16 +30,22 @@ public class ConstructorDestructorTests
         Assert.Equal("String", ctor.GetParameters()[0].ParameterType.Name);
     }
 
-    // A real destructor must be callable, and the collector must not treat it as a finalizer.
+    // The destructor is compiler-only: it has a name that is not a valid source identifier, is marked
+    // compiler-generated, and cannot be invoked as `dtor` from Socordia or C# source code.
     [Fact]
-    public void Destructor_IsAnOrdinaryCallableMethod()
+    public void Destructor_IsCompilerGeneratedAndHiddenFromCSharp()
     {
         var resource = CompileResource();
 
-        var dtor = resource.GetMethod("dtor", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+        Assert.Null(resource.GetMethod("dtor",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+
+        var dtor = resource.GetMethod("<dtor>",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
 
         Assert.NotNull(dtor);
-        Assert.False(dtor!.IsVirtual);
+        Assert.NotNull(dtor!.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>());
+        Assert.False(dtor.IsVirtual);
         Assert.False(dtor.IsSpecialName);
         Assert.Equal(0, dtor.GetParameters().Length);
     }

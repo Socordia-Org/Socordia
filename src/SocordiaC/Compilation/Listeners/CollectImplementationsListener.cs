@@ -602,8 +602,9 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         }
         else if (function is DestructorDefinition)
         {
-            // A real destructor is called by the program and never by the collector, so it is an ordinary method.
-            name = "dtor";
+            // A real destructor is called by generated scope cleanup, not by source code. The name is not a valid
+            // C# or Socordia identifier and the method is marked compiler-generated, so only the compiler calls it.
+            name = "<dtor>";
             attributes = System.Reflection.MethodAttributes.Public;
         }
 
@@ -630,6 +631,10 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         var method = target.CreateMethod(name, returnType, [.. parameters], attributes,
             genericParams.Length == 0 ? null! : genericParams);
+        if (function is DestructorDefinition)
+        {
+            method.AddCompilerGeneratedAttribute(compilation);
+        }
 
         // An abstract or extern member is only a signature: Cilica writes no body for it. As for a free function, an
         // extern member has no body, and a body on it is an error.

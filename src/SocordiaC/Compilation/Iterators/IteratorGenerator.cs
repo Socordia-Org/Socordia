@@ -342,12 +342,15 @@ public static class IteratorGenerator
                     : null
             };
 
-            var bodyCompilation = new BodyCompilation(context, moveNext, builder, scope)
+            var bodyScope = scope.CreateChildScope();
+            bodyScope.IsBlockScope = true;
+            var bodyCompilation = new BodyCompilation(context, moveNext, builder, bodyScope)
             {
                 SourceName = sourceName,
                 SourceText = sourceText,
                 IsExpressionBody = false,
                 CapturedNames = LambdaCaptures.NamesReadByLambdas(node.Body!),
+                RootScope = scope,
                 Iterator = iterator,
                 MemberOwner = (TypeDefOrSpec)fieldOwner,
                 HasReceiver = !def.IsStatic,
@@ -357,6 +360,11 @@ public static class IteratorGenerator
             foreach (var statement in node.Body!.Children.ToList())
             {
                 BodyCompilation.ListenWithLocation(bodyCompilation, statement);
+            }
+
+            if (!BodyCompilation.IsTerminated(builder.Block))
+            {
+                ScopeCleanup.EmitScope(bodyCompilation, bodyScope);
             }
 
             if (!BodyCompilation.IsTerminated(builder.Block))
@@ -683,7 +691,8 @@ public static class IteratorGenerator
         var stubCompilation = new BodyCompilation(context, def, stubBuilder, stubScope)
         {
             SourceName = stubSourceName,
-            SourceText = stubSourceText
+            SourceText = stubSourceText,
+            RootScope = stubScope
         };
 
         CompileFunctionsStage.EmitParameterNullChecks(stubBuilder, node, context);

@@ -7,6 +7,7 @@ namespace SocordiaC.Compilation.Scoping;
 public class Scope
 {
     private readonly List<ScopeItem> _items = [];
+    private readonly List<VariableScopeItem> _variables = [];
 
     public Scope(Scope? parent)
     {
@@ -27,6 +28,14 @@ public class Scope
     public Scope? Parent { get; set; }
     public Scope Root { get; set; }
 
+    // A block scope is opened by `{ ... }` and closed again when compilation reaches its end. Cleanup on early exits
+    // walks up the scope chain and stops at the enclosing block or function scope.
+    public bool IsBlockScope { get; set; }
+
+    // The variables declared in this scope, in declaration order, so their destructors can run in reverse order when
+    // the scope ends.
+    public IReadOnlyList<VariableScopeItem> Variables => _variables;
+
     public bool Add(ScopeItem item)
     {
         if (_items.FirstOrDefault(_ => _.Name == item.Name) is FunctionScopeItem fsi
@@ -42,6 +51,11 @@ public class Scope
         }
 
         _items.Add(item);
+        if (item is VariableScopeItem variable)
+        {
+            _variables.Add(variable);
+        }
+
         return true;
     }
 

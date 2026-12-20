@@ -51,7 +51,12 @@ public class CollectConversionMethodsListener : Listener<Driver, AstNode, RulesD
 
         var builder = new IRBuilder(method.Body.CreateBlock());
         var (sourceName, sourceText) = DebugLocations.SourceOf(context, rule);
-        var bodyCompilation = new BodyCompilation(context, method, builder, scope) { SourceName = sourceName, SourceText = sourceText };
+        var bodyCompilation = new BodyCompilation(context, method, builder, scope)
+        {
+            SourceName = sourceName,
+            SourceText = sourceText,
+            RootScope = scope
+        };
 
         BodyCompilation.ListenWithLocation(bodyCompilation, rule.Body);
 

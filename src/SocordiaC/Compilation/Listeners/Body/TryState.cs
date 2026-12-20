@@ -1,5 +1,6 @@
 using Cilica.AsmIO;
 using Cilica.IR;
+using SocordiaC.Compilation.Scoping;
 
 namespace SocordiaC.Compilation.Listeners.Body;
 
@@ -10,6 +11,12 @@ public class TryState
 {
     // One set of exit targets per open try statement, innermost last.
     private readonly List<HashSet<BasicBlock>> _frames = [];
+
+    // The scope each open try statement was written in, so a return or throw only cleans the scopes it leaves.
+    private readonly List<Scope> _scopes = [];
+
+    // Whether each open try statement has a catch clause. A throw inside one is assumed to be caught there.
+    private readonly List<bool> _hasCatch = [];
 
     // The block every `return` inside a region leaves to, and the slot that carries the value there. They are made when
     // the first such return is compiled and closed when the outermost try statement ends.
@@ -60,16 +67,34 @@ public class TryState
     // How many catch handlers are being compiled. A return from one of them leaves in two steps.
     private int _inCatch;
 
-    public void EnterCatch() => _inCatch++;
+    // How many catch handlers or finally blocks are being compiled. Such code is not caught by the try statement it
+    // belongs to, so a throw there skips that statement's catch clauses.
+    private int _inHandler;
 
-    public void ExitCatch() => _inCatch--;
+    public void EnterCatch()
+    {
+        _inCatch++;
+        _inHandler++;
+    }
 
-    public HashSet<BasicBlock> Open(bool hasFinally, bool hasOuterRegion = false)
+    public void ExitCatch()
+    {
+        _inCatch--;
+        _inHandler--;
+    }
+
+    public void EnterHandler() => _inHandler++;
+
+    public void ExitHandler() => _inHandler--;
+
+    public HashSet<BasicBlock> Open(Scope scope, bool hasFinally, bool hasOuterRegion = false, bool hasCatch = false)
     {
         var exits = new HashSet<BasicBlock>();
         _frames.Add(exits);
+        _scopes.Add(scope);
         _hasFinally.Add(hasFinally);
         _hasOuterRegion.Add(hasOuterRegion);
+        _hasCatch.Add(hasCatch);
 
         return exits;
     }
@@ -77,8 +102,34 @@ public class TryState
     public void Close()
     {
         _frames.RemoveAt(_frames.Count - 1);
+        _scopes.RemoveAt(_scopes.Count - 1);
         _hasFinally.RemoveAt(_hasFinally.Count - 1);
         _hasOuterRegion.RemoveAt(_hasOuterRegion.Count - 1);
+        _hasCatch.RemoveAt(_hasCatch.Count - 1);
+    }
+
+    // The scope outside the outermost open try statement. A return inside any region cleans every scope inside this
+    // boundary before it leaves; the scopes outside it are cleaned once the return block is written.
+    private Scope? OutermostScope => _scopes.Count > 0 ? _scopes[0] : null;
+
+    // The scope outside the nearest try statement a throw inside the current point is caught by. Null when no open
+    // statement catches, in which case the exception leaves the function and every block scope is cleaned.
+    private Scope? CatchScope
+    {
+        get
+        {
+            // An exception thrown inside a catch handler or finally block is not caught by that same try statement.
+            var start = _frames.Count - 1 - (_inHandler > 0 ? 1 : 0);
+            for (var index = start; index >= 0; index--)
+            {
+                if (_hasCatch[index])
+                {
+                    return _scopes[index];
+                }
+            }
+
+            return null;
+        }
     }
 
     // Leaves out of every open region to a block in the outermost region. A leave target belongs to the region one
@@ -156,6 +207,10 @@ public class TryState
             context.Builder.CreateStore(_returnSlot, value);
         }
 
+        // The scopes inside the outermost try statement end here. The scopes outside it stay open until the finally
+        // blocks have run and the return block is written.
+        ScopeCleanup.EmitUntil(context, OutermostScope);
+
         // A leave out of a region that has a finally goes through a block of its own, which leaves the enclosing region in
         // turn. The finally block of the statement runs between the two, as the runtime expects. Without a finally the
         // leave goes straight to the return block.
@@ -171,6 +226,13 @@ public class TryState
         LeaveTo(context, _returnBlock);
     }
 
+    // Cleans the block scopes a thrown exception leaves before it is thrown. A caught exception only leaves the scopes
+    // inside its try statement; an uncaught one leaves every block scope of the function.
+    public void CleanupForThrow(BodyCompilation context)
+    {
+        ScopeCleanup.EmitUntil(context, CatchScope ?? context.RootScope);
+    }
+
     // Writes the return block, once the outermost try statement is closed. Returns false when no return needed it.
     public bool EmitReturnBlock(BodyCompilation context)
     {
@@ -180,6 +242,7 @@ public class TryState
         }
 
         context.Builder.SetPosition(_returnBlock);
+        ScopeCleanup.EmitUntilRoot(context);
         context.Builder.Emit(_returnSlot is null
             ? new ReturnInst()
             : new ReturnInst(context.Builder.CreateLoad(_returnSlot)));

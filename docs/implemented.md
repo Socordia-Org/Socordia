@@ -263,7 +263,7 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
     Aufruf über die Schnittstelle erreicht die Methode des Typs (`InterfaceTests`, sieben Fälle bis hin zu `as` und
     einer Schnittstelle der Laufzeit).
 - [x] #206 Ctor and dtor are implemented
-  - `constructor`, `destructor` und `finalizer` werden geparst und als `.ctor`, `dtor` und `Finalize`-Override emittiert (Tests `Constructor_IsEmittedAsCtor`, `Destructor_IsAnOrdinaryCallableMethod`, `Finalizer_OverridesFinalize`).
+  - `constructor`, `destructor` und `finalizer` werden geparst und als `.ctor`, `<dtor>` und `Finalize`-Override emittiert. Der Destruktor ist als compiler-generiert markiert und trägt einen Namen, der kein gültiger C#- oder Socordia-Bezeichner ist; nur die vom Compiler erzeugte Scope-Bereinigung ruft ihn auf (Tests `Constructor_IsEmittedAsCtor`, `Destructor_IsCompilerGeneratedAndHiddenFromCSharp`, `Finalizer_OverridesFinalize`).
   - `Type::new(...)` erzeugt eine Instanz über den passenden `.ctor`, und `Type::Member(...)` ruft ein statisches Member auf (Tests `New_CreatesAnInstance`, `StaticMember_IsCalledOnTheType`).
   - Felder zuweisen geht inzwischen: `implement Point { constructor(x: i32) { X = x; } }` schreibt das Feld des
     Empfängers (`instance-methods.scs`, `FieldAccessTests`). Die frühere Notiz, das gehe noch nicht, war veraltet.

@@ -90,7 +90,11 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
         context.Builder.Block.SetBranch(cond);
 
         // continue goes through the step, so it does not repeat the same value. break leaves the loop.
-        context.Loops.Push(new LoopBranches(next, after, node.Label) { TryDepth = context.Try.Depth });
+        context.Loops.Push(new LoopBranches(next, after, node.Label)
+        {
+            TryDepth = context.Try.Depth,
+            Scope = context.Scope
+        });
 
         context.Builder.SetPosition(body);
 
@@ -214,7 +218,11 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
         // The loop exits when MoveNext reports no more elements. The next step is the condition itself, so continue
         // goes to it and break leaves the loop.
         context.Builder.Block.SetBranch(cond);
-        context.Loops.Push(new LoopBranches(cond, after, node.Label) { TryDepth = context.Try.Depth });
+        context.Loops.Push(new LoopBranches(cond, after, node.Label)
+        {
+            TryDepth = context.Try.Depth,
+            Scope = context.Scope
+        });
 
         context.Builder.SetPosition(cond);
         var more = CallOn(context, moveNext, enumeratorSlot);

@@ -162,6 +162,7 @@ public sealed class IteratorContext
     public void EmitYieldBreak(BodyCompilation context)
     {
         var builder = context.Builder;
+        Listeners.Body.ScopeCleanup.EmitUntilRoot(context);
         builder.CreateFieldStore(StateField, MoveNextThis, ConstInt.CreateI(-1));
 
         if (CurrentFrame is not null)

@@ -20,7 +20,11 @@ public class WhileStatementListener : Listener<BodyCompilation, AstNode, WhileSt
         after.SetName("after");
 
         // continue re-tests the condition, break leaves the loop.
-        context.Loops.Push(new LoopBranches(condBlk, after, node.Label) { TryDepth = context.Try.Depth });
+        context.Loops.Push(new LoopBranches(condBlk, after, node.Label)
+        {
+            TryDepth = context.Try.Depth,
+            Scope = context.Scope
+        });
 
         context.Builder.SetPosition(body);
         BodyCompilation.ListenWithLocation(context, node.Body);

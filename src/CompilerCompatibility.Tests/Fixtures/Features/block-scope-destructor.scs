@@ -1,0 +1,159 @@
+// Every block opens a scope, and the destructors of the variables declared in it run when the block ends, in reverse
+// declaration order. Leaving a scope early through return, break, continue or throw cleans the scopes left behind.
+import System;
+
+let mut trace: Trace;
+
+func main() { }
+
+class Trace
+{
+    let mut Value: i32;
+}
+
+implement Trace
+{
+    constructor()
+    {
+        self.Value = 0;
+    }
+
+    func Record(id: i32)
+    {
+        self.Value = ((self.Value * 10) + id);
+    }
+}
+
+class Resource
+{
+    let Id: i32;
+    let Logger: Trace;
+}
+
+implement Resource
+{
+    constructor(id: i32, logger: Trace)
+    {
+        self.Id = id;
+        self.Logger = logger;
+    }
+
+    destructor
+    {
+        self.Logger.Record(self.Id);
+    }
+}
+
+func nestedBlock() -> i32
+{
+    trace = Trace::new();
+    let a = Resource::new(1, trace);
+    if (trace.Value == 0) {
+        let b = Resource::new(2, trace);
+        let c = Resource::new(3, trace);
+    }
+    trace.Record(9);
+    return trace.Value;
+}
+
+func innerBody()
+{
+    let a = Resource::new(4, trace);
+}
+
+func bodyScopeCleaned() -> i32
+{
+    trace = Trace::new();
+    innerBody();
+    return trace.Value;
+}
+
+func earlyReturn() -> i32
+{
+    trace = Trace::new();
+    if (trace.Value == 0) {
+        let a = Resource::new(5, trace);
+        let b = Resource::new(6, trace);
+        return 7;
+    }
+    return 0;
+}
+
+func earlyReturnResult() -> i32
+{
+    let r = earlyReturn();
+    return ((trace.Value * 10) + r);
+}
+
+func breaks() -> i32
+{
+    trace = Trace::new();
+    for i in 1..3 {
+        let a = Resource::new(i, trace);
+        if (i == 2) {
+            break;
+        }
+    }
+    return trace.Value;
+}
+
+func continues() -> i32
+{
+    trace = Trace::new();
+    for i in 1..3 {
+        let a = Resource::new(i, trace);
+        if (i <= 2) {
+            continue;
+        }
+    }
+    return trace.Value;
+}
+
+func throwCaught() -> i32
+{
+    trace = Trace::new();
+    try {
+        let a = Resource::new(4, trace);
+        if (trace.Value == 0) {
+            let b = Resource::new(5, trace);
+            throw Exception::new("caught");
+        }
+    }
+    catch (e: Exception)
+    {
+        trace.Record(8);
+    }
+    return trace.Value;
+}
+
+func throwsUncaught()
+{
+    trace = Trace::new();
+    if (trace.Value == 0) {
+        let a = Resource::new(1, trace);
+        throw Exception::new("uncaught");
+    }
+}
+
+func traceAfterUncaught() -> i32
+{
+    return trace.Value;
+}
+
+func returnInTryFinally() -> i32
+{
+    trace = Trace::new();
+    try {
+        let a = Resource::new(1, trace);
+        return 2;
+    }
+    finally {
+        trace.Record(7);
+    }
+}
+
+func returnInTryFinallyResult() -> i32
+{
+    let r = returnInTryFinally();
+    return ((trace.Value * 10) + r);
+}

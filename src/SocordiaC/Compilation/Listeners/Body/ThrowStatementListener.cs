@@ -36,6 +36,7 @@ public class ThrowStatementListener : Listener<BodyCompilation, AstNode, ThrowSt
             value = context.Builder.Emit(instruction);
         }
 
+        context.Try.CleanupForThrow(context);
         context.Builder.Emit(new ThrowInst(value));
 
         // A throw terminates its block. Following code gets its own block, which must end with a

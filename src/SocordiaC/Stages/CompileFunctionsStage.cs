@@ -103,12 +103,15 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             EmitParameterNullChecks(builder, node, context);
             
             var (sourceName, sourceText) = DebugLocations.SourceOf(context, node);
-            var bodyCompilation = new BodyCompilation(context, def, builder, scope)
+            var bodyScope = scope.CreateChildScope();
+            bodyScope.IsBlockScope = true;
+            var bodyCompilation = new BodyCompilation(context, def, builder, bodyScope)
             {
                 SourceName = sourceName,
                 SourceText = sourceText,
                 IsExpressionBody = node.IsExpressionBody,
-                CapturedNames = LambdaCaptures.NamesReadByLambdas(node.Body)
+                CapturedNames = LambdaCaptures.NamesReadByLambdas(node.Body),
+                RootScope = scope
             };
 
             if (def.IsConstructor)
@@ -139,6 +142,11 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                     foreach (var statement in node.Body.Children.ToList())
                     {
                         BodyCompilation.ListenWithLocation(bodyCompilation, statement);
+                    }
+
+                    if (!IsTerminated(builder.Block))
+                    {
+                        ScopeCleanup.EmitScope(bodyCompilation, bodyScope);
                     }
                 }
 
@@ -241,7 +249,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                     scope.Add(new FieldScopeItem { Name = field.Name, Field = field });
                 }
 
-                var bodyCompilation = new BodyCompilation(context, cctor, builder, scope);
+                var bodyCompilation = new BodyCompilation(context, cctor, builder, scope) { RootScope = scope };
                 foreach (var (field, node) in pending)
                 {
                     var value = Utils.CreateValue(node.Initializer, bodyCompilation, expected: field.Type);

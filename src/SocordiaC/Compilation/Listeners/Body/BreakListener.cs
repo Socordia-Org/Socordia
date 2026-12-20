@@ -17,7 +17,8 @@ public class BreakListener : Listener<BodyCompilation, AstNode, BreakStatement>
             return;
         }
 
-        // Break leaves the chosen loop, continuing after it.
+        // Break leaves the chosen loop, continuing after it. Scopes opened inside the loop end on the way out.
+        ScopeCleanup.EmitUntil(context, loop.Scope);
         context.Try.JumpTo(context, loop.After, loop.TryDepth);
     }
 

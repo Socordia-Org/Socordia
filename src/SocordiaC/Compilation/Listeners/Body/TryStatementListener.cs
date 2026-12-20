@@ -105,7 +105,8 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
             join.SetName("try_join");
         }
 
-        var exits = context.Try.Open(finallyHandler is not null, finallyHandler is not null && catches.Count > 0);
+        var exits = context.Try.Open(context.Scope, finallyHandler is not null,
+            finallyHandler is not null && catches.Count > 0, catches.Count > 0);
         var frame = iterator?.OpenTryFrame(outer ?? protectedBlock, dispatchBlock!, bodyStart!);
         var joined = false;
 
@@ -160,7 +161,9 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
                 context.Builder.Emit(new BranchInst(isSuspending, finallyEnd, finallyBody));
 
                 context.Builder.SetPosition(finallyBody);
+                context.Try.EnterHandler();
                 BodyCompilation.ListenWithLocation(context, node.FinallyBlock!);
+                context.Try.ExitHandler();
                 if (!BodyCompilation.IsTerminated(context.Builder.Block))
                 {
                     context.Builder.Block.SetBranch(finallyEnd);
@@ -171,7 +174,9 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
             }
             else
             {
+                context.Try.EnterHandler();
                 BodyCompilation.ListenWithLocation(context, node.FinallyBlock!);
+                context.Try.ExitHandler();
                 context.Builder.Emit(new ResumeInst(exits, null!));
             }
         }

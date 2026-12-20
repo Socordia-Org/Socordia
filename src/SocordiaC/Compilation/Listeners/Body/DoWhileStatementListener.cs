@@ -21,7 +21,11 @@ public class DoWhileStatementListener : Listener<BodyCompilation, AstNode, DoWhi
         after.SetName("after");
 
         // continue goes to the condition, so the test runs before the next iteration.
-        context.Loops.Push(new LoopBranches(condBlk, after, node.Label) { TryDepth = context.Try.Depth });
+        context.Loops.Push(new LoopBranches(condBlk, after, node.Label)
+        {
+            TryDepth = context.Try.Depth,
+            Scope = context.Scope
+        });
 
         if (!BodyCompilation.IsTerminated(entry))
         {

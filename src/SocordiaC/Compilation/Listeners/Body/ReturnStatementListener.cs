@@ -87,6 +87,13 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
             return;
         }
 
+        // Evaluate the returned value before the destructors of the scopes being left run.
+        if (value is Instruction { Block: null } instruction)
+        {
+            value = context.Builder.Emit(instruction);
+        }
+
+        ScopeCleanup.EmitUntilRoot(context);
         context.Builder.Emit(value is null ? new ReturnInst() : new ReturnInst(value));
     }
 

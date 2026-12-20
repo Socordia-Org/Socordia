@@ -24,6 +24,10 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     // lambda and the function see the same variable.
     public IReadOnlySet<string> CapturedNames { get; init; } = new HashSet<string>();
 
+    // The scope that holds the parameters and fields of the function. Scope cleanup on a return or throw stops before
+    // it, so those values are never destroyed as if they were locals of a block.
+    public Scope? RootScope { get; init; }
+
     // Set when compiling an iterator body into the MoveNext method of its state machine.
     public IteratorContext? Iterator { get; init; }
 

@@ -17,7 +17,8 @@ public class ContinueListener : Listener<BodyCompilation, AstNode, ContinueState
             return;
         }
 
-        // Continue goes to the next iteration of the chosen loop.
+        // Continue goes to the next iteration of the chosen loop. Scopes opened inside the loop end on the way out.
+        ScopeCleanup.EmitUntil(context, loop.Scope);
         context.Try.JumpTo(context, loop.Start, loop.TryDepth);
     }
 
