@@ -1,11 +1,16 @@
 import System;
 import System.Collections.Generic;
+import System.Threading.Tasks;
 
 async func bad(): IAsyncEnumerable<i32>
 {
-    try {
+    try
+    {
         yield return 1;
-    } catch (e: Exception) {
+    }
+    finally
+    {
+        await Task::Delay(1);
     }
 }
 

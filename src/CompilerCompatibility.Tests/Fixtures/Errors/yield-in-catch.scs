@@ -3,9 +3,13 @@ import System.Collections.Generic;
 
 func bad(): IEnumerable<i32>
 {
-    try {
+    try
+    {
         yield return 1;
-    } catch (e: Exception) {
+    }
+    catch (e: Exception)
+    {
+        yield return 2;
     }
 }
 

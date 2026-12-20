@@ -155,19 +155,187 @@ public class YieldReturnTests
     }
 
     [Fact]
-    public void YieldReturn_InTry_IsRejected()
+    public void YieldReturn_InTryWithCatch_CatchesExceptionAfterYield()
     {
-        var message = CompileError("yield-in-try.scs");
+        var (globals, _) = CompileFeature("yield-try-catch.scs");
+        var log = new List<string>();
 
-        Assert.Contains("'yield' is not supported inside a 'try' statement yet", message);
+        var values = ((IEnumerable<int>)globals.GetMethod("catches")!.Invoke(null, [log])!).ToList();
+
+        Assert.Equal([1, 2], values);
+        Assert.Equal(["before", "caught", "after"], log);
     }
 
     [Fact]
-    public void YieldReturn_InTryWithFinallyOnly_IsRejected()
+    public void YieldReturn_InTryWithCatchAndFinally_RunsFinallyAfterYield()
     {
-        var message = CompileError("yield-in-try-finally.scs");
+        var (globals, _) = CompileFeature("yield-try-catch.scs");
+        var log = new List<string>();
 
-        Assert.Contains("'yield' is not supported inside a 'try' statement yet", message);
+        var values = ((IEnumerable<int>)globals.GetMethod("catchesAndFinally")!.Invoke(null, [log])!).ToList();
+
+        Assert.Equal([1, 2], values);
+        Assert.Equal(["finally"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_InTryWithFinally_RunsFinallyAfterCompletion()
+    {
+        var (globals, _) = CompileFeature("yield-try-finally.scs");
+        var log = new List<string>();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("withFinally")!.Invoke(null, [log])!).ToList();
+
+        Assert.Equal([1, 2], values);
+        Assert.Equal(["start", "between", "end", "finally"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_InTryWithFinally_RunsFinallyOnYieldBreak()
+    {
+        var (globals, _) = CompileFeature("yield-try-finally.scs");
+        var log = new List<string>();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("withBreak")!.Invoke(null, [log])!).ToList();
+
+        Assert.Equal([10], values);
+        Assert.Equal(["finally"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_InTryWithFinally_DoesNotRunFinallyAtYield()
+    {
+        var (globals, _) = CompileFeature("yield-try-finally.scs");
+        var log = new List<string>();
+        var enumerator = ((IEnumerable<int>)globals.GetMethod("withFinally")!.Invoke(null, [log])!).GetEnumerator();
+
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(1, enumerator.Current);
+        Assert.Equal(["start"], log);
+
+        enumerator.Dispose();
+        enumerator.Dispose();
+
+        Assert.Equal(["start", "finally"], log);
+        Assert.False(enumerator.MoveNext());
+    }
+
+    [Fact]
+    public void YieldReturn_InTryWithFinally_RunsFinallyOnExceptionAfterYield()
+    {
+        var (globals, _) = CompileFeature("yield-try-finally.scs");
+        var log = new List<string>();
+        var enumerator = ((IEnumerable<int>)globals.GetMethod("withException")!.Invoke(null, [log])!).GetEnumerator();
+
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(1, enumerator.Current);
+        var ex = Assert.ThrowsAny<Exception>(() => enumerator.MoveNext());
+        Assert.Contains("boom", ex.Message);
+        Assert.Equal(["finally"], log);
+
+        enumerator.Dispose();
+        Assert.Equal(["finally"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_InNestedTry_RunsFinallyBlocksInOrder()
+    {
+        var (globals, _) = CompileFeature("yield-try-finally.scs");
+        var log = new List<string>();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("nested")!.Invoke(null, [log])!).ToList();
+
+        Assert.Equal([1, 2, 3], values);
+        Assert.Equal(["inner", "outer"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_InTryInsideLoop_RunsFinallyOnContinueAndBreak()
+    {
+        var (globals, _) = CompileFeature("yield-try-finally.scs");
+        var log = new List<string>();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("inLoop")!.Invoke(null, [log])!).ToList();
+
+        Assert.Equal([0, 2], values);
+        Assert.Equal(["f", "f", "f", "f"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_WithDefer_RunsDeferOnCompletion()
+    {
+        var (globals, _) = CompileFeature("yield-defer.scs");
+        var log = new List<string>();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("deferred")!.Invoke(null, [log])!).ToList();
+
+        Assert.Equal([1, 2], values);
+        Assert.Equal(["start", "middle", "end", "defer"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_WithDefer_RunsDeferOnYieldBreak()
+    {
+        var (globals, _) = CompileFeature("yield-defer.scs");
+        var log = new List<string>();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("deferredBreak")!.Invoke(null, [log])!).ToList();
+
+        Assert.Equal([10], values);
+        Assert.Equal(["defer"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_WithDefer_RunsDeferOnExceptionAfterYield()
+    {
+        var (globals, _) = CompileFeature("yield-defer.scs");
+        var log = new List<string>();
+        var enumerator = ((IEnumerable<int>)globals.GetMethod("deferredException")!.Invoke(null, [log])!).GetEnumerator();
+
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(1, enumerator.Current);
+        var ex = Assert.ThrowsAny<Exception>(() => enumerator.MoveNext());
+        Assert.Contains("boom", ex.Message);
+        Assert.Equal(["defer"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_WithDefer_RunsDeferOnDispose()
+    {
+        var (globals, _) = CompileFeature("yield-defer.scs");
+        var log = new List<string>();
+        var enumerator = ((IEnumerable<int>)globals.GetMethod("deferred")!.Invoke(null, [log])!).GetEnumerator();
+
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(1, enumerator.Current);
+        Assert.Equal(["start"], log);
+
+        enumerator.Dispose();
+
+        Assert.Equal(["start", "defer"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_WithMultipleDefers_RunsInReverseOrder()
+    {
+        var (globals, _) = CompileFeature("yield-defer.scs");
+        var log = new List<string>();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("ordered")!.Invoke(null, [log])!).ToList();
+
+        Assert.Equal([1, 2], values);
+        Assert.Equal(["inner", "outer"], log);
+    }
+
+    [Fact]
+    public void YieldReturn_InCatchOrFinally_IsRejected()
+    {
+        Assert.Contains(
+            "'yield' cannot be used inside a 'catch' or 'finally' block",
+            CompileError("yield-in-catch.scs"));
+        Assert.Contains(
+            "'yield' cannot be used inside a 'catch' or 'finally' block",
+            CompileError("yield-in-finally.scs"));
     }
 
     [Fact]

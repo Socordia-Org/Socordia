@@ -1,0 +1,42 @@
+// A `yield` inside a `try` with a `catch` block resumes inside the protected region, so an exception thrown after the
+// resume is still caught and execution continues after the `try`.
+
+import System;
+import System.Collections.Generic;
+
+func catches(log: List<string>): IEnumerable<i32>
+{
+    try
+    {
+        log.Add("before");
+        yield return 1;
+        throw Exception::new("caught");
+    }
+    catch (e: Exception)
+    {
+        log.Add(e.Message);
+    }
+    log.Add("after");
+    yield return 2;
+}
+
+func catchesAndFinally(log: List<string>): IEnumerable<i32>
+{
+    try
+    {
+        yield return 1;
+    }
+    catch (e: Exception)
+    {
+        log.Add("never");
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+    yield return 2;
+}
+
+func main()
+{
+}

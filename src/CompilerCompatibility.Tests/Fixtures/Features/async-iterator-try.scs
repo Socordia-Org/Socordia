@@ -1,0 +1,105 @@
+// An async iterator may `yield` inside a `try` block. A `finally` block runs once when the sequence completes, breaks,
+// throws, or is disposed with DisposeAsync. `await` may suspend inside the `try` block.
+
+import System;
+import System.Collections.Generic;
+import System.Threading.Tasks;
+
+@BuiltIn("defer")
+macro defer(body: block) {
+    <[ $body; ]>;
+}
+
+async func withFinally(log: List<string>): IAsyncEnumerable<i32>
+{
+    try
+    {
+        log.Add("start");
+        yield return 1;
+        await Task::Delay(1);
+        log.Add("between");
+        yield return 2;
+        log.Add("end");
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
+async func withBreak(log: List<string>): IAsyncEnumerable<i32>
+{
+    try
+    {
+        yield return 10;
+        yield break;
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
+async func withException(log: List<string>): IAsyncEnumerable<i32>
+{
+    try
+    {
+        yield return 1;
+        await Task::Delay(1);
+        throw Exception::new("boom");
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
+async func withDefer(log: List<string>): IAsyncEnumerable<i32>
+{
+    #defer { log.Add("defer"); }
+    yield return 1;
+    await Task::Delay(1);
+    yield return 2;
+}
+
+async func catches(log: List<string>): IAsyncEnumerable<i32>
+{
+    try
+    {
+        yield return 1;
+        await Task::Delay(1);
+        throw Exception::new("caught");
+    }
+    catch (e: Exception)
+    {
+        log.Add(e.Message);
+    }
+    log.Add("after");
+    yield return 2;
+}
+
+async func nested(log: List<string>): IAsyncEnumerable<i32>
+{
+    try
+    {
+        try
+        {
+            yield return 1;
+            await Task::Delay(1);
+            yield return 2;
+        }
+        finally
+        {
+            log.Add("inner");
+        }
+        yield return 3;
+    }
+    finally
+    {
+        log.Add("outer");
+    }
+}
+
+func main()
+{
+}

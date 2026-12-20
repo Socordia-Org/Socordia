@@ -121,6 +121,76 @@ public class DebugSymbolsTests
         }
     }
 
+    private const string IteratorSource = """
+        import System.Collections.Generic;
+
+        func values() -> IEnumerable<i32> {
+            let mut first = true;
+            try {
+                yield return 1;
+                yield return 2;
+            }
+            finally {
+                let done = first;
+            }
+            yield break;
+        }
+
+        func main() {
+            let seq = values();
+        }
+        """;
+
+    [Fact]
+    public void DebugBuild_IteratorWithTryFinally_HasSequencePointsAtYieldLines()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scc-debug-iterator-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var sourcePath = Path.Combine(directory, "iterator.scs");
+        File.WriteAllText(sourcePath, IteratorSource);
+
+        try
+        {
+            var output = CompilerRunner.CompileWith([sourcePath], "--debug-symbols", "--is-debug");
+            var pdbPath = Path.ChangeExtension(output, ".pdb");
+
+            using var peStream = File.OpenRead(output);
+            using var pe = new PEReader(peStream);
+            var md = pe.GetMetadataReader();
+
+            using var pdbStream = File.OpenRead(pdbPath);
+            using var provider = MetadataReaderProvider.FromPortablePdbStream(pdbStream);
+            var pdb = provider.GetMetadataReader();
+
+            var points = new List<SequencePoint>();
+            foreach (var handle in md.MethodDefinitions)
+            {
+                var row = System.Reflection.Metadata.Ecma335.MetadataTokens.GetRowNumber(handle);
+                var info = pdb.GetMethodDebugInformation(
+                    System.Reflection.Metadata.Ecma335.MetadataTokens.MethodDebugInformationHandle(row));
+                points.AddRange(info.GetSequencePoints());
+            }
+
+            var visibleLines = points.Where(point => !point.IsHidden).Select(point => point.StartLine).ToHashSet();
+            Assert.Contains(4, visibleLines);
+            Assert.Contains(6, visibleLines);
+            Assert.Contains(7, visibleLines);
+            Assert.Contains(10, visibleLines);
+            Assert.Contains(12, visibleLines);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // A leftover temp folder must not fail the test.
+            }
+        }
+    }
+
     private static List<string> Locals(MetadataReader pdb)
     {
         var names = new List<string>();

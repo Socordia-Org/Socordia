@@ -53,6 +53,10 @@ public class TryState
     // Whether each open try statement has a finally block, in the same order as the frames.
     private readonly List<bool> _hasFinally = [];
 
+    // Whether each open try statement adds a region of its own in front of its protected region. That is the case for
+    // `try/catch/finally`, where the finally guard sits in a wrapper block in front of the catch guards.
+    private readonly List<bool> _hasOuterRegion = [];
+
     // How many catch handlers are being compiled. A return from one of them leaves in two steps.
     private int _inCatch;
 
@@ -60,11 +64,12 @@ public class TryState
 
     public void ExitCatch() => _inCatch--;
 
-    public HashSet<BasicBlock> Open(bool hasFinally)
+    public HashSet<BasicBlock> Open(bool hasFinally, bool hasOuterRegion = false)
     {
         var exits = new HashSet<BasicBlock>();
         _frames.Add(exits);
         _hasFinally.Add(hasFinally);
+        _hasOuterRegion.Add(hasOuterRegion);
 
         return exits;
     }
@@ -73,6 +78,55 @@ public class TryState
     {
         _frames.RemoveAt(_frames.Count - 1);
         _hasFinally.RemoveAt(_hasFinally.Count - 1);
+        _hasOuterRegion.RemoveAt(_hasOuterRegion.Count - 1);
+    }
+
+    // Leaves out of every open region to a block in the outermost region. A leave target belongs to the region one
+    // level up, so with nested regions the code leaves one level at a time through step blocks. The finally block of
+    // each try statement lists the target it continues to.
+    public void LeaveToRoot(BodyCompilation context, BasicBlock rootTarget)
+    {
+        // One entry per protected region level, innermost first.
+        var levels = new List<int>();
+        var topmostLevel = new Dictionary<int, int>();
+        for (var frame = _frames.Count - 1; frame >= 0; frame--)
+        {
+            var count = _hasFinally[frame] && _hasOuterRegion[frame] ? 2 : 1;
+            for (var level = 0; level < count; level++)
+            {
+                topmostLevel[frame] = levels.Count;
+                levels.Add(frame);
+            }
+        }
+
+        for (var index = 0; index < levels.Count; index++)
+        {
+            var frame = levels[index];
+            var last = index == levels.Count - 1;
+            BasicBlock target;
+            if (last)
+            {
+                target = rootTarget;
+            }
+            else
+            {
+                target = context.Builder.Method.CreateBlock();
+                target.SetName("try_exit");
+            }
+
+            // Only the outermost region of a try statement has the finally guard that has to list its exit target.
+            if (topmostLevel[frame] == index)
+            {
+                _frames[frame].Add(target);
+            }
+
+            context.Builder.Emit(new LeaveInst(target));
+
+            if (!last)
+            {
+                context.Builder.SetPosition(target);
+            }
+        }
     }
 
     // Leaves to the target. Every finally block on the way out lists the target as a place it may continue to.

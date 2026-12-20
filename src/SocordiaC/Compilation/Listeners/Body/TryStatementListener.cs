@@ -45,9 +45,10 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
 
         // A finally guard sits in a block of its own in front of the catch guards, so the catch regions lie inside it.
         // Without a catch it also starts the protected block, which then holds the body.
+        BasicBlock? outer = null;
         if (finallyHandler is not null && catches.Count > 0)
         {
-            var outer = method.CreateBlock();
+            outer = method.CreateBlock();
             outer.SetName("try_outer");
             context.Builder.Block.SetBranch(outer);
             context.Builder.SetPosition(outer);
@@ -66,6 +67,19 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
             context.Builder.Emit(new GuardInst(GuardKind.Finally, finallyHandler, null!, null!));
         }
 
+        // An iterator resumes after a yield inside the try through the region start of the try. The dispatch block
+        // sits behind the guards and picks the block for the current state before the protected body begins.
+        var iterator = context.Iterator;
+        BasicBlock? dispatchBlock = null;
+        BasicBlock? bodyStart = null;
+        if (iterator is not null)
+        {
+            dispatchBlock = method.CreateBlock();
+            dispatchBlock.SetName("try_dispatch");
+            bodyStart = method.CreateBlock();
+            bodyStart.SetName("try_body");
+        }
+
         var handlers = new List<(GuardInst Guard, BasicBlock Block, CatchStatement Catch)>();
         foreach (var (catchStatement, type) in catches)
         {
@@ -73,6 +87,12 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
             handlerBlock.SetName("catch");
             handlers.Add((context.Builder.Emit(new GuardInst(GuardKind.Catch, handlerBlock, type, null!)),
                 handlerBlock, catchStatement));
+        }
+
+        if (dispatchBlock is not null && bodyStart is not null)
+        {
+            protectedBlock.SetBranch(dispatchBlock);
+            context.Builder.SetPosition(bodyStart);
         }
 
         // The body and the handlers leave their region to a join block. With a finally, that block lies inside the
@@ -85,7 +105,8 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
             join.SetName("try_join");
         }
 
-        var exits = context.Try.Open(finallyHandler is not null);
+        var exits = context.Try.Open(finallyHandler is not null, finallyHandler is not null && catches.Count > 0);
+        var frame = iterator?.OpenTryFrame(outer ?? protectedBlock, dispatchBlock!, bodyStart!);
         var joined = false;
 
         BodyCompilation.ListenWithLocation(context, node.TryBlock);
@@ -93,6 +114,11 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
         {
             context.Try.LeaveTo(context, join, exits: false);
             joined = true;
+        }
+
+        if (iterator is not null && frame is not null)
+        {
+            iterator.CloseTryFrame(frame);
         }
 
         foreach (var (guard, handlerBlock, catchStatement) in handlers)
@@ -120,9 +146,34 @@ public class TryStatementListener : Listener<BodyCompilation, AstNode, TryStatem
             }
 
             context.Builder.SetPosition(finallyHandler);
-            BodyCompilation.ListenWithLocation(context, node.FinallyBlock!);
+            if (iterator is not null)
+            {
+                // A suspension leaves the try so the iterator returns to its caller. The finally block runs on the way
+                // out, but must not execute its body while the iterator is only suspending; the next MoveNext resumes
+                // the body behind the try.
+                var finallyBody = method.CreateBlock();
+                finallyBody.SetName("finally_body");
+                var finallyEnd = method.CreateBlock();
+                finallyEnd.SetName("finally_end");
+                var suspending = context.Builder.CreateFieldLoad(iterator.SuspendingField, iterator.MoveNextThis);
+                var isSuspending = context.Builder.CreateNe(suspending, ConstInt.CreateI(0));
+                context.Builder.Emit(new BranchInst(isSuspending, finallyEnd, finallyBody));
 
-            context.Builder.Emit(new ResumeInst(exits, null!));
+                context.Builder.SetPosition(finallyBody);
+                BodyCompilation.ListenWithLocation(context, node.FinallyBlock!);
+                if (!BodyCompilation.IsTerminated(context.Builder.Block))
+                {
+                    context.Builder.Block.SetBranch(finallyEnd);
+                }
+
+                context.Builder.SetPosition(finallyEnd);
+                context.Builder.Emit(new ResumeInst(exits, null!));
+            }
+            else
+            {
+                BodyCompilation.ListenWithLocation(context, node.FinallyBlock!);
+                context.Builder.Emit(new ResumeInst(exits, null!));
+            }
         }
 
         var afterReached = finallyHandler is not null ? exits.Contains(after) : joined;

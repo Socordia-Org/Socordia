@@ -184,11 +184,6 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
             }
         }
 
-        foreach (var yield in analysis.YieldsInTryWithCatchReturn)
-        {
-            yield.AddError("'yield' is not supported inside a 'try' statement yet");
-        }
-
         foreach (var yield in analysis.YieldsInCatchOrFinally)
         {
             yield.AddError("'yield' cannot be used inside a 'catch' or 'finally' block");

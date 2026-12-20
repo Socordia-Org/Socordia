@@ -1,0 +1,88 @@
+// A `yield` inside a `try` with a `finally` block suspends without running the `finally`. The `finally` block runs once
+// when the iterator completes, breaks, throws, or is disposed early.
+
+import System;
+import System.Collections.Generic;
+
+func withFinally(log: List<string>): IEnumerable<i32>
+{
+    try
+    {
+        log.Add("start");
+        yield return 1;
+        log.Add("between");
+        yield return 2;
+        log.Add("end");
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
+func withBreak(log: List<string>): IEnumerable<i32>
+{
+    try
+    {
+        yield return 10;
+        yield break;
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
+func withException(log: List<string>): IEnumerable<i32>
+{
+    try
+    {
+        yield return 1;
+        throw Exception::new("boom");
+    }
+    finally
+    {
+        log.Add("finally");
+    }
+}
+
+func nested(log: List<string>): IEnumerable<i32>
+{
+    try
+    {
+        try
+        {
+            yield return 1;
+            yield return 2;
+        }
+        finally
+        {
+            log.Add("inner");
+        }
+        yield return 3;
+    }
+    finally
+    {
+        log.Add("outer");
+    }
+}
+
+func inLoop(log: List<string>): IEnumerable<i32>
+{
+    for i in 0..5 {
+        try
+        {
+            if (i == 1) { continue; }
+            if (i == 3) { break; }
+            yield return i;
+        }
+        finally
+        {
+            log.Add("f");
+        }
+    }
+}
+
+func main()
+{
+}

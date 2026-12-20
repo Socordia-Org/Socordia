@@ -145,6 +145,10 @@ public static class IteratorGenerator
 
         var stateField = FieldToken(stateMachine.CreateField("state", new TypeSig(PrimType.Int32), FieldAttributes.Private));
         var currentField = FieldToken(stateMachine.CreateField("current", new TypeSig(element), FieldAttributes.Private));
+        var suspendingField = FieldToken(stateMachine.CreateField("suspending", new TypeSig(PrimType.Int32),
+            FieldAttributes.Private));
+        var disposingField = FieldToken(stateMachine.CreateField("disposing", new TypeSig(PrimType.Int32),
+            FieldAttributes.Private));
 
         var receiverArgument = def.IsStatic ? null : def.Body!.Args[0];
         var receiverType = receiverArgument?.ResultType is ByrefType receiverByref
@@ -323,6 +327,8 @@ public static class IteratorGenerator
             {
                 StateField = stateField,
                 CurrentField = currentField,
+                SuspendingField = suspendingField,
+                DisposingField = disposingField,
                 MoveNextThis = moveNextThis,
                 ElementType = element,
                 SpillLocals = info.IsAsync
@@ -391,7 +397,7 @@ public static class IteratorGenerator
 
             // State 0 starts the body, state k (1..n) resumes after the k-th yield.
             var targets = new List<BasicBlock> { start };
-            targets.AddRange(iterator.ResumeBlocks);
+            targets.AddRange(iterator.EntryTargets());
             var stateLoad = entryBuilder.CreateFieldLoad(stateField, moveNextThis);
             var sw = new SwitchInst(stateLoad, finish, [.. targets]);
             entry.SetBranch(sw);
@@ -482,15 +488,39 @@ public static class IteratorGenerator
                 | MethodAttributes.NewSlot);
             disposeAsync.Body = new MethodBody(disposeAsync);
             {
-                var builder = new IRBuilder(disposeAsync.Body.CreateBlock());
-                builder.CreateFieldStore(stateField, disposeAsync.Body.Args[0], ConstInt.CreateI(-1));
-                Value completed = builder.CreateDefaultOf(valueTask);
-                if (completed is Instruction { Block: null } instruction)
+                var body = disposeAsync.Body;
+                var thisArg = body.Args[0];
+                var entry = body.CreateBlock();
+                var builder = new IRBuilder(entry);
+                var runBlock = body.CreateBlock();
+                runBlock.SetName("dispose_run");
+                var doneBlock = body.CreateBlock();
+                doneBlock.SetName("dispose_done");
+
+                var stateLoad = builder.CreateFieldLoad(stateField, thisArg);
+                var running = builder.CreateSgt(stateLoad, ConstInt.CreateI(0));
+                builder.Emit(new BranchInst(running, runBlock, doneBlock));
+
+                var runBuilder = new IRBuilder(runBlock);
+                runBuilder.CreateFieldStore(disposingField, thisArg, ConstInt.CreateI(1));
+                Value callResult = runBuilder.CreateCall(MethodToken(moveNext), thisArg);
+                if (callResult is Instruction { Block: null } callInstruction)
                 {
-                    completed = builder.Emit(instruction);
+                    runBuilder.Emit(callInstruction);
                 }
 
-                builder.CreateReturn(completed);
+                runBuilder.CreateFieldStore(disposingField, thisArg, ConstInt.CreateI(0));
+                runBlock.SetBranch(doneBlock);
+
+                var doneBuilder = new IRBuilder(doneBlock);
+                doneBuilder.CreateFieldStore(stateField, thisArg, ConstInt.CreateI(-1));
+                Value completed = doneBuilder.CreateDefaultOf(valueTask);
+                if (completed is Instruction { Block: null } instruction)
+                {
+                    completed = doneBuilder.Emit(instruction);
+                }
+
+                doneBuilder.CreateReturn(completed);
                 disposeAsync.ILBody = ILGenerator.GenerateCode(disposeAsync.Body);
             }
         }
@@ -501,9 +531,33 @@ public static class IteratorGenerator
                 | MethodAttributes.NewSlot);
             dispose.Body = new MethodBody(dispose);
             {
-                var builder = new IRBuilder(dispose.Body.CreateBlock());
-                builder.CreateFieldStore(stateField, dispose.Body.Args[0], ConstInt.CreateI(-1));
-                builder.CreateReturn();
+                var body = dispose.Body;
+                var thisArg = body.Args[0];
+                var entry = body.CreateBlock();
+                var builder = new IRBuilder(entry);
+                var runBlock = body.CreateBlock();
+                runBlock.SetName("dispose_run");
+                var doneBlock = body.CreateBlock();
+                doneBlock.SetName("dispose_done");
+
+                var stateLoad = builder.CreateFieldLoad(stateField, thisArg);
+                var running = builder.CreateSgt(stateLoad, ConstInt.CreateI(0));
+                builder.Emit(new BranchInst(running, runBlock, doneBlock));
+
+                var runBuilder = new IRBuilder(runBlock);
+                runBuilder.CreateFieldStore(disposingField, thisArg, ConstInt.CreateI(1));
+                Value callResult = runBuilder.CreateCall(MethodToken(moveNext), thisArg);
+                if (callResult is Instruction { Block: null } callInstruction)
+                {
+                    runBuilder.Emit(callInstruction);
+                }
+
+                runBuilder.CreateFieldStore(disposingField, thisArg, ConstInt.CreateI(0));
+                runBlock.SetBranch(doneBlock);
+
+                var doneBuilder = new IRBuilder(doneBlock);
+                doneBuilder.CreateFieldStore(stateField, thisArg, ConstInt.CreateI(-1));
+                doneBuilder.CreateReturn();
                 dispose.ILBody = ILGenerator.GenerateCode(dispose.Body);
             }
 

@@ -438,11 +438,118 @@ public class AsyncIteratorTests
     }
 
     [Fact]
-    public void AsyncIterator_YieldInTry_IsRejected()
+    public async Task AsyncIterator_YieldInTry_RunsFinallyAfterCompletion()
     {
-        var message = CompileError("async-iterator-yield-in-try.scs");
+        var (_, globals) = CompileFeature("async-iterator-try.scs");
+        var log = new List<string>();
 
-        Assert.Contains("'yield' is not supported inside a 'try' statement yet", message);
+        var values = await ToListAsync(
+            (IAsyncEnumerable<int>)globals.GetMethod("withFinally")!.Invoke(null, [log])!);
+
+        Assert.Equal([1, 2], values);
+        Assert.Equal(["start", "between", "end", "finally"], log);
+    }
+
+    [Fact]
+    public async Task AsyncIterator_YieldInTry_RunsFinallyOnYieldBreak()
+    {
+        var (_, globals) = CompileFeature("async-iterator-try.scs");
+        var log = new List<string>();
+
+        var values = await ToListAsync(
+            (IAsyncEnumerable<int>)globals.GetMethod("withBreak")!.Invoke(null, [log])!);
+
+        Assert.Equal([10], values);
+        Assert.Equal(["finally"], log);
+    }
+
+    [Fact]
+    public async Task AsyncIterator_YieldInTry_DoesNotRunFinallyAtYieldAndRunsItOnDisposeAsync()
+    {
+        var (_, globals) = CompileFeature("async-iterator-try.scs");
+        var log = new List<string>();
+        var enumerator = ((IAsyncEnumerable<int>)globals.GetMethod("withFinally")!.Invoke(null, [log])!)
+            .GetAsyncEnumerator();
+
+        Assert.True(await enumerator.MoveNextAsync());
+        Assert.Equal(1, enumerator.Current);
+        Assert.Equal(["start"], log);
+
+        await enumerator.DisposeAsync();
+        await enumerator.DisposeAsync();
+
+        Assert.Equal(["start", "finally"], log);
+        Assert.False(await enumerator.MoveNextAsync());
+    }
+
+    [Fact]
+    public async Task AsyncIterator_YieldInTry_RunsFinallyOnExceptionAfterAwait()
+    {
+        var (_, globals) = CompileFeature("async-iterator-try.scs");
+        var log = new List<string>();
+        var enumerator = ((IAsyncEnumerable<int>)globals.GetMethod("withException")!.Invoke(null, [log])!)
+            .GetAsyncEnumerator();
+        try {
+            Assert.True(await enumerator.MoveNextAsync());
+            Assert.Equal(1, enumerator.Current);
+
+            var ex = await Assert.ThrowsAnyAsync<Exception>(async () => await enumerator.MoveNextAsync());
+            Assert.Contains("boom", ex.Message);
+            Assert.Equal(["finally"], log);
+
+            await enumerator.DisposeAsync();
+            Assert.Equal(["finally"], log);
+        }
+        finally {
+            await enumerator.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task AsyncIterator_InTryWithCatch_CatchesExceptionAfterAwait()
+    {
+        var (_, globals) = CompileFeature("async-iterator-try.scs");
+        var log = new List<string>();
+
+        var values = await ToListAsync(
+            (IAsyncEnumerable<int>)globals.GetMethod("catches")!.Invoke(null, [log])!);
+
+        Assert.Equal([1, 2], values);
+        Assert.Equal(["caught", "after"], log);
+    }
+
+    [Fact]
+    public async Task AsyncIterator_YieldInTryWithDefer_RunsDefer()
+    {
+        var (_, globals) = CompileFeature("async-iterator-try.scs");
+        var log = new List<string>();
+
+        var values = await ToListAsync(
+            (IAsyncEnumerable<int>)globals.GetMethod("withDefer")!.Invoke(null, [log])!);
+
+        Assert.Equal([1, 2], values);
+        Assert.Equal(["defer"], log);
+    }
+
+    [Fact]
+    public async Task AsyncIterator_InNestedTry_RunsFinallyBlocksInOrder()
+    {
+        var (_, globals) = CompileFeature("async-iterator-try.scs");
+        var log = new List<string>();
+
+        var values = await ToListAsync(
+            (IAsyncEnumerable<int>)globals.GetMethod("nested")!.Invoke(null, [log])!);
+
+        Assert.Equal([1, 2, 3], values);
+        Assert.Equal(["inner", "outer"], log);
+    }
+
+    [Fact]
+    public void AsyncIterator_AwaitInFinally_IsRejected()
+    {
+        var message = CompileError("async-iterator-await-in-finally.scs");
+
+        Assert.Contains("'await' cannot be used inside a 'finally' or 'defer' block of an async iterator", message);
     }
 
     [Fact]

@@ -1,0 +1,45 @@
+// `defer` lowers to a `finally` block, so its cleanup runs after the iterator completes, breaks, throws, or is disposed.
+
+import System;
+import System.Collections.Generic;
+
+@BuiltIn("defer")
+macro defer(body: block) {
+    <[ $body; ]>;
+}
+
+func deferred(log: List<string>): IEnumerable<i32>
+{
+    #defer { log.Add("defer"); }
+    log.Add("start");
+    yield return 1;
+    log.Add("middle");
+    yield return 2;
+    log.Add("end");
+}
+
+func deferredBreak(log: List<string>): IEnumerable<i32>
+{
+    #defer { log.Add("defer"); }
+    yield return 10;
+    yield break;
+}
+
+func deferredException(log: List<string>): IEnumerable<i32>
+{
+    #defer { log.Add("defer"); }
+    yield return 1;
+    throw Exception::new("boom");
+}
+
+func ordered(log: List<string>): IEnumerable<i32>
+{
+    #defer { log.Add("outer"); }
+    #defer { log.Add("inner"); }
+    yield return 1;
+    yield return 2;
+}
+
+func main()
+{
+}
