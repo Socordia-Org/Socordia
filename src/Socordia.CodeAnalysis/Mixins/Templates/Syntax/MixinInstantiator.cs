@@ -390,7 +390,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         // written in a position the graph cannot take its text from.
         if (name is "fieldType" or "propertyType" or "elementType")
         {
-            if (name == "fieldType" && inProperty || name == "propertyType" && !inProperty)
+            if ((name == "fieldType" && inProperty) || (name == "propertyType" && !inProperty))
                 return null;
 
             var text = TypeTextOf(name, field);
@@ -409,8 +409,8 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             // `__$field` or `With$property` names a local or a member after the member of the loop.
             if (TemplateGraph.HasFieldPlaceholder(name) || TemplateGraph.HasPropertyPlaceholder(name))
             {
-                if (field is null || TemplateGraph.HasFieldPlaceholder(name) && inProperty
-                                  || TemplateGraph.HasPropertyPlaceholder(name) && !inProperty)
+                if (field is null || (TemplateGraph.HasFieldPlaceholder(name) && inProperty)
+                                  || (TemplateGraph.HasPropertyPlaceholder(name) && !inProperty))
                     return null;
 
                 var substituted = inProperty
@@ -457,7 +457,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         {
             if (name is "$fieldType" or "$propertyType" or "$elementType")
             {
-                if (name == "$fieldType" && inProperty || name == "$propertyType" && !inProperty)
+                if ((name == "$fieldType" && inProperty) || (name == "$propertyType" && !inProperty))
                     return null;
 
                 return TypeNameOf(TypeTextOf(name[1..], field));
@@ -498,8 +498,8 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
     private static SyntaxValue? SubstituteText(string text, TemplateField? field, bool inProperty)
     {
-        if (field is null || TemplateGraph.HasFieldPlaceholder(text) && inProperty
-                          || TemplateGraph.HasPropertyPlaceholder(text) && !inProperty)
+        if (field is null || (TemplateGraph.HasFieldPlaceholder(text) && inProperty)
+                          || (TemplateGraph.HasPropertyPlaceholder(text) && !inProperty))
             return null;
 
         var substituted = inProperty

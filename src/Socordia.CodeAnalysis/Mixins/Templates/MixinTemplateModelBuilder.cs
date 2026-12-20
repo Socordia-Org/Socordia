@@ -136,8 +136,8 @@ public static class MixinTemplateModelBuilder
         });
 
     private static bool LoopBodyStartsWithParenthesis(string separator, IReadOnlyList<TemplateFragment> body) =>
-        separator.Length > 0 && body.FirstOrDefault() is TemplateLiteral literal
-                             && literal.Text.TrimStart().StartsWith('(')
+        (separator.Length > 0 && body.FirstOrDefault() is TemplateLiteral literal
+                             && literal.Text.TrimStart().StartsWith('('))
         || StartsWithParenthesis(body);
 
     private static int CountLoops(IEnumerable<TemplateFragment> body) =>
