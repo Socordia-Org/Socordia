@@ -114,7 +114,7 @@ public class DeconstructionTests
     public void Deconstruction_NamesAreImmutableByDefault()
     {
         var program = Source("""
-            public struct P includes Deconstruct { let X: i32; let Y: i32; }
+            public struct P includes Deconstruct { prop X: i32 { get; set; } prop Y: i32 { get; set; } constructor(x: i32, y: i32) { X = x; Y = y; } }
             func main() { let p = P::new(1, 2); let (x, y) = p; x = 5; }
             """);
 
@@ -129,7 +129,7 @@ public class DeconstructionTests
     {
         var source = Source(
             "import System;\n" +
-            "public struct Pair includes Deconstruct {\n    let X: i32;\n    let Y: i32;\n}\n" +
+            "public struct Pair includes Deconstruct {\n    prop X: i32 { get; set; }\n    prop Y: i32 { get; set; }\n    constructor(x: i32, y: i32) { X = x; Y = y; }\n}\n" +
             "func main() { }\n" +
             "public func capture() -> i32 {\n" +
             "    let pair = Pair::new(3, 4);\n" +

@@ -1347,6 +1347,14 @@ public partial class Utils
             }
         }
 
+        // A bare property name of `self` is read through its getter, because a property has no field to read.
+        if (compilation.Method.DeclaringType is { } selfType
+            && InstanceMethods(selfType).FirstOrDefault(m =>
+                m.Name == "get_" + id.Name && m.ParamSig.Count == 1 && !m.IsStatic) is { } getter)
+        {
+            return compilation.Builder.CreateCall(getter, compilation.Method.Body!.Args[0]);
+        }
+
         id.AddError(id.Name + " not found");
         return new Undef(PrimType.Void);
     }
