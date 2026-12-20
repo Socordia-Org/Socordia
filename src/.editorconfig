@@ -311,3 +311,7 @@ dotnet_diagnostic.CA1846.severity = warning
 dotnet_diagnostic.CA2011.severity = warning
 dotnet_diagnostic.CA5351.severity = warning
 dotnet_diagnostic.CA5350.severity = warning
+
+[*.scs]
+socordia_diagnostic.SOC015.severity = none
+socordia_diagnostic.SOC013.severity = none
