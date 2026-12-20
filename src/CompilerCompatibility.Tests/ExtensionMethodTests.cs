@@ -10,7 +10,6 @@ public class ExtensionMethodTests
     private static readonly string Tuples = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..",
         "..", "Socordia.Base", "Extensions", "Tuples.scs"));
 
-
     private static readonly Lazy<Assembly> Extensions = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
         [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-methods.scs")],
         "--root-namespace", "ExtensionMethodsOut")));
