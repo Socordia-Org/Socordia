@@ -1,0 +1,13 @@
+import System.Collections.Generic;
+import System.Threading.Tasks;
+
+async func bad(stream: IEnumerable<i32>) -> Task<i32>
+{
+    await for x in stream {
+    }
+    return 0;
+}
+
+func main()
+{
+}

@@ -1,0 +1,69 @@
+// Async iterators can be generic functions, generic instance methods, or members of generic declaring types.
+// The generated state machine carries the original type and method parameters so the body is still typed.
+
+import System.Collections.Generic;
+
+public interface IMarker
+{
+    func Mark() -> i32;
+}
+
+public class Tagged : IMarker
+{
+}
+
+implement Tagged
+{
+    func Mark() -> i32
+    {
+        return 5;
+    }
+}
+
+async func repeated<T>(value: T, count: i32): IAsyncEnumerable<T>
+{
+    let mut index = 0;
+    while (index < count) {
+        yield return value;
+        index = index + 1;
+    }
+}
+
+async func constrained<T>(value: T): IAsyncEnumerable<T> where T : IMarker
+{
+    yield return value;
+}
+
+class Box<T>
+{
+    let Value: T;
+}
+
+implement Box
+{
+    constructor(value: T)
+    {
+        Value = value;
+    }
+
+    async func values(): IAsyncEnumerable<T>
+    {
+        yield return Value;
+    }
+
+    async func pair(other: T): IAsyncEnumerable<T>
+    {
+        yield return Value;
+        yield return other;
+    }
+
+    async func copies<U>(other: U): IAsyncEnumerable<U>
+    {
+        yield return other;
+        yield return other;
+    }
+}
+
+func main()
+{
+}

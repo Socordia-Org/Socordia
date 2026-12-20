@@ -106,6 +106,12 @@ public class Driver
             loaded.Add(moduleResolver.Load(reference));
         }
 
+        // Runtime extension methods such as TaskAsyncEnumerableExtensions.WithCancellation live in CoreLib.
+        if (FrameworkAssembly("System.Private.CoreLib.dll") is { } coreLib && !references.Contains(coreLib))
+        {
+            loaded.Add(moduleResolver.Load(coreLib));
+        }
+
         ExtensionMethods.Reset(loaded);
 
         Utils.ReferenceNamespaces.Clear();

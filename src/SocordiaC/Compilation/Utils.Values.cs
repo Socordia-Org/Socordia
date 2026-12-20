@@ -1855,7 +1855,7 @@ public partial class Utils
             }
 
             var receiver = compilation.SelfValue;
-            return receiver.ResultType is ByrefType ? receiver : null;
+            return receiver is LocalSlot || receiver.ResultType is ByrefType ? receiver : null;
         }
 
         if (node is not Identifier name || !compilation.Scope.TryGet<ScopeItem>(name.Name, out var item))
@@ -1911,7 +1911,8 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
-        return compilation.SelfValue;
+        var receiver = compilation.SelfValue;
+        return receiver is LocalSlot ? compilation.Builder.CreateLoad(receiver) : receiver;
     }
 
     // The base class of the type whose member is being compiled, or null when `super` is not available there.

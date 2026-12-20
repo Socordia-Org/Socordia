@@ -33,7 +33,10 @@ public enum BinaryOpPrecedences
     DottedOps = 12, // * /
     Percent = DottedOps, // %
     Hat = 13, // ** ^
-    Dot = 14, // .
+
+    // `.` binds tighter than every unary operator, as in C#: `!a.b` is `!(a.b)`, not `(!a).b`. Its value is above
+    // UnaryOpPrecedences so a unary operand includes the whole member-access chain.
+    Dot = 20, // .
 
     // `::` binds like `.` and is left-associative, so both chains read the way they are written:
     // `System.IO.BinaryWriter::new(...)` is `((System.IO).BinaryWriter)::new(...)`, a qualified type and its static

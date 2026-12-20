@@ -95,4 +95,15 @@ public static class Extensions
                 )
             );
     }
+
+    // Marks the token parameter an async iterator takes its cancellation token from when it is enumerated.
+    public static void AddEnumeratorCancellationAttribute(this ParamDef parameter, Cilica.Compilation compilation)
+    {
+        parameter.GetCustomAttribs(false)
+            .Add(new CustomAttrib(
+                    compilation.Resolver.Import(typeof(System.Runtime.CompilerServices.EnumeratorCancellationAttribute))
+                        .FindMethod(".ctor")
+                )
+            );
+    }
 }

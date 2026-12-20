@@ -165,6 +165,11 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
                 paramDef.AddCallerArgumentNameAttribute(nameOf, context.KnownAttributes);
             }
 
+            if (param.Annotations.Any(annotation => annotation.Is("EnumeratorCancellation")))
+            {
+                paramDef.AddEnumeratorCancellationAttribute(context.Compilation);
+            }
+
             result.Add(paramDef);
         }
 

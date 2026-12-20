@@ -4,11 +4,17 @@ namespace Socordia.CodeAnalysis.Parsing.ParsePoints;
 
 public sealed class TypeNameParser
 {
-    public static TypeName Parse(Parser parser)
+    public static TypeName Parse(Parser parser) => Parse(parser, allowTags: true);
+
+    // An annotation name is never a tagged type: `@Foo value` names the annotation `Foo` and the parameter `value`,
+    // not a tag `Foo` on the type `value`.
+    public static TypeName ParseAnnotationName(Parser parser) => Parse(parser, allowTags: false);
+
+    private static TypeName Parse(Parser parser, bool allowTags)
     {
         var startToken = parser.Iterator.Current;
 
-        var node = ParseCore(parser);
+        var node = ParseCore(parser, allowTags);
 
         // A type name takes the text it was read from, so a tool can point at it instead of searching its parent.
         if (node is not null && node.Span is null && parser.Iterator.Prev.End >= startToken.Start)
@@ -36,7 +42,7 @@ public sealed class TypeNameParser
 
         return new DisjunctionTypeName(members);
     }
-    private static TypeName ParseCore(Parser parser)
+    private static TypeName ParseCore(Parser parser, bool allowTags = true)
     {
         TypeName typeNode;
         var iterator = parser.Iterator;
@@ -45,7 +51,7 @@ public sealed class TypeNameParser
         // `positive even i32`: bare identifiers before another type start are tags. A qualified, generic, array or
         // pointer type keeps its single name, because a `.`, `<`, `[` or `*` follows it instead of a type.
         var tags = new List<SimpleTypeName>();
-        while (iterator.IsMatch(TokenType.Identifier) && StartsType(iterator.Peek(1).Type))
+        while (allowTags && iterator.IsMatch(TokenType.Identifier) && StartsType(iterator.Peek(1).Type))
         {
             var tagToken = iterator.Match(TokenType.Identifier);
             tags.Add(new SimpleTypeName(tagToken.Text) { Span = (tagToken.Start, tagToken.End) });
@@ -53,7 +59,7 @@ public sealed class TypeNameParser
 
         if (tags.Count > 0)
         {
-            var baseType = ParseCore(parser);
+            var baseType = ParseCore(parser, allowTags);
             return new TaggedTypeName(tags, baseType);
         }
 

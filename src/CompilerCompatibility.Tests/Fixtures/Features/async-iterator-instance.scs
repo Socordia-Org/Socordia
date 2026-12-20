@@ -1,0 +1,78 @@
+// An async iterator can be an instance method. Its state machine captures the receiver, so the body can read and
+// write fields and call other members of the original class across `await` and `yield`.
+
+import System.Collections.Generic;
+import System.Threading.Tasks;
+
+public class Counter
+{
+    let Value: i32;
+    static let Offset: i32 = 100;
+
+    static func prefix() -> i32
+    {
+        return Offset;
+    }
+}
+
+implement Counter
+{
+    constructor(value: i32)
+    {
+        self.Value = value;
+    }
+
+    func next() -> i32
+    {
+        self.Value = self.Value + 1;
+        return self.Value;
+    }
+
+    func Current() -> i32
+    {
+        return self.Value;
+    }
+
+    async func countdown(count: i32): IAsyncEnumerable<i32>
+    {
+        let mut remaining = count;
+        while (remaining > 0) {
+            await Task::Delay(1);
+            yield return self.Value;
+            self.Value = self.Value + 1;
+            remaining = remaining - 1;
+        }
+    }
+
+    async func withCalls(): IAsyncEnumerable<i32>
+    {
+        yield return self.Value;
+        yield return self.next();
+        yield return prefix() + self.Value;
+    }
+}
+
+public struct Point
+{
+    let X: i32;
+}
+
+implement Point
+{
+    constructor(x: i32)
+    {
+        self.X = x;
+    }
+
+    async func values(): IAsyncEnumerable<i32>
+    {
+        yield return self.X;
+        await Task::Delay(1);
+        self.X = self.X + 10;
+        yield return self.X;
+    }
+}
+
+func main()
+{
+}

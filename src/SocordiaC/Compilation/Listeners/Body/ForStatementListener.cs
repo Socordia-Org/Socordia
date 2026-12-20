@@ -1,4 +1,5 @@
 using System.Reflection;
+using SocordiaC.Compilation.Listeners.Body.Lowering;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
 using Socordia.CodeAnalysis.AST.Expressions;
@@ -19,6 +20,12 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
         if (node.VarExpr is not Identifier variable)
         {
             node.AddError("A for loop needs a name for its value, for example `for x in 1..10`");
+            return;
+        }
+
+        if (node.IsAwait)
+        {
+            CompileAsyncCollectionLoop(context, node, variable);
             return;
         }
 
@@ -227,6 +234,90 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
         context.Loops.Pop();
     }
 
+    // `await for x in sequence` walks an asynchronous sequence through its async enumerator. The source is evaluated
+    // once, then the enumerator protocol is built as a synthetic block so its calls are type-checked at the source and
+    // not earlier during lowering.
+    private static void CompileAsyncCollectionLoop(BodyCompilation context, ForStatement node, Identifier variable)
+    {
+        // A loop outside an async body already has its diagnostic from LanguageFeatureStage. Leaving it out here avoids
+        // reporting the generated awaits a second time.
+        if (!RuntimeAsync.IsRuntimeAsync(context.Method))
+        {
+            return;
+        }
+
+        if (node.Arr is BinaryOperatorExpression { Operator: ".." or "..<" })
+        {
+            node.Arr.AddError("An 'await for' loop needs an asynchronous sequence, not a range");
+            return;
+        }
+
+        var collection = Utils.CreateValue(node.Arr, context);
+        if (collection is Undef || collection.ResultType is null)
+        {
+            return;
+        }
+
+        var collectionType = collection.ResultType;
+        var getEnumerator = InterfaceMethod(collectionType, "GetAsyncEnumerator");
+        var extensionEnumerator = getEnumerator is null ? FindExtensionGetAsyncEnumerator(collectionType, node) : null;
+        getEnumerator ??= extensionEnumerator;
+
+        if (getEnumerator is null)
+        {
+            node.Arr.AddError($"'{collectionType.Name}' cannot be asynchronously iterated: it has no GetAsyncEnumerator method");
+            return;
+        }
+
+        var enumeratorType = getEnumerator.ReturnType;
+        var moveNext = InterfaceMethod(enumeratorType, "MoveNextAsync");
+        var current = InterfaceMethod(enumeratorType, "get_Current");
+        if (moveNext is null || current is null)
+        {
+            node.Arr.AddError($"The async enumerator of '{collectionType.Name}' has no MoveNextAsync or Current");
+            return;
+        }
+
+        if (!RuntimeAsync.IsAwaitable(moveNext.ReturnType, out var moveResult, out _)
+            || moveResult != PrimType.Bool)
+        {
+            node.Arr.AddError($"The MoveNextAsync of '{collectionType.Name}' must return an awaitable bool");
+            return;
+        }
+
+        var dispose = InterfaceMethod(enumeratorType, "DisposeAsync");
+        if (dispose is not null && !RuntimeAsync.IsAwaitable(dispose.ReturnType, out _, out _))
+        {
+            node.Arr.AddError($"The DisposeAsync of '{collectionType.Name}' must return an awaitable value");
+            return;
+        }
+
+        var elementType = current.ReturnType;
+        if (node.Type is TypeName typeName
+            && Utils.TryGetTypeFromNode(typeName, context.Method.Definition.DeclaringType, node) is { } declared
+            && declared != elementType)
+        {
+            node.AddError($"The loop variable is declared as '{declared.Name}' but the elements are '{elementType.Name}'");
+            return;
+        }
+
+        if (context.Scope.TryGet<ScopeItem>(variable.Name, out _))
+        {
+            variable.AddError($"The name '{variable.Name}' is already declared");
+            return;
+        }
+
+        var sourceName = Utils.GenerateIdentifier();
+        var sourceSlot = context.Method.Body!.CreateVar(collectionType, sourceName);
+        context.Builder.CreateStore(sourceSlot, collection);
+
+        var loopScope = context.Scope.CreateChildScope();
+        loopScope.Add(new VariableScopeItem { Slot = sourceSlot, Name = sourceName, IsMutable = false });
+
+        var lowered = AwaitForLowerer.Lower(node, new Identifier(sourceName), dispose is not null);
+        BodyCompilation.ListenWithLocation(context with { Scope = loopScope }, lowered);
+    }
+
     // Calls an instance method on the value held in `receiver`. A struct receiver is passed by its storage, so a method
     // that changes the struct (MoveNext does) changes the stored value. An interface or virtual method is dispatched.
     private static Value CallOn(BodyCompilation context, MethodDesc method, Value slot)
@@ -237,12 +328,14 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
             : context.Builder.CreateCall(method, receiver);
     }
 
-    // A parameterless instance method called `name`, on the type or on an interface it implements. ParamSig includes the
-    // receiver, so such a method has exactly one entry. Explicit interface implementations are named with the
-    // interface in front (`IEnumerable<T>.GetEnumerator`), so the name is matched on its last part.
+    // An instance method called without arguments, on the type or on an interface it implements. A parameter with a
+    // default value may stay out, as the optional cancellation token of IAsyncEnumerable<T>.GetAsyncEnumerator does.
+    // Explicit interface implementations are named with the interface in front (`IEnumerable<T>.GetEnumerator`), so
+    // the name is matched on its last part.
     private static MethodDesc? InterfaceMethod(TypeDesc type, string name)
     {
-        return Utils.InstanceMethods(type).FirstOrDefault(m => LastNamePart(m.Name) == name && m.ParamSig.Count == 1)
+        return Utils.InstanceMethods(type)
+                   .FirstOrDefault(m => LastNamePart(m.Name) == name && Utils.AcceptsArgumentCount(m, 0, 1))
                ?? type.Interfaces.Select(i => InterfaceMethod(i, name)).FirstOrDefault(m => m is not null);
     }
 
@@ -270,6 +363,15 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
     private static MethodDesc? FindExtensionGetEnumerator(TypeDesc collectionType, AstNode node) =>
         ExtensionMethods.Named("GetEnumerator")
             .Where(method => method.ParamSig.Count == 1 && Utils.IsExtensionInScope(node, method.DeclaringType.Namespace))
+            .Select(method => ExtensionMethods.SpecializeFor(method, collectionType))
+            .FirstOrDefault(method => method is not null);
+
+    // An extension GetAsyncEnumerator that needs no argument beyond the collection, with its type parameters bound from
+    // the collection.
+    private static MethodDesc? FindExtensionGetAsyncEnumerator(TypeDesc collectionType, AstNode node) =>
+        ExtensionMethods.Named("GetAsyncEnumerator")
+            .Where(method => Utils.AcceptsArgumentCount(method, 0, 1)
+                             && Utils.IsExtensionInScope(node, method.DeclaringType.Namespace))
             .Select(method => ExtensionMethods.SpecializeFor(method, collectionType))
             .FirstOrDefault(method => method is not null);
 

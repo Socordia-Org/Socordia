@@ -1,0 +1,12 @@
+import System.Threading.Tasks;
+
+async func bad() -> Task<i32>
+{
+    await for x in 5 {
+    }
+    return 0;
+}
+
+func main()
+{
+}

@@ -1,4 +1,3 @@
-using MrKWatkins.Ast.Processing;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
@@ -8,7 +7,7 @@ using Socordia.CodeAnalysis.Macros;
 
 namespace SocordiaC.Compilation.Listeners.Body.Lowering;
 
-// `await for x in s { body }` consumes an asynchronous sequence. It is written as the protocol the proposal describes:
+// Builds the enumerator protocol for `await for x in s { body }`:
 //
 //     let enumerator = s.GetAsyncEnumerator();
 //     try {
@@ -22,19 +21,13 @@ namespace SocordiaC.Compilation.Listeners.Body.Lowering;
 //
 // The finally block runs on every way out of the loop: its end, `break`, `return`, and an exception. `break` and
 // `return` leave the try region through the same mechanism, so the disposal is awaited once in each case.
-public class AwaitForLowerer : Replacer<AstNode, ForStatement>
+public static class AwaitForLowerer
 {
-    protected override AstNode? ReplaceNode(ForStatement node)
+    public static Block Lower(ForStatement node, AstNode source, bool hasDispose)
     {
-        if (!node.IsAwait)
-        {
-            return node;
-        }
-
         var enumerator = Utils.GenerateIdentifier();
         var element = node.VarExpr is Identifier named ? named.Name : Utils.GenerateIdentifier();
 
-        var source = AstCloner.Clone(node.Arr);
         var getEnumerator = new VariableStatement(enumerator, new NoTypeName(),
             new BinaryOperatorExpression(".", source,
                 new CallExpression(new Identifier("GetAsyncEnumerator"), [])), true);
@@ -48,6 +41,11 @@ public class AwaitForLowerer : Replacer<AstNode, ForStatement>
 
         var loopBody = new Block([bindElement, .. node.Body.Children.Select(child => AstCloner.Clone(child))]);
         var loop = new WhileStatement(moveNext, loopBody) { Label = node.Label };
+
+        if (!hasDispose)
+        {
+            return new Block([getEnumerator, loop]);
+        }
 
         var dispose = new AwaitExpression(new BinaryOperatorExpression(".", new Identifier(enumerator),
             new CallExpression(new Identifier("DisposeAsync"), [])));

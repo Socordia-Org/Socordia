@@ -16,6 +16,10 @@ public sealed class IteratorContext
     // One block for each yield, entered by the dispatcher when MoveNext resumes at that yield.
     public List<BasicBlock> ResumeBlocks { get; } = [];
 
+    // Saves the live locals to state machine fields before the iterator suspends at a yield. Async iterators use this
+    // instead of lifting locals into fields, because a managed byref to a field cannot survive an `await` suspension.
+    public Action<IRBuilder>? SpillLocals { get; init; }
+
     // Suspends the iterator after it has produced the value.
     public void EmitYieldReturn(BodyCompilation context, Value value)
     {
@@ -25,6 +29,7 @@ public sealed class IteratorContext
         ResumeBlocks.Add(resume);
         resume.SetName($"yield{state}");
 
+        SpillLocals?.Invoke(builder);
         builder.CreateFieldStore(CurrentField, MoveNextThis, value);
         builder.CreateFieldStore(StateField, MoveNextThis, ConstInt.CreateI(state));
         builder.Emit(new ReturnInst(ConstInt.CreateI(1)));

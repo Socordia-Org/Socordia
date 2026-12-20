@@ -1479,6 +1479,37 @@ Sprachstufe 2. Ein `string`-Parameter mit Standardwert nimmt beim Weglassen den 
   `CallerArgumentCompletionTests` (erkannter String, Parameterliste in Reihenfolge, gewöhnliches Attribut außerhalb).
   Ein Mutationstest mit nur einer Marke schlägt rot aus. Die LSP-Suite läuft mit 411 bestandenen Tests.
 
+## 12.15 – Asynchrone Sequenzen (aus ROADMAP.md)
+
+Sprachstufe 3. Konsumiert und erzeugt .NET-asynchrone Sequenzen über `IAsyncEnumerable<T>` und
+`IAsyncEnumerator<T>`.
+
+- **Konsumieren:** `await for x in sequence { … }` (und die Schreibweise `for await x in sequence { … }`) ist nur in
+  asynchronen Rümpfen erlaubt. Die Quelle wird einmal ausgewertet, der Enumerator über `GetAsyncEnumerator()` geholt
+  und `MoveNextAsync()` je Iteration abgewartet. `DisposeAsync()` wird nach erfolgreichem Holen bei regulärem Ende,
+  `break`, `return` und einer Exception genau einmal abgewartet; `continue` setzt die Schleife fort. Es wird weder
+  gepuffert noch parallelisiert. Das asynchrone Enumerationsmuster akzeptiert auch `WithCancellation(token)`.
+- **Erzeugen:** `async func … -> IAsyncEnumerable<T>` bzw. `IAsyncEnumerator<T>` mit `yield return`/`yield break`.
+  Der Rumpf startet erst bei der Enumeration, nicht beim Aufruf; jede Enumeration beginnt frisch. Das funktioniert in
+  freien Funktionen, Instanzmethoden (einschließlich struct-Empfängern), generischen Funktionen und generischen
+  deklarierenden Typen. `@EnumeratorCancellation` bindet einen Token-Parameter an den von `WithCancellation(token)`
+  übergebenen Token; ein Token aus der Umgebung wird nicht implizit verwendet.
+- **Diagnosen und Gating:** Fehler für `await for` außerhalb von `async`, nicht asynchron enumerierbare Quellen (z. B.
+  `i32` oder synchrones `IEnumerable<T>`), falsche Elementtypen bei `yield return`, `async`-Iteratoren ohne `yield`,
+  synchrone Rückgabetypen, `out`-Parameter, `yield` in `try`, `@EnumeratorCancellation` auf einem Nicht-Token-Parameter
+  sowie Sprachversion unter 3 und Target-Framework unter `net11.0`.
+- **LSP:** In asynchronen Rümpfen wird nach `for` `await` und nach `await` `for` vorgeschlagen; in synchronen Rümpfen
+  nicht. Der Typ der Schleifenvariable wird aus dem Elementtyp der Sequenz ermittelt, auch bei `WithCancellation(...)`.
+- **Belege:** Fixtures `Fixtures/Features/await-for.scs` und `Fixtures/Features/async-iterator.scs`,
+  Fehler-Fixtures `Fixtures/Errors/await-for-*.scs` und `Fixtures/Errors/async-iterator-*.scs`; Tests `AwaitForTests`
+  (Summe, `break`, Freigabe bei Ende/`break`/`return`/Exception, `WithCancellation` mit Abbruch und genau einer
+  Freigabe, `for await`-Alias und Ablehnungen) sowie `AsyncIteratorTests` (Reihenfolge, manuelles `MoveNextAsync`,
+  `await` zwischen `yield`s, `yield break`, Verzögerung, frische Enumeration, C#/Socordia in beide Richtungen,
+  Instanz-/struct-/generische Fälle, `@EnumeratorCancellation`, `DisposeAsync`, Gating und alle Fehlerfälle). LSP:
+  `AsyncLoopTests` (Hover-Typ der Schleifenvariable und Completion in async/sync Rümpfen).
+- **Offen:** Byref-like-Werte über Suspendierungspunkte (relevant, sobald `Span<T>` aus Phase 12.1 umgesetzt ist);
+  asynchrone LINQ-Abfragen bleiben ein eigener Schritt.
+
 ## Phase 5 – Compiler-Kompatibilitätstests (aus ROADMAP.md)
 
 Alle drei Testgruppen sind umgesetzt.
@@ -1638,7 +1669,7 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **Zustandsmaschine:** Der Compiler generiert einen Enumerator-/Iteratortyp mit Zustandsfeld, `MoveNext`, `Current`, `Dispose`, `GetEnumerator` und expliziter nicht-generischer Implementierung. Der Rumpf startet erst bei der Enumeration; lokale Variablen und Parameter über Suspensionspunkte werden in Felder gehoben; Schleifen, Verzweigungen, mehrere Iteratoren und verschachtelte Iteratoren funktionieren. `yield break` beendet mit `MoveNext == false`. Bei Instanzmethoden wird der Empfänger Teil der Zustandsmaschine; generische Iteratoren erhalten eine generische Zustandsmaschine mit denselben Typparametern und Constraints, und Elementtypen sowie Empfänger-/Parametertypen werden auf die Zustandsmaschinenparameter abgebildet.
 - [x] **Werkzeuge:** LSP-Completion bietet `yield` in Funktionsrümpfen an (nicht auf Root-Ebene); die VS-Code-Grammatik färbt `yield` als Schlüsselwort.
 - Belege: Fixtures `Fixtures/Features/yield-return.scs`, `Fixtures/Features/yield-instance.scs` und `Fixtures/Features/yield-generic.scs`, Fehler-Fixtures `Fixtures/Errors/yield-*.scs`, Tests `YieldReturnTests` (27 Tests: Enumeration mit `foreach`, manuelles `MoveNext`, `yield break`, nicht-generische Boxing-, frische Enumeration, verschachtelte Schleifen, Bedingungen, String-Elemente, Lazy-Start, Ausnahmen, Instanzmethoden, generische freie Funktionen/Methoden mit Constraints und generische deklarierende Typen, Sprachversion-/Target-Gating und alle Diagnosen) sowie `LSP.Tests.YieldKeywordCompletionTests`.
-- Offen: `yield` in `try`/`finally`, `defer`-Semantik und Ausnahmen über Suspensionspunkte; asynchrone Iteratoren (`IAsyncEnumerable<T>`); PDB-Sequenzpunkte an Suspensionspunkten; spezielle Hover-/Semantic-Token-Behandlung für `yield`.
+- Offen: `yield` in `try`/`finally`, `defer`-Semantik und Ausnahmen über Suspensionspunkte; PDB-Sequenzpunkte an Suspensionspunkten; spezielle Hover-/Semantic-Token-Behandlung für `yield`.
 
 ## SOC035 – CancellationToken-Überladung bevorzugen
 

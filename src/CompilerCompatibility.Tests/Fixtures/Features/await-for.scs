@@ -3,6 +3,7 @@ module AwaitFor;
 
 import System;
 import System.Collections.Generic;
+import System.Threading;
 import System.Threading.Tasks;
 
 async func total(stream: IAsyncEnumerable<i32>) -> Task<i32> {
@@ -39,6 +40,24 @@ async func returnEarly(stream: IAsyncEnumerable<i32>) -> Task<i32> {
 async func sumUntilFault(stream: IAsyncEnumerable<i32>) -> Task<i32> {
     let mut sum = 0;
     await for x in stream {
+        sum = sum + x;
+    }
+    return sum;
+}
+
+// A token passed through WithCancellation reaches the producer through the async enumerator protocol.
+async func sumCancelable(stream: IAsyncEnumerable<i32>, token: CancellationToken) -> Task<i32> {
+    let mut sum = 0;
+    await for x in stream.WithCancellation(token) {
+        sum = sum + x;
+    }
+    return sum;
+}
+
+// `for await` is the other spelling of the same asynchronous loop.
+async func aliasTotal(stream: IAsyncEnumerable<i32>) -> Task<i32> {
+    let mut sum = 0;
+    for await x in stream {
         sum = sum + x;
     }
     return sum;

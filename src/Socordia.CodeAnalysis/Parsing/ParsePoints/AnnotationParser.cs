@@ -8,7 +8,7 @@ public sealed class AnnotationParser
     {
         var atToken = iterator.Match(TokenType.At);
 
-        var name = TypeNameParser.Parse(parser);
+        var name = TypeNameParser.ParseAnnotationName(parser);
         var args = new List<AstNode>();
 
         if (iterator.ConsumeIfMatch(TokenType.OpenParen))

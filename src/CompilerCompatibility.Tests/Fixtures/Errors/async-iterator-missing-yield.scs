@@ -1,0 +1,9 @@
+import System.Collections.Generic;
+
+async func bad(): IAsyncEnumerable<i32>
+{
+}
+
+func main()
+{
+}

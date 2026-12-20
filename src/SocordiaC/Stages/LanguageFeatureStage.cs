@@ -4,6 +4,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.Statements.Loops;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.Compilation;
 using SocordiaC.Compilation;
@@ -65,6 +66,9 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
         {
             var functionIsAsync = function.HasModifier(Modifier.Async);
             Mappings.Functions.TryGetValue(function, out var method);
+            var analysis = IteratorAnalysis.Analyze(function, method);
+            var returnsAsyncSequence = analysis.ReturnInfo is { IsAsync: true };
+
             if (functionIsAsync)
             {
                 if (function.Body is null)
@@ -72,13 +76,23 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
                     function.AddError("An async function must have a body; remove 'async' or provide an implementation");
                 }
 
-                if (method is not null && !RuntimeAsync.TryGetResultType(method.ReturnType, out _))
+                if (method is not null)
                 {
-                    function.AddError("An async function must return Task, Task<T>, ValueTask or ValueTask<T>");
+                    if (returnsAsyncSequence)
+                    {
+                        if (!analysis.HasYield)
+                        {
+                            function.AddError(
+                                "An async function returning IAsyncEnumerable<T> or IAsyncEnumerator<T> must contain 'yield'");
+                        }
+                    }
+                    else if (!RuntimeAsync.TryGetResultType(method.ReturnType, out _))
+                    {
+                        function.AddError("An async function must return Task, Task<T>, ValueTask or ValueTask<T>");
+                    }
                 }
             }
 
-            var analysis = IteratorAnalysis.Analyze(function, method);
             if (analysis.HasYield)
             {
                 if (!LanguageFeatures.Yield.IsSupportedBy(target))
@@ -89,17 +103,24 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
                 {
                     function.AddError(LanguageFeatures.Yield.UnavailableInVersionMessage(version));
                 }
-            }
 
-            if (analysis.HasYield && !functionIsAsync)
-            {
-                ValidateIterator(function, method, analysis);
+                if (returnsAsyncSequence && !functionIsAsync)
+                {
+                    function.AddError(
+                        "An iterator function that returns IAsyncEnumerable<T> or IAsyncEnumerator<T> must be 'async'");
+                }
+
+                // A yield in an async function that is not an async iterator is reported at the yield itself.
+                if (!functionIsAsync || returnsAsyncSequence)
+                {
+                    ValidateIterator(function, method, analysis);
+                }
             }
 
             foreach (var child in function.Children)
             {
                 Visit(context, child, target, version, functionIsAsync,
-                    insideIterator: analysis.HasYield && !functionIsAsync, insideTry: false);
+                    insideIterator: analysis.HasYield && (returnsAsyncSequence || !functionIsAsync), insideTry: false);
             }
 
             return;
@@ -118,13 +139,11 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
 
         if (node is YieldStatement yield)
         {
-            if (insideAsync)
+            if (!insideIterator)
             {
-                yield.AddError("'yield' cannot be used in an async function");
-            }
-            else if (!insideIterator)
-            {
-                yield.AddError("'yield' can only be used inside an iterator function");
+                yield.AddError(insideAsync
+                    ? "'yield' cannot be used in an async function"
+                    : "'yield' can only be used inside an iterator function");
             }
             else if (!yield.IsBreak && yield.Value is EmptyNode)
             {
@@ -135,6 +154,11 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
         if (node is AwaitExpression awaitExpression && !insideAsync)
         {
             awaitExpression.AddError("'await' can only be used inside an async function");
+        }
+
+        if (node is ForStatement { IsAwait: true } && !insideAsync)
+        {
+            node.AddError("'await' can only be used inside an async function");
         }
 
         var childInTry = insideTry || node is TryStatement;
@@ -163,6 +187,34 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
         foreach (var yield in analysis.YieldsInsideTry)
         {
             yield.AddError("'yield' is not supported inside a 'try' statement yet");
+        }
+
+        var offset = method?.IsStatic == false ? 1 : 0;
+        var parameters = function.Signature.Parameters.ToList();
+        for (var index = 0; index < parameters.Count; index++)
+        {
+            var annotation = parameters[index].Annotations.FirstOrDefault(a => a.Is("EnumeratorCancellation"));
+            if (annotation is null)
+            {
+                continue;
+            }
+
+            if (annotation.Children.Count != 0)
+            {
+                function.AddError("@EnumeratorCancellation takes no arguments");
+            }
+
+            if (analysis.ReturnInfo is not { IsAsync: true, IsEnumerator: false })
+            {
+                function.AddError(
+                    "@EnumeratorCancellation can only be used on an async iterator returning IAsyncEnumerable<T>");
+            }
+
+            var parameterType = method?.ParamSig.ElementAtOrDefault(offset + index).Type;
+            if (parameterType is null || parameterType is not TypeDef { Name: "CancellationToken", Namespace: "System.Threading" })
+            {
+                function.AddError("@EnumeratorCancellation can only be used on a parameter of type CancellationToken");
+            }
         }
     }
 }

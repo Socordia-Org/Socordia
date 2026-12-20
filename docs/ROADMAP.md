@@ -767,52 +767,6 @@ Quelle des äußeren Spreads. Einzelwerte und mehrere Spreads dürfen beliebig g
   Elementkonvertierung und fehlerhafte Quellen mit Diagnose am Spread-Eintrag abdecken. Im LSP
   nach `..` den erwarteten Sequenztyp berücksichtigen, ohne normal geschriebene Ranges umzudeuten.
 
-### 12.15 – Asynchrone Sequenzen (geplant)
-
-Sprachstufe: 3 (setzt `async` und `yield` aus Phase 34 voraus).
-
-Mit den üblichen .NET-Verträgen `IAsyncEnumerable<T>` und `IAsyncEnumerator<T>` arbeiten. Zuerst
-importierte Sequenzen mit `for await` konsumieren; danach eigene asynchrone Iteratoren deklarieren.
-Die Beispiele zeigen geplante Syntax.
-
-```sc
-import System.Collections.Generic;
-import System.Threading.Tasks;
-
-async func print_lines(stream: IAsyncEnumerable<string>) -> Task
-{
-    for await line in stream {
-        print(line);
-    }
-}
-
-async func read_lines() -> IAsyncEnumerable<string>
-{
-    let first = await read_first_line();
-    yield return first;
-}
-```
-
-- **Konsumieren:** `for await` nur in asynchronen Rümpfen zulassen. Quelle einmal auswerten, den
-  Enumerator holen und `MoveNextAsync()` je Iteration abwarten. Nach erfolgreichem Holen des
-  Enumerators `DisposeAsync()` bei regulärem Ende, `break`, `return` oder einer Exception abwarten;
-  `continue` setzt die Schleife fort. Kein Puffern und kein automatisches Parallelisieren.
-- **Erzeugen:** In `async func … -> IAsyncEnumerable<T>` liefert `yield return` jeweils ein Element,
-  `yield break` beendet die Sequenz. Der Rumpf startet erst bei der Enumeration, nicht beim Aufruf
-  der Funktion. `await` und `yield` dürfen keine Byref-like-Werte über den Unterbrechungspunkt tragen
-  (Phase 12.1). Für explizite Abbruchweitergabe auch den von .NETs `WithCancellation(token)`
-  gelieferten Typ über sein asynchrones Enumerationsmuster akzeptieren. Auf der Erzeugerseite
-  `@EnumeratorCancellation` für den Token-Parameter unterstützen; kein impliziter Token aus der Umgebung.
-- **Abnahme:** C#- und Socordia-Sequenzen in beiden Richtungen verwenden. Prüfen, dass der Rumpf
-  verzögert startet, Elemente schrittweise ankommen und der Enumerator bei `break`, Exception und
-  Abbruch genau einmal asynchron freigegeben wird. Fehler für synchrone Rümpfe, nicht asynchron
-  enumerierbare Quellen und falsche Elementtypen an der betroffenen Stelle melden. LSP-Completion
-  bietet `await` nach `for` in asynchronen Rümpfen an und kennt den Typ der Schleifenvariable.
-
-Abhängigkeiten: `async`/`await` aus Phase 9, korrekte Ausgabe von `try`/`finally` für asynchrone
-Freigabe und für die Erzeugerseite die Iterator-Syntax aus Phase 12. Asynchrone LINQ-Abfragen
-bleiben ein eigener Schritt.
-
 ## Phase 13 – Mixins (offene Erweiterungen)
 
 Sprachstufe: 2 für `requires` und die generierten Mitglieder aus Bibliotheken. `where`-Constraints bei generischen Mixins sind umgesetzt.
@@ -932,7 +886,6 @@ Umgesetzt und dokumentiert in [implemented.md](./implemented.md): `yield return`
 Offen:
 
 - `yield` innerhalb von `try`/`finally` sowie `defer` und Ausnahmen über Suspendierungspunkte hinweg erhalten.
-- Asynchrone Iteratoren (`async` mit `yield`, `IAsyncEnumerable<T>`/`IAsyncEnumerator<T>`).
 - PDB-Sequenzpunkte an den Suspensionspunkten und Hover/Semantik speziell für `yield`.
 
 ## Phase 36 – Pipeline-Operator (geplant)

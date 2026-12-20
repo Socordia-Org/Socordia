@@ -1,0 +1,12 @@
+import System.Collections.Generic;
+
+func bad(stream: IAsyncEnumerable<i32>) -> i32
+{
+    await for x in stream {
+    }
+    return 0;
+}
+
+func main()
+{
+}

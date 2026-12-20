@@ -1,0 +1,14 @@
+import System;
+import System.Collections.Generic;
+
+async func bad(): IAsyncEnumerable<i32>
+{
+    try {
+        yield return 1;
+    } catch (e: Exception) {
+    }
+}
+
+func main()
+{
+}

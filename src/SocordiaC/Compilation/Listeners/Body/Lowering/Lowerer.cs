@@ -12,6 +12,5 @@ public static class Lowerer
                     builder.AddStage<AssignmentsLowerer>();
                     builder.AddStage<SwapLowerer>();
                     builder.AddStage<PipeLowerer>();
-                    builder.AddStage<AwaitForLowerer>();
                 });
 }

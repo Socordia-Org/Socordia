@@ -84,6 +84,7 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     // instead of the code disappearing.
     public static bool RunsOnTheWayOut(AstNode node) =>
         node is Block
+        && node.HasParent
         && node.Parent is TryStatement { Children.Count: > 1 } tryStatement
         && ReferenceEquals(tryStatement.Children[1], node);
 

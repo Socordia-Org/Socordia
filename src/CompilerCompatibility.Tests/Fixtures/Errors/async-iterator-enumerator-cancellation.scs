@@ -1,0 +1,10 @@
+import System.Collections.Generic;
+
+async func bad(@EnumeratorCancellation count: i32): IAsyncEnumerable<i32>
+{
+    yield return count;
+}
+
+func main()
+{
+}

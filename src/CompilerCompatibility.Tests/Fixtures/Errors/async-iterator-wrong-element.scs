@@ -1,0 +1,10 @@
+import System.Collections.Generic;
+
+async func bad(): IAsyncEnumerable<i32>
+{
+    yield return "a";
+}
+
+func main()
+{
+}

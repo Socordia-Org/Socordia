@@ -10,4 +10,5 @@ public sealed class IteratorInfo
     public required TypeDesc ElementType { get; init; }
     public required bool IsEnumerator { get; init; }
     public required bool IsGeneric { get; init; }
+    public required bool IsAsync { get; init; }
 }

@@ -80,11 +80,23 @@ public sealed class IteratorAnalysis
             {
                 "IEnumerable`1" => new IteratorInfo
                 {
-                    ReturnType = returnType, ElementType = spec.GenericParams[0], IsEnumerator = false, IsGeneric = true
+                    ReturnType = returnType, ElementType = spec.GenericParams[0], IsEnumerator = false, IsGeneric = true,
+                    IsAsync = false
                 },
                 "IEnumerator`1" => new IteratorInfo
                 {
-                    ReturnType = returnType, ElementType = spec.GenericParams[0], IsEnumerator = true, IsGeneric = true
+                    ReturnType = returnType, ElementType = spec.GenericParams[0], IsEnumerator = true, IsGeneric = true,
+                    IsAsync = false
+                },
+                "IAsyncEnumerable`1" => new IteratorInfo
+                {
+                    ReturnType = returnType, ElementType = spec.GenericParams[0], IsEnumerator = false, IsGeneric = true,
+                    IsAsync = true
+                },
+                "IAsyncEnumerator`1" => new IteratorInfo
+                {
+                    ReturnType = returnType, ElementType = spec.GenericParams[0], IsEnumerator = true, IsGeneric = true,
+                    IsAsync = true
                 },
                 _ => null
             };
@@ -96,11 +108,13 @@ public sealed class IteratorAnalysis
             {
                 "IEnumerable" => new IteratorInfo
                 {
-                    ReturnType = returnType, ElementType = PrimType.Object, IsEnumerator = false, IsGeneric = false
+                    ReturnType = returnType, ElementType = PrimType.Object, IsEnumerator = false, IsGeneric = false,
+                    IsAsync = false
                 },
                 "IEnumerator" => new IteratorInfo
                 {
-                    ReturnType = returnType, ElementType = PrimType.Object, IsEnumerator = true, IsGeneric = false
+                    ReturnType = returnType, ElementType = PrimType.Object, IsEnumerator = true, IsGeneric = false,
+                    IsAsync = false
                 },
                 _ => null
             };
@@ -117,7 +131,7 @@ public sealed class IteratorAnalysis
             return false;
         }
 
-        if (function.HasModifier(Modifier.Async))
+        if (function.HasModifier(Modifier.Async) != analysis.ReturnInfo.IsAsync)
         {
             return false;
         }

@@ -35,6 +35,31 @@ public static class RuntimeAsync
         return !isGeneric;
     }
 
+    public static bool IsAwaitable(TypeDesc type, out TypeDesc resultType, out bool isGeneric)
+    {
+        if (IsTaskOrValueTask(type, out resultType, out isGeneric))
+        {
+            return true;
+        }
+
+        resultType = PrimType.Void;
+        isGeneric = type.GenericParams.Count > 0;
+
+        if (type.Namespace != "System.Runtime.CompilerServices"
+            || Utils.StripTypeArity(type.Name) is not ("ConfiguredTaskAwaitable" or "ConfiguredValueTaskAwaitable"))
+        {
+            return false;
+        }
+
+        if (isGeneric && type.GenericParams.Count == 1)
+        {
+            resultType = type.GenericParams[0];
+            return true;
+        }
+
+        return !isGeneric;
+    }
+
     public static bool TryGetResultType(TypeDesc returnType, out TypeDesc resultType)
     {
         resultType = PrimType.Void;
@@ -57,10 +82,10 @@ public static class RuntimeAsync
         }
 
         var operandType = operand.ResultType;
-        if (!IsTaskOrValueTask(operandType, out var resultType, out var isGeneric))
+        if (!IsAwaitable(operandType, out var resultType, out var isGeneric))
         {
             awaitExpression.AddError(
-                $"Cannot await a value of type '{operandType.Name}'; only Task and ValueTask can be awaited");
+                $"Cannot await a value of type '{operandType.Name}'; only Task, ValueTask or a configured awaitable can be awaited");
             return new Undef(PrimType.Void);
         }
 
@@ -90,8 +115,9 @@ public static class RuntimeAsync
             }
 
             var parameterType = method.ParamSig[0].Type;
-            if (!IsTaskOrValueTask(parameterType, out _, out var parameterIsGeneric)
+            if (!IsAwaitable(parameterType, out _, out var parameterIsGeneric)
                 || parameterIsGeneric != isGeneric
+                || parameterType.Namespace != awaitedType.Namespace
                 || Utils.StripTypeArity(parameterType.Name) != Utils.StripTypeArity(awaitedType.Name))
             {
                 continue;
