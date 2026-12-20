@@ -184,9 +184,22 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
             }
         }
 
-        foreach (var yield in analysis.YieldsInsideTry)
+        foreach (var yield in analysis.YieldsInTryWithCatchReturn)
         {
             yield.AddError("'yield' is not supported inside a 'try' statement yet");
+        }
+
+        foreach (var yield in analysis.YieldsInCatchOrFinally)
+        {
+            yield.AddError("'yield' cannot be used inside a 'catch' or 'finally' block");
+        }
+
+        if (analysis.ReturnInfo is { IsAsync: true })
+        {
+            foreach (var awaitNode in analysis.AwaitsInFinally)
+            {
+                awaitNode.AddError("'await' cannot be used inside a 'finally' or 'defer' block of an async iterator");
+            }
         }
 
         var offset = method?.IsStatic == false ? 1 : 0;

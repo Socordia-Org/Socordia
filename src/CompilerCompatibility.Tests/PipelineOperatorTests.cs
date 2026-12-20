@@ -26,6 +26,19 @@ public class PipelineOperatorTests
     {
         Assert.Equal(Call(Pipeline.Value, "nestedEquivalent"), Call(Pipeline.Value, "chained"));
     }
+
+    [Fact]
+    public void ParenthesizedNesting_MatchesTheChain()
+    {
+        Assert.Equal(Call(Pipeline.Value, "chained"), Call(Pipeline.Value, "parenthesized"));
+    }
+
+    [Fact]
+    public void Chain_WithAMethodCall_PassesTheValueToTheMethod()
+    {
+        Assert.Equal(13, Call(Pipeline.Value, "mixed"));
+    }
+
     [Fact]
     public void LeftSideOfAWrongType_IsReportedAsACallError()
     {

@@ -163,6 +163,14 @@ public class YieldReturnTests
     }
 
     [Fact]
+    public void YieldReturn_InTryWithFinallyOnly_IsRejected()
+    {
+        var message = CompileError("yield-in-try-finally.scs");
+
+        Assert.Contains("'yield' is not supported inside a 'try' statement yet", message);
+    }
+
+    [Fact]
     public void YieldReturn_InAsyncFunction_IsRejected()
     {
         var message = CompileError("yield-in-async.scs");

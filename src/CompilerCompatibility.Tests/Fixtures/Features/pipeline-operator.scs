@@ -23,4 +23,39 @@ func nestedEquivalent() -> i32
     return parse(trim(input), 10);
 }
 
+func parenthesized() -> i32
+{
+    let input = "  abc  ";
+    return (input |> trim()) |> parse(10);
+}
+
+class Adder
+{
+    let offset: i32;
+}
+
+implement Adder
+{
+    constructor(o: i32)
+    {
+        offset = o;
+    }
+
+    func add(n: i32) -> i32
+    {
+        return n + offset;
+    }
+}
+
+func doubled(n: i32) -> i32
+{
+    return n * 2;
+}
+
+func mixed() -> i32
+{
+    let adder = Adder::new(5);
+    return 4 |> doubled() |> adder.add();
+}
+
 func main() { }

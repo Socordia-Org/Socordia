@@ -69,6 +69,26 @@ public class Scope
         }
     }
 
+    // The items visible at this point, one per name, with inner declarations shadowing outer ones. Used to compile a
+    // deferred cleanup block later with the same names the code could see when the try statement started.
+    public IReadOnlyList<ScopeItem> SnapshotItems()
+    {
+        var result = new List<ScopeItem>();
+        var seen = new HashSet<string>();
+        for (var scope = this; scope != null; scope = scope.Parent)
+        {
+            foreach (var item in scope._items)
+            {
+                if (seen.Add(item.Name))
+                {
+                    result.Add(item);
+                }
+            }
+        }
+
+        return result;
+    }
+
     public bool TryGet<T>(string name, out T? item)
         where T : ScopeItem
     {

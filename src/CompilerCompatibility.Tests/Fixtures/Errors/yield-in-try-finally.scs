@@ -1,0 +1,16 @@
+import System;
+import System.Collections.Generic;
+
+func bad(): IEnumerable<i32>
+{
+    try {
+        yield return 1;
+    } finally {
+        let mut cleanup = 0;
+        cleanup = cleanup + 1;
+    }
+}
+
+func main()
+{
+}

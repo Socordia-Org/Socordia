@@ -888,20 +888,6 @@ Offen:
 - `yield` innerhalb von `try`/`finally` sowie `defer` und Ausnahmen über Suspendierungspunkte hinweg erhalten.
 - PDB-Sequenzpunkte an den Suspensionspunkten und Hover/Semantik speziell für `yield`.
 
-## Phase 36 – Pipeline-Operator (geplant)
-
-Sprachstufe: 2 (neuer Operator `|>`). Experimentell, bis die Lowering-Reihenfolge mit Analyzern geklärt ist.
-
-Ziel: Verkettung von Aufrufen von links nach rechts, damit verschachtelte Aufrufe lesbar werden. `x |> f() |> g(y)` entspricht `g(f(x), y)`.
-
-- Syntax `|>` im Lexer und Parser; der linke Ausdruck wird als erstes Argument des rechten Aufrufs eingesetzt.
-- Typprüfung: Der linke Ausdruck muss zum ersten Parameter der rechten Funktion passen; sonst eine klare Diagnose.
-- Lowering in `Driver.Compile` vor der Validierung, damit Analyzer und LSP den entstandenen Aufruf sehen.
-- LSP: Hover und Definition auf der rechten Seite des Operators funktionieren wie bei normalen Aufrufen.
-- Tests: einfache Kette, gemischte Kette mit Methodenaufrufen, Typfehler mit Diagnose, Verschachtelung mit Klammern.
-
-Abhängigkeit: Phase 12 (Funktionsreferenzen und Generika), sonst keine.
-
 ## Phase 38 – Blocker für die Selbstübersetzung (geplant)
 
 Ziel: Die Lücken schließen, die beim Portieren des Compilers in Socordia auftreten. Quelle: [bootstrap-plan.md](./bootstrap-plan.md), Abschnitt 3. Die Punkte stammen aus Probeläufen mit dem gebauten `scc`. Die Reihenfolge folgt der Welle 1 des Plans.

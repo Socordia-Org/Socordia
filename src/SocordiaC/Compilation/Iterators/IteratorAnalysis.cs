@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.Statements.Loops;
 
 namespace SocordiaC.Compilation.Iterators;
 
@@ -10,39 +11,57 @@ namespace SocordiaC.Compilation.Iterators;
 public sealed class IteratorAnalysis
 {
     private IteratorAnalysis(FunctionDefinition function, MethodDef? method, IteratorInfo? returnInfo,
-        IReadOnlyList<YieldStatement> yields, IReadOnlyList<YieldStatement> yieldsInsideTry)
+        IReadOnlyList<YieldStatement> yields, IReadOnlyList<YieldStatement> yieldsInTryWithCatchReturn,
+        IReadOnlyList<YieldStatement> yieldsInCatchOrFinally, IReadOnlyList<AstNode> awaitsInFinally)
     {
         Function = function;
         Method = method;
         ReturnInfo = returnInfo;
         Yields = yields;
-        YieldsInsideTry = yieldsInsideTry;
+        YieldsInTryWithCatchReturn = yieldsInTryWithCatchReturn;
+        YieldsInCatchOrFinally = yieldsInCatchOrFinally;
+        AwaitsInFinally = awaitsInFinally;
     }
 
     public FunctionDefinition Function { get; }
     public MethodDef? Method { get; }
     public IteratorInfo? ReturnInfo { get; }
     public IReadOnlyList<YieldStatement> Yields { get; }
-    public IReadOnlyList<YieldStatement> YieldsInsideTry { get; }
+
+    // `yield return` inside a try block that has catch or finally clauses. A suspension point there is not supported
+    // because the generated MoveNext cannot keep the handler active across a return to the caller.
+    public IReadOnlyList<YieldStatement> YieldsInTryWithCatchReturn { get; }
+
+    // Any yield inside a catch handler or a finally block, which cannot be compiled into a state machine.
+    public IReadOnlyList<YieldStatement> YieldsInCatchOrFinally { get; }
+
+    // `await` inside a finally block (including `defer`) of an async iterator. The cleanup has to run synchronously
+    // from the fault handler and DisposeAsync, so it cannot suspend.
+    public IReadOnlyList<AstNode> AwaitsInFinally { get; }
 
     public bool HasYield => Yields.Count > 0;
 
     public static IteratorAnalysis Analyze(FunctionDefinition function, MethodDef? method)
     {
         var yields = new List<YieldStatement>();
-        var insideTry = new List<YieldStatement>();
+        var tryWithCatch = new List<YieldStatement>();
+        var catchOrFinally = new List<YieldStatement>();
+        var awaitsInFinally = new List<AstNode>();
 
         if (function.Body is not null)
         {
-            Collect(function.Body, inTry: false, yields, insideTry);
+            Collect(function.Body, inTryWithCatch: false, inCatchOrFinally: false, inFinally: false, yields,
+                tryWithCatch, catchOrFinally, awaitsInFinally);
         }
 
-        return new IteratorAnalysis(function, method, ClassifyReturn(method), yields, insideTry);
+        return new IteratorAnalysis(function, method, ClassifyReturn(method), yields, tryWithCatch, catchOrFinally,
+            awaitsInFinally);
     }
 
     // Yields in nested lambdas and nested functions belong to those, not to this function.
-    private static void Collect(AstNode node, bool inTry, List<YieldStatement> yields,
-        List<YieldStatement> insideTry)
+    private static void Collect(AstNode node, bool inTryWithCatch, bool inCatchOrFinally, bool inFinally,
+        List<YieldStatement> yields, List<YieldStatement> tryWithCatch, List<YieldStatement> catchOrFinally,
+        List<AstNode> awaitsInFinally)
     {
         if (node is LambdaExpression or FunctionDefinition)
         {
@@ -52,16 +71,46 @@ public sealed class IteratorAnalysis
         if (node is YieldStatement yield)
         {
             yields.Add(yield);
-            if (inTry)
+            if (inCatchOrFinally)
             {
-                insideTry.Add(yield);
+                catchOrFinally.Add(yield);
+            }
+            else if (!yield.IsBreak && inTryWithCatch)
+            {
+                tryWithCatch.Add(yield);
             }
         }
 
-        var childInTry = inTry || node is TryStatement;
+        if (inFinally && (node is AwaitExpression || node is ForStatement { IsAwait: true }))
+        {
+            awaitsInFinally.Add(node);
+        }
+
+        if (node is TryStatement tryStatement)
+        {
+            var guarded = tryStatement.Catches.Any() || tryStatement.FinallyBlock is not null;
+            Collect(tryStatement.TryBlock, inTryWithCatch || guarded, inCatchOrFinally, inFinally, yields,
+                tryWithCatch, catchOrFinally, awaitsInFinally);
+
+            foreach (var catchStatement in tryStatement.Catches)
+            {
+                Collect(catchStatement, inTryWithCatch, inCatchOrFinally: true, inFinally, yields, tryWithCatch,
+                    catchOrFinally, awaitsInFinally);
+            }
+
+            if (tryStatement.FinallyBlock is { } finallyBlock)
+            {
+                Collect(finallyBlock, inTryWithCatch, inCatchOrFinally: true, inFinally: true, yields, tryWithCatch,
+                    catchOrFinally, awaitsInFinally);
+            }
+
+            return;
+        }
+
         foreach (var child in node.Children)
         {
-            Collect(child, childInTry, yields, insideTry);
+            Collect(child, inTryWithCatch, inCatchOrFinally, inFinally, yields, tryWithCatch, catchOrFinally,
+                awaitsInFinally);
         }
     }
 
@@ -141,7 +190,8 @@ public sealed class IteratorAnalysis
             return false;
         }
 
-        if (analysis.YieldsInsideTry.Count > 0)
+        if (analysis.YieldsInTryWithCatchReturn.Count > 0 || analysis.YieldsInCatchOrFinally.Count > 0
+            || analysis.AwaitsInFinally.Count > 0)
         {
             return false;
         }
