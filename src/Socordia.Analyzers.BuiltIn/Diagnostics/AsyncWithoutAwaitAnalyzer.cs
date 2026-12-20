@@ -1,6 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.Statements.Loops;
 using Socordia.CodeAnalysis.Parsing;
 
@@ -23,8 +24,9 @@ public sealed class AsyncWithoutAwaitAnalyzer : IDiagnosticAnalyzer
                 continue;
 
             // `await for` consumes an asynchronous sequence, so it counts as an await just like `await expr`.
+            // An async iterator yields its values instead of returning a task, so it does not need an await.
             var awaits = RuleSupport.Descendants(function.Body).Any(node =>
-                node is AwaitExpression || node is ForStatement { IsAwait: true });
+                node is AwaitExpression || node is ForStatement { IsAwait: true } || node is YieldStatement);
             if (awaits)
                 continue;
 

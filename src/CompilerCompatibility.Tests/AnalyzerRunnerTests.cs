@@ -145,6 +145,18 @@ public class AnalyzerRunnerTests
     }
 
     [Fact]
+    public void AsyncIteratorWithYieldReturn_DoesNotReportSOC024()
+    {
+        var unit = Parse("import System.Collections.Generic;\n"
+                         + "async func Values() -> IAsyncEnumerable<i32> {\n"
+                         + "    yield return 1;\n}\n");
+
+        var messages = AnalyzerRunner.Run([unit], []);
+
+        Assert.DoesNotContain(messages, m => m.Text.StartsWith("SOC024", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void PreferCancellationTokenOverload_ReportsBuiltInSOC035Warning()
     {
         var unit = Parse(
