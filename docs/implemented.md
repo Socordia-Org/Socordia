@@ -1396,7 +1396,7 @@ den Ausnahmepfad und `check`/`build` gleichermaßen (`DiagnosticPolicy`). Ein Be
   Eigenschaften baut daher neu.
 - Belege: `BuildTaskTests` (Warnung zu Fehler, `NoWarn` unterdrückt, `TreatWarningsAsErrors`); `scc check` mit
   `--nowarn`, `--warn-as-error` und `--treat-warnings-as-errors` auf einer Quelle mit SOC012.
-- Offen: Die Regel-ID steht noch nicht im JSON-Ausgabeformat von `scc check`; das gehört zu Phase 24.
+- Die Regel-ID steht im JSON-Ausgabeformat von `scc check`, `build` und `doc` als optionales Feld `id` (Phase 24).
 
 ## 12.17 – .NET-Events (aus ROADMAP.md)
 
@@ -1693,3 +1693,31 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **Formatter:** Standardmäßig steht jeder Schritt einer Pipeline in einer eigenen Zeile, die Schritte nach dem ersten eine Ebene tiefer; `socordia_pipe_style` (`multiline`/`inline`) wählt das Verhalten.
 - Belege: Fixture `Fixtures/Features/pipeline-operator.scs` (einfache Kette, verschachtelte Schreibweise, Klammern, gemischte Kette mit Methodenaufruf), Fehler-Fixture `Fixtures/Errors/pipeline-type-mismatch.scs`, Tests `PipelineOperatorTests`, `PipelineNavigationTests` und `DocumentFormattingTests`.
 - Proposal: [pipeline-operator](../../Proposals/experimental/pipeline-operator.md).
+
+## Phase 24 – scc-CLI ausbauen (aus ROADMAP.md)
+
+- **Befehle:** `scc build <Dateien>`, `scc check <Dateien>`, `scc format <Dateien> [--check]` und
+  `scc doc <Dateien> [--format xml|html] --output <Pfad>` sind ergänzt. Aufrufe ohne Unterbefehl und mit den bisherigen
+  Optionen laufen unverändert über den Legacy-Parser und behalten ihre Exit-Codes; die MSBuild-Task ruft den Compiler
+  weiterhin direkt auf.
+- **Hilfe und Version:** `scc --version` gibt die Paketversion aus, `scc --help` listet die Befehle, und
+  `scc <Befehl> --help` schreibt die befehlsspezifische Hilfe nach stdout, ohne Quelldateien zu lesen.
+- **Diagnosen und Exit-Codes:** `build`, `check` und `doc` nutzen den gemeinsamen Pfad in `CompilationCommand` und
+  `DiagnosticJson`. Bei `--error-format json` steht genau ein JSON-Dokument mit `schemaVersion`, optionaler Diagnose-ID
+  `id`, Schweregrad, Text und optionaler Datei/Spanne (1-basiert, Ende exklusiv als `endLine`/`endColumn`) auf stdout;
+  Status- und Debug-Ausgaben gehen dabei nach stderr. Textdiagnosen stehen auf stderr. Die neuen Befehle liefern `0`
+  bei Erfolg, `1` bei Prüf-/Buildfehlern oder Formatabweichung und `2` bei ungültigem Aufruf; Warnungen allein sind
+  Erfolg, sofern sie nicht über `--warn-as-error`/`--treat-warnings-as-errors` hochgestuft sind.
+- **`check`:** Setzt `CheckOnly` und durchläuft dieselben Stufen wie `build` (inklusive Funktionsrümpfen, Constraints und
+  Analyzern), schreibt aber weder DLL noch PDB noch XML.
+- **`format`:** Nutzt denselben `Formatter` und dieselben `.editorconfig`-Optionen wie der LSP
+  (`EditorConfigOptionsProvider`/`EditorFormattingOptions`), schreibt nur geänderte Dateien, nennt bei `--check` die
+  Dateien ohne zu schreiben und überschreibt Dateien mit Syntaxfehlern nicht.
+- **`doc`:** Schreibt standardmäßig das XML-Dokumentationsformat aus Phase 19 an `--output` oder mit `--format html`
+  statische API-Seiten (`index.html` plus eine Seite je Member) in das Ausgabeverzeichnis. `DocumentationStage` nutzt
+  denselben XML-Writer weiter; `--library` wird über die gemeinsamen Einstellungen unterstützt. Fehlerhafte Quellen
+  erzeugen keine Ausgabe.
+- **Tests:** `CompilerCompatibility.Tests.Phase24CommandTests` deckt Version/Hilfe, ungültige Aufrufe, JSON-Purity mit
+  ID und Endposition, Exit-Codes bei Warnungen, `check`/`build`-Parität ohne Ausgabe, `.editorconfig`-Formatierung sowie
+  XML/HTML-Dokumentation und Fehlerfälle ab. Die bestehenden Tests `CheckCommandTests`, `FormatCommandTests` und
+  `DocumentationFileTests` bleiben grün.

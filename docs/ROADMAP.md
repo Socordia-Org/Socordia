@@ -813,7 +813,7 @@ Ziel: Wiederholungsbuilds und Editor-Analysen ohne vollständige Neukompilation.
 
 Abhängigkeit: keine; nutzt Phase 17/19.
 
-## Phase 24 – scc-CLI ausbauen (geplant)
+## Phase 24 – scc-CLI ausbauen (umgesetzt)
 
 Ziel: Kompilieren, Prüfen und Formatieren lokal und in CI, ohne bestehende Compiler-Aufrufe zu brechen.
 
