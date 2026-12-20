@@ -7,6 +7,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.Compilation;
 using SocordiaC.Compilation;
+using SocordiaC.Compilation.Iterators;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
@@ -36,6 +37,21 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             // function that was written with a body has no IR body either, because its error is already reported.
             if (node.Body is null || def.Body is null)
                 continue;
+
+            var iteratorAnalysis = IteratorAnalysis.Analyze(node, def);
+            if (iteratorAnalysis.HasYield)
+            {
+                if (IteratorAnalysis.CanGenerate(node, def, iteratorAnalysis))
+                {
+                    IteratorGenerator.Generate(context, node, def, iteratorAnalysis.ReturnInfo!);
+                }
+                else
+                {
+                    EmitInvalidIteratorStub(def);
+                }
+
+                continue;
+            }
 
             var builder = new IRBuilder(def.Body!.CreateBlock());
 
@@ -304,7 +320,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
         compilation.Builder.CreateCall(baseCtor, [.. arguments]);
     }
 
-    private static void EmitParameterTagChecks(BodyCompilation context, FunctionDefinition node,
+    internal static void EmitParameterTagChecks(BodyCompilation context, FunctionDefinition node,
         IReadOnlyList<ParameterDeclaration> astParameters, int firstParameter)
     {
         var functionName = node.Signature.Name.Name;
@@ -338,7 +354,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
         }
     }
 
-    private void EmitParameterNullChecks(IRBuilder builder, FunctionDefinition node, Driver driver)
+    internal static void EmitParameterNullChecks(IRBuilder builder, FunctionDefinition node, Driver driver)
     {
         for (var i = 0; i < node.Signature.Parameters.Count(); i++)
         {
@@ -358,6 +374,38 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 var exception = irBuilder.CreateNewObj(ctor, ConstString.Create($"{parameter.Name} cannot be null"));
                 irBuilder.Emit(new ThrowInst(exception));
             });
+        }
+    }
+
+    // An iterator that was rejected by LanguageFeatureStage still needs a valid body so verification reports only
+    // the real diagnostic instead of a missing implementation.
+    private static void EmitInvalidIteratorStub(MethodDef def)
+    {
+        var builder = new IRBuilder(def.Body!.CreateBlock());
+        var returnType = RuntimeAsync.EffectiveReturnType(def);
+        builder.Emit(returnType == PrimType.Void
+            ? new ReturnInst()
+            : new ReturnInst(builder.CreateDefaultOf(returnType)));
+
+        var declaredReturn = def.ReturnParam.Sig;
+        TypeDesc awaitedResult = PrimType.Void;
+        var useLogicalReturn = RuntimeAsync.IsRuntimeAsync(def)
+                               && RuntimeAsync.TryGetResultType(def.ReturnType, out awaitedResult);
+        if (useLogicalReturn)
+        {
+            def.ReturnParam.Sig = new TypeSig(awaitedResult);
+        }
+
+        try
+        {
+            def.ILBody = ILGenerator.GenerateCode(def.Body);
+        }
+        finally
+        {
+            if (useLogicalReturn)
+            {
+                def.ReturnParam.Sig = declaredReturn;
+            }
         }
     }
 }

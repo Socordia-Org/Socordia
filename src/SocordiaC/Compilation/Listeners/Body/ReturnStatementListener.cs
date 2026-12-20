@@ -10,6 +10,13 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
 {
     protected override void ListenToNode(BodyCompilation context, ReturnStatement node)
     {
+        if (context.Iterator is { } iterator)
+        {
+            node.AddError("'return' cannot be used in an iterator function; use 'yield break'");
+            iterator.EmitYieldBreak(context);
+            return;
+        }
+
         // An async method returns the generic argument of Task<T>/ValueTask<T>, or nothing for Task/ValueTask.
         var returnType = RuntimeAsync.EffectiveReturnType(context.Method);
         var isAsync = RuntimeAsync.IsRuntimeAsync(context.Method);

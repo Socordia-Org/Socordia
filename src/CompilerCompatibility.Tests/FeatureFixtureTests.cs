@@ -77,6 +77,7 @@ public class FeatureFixtureTests
         ["BreakStatementParser"] = "break-continue",
         ["ContinueStatementParser"] = "break-continue",
         ["ReturnStatementParser"] = "return",
+        ["YieldStatementParser"] = "yield-return",
         ["IfStatementParser"] = "if",
         ["WhileStatementParser"] = "while",
         ["DoWhileStatementParser"] = "do-while",

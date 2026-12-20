@@ -1,0 +1,10 @@
+import System.Threading.Tasks;
+
+async func bad(): Task
+{
+    yield return 1;
+}
+
+func main()
+{
+}

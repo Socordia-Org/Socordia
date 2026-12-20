@@ -1,0 +1,10 @@
+import System.Collections.Generic;
+
+func bad(): i32
+{
+    yield return 1;
+}
+
+func main()
+{
+}

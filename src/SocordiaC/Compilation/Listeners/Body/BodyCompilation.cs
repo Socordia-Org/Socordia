@@ -5,6 +5,7 @@ using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
 using SocordiaC.Compilation;
+using SocordiaC.Compilation.Iterators;
 using SocordiaC.Compilation.Scoping;
 
 namespace SocordiaC.Compilation.Listeners.Body;
@@ -23,6 +24,9 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     // lambda and the function see the same variable.
     public IReadOnlySet<string> CapturedNames { get; init; } = new HashSet<string>();
 
+    // Set when compiling an iterator body into the MoveNext method of its state machine.
+    public IteratorContext? Iterator { get; init; }
+
     public static readonly CompositeListener<BodyCompilation, AstNode> Listener =
         CompositeListener<BodyCompilation, AstNode>.Build()
             .With(new VariableDeclarationListener())
@@ -39,6 +43,7 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
             .With(new ThrowStatementListener())
             .With(new RaiseStatementListener())
             .With(new ReturnStatementListener())
+            .With(new YieldStatementListener())
             .With(new WhileStatementListener())
             .With(new ForStatementListener())
             .With(new IfStatementListener())

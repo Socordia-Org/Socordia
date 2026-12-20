@@ -1,0 +1,85 @@
+// `yield return` produces an iterator: the function becomes a compiler-generated state machine that hands out
+// one value per MoveNext call, and `yield break` ends the sequence early.
+
+import System;
+import System.Collections;
+import System.Collections.Generic;
+
+let mut started: i32;
+
+func numbers(): IEnumerable<i32>
+{
+    yield return 1;
+    yield return 2;
+    yield return 3;
+}
+
+func fromTo(start: i32, count: i32): IEnumerator<i32>
+{
+    let mut current = start;
+    let mut remaining = count;
+    while (remaining > 0) {
+        yield return current;
+        current = current + 1;
+        remaining = remaining - 1;
+    }
+}
+
+func withBreak(): IEnumerable<i32>
+{
+    yield return 10;
+    yield return 20;
+    yield break;
+    yield return 30;
+}
+
+func nonGeneric(): IEnumerable
+{
+    yield return 1;
+    yield return 2;
+}
+
+func evens(limit: i32): IEnumerable<i32>
+{
+    for i in 0..limit {
+        if (i % 2 == 0) {
+            yield return i;
+        }
+    }
+}
+
+func pairs(rows: i32, cols: i32): IEnumerable<i32>
+{
+    for r in 0..rows {
+        for c in 0..cols {
+            yield return r * 10 + c;
+        }
+    }
+}
+
+func words(): IEnumerable<string>
+{
+    yield return "a";
+    yield return "b";
+}
+
+func bumpOnStart(): IEnumerable<i32>
+{
+    started = started + 1;
+    yield return started;
+}
+
+func startedCount() -> i32
+{
+    return started;
+}
+
+func throwing(): IEnumerable<i32>
+{
+    yield return 1;
+    throw Exception::new("iterator failed");
+}
+
+func main()
+{
+}

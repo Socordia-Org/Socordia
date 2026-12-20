@@ -921,17 +921,20 @@ Ziel: Die Standardbibliothek über die vorhandenen Mixins hinaus erweitern.
 
 Abhängigkeit: Phase 12/29 bei Sprachbezug.
 
-## Phase 34 – `yield return` mit generierter Zustandsmaschine (geplant, viel später)
+## Phase 34 – `yield return` mit generierter Zustandsmaschine (teilweise umgesetzt)
 
 Sprachstufe: 3 (neues Schlüsselwort `yield` und Zustandsmaschine).
 
 Ziel: Iteratoren wie in C#: Eine Funktion mit `yield return` liefert ihre Werte schrittweise und der Compiler erzeugt dafür eine Zustandsmaschine statt einer gewöhnlichen Methode.
 
-- Syntax/Parser/AST: `yield return <wert>;` und optional `yield break;`; `yield` nur im Rumpf eines Iterators, der `IEnumerable<T>`/`IEnumerator<T>` (und die nicht-generischen Varianten) zurückgibt; klare Fehler außerhalb davon.
-- Semantik: Der Aufruf startet den Rumpf noch nicht; erst `MoveNext` führt bis zum nächsten `yield` aus. Lokale Variablen und Parameter, die über ein `yield` hinweg leben, werden in Felder der Zustandsmaschine gehoben; Schleifen, Verzweigungen, `try`/`finally`, `defer` und Ausnahmen über Suspendierungspunkte müssen erhalten bleiben.
-- Codegen: Vom Compiler generierter Typ implementiert `IEnumerable<T>`/`IEnumerator<T>` mit Zustandsfeld, `MoveNext`, `Current`, `Dispose` und `GetEnumerator`; `yield break` beendet mit `MoveNext == false`. Die Kombination mit `async`/`await` und Runtime-Async wird erst in einer späteren Ausbaustufe festgelegt.
-- Ausgabe und Werkzeuge: PDB-Sequenzpunkte an den Suspensionspunkten, verständliche Diagnosen für ungültige Rückgabetypen und `yield`-Nutzung; LSP-Completion für `yield`, Hover und Semantik; Tests mit `foreach`, manuellen `MoveNext`-Aufrufen, verschachtelten Schleifen, mehreren Iteratoren und Ausnahmen.
-- Abhängigkeit: Phase 19/20 (PDB und Codegen-Qualität), Phase 12 (BCL-Generika und Interfaces); bewusst weit nach den aktuellen Phasen einsortiert.
+Umgesetzt und dokumentiert in [implemented.md](./implemented.md): `yield return`/`yield break` mit Zustandsmaschine, Feature-Gating, Diagnosen, LSP-Completion und Syntax-Highlighting.
+
+Offen:
+
+- `yield` innerhalb von `try`/`finally` sowie `defer` und Ausnahmen über Suspendierungspunkte hinweg erhalten.
+- Iteratoren als Instanzmethoden und generische Funktionen.
+- Asynchrone Iteratoren (`async` mit `yield`, `IAsyncEnumerable<T>`/`IAsyncEnumerator<T>`).
+- PDB-Sequenzpunkte an den Suspensionspunkten und Hover/Semantik speziell für `yield`.
 
 ## Phase 36 – Pipeline-Operator (geplant)
 

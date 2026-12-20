@@ -1,0 +1,242 @@
+using System.Collections;
+using System.Reflection;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+// `yield return` and `yield break` turn a function into an iterator: a compiler-generated state machine that
+// implements IEnumerable<T>/IEnumerator<T> (and the non-generic interfaces).
+public class YieldReturnTests
+{
+    private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", name);
+    private static string ErrorFixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", name);
+
+    private static (Type Globals, Assembly Assembly) CompileFixture()
+    {
+        var ns = $"YieldOut{Guid.NewGuid():N}";
+        var dll = CompilerRunner.CompileWith([Fixture("yield-return.scs")], "--root-namespace", ns);
+        var assembly = Assembly.LoadFrom(dll);
+        return (assembly.GetType($"{ns}.Globals")!, assembly);
+    }
+
+    [Fact]
+    public void YieldReturn_EnumeratesValuesInOrder()
+    {
+        var (globals, _) = CompileFixture();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("numbers")!.Invoke(null, null)!).ToList();
+
+        Assert.Equal([1, 2, 3], values);
+    }
+
+    [Fact]
+    public void YieldReturn_WithEnumeratorReturnType_SupportsManualMoveNext()
+    {
+        var (globals, _) = CompileFixture();
+
+        var enumerator = (IEnumerator<int>)globals.GetMethod("fromTo")!.Invoke(null, [5, 3])!;
+
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(5, enumerator.Current);
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(6, enumerator.Current);
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(7, enumerator.Current);
+        Assert.False(enumerator.MoveNext());
+    }
+
+    [Fact]
+    public void YieldReturn_YieldBreakStopsEnumeration()
+    {
+        var (globals, _) = CompileFixture();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("withBreak")!.Invoke(null, null)!).ToList();
+
+        Assert.Equal([10, 20], values);
+    }
+
+    [Fact]
+    public void YieldReturn_NonGenericEnumerable_YieldsBoxedValues()
+    {
+        var (globals, _) = CompileFixture();
+
+        var values = ((IEnumerable)globals.GetMethod("nonGeneric")!.Invoke(null, null)!).Cast<object>().ToList();
+
+        Assert.Equal([1, 2], values);
+    }
+
+    [Fact]
+    public void YieldReturn_EachEnumerationStartsFresh()
+    {
+        var (globals, _) = CompileFixture();
+        var method = globals.GetMethod("numbers")!;
+
+        var first = ((IEnumerable<int>)method.Invoke(null, null)!).ToList();
+        var second = ((IEnumerable<int>)method.Invoke(null, null)!).ToList();
+
+        Assert.Equal([1, 2, 3], first);
+        Assert.Equal([1, 2, 3], second);
+    }
+
+    [Fact]
+    public void YieldReturn_ConditionalYieldInLoop()
+    {
+        var (globals, _) = CompileFixture();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("evens")!.Invoke(null, [4])!).ToList();
+
+        Assert.Equal([0, 2, 4], values);
+    }
+
+    [Fact]
+    public void YieldReturn_NestedLoops()
+    {
+        var (globals, _) = CompileFixture();
+
+        var values = ((IEnumerable<int>)globals.GetMethod("pairs")!.Invoke(null, [1, 2])!).ToList();
+
+        Assert.Equal([0, 1, 2, 10, 11, 12], values);
+    }
+
+    [Fact]
+    public void YieldReturn_StringElements()
+    {
+        var (globals, _) = CompileFixture();
+
+        var values = ((IEnumerable<string>)globals.GetMethod("words")!.Invoke(null, null)!).ToList();
+
+        Assert.Equal(["a", "b"], values);
+    }
+
+    [Fact]
+    public void YieldReturn_BodyDoesNotRunUntilEnumerated()
+    {
+        var (globals, _) = CompileFixture();
+        var startedCount = globals.GetMethod("startedCount")!;
+        var bumpOnStart = globals.GetMethod("bumpOnStart")!;
+
+        Assert.Equal(0, startedCount.Invoke(null, null));
+
+        var enumerable = (IEnumerable<int>)bumpOnStart.Invoke(null, null)!;
+        Assert.Equal(0, startedCount.Invoke(null, null));
+
+        Assert.Equal([1], enumerable.ToList());
+        Assert.Equal(1, startedCount.Invoke(null, null));
+    }
+
+    [Fact]
+    public void YieldReturn_ExceptionInBodyPropagates()
+    {
+        var (globals, _) = CompileFixture();
+
+        var enumerator = ((IEnumerable<int>)globals.GetMethod("throwing")!.Invoke(null, null)!).GetEnumerator();
+
+        Assert.True(enumerator.MoveNext());
+        Assert.Equal(1, enumerator.Current);
+        var ex = Assert.ThrowsAny<Exception>(() => enumerator.MoveNext());
+        Assert.Contains("iterator failed", ex.Message);
+    }
+
+    private static string CompileError(string fixture, params string[] arguments)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            CompilerRunner.CompileWith([ErrorFixture(fixture)], arguments));
+        return ex.Message;
+    }
+
+    [Fact]
+    public void YieldReturn_InvalidReturnType_IsRejected()
+    {
+        var message = CompileError("yield-invalid-return.scs");
+
+        Assert.Contains("An iterator function must return IEnumerable<T>, IEnumerator<T>, IEnumerable or IEnumerator", message);
+    }
+
+    [Fact]
+    public void YieldReturn_InTry_IsRejected()
+    {
+        var message = CompileError("yield-in-try.scs");
+
+        Assert.Contains("'yield' is not supported inside a 'try' statement yet", message);
+    }
+
+    [Fact]
+    public void YieldReturn_InAsyncFunction_IsRejected()
+    {
+        var message = CompileError("yield-in-async.scs");
+
+        Assert.Contains("'yield' cannot be used in an async function", message);
+    }
+
+    [Fact]
+    public void YieldReturn_InVoidFunction_RequiresIteratorReturnType()
+    {
+        var message = CompileError("yield-outside-iterator.scs");
+
+        Assert.Contains("An iterator function must return IEnumerable<T>, IEnumerator<T>, IEnumerable or IEnumerator", message);
+    }
+
+    [Fact]
+    public void YieldReturn_MissingValue_IsRejected()
+    {
+        var message = CompileError("yield-missing-value.scs");
+
+        Assert.Contains("'yield return' requires a value", message);
+    }
+
+    [Fact]
+    public void YieldReturn_ReturnStatementInIterator_IsRejected()
+    {
+        var message = CompileError("yield-return-statement.scs");
+
+        Assert.Contains("'return' cannot be used in an iterator function; use 'yield break'", message);
+    }
+
+    [Fact]
+    public void YieldReturn_InInstanceMethod_IsRejected()
+    {
+        var message = CompileError("yield-instance-method.scs");
+
+        Assert.Contains("'yield' is not supported in instance methods yet", message);
+    }
+
+    [Fact]
+    public void YieldReturn_InGenericFunction_IsRejected()
+    {
+        var message = CompileError("yield-generic-function.scs");
+
+        Assert.Contains("'yield' is not supported in generic functions yet", message);
+    }
+
+    [Fact]
+    public void YieldReturn_WithOutParameter_IsRejected()
+    {
+        var message = CompileError("yield-out-parameter.scs");
+
+        Assert.Contains("An iterator cannot have an 'out' or byref parameter", message);
+    }
+
+    [Fact]
+    public void YieldReturn_InLambda_IsRejected()
+    {
+        var message = CompileError("yield-in-lambda.scs");
+
+        Assert.Contains("'yield' can only be used inside an iterator function", message);
+    }
+
+    [Fact]
+    public void YieldReturn_RequiresLanguageVersion3()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            CompilerRunner.CompileWith([Fixture("yield-return.scs")], "--lang-version", "2"));
+        Assert.Contains("yield return requires language version 3 or later", ex.Message);
+    }
+
+    [Fact]
+    public void YieldReturn_RequiresTargetFramework10()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            CompilerRunner.CompileWith([Fixture("yield-return.scs")], "--target-framework", "net9.0"));
+        Assert.Contains("yield return requires target framework net10.0 or later", ex.Message);
+    }
+}

@@ -1,0 +1,10 @@
+import System.Collections.Generic;
+
+func bad<T>(value: T): IEnumerable<T>
+{
+    yield return value;
+}
+
+func main()
+{
+}

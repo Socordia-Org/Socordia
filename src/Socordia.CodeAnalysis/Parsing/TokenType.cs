@@ -232,6 +232,8 @@ public enum TokenType
 
     [Keyword("return")] Return,
 
+    [Keyword("yield")] Yield,
+
     [Keyword("when")] When,
 
     [Keyword("where")] Where,

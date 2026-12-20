@@ -1,0 +1,144 @@
+using Cilica.AsmIO;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Statements;
+
+namespace SocordiaC.Compilation.Iterators;
+
+// What an iterator function contains and what it returns. Used both by the validation stage and by code generation.
+public sealed class IteratorAnalysis
+{
+    private IteratorAnalysis(FunctionDefinition function, MethodDef? method, IteratorInfo? returnInfo,
+        IReadOnlyList<YieldStatement> yields, IReadOnlyList<YieldStatement> yieldsInsideTry)
+    {
+        Function = function;
+        Method = method;
+        ReturnInfo = returnInfo;
+        Yields = yields;
+        YieldsInsideTry = yieldsInsideTry;
+    }
+
+    public FunctionDefinition Function { get; }
+    public MethodDef? Method { get; }
+    public IteratorInfo? ReturnInfo { get; }
+    public IReadOnlyList<YieldStatement> Yields { get; }
+    public IReadOnlyList<YieldStatement> YieldsInsideTry { get; }
+
+    public bool HasYield => Yields.Count > 0;
+
+    public static IteratorAnalysis Analyze(FunctionDefinition function, MethodDef? method)
+    {
+        var yields = new List<YieldStatement>();
+        var insideTry = new List<YieldStatement>();
+
+        if (function.Body is not null)
+        {
+            Collect(function.Body, inTry: false, yields, insideTry);
+        }
+
+        return new IteratorAnalysis(function, method, ClassifyReturn(method), yields, insideTry);
+    }
+
+    // Yields in nested lambdas and nested functions belong to those, not to this function.
+    private static void Collect(AstNode node, bool inTry, List<YieldStatement> yields,
+        List<YieldStatement> insideTry)
+    {
+        if (node is LambdaExpression or FunctionDefinition)
+        {
+            return;
+        }
+
+        if (node is YieldStatement yield)
+        {
+            yields.Add(yield);
+            if (inTry)
+            {
+                insideTry.Add(yield);
+            }
+        }
+
+        var childInTry = inTry || node is TryStatement;
+        foreach (var child in node.Children)
+        {
+            Collect(child, childInTry, yields, insideTry);
+        }
+    }
+
+    private static IteratorInfo? ClassifyReturn(MethodDef? method)
+    {
+        if (method is null)
+        {
+            return null;
+        }
+
+        var returnType = method.ReturnType;
+        if (returnType is TypeSpec spec && spec.IsInterface && spec.GenericParams.Count == 1
+            && spec.Namespace == "System.Collections.Generic")
+        {
+            return spec.Name switch
+            {
+                "IEnumerable`1" => new IteratorInfo
+                {
+                    ReturnType = returnType, ElementType = spec.GenericParams[0], IsEnumerator = false, IsGeneric = true
+                },
+                "IEnumerator`1" => new IteratorInfo
+                {
+                    ReturnType = returnType, ElementType = spec.GenericParams[0], IsEnumerator = true, IsGeneric = true
+                },
+                _ => null
+            };
+        }
+
+        if (returnType is TypeDef def && def.IsInterface && def.Namespace == "System.Collections")
+        {
+            return def.Name switch
+            {
+                "IEnumerable" => new IteratorInfo
+                {
+                    ReturnType = returnType, ElementType = PrimType.Object, IsEnumerator = false, IsGeneric = false
+                },
+                "IEnumerator" => new IteratorInfo
+                {
+                    ReturnType = returnType, ElementType = PrimType.Object, IsEnumerator = true, IsGeneric = false
+                },
+                _ => null
+            };
+        }
+
+        return null;
+    }
+
+    // The parts the generator supports so far. Anything rejected here is reported by LanguageFeatureStage.
+    public static bool CanGenerate(FunctionDefinition function, MethodDef method, IteratorAnalysis analysis)
+    {
+        if (!analysis.HasYield || analysis.ReturnInfo is null || function.IsExpressionBody)
+        {
+            return false;
+        }
+
+        if (function.HasModifier(Modifier.Async))
+        {
+            return false;
+        }
+
+        if (!method.IsStatic || method.GenericParams.Length > 0
+            || function.Signature.TypeParameters.Count > 0)
+        {
+            return false;
+        }
+
+        if (method.ParamSig.Any(sig => sig.Type is ByrefType))
+        {
+            return false;
+        }
+
+        if (analysis.YieldsInsideTry.Count > 0)
+        {
+            return false;
+        }
+
+        return method.Body is not null
+               && method.Body.Args.Length == function.Signature.Parameters.ToList().Count;
+    }
+}

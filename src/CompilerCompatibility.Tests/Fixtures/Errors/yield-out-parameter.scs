@@ -1,0 +1,11 @@
+import System.Collections.Generic;
+
+func bad(out count: i32): IEnumerable<i32>
+{
+    count = 1;
+    yield return 1;
+}
+
+func main()
+{
+}
