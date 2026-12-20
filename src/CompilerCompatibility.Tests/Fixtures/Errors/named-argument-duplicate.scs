@@ -1,0 +1,7 @@
+func connect(timeout: i32, host: string) -> i32 {
+    return timeout;
+}
+
+func main() {
+    connect(host: "a", host: "b");
+}

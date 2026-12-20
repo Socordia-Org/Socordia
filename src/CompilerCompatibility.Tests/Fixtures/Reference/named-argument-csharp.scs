@@ -1,0 +1,7 @@
+import CSharpSource;
+
+func run() -> i32
+{
+    let source = Source::new();
+    return source.Optional(a: 5);
+}

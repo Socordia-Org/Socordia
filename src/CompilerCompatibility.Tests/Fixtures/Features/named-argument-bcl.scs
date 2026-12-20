@@ -1,0 +1,11 @@
+import System;
+import System.Text;
+
+func probeStringBuilder() -> string
+{
+    let builder = StringBuilder::new(capacity: 8);
+    builder.Append(value: "ok");
+    return builder.ToString();
+}
+
+func main() { }

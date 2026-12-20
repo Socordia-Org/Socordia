@@ -55,4 +55,9 @@ implement Source
 
         return total;
     }
+
+    public func Optional(a: i32, b: i32 = 7) -> i32
+    {
+        return a + b;
+    }
 }

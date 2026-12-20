@@ -53,4 +53,9 @@ public class Source
 
         return total;
     }
+
+    public int Optional(int a, int b = 7)
+    {
+        return a + b;
+    }
 }

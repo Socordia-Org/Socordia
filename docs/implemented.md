@@ -1445,16 +1445,30 @@ Die offenen Reste von 12.13 sind umgesetzt.
 - **Verschachtelte Lambdas:** Ein `let` im Rumpf eines Lambdas wird geboxt, wenn ein darin verschachteltes Lambda es liest.
 - Belege: `LambdaExecutionTests` (Schleifen-Lambdas behalten ihren Durchlauf, verschachtelter Zugriff) und
   `DeconstructionTests` (Name aus Deconstruction wird von einem Lambda gelesen).
-## Benannte Argumente in Aufrufen (aus ROADMAP.md)
+## 12.8 – Benannte Argumente (aus ROADMAP.md)
 
-Umgesetzt nach Proposal named-arguments.md: `name: expression` in einem Aufruf bindet das Argument an den Parameter gleichen
-Namens, die Argumente dürfen in beliebiger Reihenfolge stehen, und ein ausgelassener Parameter am Ende nimmt seinen
-Standardwert. Die Auswertung bleibt in Quellreihenfolge. Der Parser erkennt `name:` (IdentifierParser.ParseCallArguments),
-die Bindung läuft in NamedArgumentBinder, der Aufruf in CallExpressionListener.
+Sprachstufe 2. `name: ausdruck` bindet an den Parameternamen; Positionsargumente stehen vor benannten
+Argumenten, benannte Argumente dürfen untereinander umsortiert werden. Optionale Parameter dürfen
+ausgelassen werden, auch als Lücke zwischen übergebenen Argumenten.
 
-- Belege: NamedArgumentTests (Reihenfolge, Standardwert am Ende, Lücke vor einem Argument, unbekannter Name), PositionalCall.
-- Offen: Benannte Argumente für importierte .NET-Methoden (die Signatur trägt keine Parameternamen), und ein ausgelassener
-  Parameter vor einem gelieferten Argument (wird abgelehnt).
+- **Bindung:** `NamedArgumentBinder` bildet die Argumente pro Überladung auf Namen und Positionen ab; danach
+  gelten die bestehenden Regeln für Typen, Konvertierungen und generische Inferenz. Unbekannte Namen,
+  doppelte Belegung, fehlende Pflichtargumente, Positionsargumente nach benannten und zu viele Argumente
+  werden gezielt gemeldet.
+- **Auswertung:** Die Argumente werden in Quellreihenfolge und genau einmal ausgewertet. Ein benanntes
+  `params`-Argument steht für das ganze Array.
+- **Aufrufpfade:** Freie Funktionen, Instanz- und statische Member, Konstruktoren, Primary-Constructor-Aufrufe,
+  Delegates sowie importierte .NET-Methoden und -Konstruktoren. Parameternamen und optionale Standardwerte
+  aus C#-Assemblys sind verfügbar.
+- **LSP:** Die Parameter-Completion schlägt nach Positions- und benannten Argumenten nur freie Namen aus
+  passenden Überladungen vor und filtert nach dem getippten Präfix. Die Signaturhilfe wählt eine zu den
+  benannten Argumenten passende Überladung und markiert den aktuellen benannten oder nächsten freien
+  Parameter; `,` löst die Completion aus.
+- **Belege:** `NamedArgumentTests` (argumentbasierte Überladungswahl, umgeordnete Argumente mit
+  Seiteneffekten, Lücken, `params`, Generics, Instanzmethoden und Konstruktoren, importierte .NET-Methoden,
+  optionale Parameter aus C#), Fixtures `named-argument-comprehensive`, `named-argument-bcl`,
+  `named-argument-csharp` sowie Fehlerfixtures für doppelte, unbekannte, fehlende und nach benannten
+  stehende Positionsargumente. LSP: `NamedArgumentCompletionTests` und `SignatureHelpTests`.
 
 ## 12.16 – Aufruferinformationen für Argumente (aus ROADMAP.md)
 

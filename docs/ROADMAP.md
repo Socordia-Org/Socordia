@@ -626,26 +626,6 @@ erhält eine stabile ID und ist in Build und LSP gleich konfigurierbar. Abnahme:
 explizites Verwerfen und Verwendung als Argument; Diagnose auch beim Aufruf einer referenzierten
 Socordia-Bibliothek.
 
-### 12.8 – Benannte Argumente (geplant)
-
-Sprachstufe: 2 (neue Aufrufsyntax `name: ausdruck`).
-
-```sc
-connect(host: server, timeout: 5<s>);
-connect(server, timeout: 5<s>);
-```
-
-`name: ausdruck` bindet an den tatsächlichen Parameternamen, auch bei importierten .NET-Methoden und
-Konstruktoren. Zunächst Positionsargumente vor benannten Argumenten verlangen; benannte Argumente
-dürfen untereinander umsortiert werden. Optionale Parameter dürfen ausgelassen werden.
-Pro Überladung zuerst Namen und Positionen auf Parameter abbilden, dann mit den bestehenden Regeln
-Typen, Konvertierungen und generische Inferenz prüfen. Ausdrücke trotzdem in Quellreihenfolge und
-genau einmal auswerten. Bei `params` steht das benannte Argument für das ganze Array.
-
-Unbekannte Namen, doppelte Belegung und fehlende Pflichtargumente gezielt melden. Parameter-Completion
-zeigt nur noch freie, zur Kandidatenmenge passende Namen. Abnahme: argumentbasierte Überladungswahl,
-umgeordnete Argumente mit Seiteneffekten und optionale Parameter aus einer C#-Assembly.
-
 ### 12.9 – Pflichtmember bei der Konstruktion (geplant)
 
 Sprachstufe: 2 (neues Modifizierer `required` mit Prüfung bei der Konstruktion).

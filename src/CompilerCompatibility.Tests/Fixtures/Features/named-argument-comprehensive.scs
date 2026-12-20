@@ -1,0 +1,92 @@
+// Named arguments bind by name, reorder the call, and are still evaluated in source order.
+
+let trace: i32[] = [0];
+
+func combine(first: i32, second: i32, third: i32) -> i32
+{
+    return first * 100 + second * 10 + third;
+}
+
+func record(value: i32) -> i32
+{
+    trace[0] = trace[0] * 10 + value;
+    return value;
+}
+
+func probeReorder() -> i32
+{
+    return combine(third: 3, first: 1, second: 2);
+}
+
+func probeSourceOrder() -> i32
+{
+    let result = combine(third: record(3), first: record(1), second: record(2));
+    return trace[0] * 100 + result;
+}
+
+func scale(value: i32 = 1, factor: i32 = 7) -> i32
+{
+    return value * factor;
+}
+
+func probeGap() -> i32
+{
+    return scale(factor: 3);
+}
+
+func pick(value: i32, flag: bool) -> i32
+{
+    return 1;
+}
+
+func pick(flag: bool, value: string) -> i32
+{
+    return 2;
+}
+
+func probeOverload() -> i32
+{
+    return pick(value: "x", flag: true);
+}
+
+func spread(prefix: i32, ...values: i32) -> i32
+{
+    return prefix + values[0] * 10 + values[1];
+}
+
+func probeParamsArray() -> i32
+{
+    return spread(values: [4, 5], prefix: 1);
+}
+
+func identity<T>(value: T) -> T
+{
+    return value;
+}
+
+func probeGeneric() -> i32
+{
+    return identity(value: 9);
+}
+
+class Box
+{
+    let Value: i32;
+    constructor(value: i32, extra: i32 = 0)
+    {
+        Value = value + extra;
+    }
+
+    func add(amount: i32, scale: i32 = 2) -> i32
+    {
+        return Value + amount * scale;
+    }
+}
+
+func probeInstance() -> i32
+{
+    let box = Box::new(extra: 5, value: 10);
+    return box.add(scale: 3, amount: 2);
+}
+
+func main() { }

@@ -196,7 +196,40 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
-        var args = arguments.Select(argument => CreateValue(argument, compilation)).ToArray();
+        var argumentNodes = arguments.ToList();
+        if (argumentNodes.Any(argument => argument is NamedArgument))
+        {
+            if (!NamedArgumentBinder.TryBind(invoke, argumentNodes, 1, out var binding, out var failures))
+            {
+                NamedArgumentBinder.ReportFailures(node, argumentNodes, failures);
+                return new Undef(PrimType.Void);
+            }
+
+            var sourceValues = new Value[argumentNodes.Count];
+            for (var source = 0; source < argumentNodes.Count; source++)
+            {
+                var valueNode = argumentNodes[source] is NamedArgument namedArgument ? namedArgument.Value : argumentNodes[source];
+                var expected = NamedArgumentParameterType(invoke, binding, source);
+                var value = CreateValue(valueNode, compilation, expected: expected);
+                if (value is Instruction { Block: null } instruction)
+                {
+                    compilation.Builder.Emit(instruction);
+                }
+
+                sourceValues[source] = value;
+            }
+
+            if (!AcceptsNamedArguments(invoke, binding, sourceValues, 1))
+            {
+                node.AddError("The arguments do not match the parameter types of the delegate");
+                return new Undef(PrimType.Void);
+            }
+
+            var convertedArguments = ConvertNamedArguments(invoke, binding, sourceValues, compilation, 1);
+            return compilation.Builder.CreateCall(invoke, [delegateValue, .. convertedArguments]);
+        }
+
+        var args = argumentNodes.Select(argument => CreateValue(argument, compilation)).ToArray();
 
         // The delegate's Invoke takes its receiver first, so the call's arguments start after that one.
         if (!AcceptsArgumentCount(invoke, args.Length, 1))
@@ -447,11 +480,17 @@ public partial class Utils
     }
 
     // The parameter that collects the extra arguments, or null for a method that takes exactly its parameters. The
-    // runtime's ParamArrayAttribute marks it. A method of a referenced library reports no parameters of its own here,
-    // so it is not taken as a params method - as planned, params works within one compilation for now.
+    // runtime's ParamArrayAttribute marks it.
     public static ParamDef? ParamsParameter(MethodDesc method)
     {
-        if (method is not MethodDef { Params.IsDefaultOrEmpty: false } definition)
+        MethodDef? definition = method switch
+        {
+            MethodDef direct => direct,
+            MethodSpec spec => spec.Definition,
+            _ => null
+        };
+
+        if (definition is not { Params.IsDefaultOrEmpty: false })
         {
             return null;
         }
@@ -488,7 +527,7 @@ public partial class Utils
     }
 
     // True when the parameter with that index (counted from the first parameter after the receiver) has to be passed.
-    private static bool IsRequiredParameter(MethodDesc method, int index, int receiverCount)
+    public static bool IsRequiredParameter(MethodDesc method, int index, int receiverCount)
     {
         // A params parameter may stay empty.
         if (ParamsParameter(method) is not null && index == method.ParamSig.Count - receiverCount - 1)
