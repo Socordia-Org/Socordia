@@ -1,0 +1,69 @@
+// Iterators can be generic functions, generic instance methods, or members of generic declaring types.
+// The generated state machine carries the original type and method parameters so the body is still typed.
+
+import System.Collections.Generic;
+
+public interface IMarker
+{
+    func Mark() -> i32;
+}
+
+public class Tagged : IMarker
+{
+}
+
+implement Tagged
+{
+    func Mark() -> i32
+    {
+        return 5;
+    }
+}
+
+func repeated<T>(value: T, count: i32): IEnumerable<T>
+{
+    let mut index = 0;
+    while (index < count) {
+        yield return value;
+        index = index + 1;
+    }
+}
+
+func constrained<T>(value: T): IEnumerable<T> where T : IMarker
+{
+    yield return value;
+}
+
+class Box<T>
+{
+    let Value: T;
+}
+
+implement Box
+{
+    constructor(value: T)
+    {
+        Value = value;
+    }
+
+    func values(): IEnumerable<T>
+    {
+        yield return Value;
+    }
+
+    func pair(other: T): IEnumerable<T>
+    {
+        yield return Value;
+        yield return other;
+    }
+
+    func copies<U>(other: U): IEnumerable<U>
+    {
+        yield return other;
+        yield return other;
+    }
+}
+
+func main()
+{
+}

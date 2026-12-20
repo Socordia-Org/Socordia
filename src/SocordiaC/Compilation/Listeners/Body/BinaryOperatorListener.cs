@@ -108,12 +108,13 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         // A bare property name of `self` is stored through its setter, because a property has no field to write.
         if (node.Left is Identifier bare && !context.Scope.TryGet<ScopeItem>(bare.Name, out _)
-            && context.Method.DeclaringType is { } selfType
+            && context.CanUseSelf
+            && context.ContainingType is { } selfType
             && Utils.InstanceMethods(selfType).FirstOrDefault(m =>
                 m.Name == "set_" + bare.Name && m.ParamSig.Count == 2 && !m.IsStatic) is { } setter)
         {
             var value = Utils.CreateValue(node.Right, context, expected: setter.ParamSig[1].Type);
-            context.Builder.CreateCall(setter, context.Method.Body!.Args[0],
+            context.Builder.CreateCall(setter, context.SelfValue,
                 Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
             return;
         }
@@ -128,7 +129,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
                 isParameter: false, field.Name, null);
 
             context.Builder.CreateFieldStore(field.Field,
-                field.IsStatic ? null! : context.Method.Body!.Args[0],
+                field.IsStatic ? null! : context.SelfValue,
                 fieldValue);
             return;
         }
@@ -395,7 +396,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             }
 
             type = baseType;
-            instance = context.Method.Body!.Args[0];
+            instance = context.SelfValue;
         }
         else
         {

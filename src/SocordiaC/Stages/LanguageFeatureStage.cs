@@ -154,17 +154,7 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
 
         if (method is not null)
         {
-            if (!method.IsStatic)
-            {
-                function.AddError("'yield' is not supported in instance methods yet");
-            }
-
-            if (function.Signature.TypeParameters.Count > 0 || method.GenericParams.Length > 0)
-            {
-                function.AddError("'yield' is not supported in generic functions yet");
-            }
-
-            if (method.ParamSig.Any(sig => sig.Type is ByrefType))
+            if (method.ParamSig.Skip(method.IsStatic ? 0 : 1).Any(sig => sig.Type is ByrefType))
             {
                 function.AddError("An iterator cannot have an 'out' or byref parameter");
             }

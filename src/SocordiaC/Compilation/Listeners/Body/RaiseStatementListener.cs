@@ -38,7 +38,7 @@ public class RaiseStatementListener : Listener<BodyCompilation, AstNode, RaiseSt
         }
         else
         {
-            self = context.Method.Body!.Args[0];
+            self = context.SelfValue;
             var owner = self.ResultType is ByrefType byRef ? byRef.ElemType : self.ResultType;
             field = owner is TypeDefOrSpec ownerType
                 ? Utils.FindFieldInHierarchy(ownerType, "<" + eventName + ">k__BackingField")

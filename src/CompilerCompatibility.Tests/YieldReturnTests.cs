@@ -11,13 +11,15 @@ public class YieldReturnTests
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", name);
     private static string ErrorFixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", name);
 
-    private static (Type Globals, Assembly Assembly) CompileFixture()
+    private static (Type Globals, Assembly Assembly) CompileFeature(string fixture)
     {
         var ns = $"YieldOut{Guid.NewGuid():N}";
-        var dll = CompilerRunner.CompileWith([Fixture("yield-return.scs")], "--root-namespace", ns);
+        var dll = CompilerRunner.CompileWith([Fixture(fixture)], "--root-namespace", ns);
         var assembly = Assembly.LoadFrom(dll);
         return (assembly.GetType($"{ns}.Globals")!, assembly);
     }
+
+    private static (Type Globals, Assembly Assembly) CompileFixture() => CompileFeature("yield-return.scs");
 
     [Fact]
     public void YieldReturn_EnumeratesValuesInOrder()
@@ -193,19 +195,108 @@ public class YieldReturnTests
     }
 
     [Fact]
-    public void YieldReturn_InInstanceMethod_IsRejected()
+    public void YieldReturn_InInstanceMethod_CapturesReceiverAndMutatesFields()
     {
-        var message = CompileError("yield-instance-method.scs");
+        var (_, assembly) = CompileFeature("yield-instance.scs");
+        var counterType = assembly.GetTypes().Single(type => type.Name == "Counter");
+        var counter = Activator.CreateInstance(counterType, 10)!;
+        var countdown = counterType.GetMethod("countdown")!;
+        var current = counterType.GetMethod("Current")!;
 
-        Assert.Contains("'yield' is not supported in instance methods yet", message);
+        var first = ((IEnumerable<int>)countdown.Invoke(counter, [3])!).ToList();
+        Assert.Equal([10, 11, 12], first);
+        Assert.Equal(13, current.Invoke(counter, null));
+
+        // Each enumeration captures the receiver as it is then, and the body does not run until it is enumerated.
+        var second = (IEnumerable<int>)countdown.Invoke(counter, [2])!;
+        Assert.Equal(13, current.Invoke(counter, null));
+        Assert.Equal([13, 14], second.ToList());
+        Assert.Equal(15, current.Invoke(counter, null));
     }
 
     [Fact]
-    public void YieldReturn_InGenericFunction_IsRejected()
+    public void YieldReturn_InInstanceMethod_CanCallInstanceAndStaticMembers()
     {
-        var message = CompileError("yield-generic-function.scs");
+        var (_, assembly) = CompileFeature("yield-instance.scs");
+        var counterType = assembly.GetTypes().Single(type => type.Name == "Counter");
+        var counter = Activator.CreateInstance(counterType, 7)!;
 
-        Assert.Contains("'yield' is not supported in generic functions yet", message);
+        var values = ((IEnumerable<int>)counterType.GetMethod("withCalls")!.Invoke(counter, null)!).ToList();
+
+        Assert.Equal([7, 8, 108], values);
+    }
+
+    [Fact]
+    public void YieldReturn_InStructInstanceMethod_MutatesCapturedCopy()
+    {
+        var (_, assembly) = CompileFeature("yield-instance.scs");
+        var pointType = assembly.GetTypes().Single(type => type.Name == "Point");
+        var point = Activator.CreateInstance(pointType, 5)!;
+
+        var values = ((IEnumerable<int>)pointType.GetMethod("values")!.Invoke(point, null)!).ToList();
+
+        Assert.Equal([5, 15], values);
+    }
+
+    [Fact]
+    public void YieldReturn_InGenericFunction_UsesClosedTypeArguments()
+    {
+        var (globals, _) = CompileFeature("yield-generic.scs");
+        var method = globals.GetMethod("repeated")!;
+
+        var strings = ((IEnumerable<string>)method.MakeGenericMethod(typeof(string))
+            .Invoke(null, ["x", 3])!).ToList();
+        var numbers = ((IEnumerable<int>)method.MakeGenericMethod(typeof(int))
+            .Invoke(null, [7, 2])!).ToList();
+        var boxed = ((IEnumerable)method.MakeGenericMethod(typeof(int))
+            .Invoke(null, [7, 2])!).Cast<object>().ToList();
+
+        Assert.Equal(["x", "x", "x"], strings);
+        Assert.Equal([7, 7], numbers);
+        Assert.Equal([7, 7], boxed);
+    }
+
+    [Fact]
+    public void YieldReturn_InGenericFunction_PreservesOrMapsConstraints()
+    {
+        var (globals, assembly) = CompileFeature("yield-generic.scs");
+        var taggedType = assembly.GetTypes().Single(type => type.Name == "Tagged");
+        var tagged = Activator.CreateInstance(taggedType)!;
+        var method = globals.GetMethod("constrained")!.MakeGenericMethod(taggedType);
+
+        var values = ((IEnumerable)method.Invoke(null, [tagged])!).Cast<object>().ToList();
+
+        Assert.Single(values);
+        Assert.Same(tagged, values[0]);
+    }
+
+    [Fact]
+    public void YieldReturn_InGenericClass_IteratesFieldsAndParameters()
+    {
+        var (_, assembly) = CompileFeature("yield-generic.scs");
+        var boxDefinition = assembly.GetTypes().Single(type => type.Name == "Box`1");
+        var boxType = boxDefinition.MakeGenericType(typeof(int));
+        var box = Activator.CreateInstance(boxType, 10)!;
+
+        var values = ((IEnumerable<int>)boxType.GetMethod("values")!.Invoke(box, null)!).ToList();
+        var pair = ((IEnumerable<int>)boxType.GetMethod("pair")!.Invoke(box, [20])!).ToList();
+
+        Assert.Equal([10], values);
+        Assert.Equal([10, 20], pair);
+    }
+
+    [Fact]
+    public void YieldReturn_GenericMethodInsideGenericClass_CombinesBothTypeParameters()
+    {
+        var (_, assembly) = CompileFeature("yield-generic.scs");
+        var boxDefinition = assembly.GetTypes().Single(type => type.Name == "Box`1");
+        var boxType = boxDefinition.MakeGenericType(typeof(int));
+        var box = Activator.CreateInstance(boxType, 10)!;
+        var copies = boxType.GetMethod("copies")!.MakeGenericMethod(typeof(string));
+
+        var values = ((IEnumerable<string>)copies.Invoke(box, ["a"])!).ToList();
+
+        Assert.Equal(["a", "a"], values);
     }
 
     [Fact]

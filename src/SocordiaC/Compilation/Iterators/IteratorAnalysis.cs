@@ -122,13 +122,7 @@ public sealed class IteratorAnalysis
             return false;
         }
 
-        if (!method.IsStatic || method.GenericParams.Length > 0
-            || function.Signature.TypeParameters.Count > 0)
-        {
-            return false;
-        }
-
-        if (method.ParamSig.Any(sig => sig.Type is ByrefType))
+        if (method.ParamSig.Skip(method.IsStatic ? 0 : 1).Any(sig => sig.Type is ByrefType))
         {
             return false;
         }
@@ -139,6 +133,7 @@ public sealed class IteratorAnalysis
         }
 
         return method.Body is not null
-               && method.Body.Args.Length == function.Signature.Parameters.ToList().Count;
+               && method.Body.Args.Length == function.Signature.Parameters.ToList().Count
+                   + (method.IsStatic ? 0 : 1);
     }
 }

@@ -1100,12 +1100,12 @@ public partial class Utils
 
         if (expression is SelfExpression)
         {
-            if (compilation.Method.IsStatic)
+            if (!compilation.CanUseSelf)
             {
                 return PrimType.Void;
             }
 
-            var receiver = compilation.Method.Body!.Args[0];
+            var receiver = compilation.SelfValue;
             return receiver.ResultType is ByrefType byRef ? byRef.ElemType : receiver.ResultType;
         }
 
@@ -1343,16 +1343,16 @@ public partial class Utils
                 case FieldScopeItem f:
                     // A static field has no instance; an instance field is read from the method's receiver.
                     return compilation.Builder.CreateFieldLoad(f.Field,
-                        f.IsStatic ? null! : compilation.Method.Body!.Args[0]);
+                        f.IsStatic ? null! : compilation.SelfValue);
             }
         }
 
         // A bare property name of `self` is read through its getter, because a property has no field to read.
-        if (compilation.Method.DeclaringType is { } selfType
+        if (compilation.CanUseSelf && compilation.ContainingType is { } selfType
             && InstanceMethods(selfType).FirstOrDefault(m =>
                 m.Name == "get_" + id.Name && m.ParamSig.Count == 1 && !m.IsStatic) is { } getter)
         {
-            return compilation.Builder.CreateCall(getter, compilation.Method.Body!.Args[0]);
+            return compilation.Builder.CreateCall(getter, compilation.SelfValue);
         }
 
         id.AddError(id.Name + " not found");
@@ -1848,13 +1848,13 @@ public partial class Utils
 
         if (node is SelfExpression)
         {
-            if (compilation.Method.IsStatic || compilation.Method.Body is null
+            if (!compilation.CanUseSelf || compilation.Method.Body is null
                 || compilation.Method.Body.Args.Length == 0)
             {
                 return null;
             }
 
-            var receiver = compilation.Method.Body.Args[0];
+            var receiver = compilation.SelfValue;
             return receiver.ResultType is ByrefType ? receiver : null;
         }
 
@@ -1905,25 +1905,24 @@ public partial class Utils
             return CreateValue(new Identifier("self") { Span = self.Span }, compilation);
         }
 
-        if (compilation.Method.IsStatic)
+        if (!compilation.CanUseSelf)
         {
             self.AddError("'self' can only be used in an instance member");
             return new Undef(PrimType.Void);
         }
 
-        return compilation.Method.Body!.Args[0];
+        return compilation.SelfValue;
     }
 
     // The base class of the type whose member is being compiled, or null when `super` is not available there.
     internal static TypeDefOrSpec? BaseTypeForSuper(AstNode node, BodyCompilation compilation, bool reportError = true)
     {
-        var method = compilation.Method;
-        var declaring = method.Definition.DeclaringType;
+        var declaring = compilation.ContainingType;
 
         string? error = null;
         TypeDefOrSpec? baseType = null;
 
-        if (method.IsStatic)
+        if (!compilation.CanUseSelf)
         {
             error = "'super' can only be used in an instance member";
         }
@@ -1933,7 +1932,9 @@ public partial class Utils
         }
         else
         {
-            TypeDesc self = declaring.GenericParams.Length > 0 ? declaring.SelfType() : declaring;
+            TypeDesc self = declaring is TypeDef definition && definition.GenericParams.Length > 0
+                ? definition.SelfType()
+                : declaring;
             if (self.BaseType is TypeDefOrSpec parent)
             {
                 baseType = parent;
@@ -1985,7 +1986,7 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
-        return CreateMemberAccess(binary, compilation.Method.Body!.Args[0], member, compilation, baseType);
+        return CreateMemberAccess(binary, compilation.SelfValue, member, compilation, baseType);
     }
 
     private static Value CreateMemberAccess(BinaryOperatorExpression binary, Value instance, Identifier member,

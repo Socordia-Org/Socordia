@@ -103,7 +103,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
 
         // Reported once, here. A name that exists but matches no overload is an argument mismatch; a name that
         // does not exist at all is an unknown function.
-        var containing = context.Builder.Method.Definition.DeclaringType;
+        var containing = context.ContainingType;
         var exists = containing.Methods.Any(m => m.Name == node.Callee.Name);
 
         // A type argument list that stops short of a parameter without a default names that parameter, because that is
@@ -163,7 +163,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             }
         }
 
-        var containing = context.Builder.Method.Definition.DeclaringType;
+        var containing = context.ContainingType;
         var candidates = containing.Methods
             .Where(m => m.Name == node.Callee.Name && m.IsStatic && Utils.AcceptsArgumentCount(m, count, 0))
             .ToList();
@@ -245,7 +245,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
             return [.. arguments.Select((argument, index) => (argument, index))];
         }
 
-        var candidates = context.Builder.Method.Definition.DeclaringType.Methods
+        var candidates = context.ContainingType.Methods
             .OfType<MethodDef>()
             .Where(candidate => candidate.Name == node.Callee.Name && candidate.IsStatic)
             .ToList();
@@ -283,7 +283,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
 
     private bool CreateStaticContainingTypeCalls(BodyCompilation context, CallExpression node, Value[] args)
     {
-        var candidates = GetStaticMethodCandidates(node, args, context.Builder.Method.Definition.DeclaringType, context);
+        var candidates = GetStaticMethodCandidates(node, args, context.ContainingType, context);
 
         // A free function of a referenced library stands in the `Globals` type of that library's namespace. The type of
         // the program is asked first, so its own function wins over one of a library with the same name.
@@ -687,7 +687,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
         }
 
         var converted = Utils.ConvertArguments(target, FillCallerArguments(target, node, args, context, 1), 1, context);
-        CallInstruction = context.Builder.CreateCall(target, [context.Method.Body!.Args[0], .. converted]);
+        CallInstruction = context.Builder.CreateCall(target, [context.SelfValue, .. converted]);
         return true;
     }
 
@@ -781,7 +781,7 @@ public class CallExpressionListener(bool shouldEmit, TypeDesc? expected = null)
     // The count and name of the first type parameter a short explicit type argument list leaves out with no default, or
     // null when the list is complete, or the missing ones all have defaults.
     private static (int Count, string Parameter)? MissingTypeArgumentWithoutDefault(CallExpression node,
-        TypeDef containing)
+        TypeDesc containing)
     {
         if (node.TypeArguments.Count == 0)
         {

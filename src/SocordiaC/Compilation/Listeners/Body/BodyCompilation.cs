@@ -27,6 +27,20 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     // Set when compiling an iterator body into the MoveNext method of its state machine.
     public IteratorContext? Iterator { get; init; }
 
+    // The original type that supplies the members an implicit receiver reaches. For an iterator this is the declaring
+    // type of the iterator method rather than the generated state machine.
+    public TypeDefOrSpec? MemberOwner { get; init; }
+
+    public TypeDefOrSpec ContainingType => MemberOwner ?? Method.Definition.DeclaringType;
+
+    // Whether `self` and an implicit receiver exist in the body, and the receiver value to use. For an iterator these
+    // point at the captured receiver instead of MoveNext's state-machine `this`.
+    public bool? HasReceiver { get; init; }
+    public Value? ReceiverOverride { get; init; }
+
+    public bool CanUseSelf => HasReceiver ?? !Method.IsStatic;
+    public Value SelfValue => ReceiverOverride ?? Method.Body!.Args[0];
+
     public static readonly CompositeListener<BodyCompilation, AstNode> Listener =
         CompositeListener<BodyCompilation, AstNode>.Build()
             .With(new VariableDeclarationListener())

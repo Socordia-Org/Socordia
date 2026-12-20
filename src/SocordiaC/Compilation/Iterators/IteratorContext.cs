@@ -8,8 +8,8 @@ namespace SocordiaC.Compilation.Iterators;
 // The state of an iterator body while it is compiled into the MoveNext method of its state machine.
 public sealed class IteratorContext
 {
-    public required FieldDef StateField { get; init; }
-    public required FieldDef CurrentField { get; init; }
+    public required FieldDesc StateField { get; init; }
+    public required FieldDesc CurrentField { get; init; }
     public required Value MoveNextThis { get; init; }
     public required TypeDesc ElementType { get; init; }
 

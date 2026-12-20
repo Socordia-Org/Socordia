@@ -927,12 +927,11 @@ Sprachstufe: 3 (neues Schlüsselwort `yield` und Zustandsmaschine).
 
 Ziel: Iteratoren wie in C#: Eine Funktion mit `yield return` liefert ihre Werte schrittweise und der Compiler erzeugt dafür eine Zustandsmaschine statt einer gewöhnlichen Methode.
 
-Umgesetzt und dokumentiert in [implemented.md](./implemented.md): `yield return`/`yield break` mit Zustandsmaschine, Feature-Gating, Diagnosen, LSP-Completion und Syntax-Highlighting.
+Umgesetzt und dokumentiert in [implemented.md](./implemented.md): `yield return`/`yield break` mit Zustandsmaschine, Feature-Gating, Diagnosen, LSP-Completion und Syntax-Highlighting, Iteratoren als Instanzmethoden sowie generische Funktionen, generische Instanzmethoden und Iteratoren in generischen deklarierenden Typen.
 
 Offen:
 
 - `yield` innerhalb von `try`/`finally` sowie `defer` und Ausnahmen über Suspendierungspunkte hinweg erhalten.
-- Iteratoren als Instanzmethoden und generische Funktionen.
 - Asynchrone Iteratoren (`async` mit `yield`, `IAsyncEnumerable<T>`/`IAsyncEnumerator<T>`).
 - PDB-Sequenzpunkte an den Suspensionspunkten und Hover/Semantik speziell für `yield`.
 
