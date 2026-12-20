@@ -1,4 +1,4 @@
-﻿using Cilica.AsmIO;
+using Cilica.AsmIO;
 using System.Reflection;
 
 namespace SocordiaC.Compilation;
@@ -92,7 +92,7 @@ public static class ImplicitTypeCastTable
         var sourceDefinition = sourceType is TypeSpec sourceSpec ? sourceSpec.Definition : (TypeDef)sourceType;
         var targetDefinition = targetType is TypeSpec targetSpec ? targetSpec.Definition : (TypeDef)targetType;
 
-        if (sourceDefinition != targetDefinition || !sourceDefinition.IsInterface && !IsDelegate(sourceDefinition))
+        if (sourceDefinition != targetDefinition || (!sourceDefinition.IsInterface && !IsDelegate(sourceDefinition)))
         {
             return false;
         }
