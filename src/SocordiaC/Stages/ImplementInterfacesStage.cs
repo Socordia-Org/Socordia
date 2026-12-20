@@ -42,6 +42,11 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
 
                 if (resolved.IsInterface)
                 {
+                    if (type.IsInterface && Utils.VarianceViolation(type, resolved, output: true) is { } variance)
+                    {
+                        node.AddError(variance);
+                    }
+
                     type.Interfaces.Add(resolved);
                 }
                 else if (!type.IsValueType && !type.IsInterface && !hasBaseType)
@@ -102,18 +107,19 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
 
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
     {
-        foreach (var (_, type) in Mappings.Types)
+        foreach (var (node, type) in Mappings.Types)
         {
             if (type.IsInterface)
             {
                 continue;
             }
 
+            var visited = new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance);
             foreach (var contract in type.Interfaces.OfType<TypeDefOrSpec>())
             {
                 // An interface of this compilation is a TypeDef; a generic interface is a TypeSpec. Both carry their
                 // members, so the methods that implement them can be marked for the runtime.
-                ImplementMembers(type, contract);
+                ImplementMembers(node, type, contract, visited);
             }
         }
 
@@ -125,23 +131,26 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
     // The runtime maps a member of an interface to a public virtual method of the class with the same name and
     // signature, so the implementing method needs a slot of its own and must not be overridable any further. Without
     // the virtual flag the assembly does not even load ("does not have an implementation").
-    private static void ImplementMembers(TypeDef type, TypeDefOrSpec contract)
-    {
-        var visited = new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance);
-        ImplementMembers(type, contract, visited);
-    }
-
-    private static void ImplementMembers(TypeDef type, TypeDefOrSpec contract, HashSet<TypeDesc> visited)
+    private static void ImplementMembers(ClassDeclaration node, TypeDef type, TypeDefOrSpec contract,
+        HashSet<TypeDesc> visited)
     {
         if (!visited.Add(contract))
         {
             return;
         }
 
-        foreach (var member in contract.Methods)
+        foreach (var member in GetMethods(contract))
         {
             if (member.IsStatic)
             {
+                if (member.Attribs.HasFlag(MethodAttributes.Abstract)
+                    && ValidateStaticMember(node, type, contract, member) is { } implementation)
+                {
+                    // The runtime binds a static virtual interface member through a MethodImpl row, not by name
+                    // alone. Cilica emits that row for every entry in MethodImpls.
+                    type.MethodImpls[member] = implementation;
+                }
+
                 continue;
             }
 
@@ -161,8 +170,72 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
 
         foreach (var inherited in contract.Interfaces.OfType<TypeDefOrSpec>())
         {
-            ImplementMembers(type, inherited, visited);
+            ImplementMembers(node, type, inherited, visited);
         }
+    }
+
+    // TypeSpec hides Methods with a covariant property, so reading it through TypeDesc would lose the substitution
+    // of the interface's generic arguments. An instantiated interface must validate against the substituted members.
+    private static IReadOnlyList<MethodDesc> GetMethods(TypeDefOrSpec contract) =>
+        contract is TypeSpec spec ? spec.Methods : contract.Definition.Methods;
+
+    private static MethodDef? ValidateStaticMember(ClassDeclaration node, TypeDef type, TypeDefOrSpec contract,
+        MethodDesc member)
+    {
+        var staticCandidates = type.Methods
+            .Where(candidate => candidate.IsStatic && !candidate.IsConstructor && candidate.Name == member.Name)
+            .ToList();
+
+        if (staticCandidates.FirstOrDefault(candidate => MatchesStaticSignature(candidate, member)) is { } match)
+        {
+            return match;
+        }
+
+        if (staticCandidates.Count > 0)
+        {
+            node.AddError($"Static method '{type.Name}.{member.Name}' does not match the signature of static " +
+                          $"interface member '{contract.Name}.{member.Name}'");
+            return null;
+        }
+
+        if (type.Methods.Any(candidate => !candidate.IsStatic && !candidate.IsConstructor
+                                          && candidate.Name == member.Name))
+        {
+            node.AddError($"Type '{type.Name}' must implement static interface member " +
+                          $"'{contract.Name}.{member.Name}' with a static method; an instance member with the " +
+                          "same name does not satisfy the contract");
+            return null;
+        }
+
+        node.AddError($"Type '{type.Name}' does not implement static interface member " +
+                      $"'{contract.Name}.{member.Name}'");
+        return null;
+    }
+
+    private static bool MatchesStaticSignature(MethodDesc candidate, MethodDesc contract)
+    {
+        if (!candidate.IsStatic || !candidate.Attribs.HasFlag(MethodAttributes.Public))
+        {
+            return false;
+        }
+
+        if (candidate.Name != contract.Name
+            || candidate.GenericParams.Count != contract.GenericParams.Count
+            || candidate.ReturnType != contract.ReturnType
+            || candidate.ParamSig.Count != contract.ParamSig.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < candidate.ParamSig.Count; index++)
+        {
+            if (candidate.ParamSig[index].Type != contract.ParamSig[index].Type)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static TypeDesc GetBaseType(ClassDeclaration node, TypeDef type, Cilica.Compilation compilation)

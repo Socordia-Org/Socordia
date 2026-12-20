@@ -1,4 +1,5 @@
 ﻿using Cilica.AsmIO;
+using System.Reflection;
 
 namespace SocordiaC.Compilation;
 
@@ -11,11 +12,19 @@ public static class ImplicitTypeCastTable
 {
     // `from` is the type of the value, `target` the one the place expects. Both are `TypeDesc`, because a primitive is
     // not a `TypeDef`.
-    public static bool CanAssignTo(TypeDesc from, TypeDesc target)
+    public static bool CanAssignTo(TypeDesc from, TypeDesc target) =>
+        CanAssignTo(from, target, new HashSet<(TypeDesc, TypeDesc)>());
+
+    private static bool CanAssignTo(TypeDesc from, TypeDesc target, HashSet<(TypeDesc, TypeDesc)> visited)
     {
         if (from == target)
         {
             return true;
+        }
+
+        if (!visited.Add((from, target)))
+        {
+            return false;
         }
 
         if (IsWidening(from, target))
@@ -37,10 +46,32 @@ public static class ImplicitTypeCastTable
             return true;
         }
 
-        // An array is a sequence of its element type: `i32[]` fits `IEnumerable<i32>`.
+        // An array is a sequence of its element type: `i32[]` fits `IEnumerable<i32>`, and a covariant sequence also
+        // accepts an array of a derived reference type.
         if (from is ArrayType array && target is TypeSpec sequence && IsArraySequence(sequence.Definition))
         {
-            return sequence.GenericParams.Count == 1 && sequence.GenericParams[0] == array.ElemType;
+            if (sequence.GenericParams.Count != 1)
+            {
+                return false;
+            }
+
+            var element = sequence.GenericParams[0];
+            if (element == array.ElemType)
+            {
+                return true;
+            }
+
+            return sequence.Definition.GenericParams.Length == 1
+                   && sequence.Definition.GenericParams[0].Attribs.HasFlag(GenericParameterAttributes.Covariant)
+                   && IsReference(array.ElemType) && IsReference(element)
+                   && CanAssignTo(array.ElemType, element, visited);
+        }
+
+        // Declaration-site variance: `I<Derived>` fits `I<Base>` for an `out` parameter, `I<Base>` fits `I<Derived>` for
+        // an `in` parameter.
+        if (IsVariantAssignable(from, target, visited))
+        {
+            return true;
         }
 
         // A derived type fits the base it derives from: `MemoryStream` into a `Stream` parameter. An interface is not
@@ -50,6 +81,75 @@ public static class ImplicitTypeCastTable
                && (declared.Inherits(target) || Implements(declared, target));
     }
 
+    private static bool IsVariantAssignable(TypeDesc source, TypeDesc target, HashSet<(TypeDesc, TypeDesc)> visited)
+    {
+        if (source is not TypeDefOrSpec sourceType || target is not TypeDefOrSpec targetType
+            || sourceType.IsValueType || targetType.IsValueType)
+        {
+            return false;
+        }
+
+        var sourceDefinition = sourceType is TypeSpec sourceSpec ? sourceSpec.Definition : (TypeDef)sourceType;
+        var targetDefinition = targetType is TypeSpec targetSpec ? targetSpec.Definition : (TypeDef)targetType;
+
+        if (sourceDefinition != targetDefinition || !sourceDefinition.IsInterface && !IsDelegate(sourceDefinition))
+        {
+            return false;
+        }
+
+        var parameters = sourceDefinition.GenericParams;
+        if (parameters.Length == 0 || sourceType.GenericParams.Count != targetType.GenericParams.Count
+                                   || parameters.Length != sourceType.GenericParams.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < parameters.Length; index++)
+        {
+            var sourceArgument = sourceType.GenericParams[index];
+            var targetArgument = targetType.GenericParams[index];
+
+            if (sourceArgument == targetArgument)
+            {
+                continue;
+            }
+
+            // Variance only applies to reference types, and not to open type parameters.
+            if (!IsReference(sourceArgument) || !IsReference(targetArgument)
+                || sourceArgument is GenericParamType || targetArgument is GenericParamType)
+            {
+                return false;
+            }
+
+            var variance = parameters[index].Attribs;
+            if (variance.HasFlag(GenericParameterAttributes.Covariant))
+            {
+                if (!CanAssignTo(sourceArgument, targetArgument, visited))
+                {
+                    return false;
+                }
+            }
+            else if (variance.HasFlag(GenericParameterAttributes.Contravariant))
+            {
+                if (!CanAssignTo(targetArgument, sourceArgument, visited))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsDelegate(TypeDef definition) =>
+        definition.BaseType is { } baseType
+        && baseType.Namespace == "System"
+        && baseType.Name == "MulticastDelegate";
+
     // The generic interfaces a one-dimensional array implements through its element type.
     public static bool IsArraySequence(TypeDef definition) =>
         definition.Namespace == "System.Collections.Generic"
@@ -58,9 +158,11 @@ public static class ImplicitTypeCastTable
 
     // True when the type or one of its bases declares the interface, directly or through an inherited interface.
     public static bool Implements(TypeDesc type, TypeDesc target) =>
-        Implements(type, target, new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance));
+        Implements(type, target, new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance),
+            new HashSet<(TypeDesc, TypeDesc)>());
 
-    private static bool Implements(TypeDesc type, TypeDesc target, HashSet<TypeDesc> visited)
+    private static bool Implements(TypeDesc type, TypeDesc target, HashSet<TypeDesc> visited,
+        HashSet<(TypeDesc, TypeDesc)> variants)
     {
         if (type is not TypeDefOrSpec current || !visited.Add(current))
         {
@@ -72,13 +174,14 @@ public static class ImplicitTypeCastTable
             if (item == target
                 || (item is not TypeSpec && target is not TypeSpec
                     && item.Name == target.Name && item.Namespace == target.Namespace)
-                || Implements(item, target, visited))
+                || IsVariantAssignable(item, target, variants)
+                || Implements(item, target, visited, variants))
             {
                 return true;
             }
         }
 
-        return current.BaseType is { } baseType && Implements(baseType, target, visited);
+        return current.BaseType is { } baseType && Implements(baseType, target, visited, variants);
     }
 
     // A number of one type fits a wider one without losing anything. The table below is the implicit numeric

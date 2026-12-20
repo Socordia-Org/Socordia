@@ -151,6 +151,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                 continue;
             }
 
+            Utils.RejectVariance(function, function.Signature.TypeParameterVariances);
             var names = introduced.Concat(function.Signature.TypeParameters).ToList();
             var generics = Utils.CreateGenericParameters(names, function.Signature.GenericConstraints,
                 isMethodParam: true);
@@ -509,6 +510,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             OperatorNames.TryGetCilName(name, out cilName);
         }
 
+        Utils.RejectVariance(function, function.Signature.TypeParameterVariances);
         var genericParams = Utils.CreateGenericParameters(function.Signature.TypeParameters,
             function.Signature.GenericConstraints, isMethodParam: true);
         var parameters = new List<ParamDef>();
@@ -560,12 +562,18 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         var returnType = Utils.GetTypeFromNode(function.Signature.ReturnType, target,
             function.Signature.ReturnType, genericParams);
+        if (isStatic && function.HasModifier(Modifier.Abstract))
+        {
+            function.AddError("A static abstract member can only be declared in an interface");
+        }
+
         var isAbstract = !isStatic && !isOperator && function.HasModifier(Modifier.Abstract);
         var attributes = AccessOf(function);
 
         if (isStatic)
         {
-            attributes |= System.Reflection.MethodAttributes.Static;
+            attributes |= System.Reflection.MethodAttributes.Static
+                          | System.Reflection.MethodAttributes.HideBySig;
         }
 
         if (isOperator)

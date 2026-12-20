@@ -8,7 +8,8 @@ public class ClassDeclaration : Declaration
     public ClassDeclaration(string name, TypeName? baseType, List<TypeName> inheritances,
         List<AstNode> members, List<MixinReference>? includes = null,
         List<ParameterDeclaration>? primaryParameters = null, List<string>? typeParameters = null,
-        List<GenericConstraintClause>? genericConstraints = null, List<TypeName?>? typeParameterDefaults = null)
+        List<GenericConstraintClause>? genericConstraints = null, List<TypeName?>? typeParameterDefaults = null,
+        List<TypeParameterVariance>? typeParameterVariances = null)
     {
         Properties.Set(nameof(Name), name);
         Properties.Set(nameof(Implementations), inheritances);
@@ -18,6 +19,7 @@ public class ClassDeclaration : Declaration
         Properties.Set(nameof(TypeParameters), typeParameters ?? []);
         Properties.Set(nameof(GenericConstraints), genericConstraints ?? []);
         Properties.Set(nameof(TypeParameterDefaults), typeParameterDefaults ?? []);
+        Properties.Set(nameof(TypeParameterVariances), typeParameterVariances ?? []);
         Children.Add(members);
     }
 
@@ -29,6 +31,10 @@ public class ClassDeclaration : Declaration
     // The default type of each type parameter, aligned with TypeParameters; null where none is written.
     public List<TypeName?> TypeParameterDefaults =>
         Properties.GetOrDefault<List<TypeName?>>(nameof(TypeParameterDefaults)) ?? [];
+
+    // The variance of each type parameter, aligned with TypeParameters; None where neither `in` nor `out` is written.
+    public List<TypeParameterVariance> TypeParameterVariances =>
+        Properties.GetOrDefault<List<TypeParameterVariance>>(nameof(TypeParameterVariances)) ?? [];
 
     // The `where` clauses of a generic class or struct, one per written clause.
     public List<GenericConstraintClause> GenericConstraints =>

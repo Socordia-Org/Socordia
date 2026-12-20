@@ -13,7 +13,8 @@ public sealed class ClassDeclarationParser : IParsePoint
         var keywordToken = iterator.Prev;
 
         var nameToken = iterator.Match(TokenType.Identifier);
-        var typeParameters = ParseTypeParameters(parser, out var typeParameterDefaults);
+        var typeParameters = ParseTypeParameters(parser, out var typeParameterDefaults,
+            out var typeParameterVariances);
 
         // A primary constructor looks like C#'s: the parameters follow the type's name.
         var primaryParameters = new List<ParameterDeclaration>();
@@ -41,28 +42,40 @@ public sealed class ClassDeclarationParser : IParsePoint
         var genericConstraints = ParseGenericConstraints(parser);
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
         return new ClassDeclaration(nameToken.Text, baseType, inheritances, members, includes, primaryParameters,
-            typeParameters, genericConstraints, typeParameterDefaults);
+            typeParameters, genericConstraints, typeParameterDefaults, typeParameterVariances);
     }
 
     // `<T, U>` between the name of a class or struct and its primary constructor or body.
     internal static List<string> ParseTypeParameters(Parser parser) =>
-        ParseTypeParameters(parser, out _);
+        ParseTypeParameters(parser, out _, out _);
 
-    // `<T, U = string>`: a parameter may name a default type after `=`. The defaults line up with the names; a parameter
-    // without a default has null there.
-    internal static List<string> ParseTypeParameters(Parser parser, out List<TypeName?> defaults)
+    internal static List<string> ParseTypeParameters(Parser parser, out List<TypeName?> defaults) =>
+        ParseTypeParameters(parser, out defaults, out _);
+
+    // `<out T, in U = string>`: a parameter may be marked `in` or `out`, and may name a default type after `=`.
+    // The defaults and variances line up with the names; a parameter without a default has null there.
+    internal static List<string> ParseTypeParameters(Parser parser, out List<TypeName?> defaults,
+        out List<TypeParameterVariance> variances)
     {
         var iterator = parser.Iterator;
         var result = new List<string>();
         defaults = [];
+        variances = [];
 
         if (!iterator.ConsumeIfMatch(TokenType.LessThan))
             return result;
 
         while (!iterator.IsMatch(TokenType.GreaterThan) && !iterator.AtEnd)
         {
+            var variance = TypeParameterVariance.None;
+            if (iterator.ConsumeIfMatch(TokenType.In))
+                variance = TypeParameterVariance.Contravariant;
+            else if (iterator.ConsumeIfMatch(TokenType.Out))
+                variance = TypeParameterVariance.Covariant;
+
             var parameter = iterator.Match(TokenType.Identifier);
             result.Add(parameter.Text);
+            variances.Add(variance);
 
             TypeName? defaultType = null;
             if (iterator.ConsumeIfMatch(TokenType.EqualsToken))

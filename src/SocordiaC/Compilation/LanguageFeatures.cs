@@ -8,4 +8,7 @@ public static class LanguageFeatures
 
     public static readonly LanguageFeature Yield = new("yield return", new TargetFrameworkVersion(10, 0),
         MinimumVersion: 3);
+
+    public static readonly LanguageFeature StaticAbstractInterfaceMembers =
+        new("static abstract interface members", new TargetFrameworkVersion(7, 0), MinimumVersion: 3);
 }

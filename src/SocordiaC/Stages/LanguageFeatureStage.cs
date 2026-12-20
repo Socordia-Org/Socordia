@@ -64,6 +64,19 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
 
         if (node is FunctionDefinition function)
         {
+            if (function.HasModifier(Modifier.Static) && function.HasModifier(Modifier.Abstract))
+            {
+                if (!LanguageFeatures.StaticAbstractInterfaceMembers.IsSupportedBy(target))
+                {
+                    function.AddError(LanguageFeatures.StaticAbstractInterfaceMembers.UnsupportedMessage(target));
+                }
+                else if (!version.Allows(LanguageFeatures.StaticAbstractInterfaceMembers))
+                {
+                    function.AddError(
+                        LanguageFeatures.StaticAbstractInterfaceMembers.UnavailableInVersionMessage(version));
+                }
+            }
+
             var functionIsAsync = function.HasModifier(Modifier.Async);
             Mappings.Functions.TryGetValue(function, out var method);
             var analysis = IteratorAnalysis.Analyze(function, method);

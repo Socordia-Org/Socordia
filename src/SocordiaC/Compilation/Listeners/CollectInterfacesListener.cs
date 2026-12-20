@@ -12,7 +12,8 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
     protected override void ListenToNode(Driver context, InterfaceDeclaration node)
     {
         var ns = context.GetNamespaceOf(node);
-        var genericParameters = Utils.CreateGenericParameters(node.TypeParameters, node.GenericConstraints);
+        var genericParameters = Utils.CreateGenericParameters(node.TypeParameters, node.GenericConstraints,
+            variances: node.TypeParameterVariances);
         var typeName = Utils.TypeDefinitionName(node.Name, genericParameters.Length);
 
         // An interface has no base type and no `BeforeFieldInit`: both make the emitted type unloadable, so the
@@ -37,10 +38,32 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
     {
         foreach (var member in node.Children.OfType<FunctionDefinition>())
         {
-            // The receiver is declared like the one of a member of a class, so both signatures end up the same.
-            var parameters = new List<ParamDef> { new(new TypeSig(Utils.SelfType(type)), "self") };
+            var isStatic = member.HasModifier(Modifier.Static);
+
+            if (isStatic)
+            {
+                if (!member.HasModifier(Modifier.Abstract))
+                {
+                    member.AddError("A static interface member must be declared 'abstract'");
+                }
+
+                if (member.Body is not null)
+                {
+                    member.AddError("A static abstract interface member cannot have a body");
+                }
+            }
+
+            // A static member has no receiver. An instance member declares the receiver like a member of a class, so
+            // both signatures end up the same.
+            var parameters = new List<ParamDef>();
+            if (!isStatic)
+            {
+                parameters.Add(new(new TypeSig(Utils.SelfType(type)), "self"));
+            }
+
             var genericParams = Utils.CreateGenericParameters(member.Signature.TypeParameters,
                 member.Signature.GenericConstraints, isMethodParam: true);
+            Utils.RejectVariance(member, member.Signature.TypeParameterVariances);
 
             foreach (var param in member.Signature.Parameters)
             {
@@ -51,6 +74,11 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
                 {
                     paramType = paramType.CreateByref();
                     paramAttribs |= ParameterAttributes.Out;
+                }
+
+                if (Utils.VarianceViolation(type, paramType, output: false) is { } parameterViolation)
+                {
+                    member.AddError(parameterViolation);
                 }
 
                 var paramDef = new ParamDef(new TypeSig(paramType), param.Name, paramAttribs);
@@ -65,8 +93,18 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
 
             var returnType = Utils.GetTypeFromNode(member.Signature.ReturnType, type,
                 member.Signature.ReturnType, genericParams);
-            var attributes = MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Abstract
-                             | MethodAttributes.HideBySig | MethodAttributes.NewSlot;
+            if (Utils.VarianceViolation(type, returnType, output: true) is { } returnViolation)
+            {
+                member.AddError(returnViolation);
+            }
+
+            // A static abstract interface member has no receiver and no virtual slot to declare, unlike an instance
+            // member. The runtime still dispatches it through the constrained type parameter at a call site.
+            var attributes = isStatic
+                ? MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.Virtual
+                  | MethodAttributes.Abstract | MethodAttributes.HideBySig
+                : MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Abstract
+                  | MethodAttributes.HideBySig | MethodAttributes.NewSlot;
 
             var method = type.CreateMethod(member.Signature.Name.Name, returnType, [.. parameters], attributes,
                 genericParams.Length == 0 ? null! : genericParams);

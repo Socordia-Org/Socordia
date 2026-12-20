@@ -1,0 +1,10 @@
+interface IInvariant<T>
+{
+    func Get() -> T;
+}
+
+interface IProducer<out T> : IInvariant<T>
+{
+}
+
+func main() { }

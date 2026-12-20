@@ -610,13 +610,23 @@ public static partial class Utils
     }
 
     public static GenericParamType[] CreateGenericParameters(IReadOnlyList<string> names,
-        IReadOnlyList<GenericConstraintClause>? clauses = null, bool isMethodParam = false)
+        IReadOnlyList<GenericConstraintClause>? clauses = null, bool isMethodParam = false,
+        IReadOnlyList<TypeParameterVariance>? variances = null)
     {
         IReadOnlyList<GenericConstraintClause> declaredClauses = clauses ?? [];
 
         return [.. names.Select((name, index) =>
         {
             var attributes = GenericParameterAttributes.None;
+            if (variances is not null && index < variances.Count)
+            {
+                attributes |= variances[index] switch
+                {
+                    TypeParameterVariance.Covariant => GenericParameterAttributes.Covariant,
+                    TypeParameterVariance.Contravariant => GenericParameterAttributes.Contravariant,
+                    _ => GenericParameterAttributes.None
+                };
+            }
             foreach (var clause in declaredClauses.Where(clause => clause.Parameter == name))
             {
                 var kinds = clause.Constraints.Select(constraint => constraint.Kind).ToHashSet();
@@ -645,6 +655,117 @@ public static partial class Utils
             return new GenericParamType(index, isMethodParam, name, attributes,
                 ImmutableArray<GenericParamConstraint>.Empty);
         })];
+    }
+
+    // Variance is only meaningful on interface type parameters in Socordia. Other declarations reject it, so their
+    // generic parameters never carry the CLR variance flags.
+    public static void RejectVariance(AstNode declaration, IReadOnlyList<TypeParameterVariance> variances)
+    {
+        for (var index = 0; index < variances.Count; index++)
+        {
+            if (variances[index] == TypeParameterVariance.None)
+            {
+                continue;
+            }
+
+            var modifier = variances[index] == TypeParameterVariance.Covariant ? "out" : "in";
+            declaration.AddError($"Variance modifier '{modifier}' is only allowed on interface type parameters");
+        }
+    }
+
+    private enum VariancePosition
+    {
+        Input,
+        Output,
+        Invalid
+    }
+
+    // Checks that a use of a variant interface type parameter is in a matching position: `out` only in outputs, `in`
+    // only in inputs. A variant parameter inside an invariant type argument or behind an array/byref is invalid in
+    // either position, the same rule C# applies. Returns the first offending occurrence, or null when the use is valid.
+    public static string? VarianceViolation(TypeDef type, TypeDesc usedType, bool output)
+    {
+        var parameters = type.GenericParams;
+        if (parameters.Length == 0)
+        {
+            return null;
+        }
+
+        return Visit(usedType, output ? VariancePosition.Output : VariancePosition.Input);
+
+        string? Visit(TypeDesc current, VariancePosition position)
+        {
+            switch (current)
+            {
+                case GenericParamType parameter when !parameter.IsMethodParam
+                                                       && parameter.Index >= 0
+                                                       && parameter.Index < parameters.Length:
+                    var declared = parameters[parameter.Index];
+                    if (declared.Attribs.HasFlag(GenericParameterAttributes.Covariant))
+                    {
+                        return position switch
+                        {
+                            VariancePosition.Output => null,
+                            VariancePosition.Input =>
+                                $"Invalid variance: type parameter '{declared.Name}' is covariant and is used in an input position",
+                            _ => $"Invalid variance: type parameter '{declared.Name}' is used inside an invariant type"
+                        };
+                    }
+
+                    if (declared.Attribs.HasFlag(GenericParameterAttributes.Contravariant))
+                    {
+                        return position switch
+                        {
+                            VariancePosition.Input => null,
+                            VariancePosition.Output =>
+                                $"Invalid variance: type parameter '{declared.Name}' is contravariant and is used in an output position",
+                            _ => $"Invalid variance: type parameter '{declared.Name}' is used inside an invariant type"
+                        };
+                    }
+
+                    return null;
+
+                case TypeSpec spec:
+                    var definitionParameters = spec.Definition.GenericParams;
+                    for (var index = 0; index < spec.GenericParams.Count && index < definitionParameters.Length;
+                         index++)
+                    {
+                        var nestedPosition = position;
+                        var variance = definitionParameters[index].Attribs;
+                        if (variance.HasFlag(GenericParameterAttributes.Covariant))
+                        {
+                            // A covariant generic type keeps the position of its argument.
+                        }
+                        else if (variance.HasFlag(GenericParameterAttributes.Contravariant))
+                        {
+                            nestedPosition = position switch
+                            {
+                                VariancePosition.Input => VariancePosition.Output,
+                                VariancePosition.Output => VariancePosition.Input,
+                                _ => VariancePosition.Invalid
+                            };
+                        }
+                        else
+                        {
+                            nestedPosition = VariancePosition.Invalid;
+                        }
+
+                        var violation = Visit(spec.GenericParams[index], nestedPosition);
+                        if (violation is not null)
+                        {
+                            return violation;
+                        }
+                    }
+
+                    return null;
+
+                case CompoundType compound:
+                    return Visit(compound.ElemType, VariancePosition.Invalid);
+
+                default:
+                    return null;
+            }
+        }
     }
 
     // Reads the `where` clauses of a class or struct onto its generic parameters. Resolving the constraint types needs

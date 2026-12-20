@@ -1,0 +1,77 @@
+// Declaration-site variance on generic interfaces: `out` makes an interface assignable to the same interface over a
+// base type, `in` to the same interface over a derived type.
+
+import System.Collections.Generic;
+
+class Animal
+{
+}
+
+class Dog : Animal
+{
+}
+
+interface IProducer<out T>
+{
+    func Produce() -> T;
+}
+
+class DogProducer : IProducer<Dog>
+{
+}
+
+implement DogProducer
+{
+    func Produce() -> Dog
+    {
+        return Dog::new();
+    }
+}
+
+interface IConsumer<in T>
+{
+    func Consume(value: T) -> string;
+}
+
+class AnimalConsumer : IConsumer<Animal>
+{
+    let Label: string;
+}
+
+implement AnimalConsumer
+{
+    constructor(label: string)
+    {
+        Label = label;
+    }
+
+    func Consume(value: Animal) -> string
+    {
+        return Label;
+    }
+}
+
+func covariantAssignment() -> bool
+{
+    let specific: IProducer<Dog> = DogProducer::new();
+    let general: IProducer<Animal> = specific;
+    let produced: Animal = general.Produce();
+    return produced != none;
+}
+
+func contravariantAssignment() -> string
+{
+    let general: IConsumer<Animal> = AnimalConsumer::new("consumed");
+    let specific: IConsumer<Dog> = general;
+    return specific.Consume(Dog::new());
+}
+
+func covariantBclAssignment() -> bool
+{
+    let strings: List<string> = List<string>::new();
+    strings.Add("value");
+    let objects: IEnumerable<obj> = strings;
+    return objects != none;
+}
+
+func main() { }

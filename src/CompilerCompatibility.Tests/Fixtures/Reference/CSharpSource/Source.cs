@@ -58,4 +58,22 @@ public class Source
     {
         return a + b;
     }
+
+    public static T ZeroOf<T>() where T : IZero<T>
+    {
+        return T.Zero();
+    }
+}
+
+public interface IZero<T>
+{
+    static abstract T Zero();
+}
+
+public sealed class CSharpZero : IZero<CSharpZero>
+{
+    public static CSharpZero Zero()
+    {
+        return new CSharpZero();
+    }
 }

@@ -13,7 +13,8 @@ public sealed class SignatureParser
 
         var nameToken = ParsingHelpers.AnyName(iterator);
         var name = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
-        var typeParameters = ClassDeclarationParser.ParseTypeParameters(parser, out var typeParameterDefaults);
+        var typeParameters = ClassDeclarationParser.ParseTypeParameters(parser, out var typeParameterDefaults,
+            out var typeParameterVariances);
 
         AstNode? returnType = new SimpleTypeName("none");
         iterator.Match(TokenType.OpenParen);
@@ -33,7 +34,7 @@ public sealed class SignatureParser
         var generics = new List<AstNode>();
 
         return new Signature(name, returnType, parameters, generics, typeParameters, genericConstraints,
-            typeParameterDefaults)
+            typeParameterDefaults, typeParameterVariances)
         {
             Span = (nameToken.Start, parser.Iterator.Prev.End)
         };

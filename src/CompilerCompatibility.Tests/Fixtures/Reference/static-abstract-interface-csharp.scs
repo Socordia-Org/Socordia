@@ -1,0 +1,40 @@
+import CSharpSource;
+
+class SocordiaZero : IZero<SocordiaZero>
+{
+    let Value: i32;
+}
+
+implement SocordiaZero
+{
+    constructor(value: i32)
+    {
+        Value = value;
+    }
+
+    static func Zero() -> SocordiaZero
+    {
+        return SocordiaZero::new(23);
+    }
+}
+
+func zeroOf<T>() -> T where T : IZero<T>
+{
+    return T::Zero();
+}
+
+func socordiaZero() -> i32
+{
+    let value = zeroOf<SocordiaZero>();
+    return value.Value;
+}
+
+func csharpZero() -> CSharpZero
+{
+    return zeroOf<CSharpZero>();
+}
+
+func callCSharpGeneric() -> CSharpZero
+{
+    return Source::ZeroOf<CSharpZero>();
+}

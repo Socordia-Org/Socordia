@@ -1,0 +1,131 @@
+// A static abstract interface member is a contract on the implementing type itself. A type parameter constrained to the
+// interface can call the contract statically, and a type that implements it supplies the static method.
+
+interface IBase<T>
+{
+    static abstract func Default() -> T;
+    static abstract func Combine(left: T, right: T) -> T;
+    static abstract func Parse<U>(value: U) -> T;
+}
+
+interface IDerived<T> : IBase<T>
+{
+    static abstract func Label() -> string;
+}
+
+class Number : IDerived<Number>
+{
+    let Value: i32;
+}
+
+implement Number
+{
+    constructor(value: i32)
+    {
+        Value = value;
+    }
+
+    static func Default() -> Number
+    {
+        return Number::new(31);
+    }
+
+    static func Combine(left: Number, right: Number) -> Number
+    {
+        return Number::new(left.Value + right.Value);
+    }
+
+    static func Parse<U>(value: U) -> Number
+    {
+        return Number::new(11);
+    }
+
+    static func Label() -> string
+    {
+        return "number";
+    }
+}
+
+func defaultOf<T>() -> T where T : IBase<T>
+{
+    return T::Default();
+}
+
+func inheritedDefaultOf<T>() -> T where T : IDerived<T>
+{
+    return T::Default();
+}
+
+func combineOf<T>(left: T, right: T) -> T where T : IBase<T>
+{
+    return T::Combine(left, right);
+}
+
+func combineNamed<T>(left: T, right: T) -> T where T : IBase<T>
+{
+    return T::Combine(right: right, left: left);
+}
+
+func parseInferred<T>(value: i32) -> T where T : IBase<T>
+{
+    return T::Parse(value);
+}
+
+func parseExplicit<T>() -> T where T : IBase<T>
+{
+    return T::Parse<i32>(value: 7);
+}
+
+func labelOf<T>() -> string where T : IDerived<T>
+{
+    return T::Label();
+}
+
+func defaultResult() -> i32
+{
+    let number = defaultOf<Number>();
+    return number.Value;
+}
+
+func inheritedResult() -> i32
+{
+    let number = inheritedDefaultOf<Number>();
+    return number.Value;
+}
+
+func combineResult() -> i32
+{
+    let number = combineOf<Number>(Number::new(20), Number::new(22));
+    return number.Value;
+}
+
+func combineNamedResult() -> i32
+{
+    let number = combineNamed<Number>(left: Number::new(1), right: Number::new(2));
+    return number.Value;
+}
+
+func parseInferredResult() -> i32
+{
+    let number = parseInferred<Number>(value: 5);
+    return number.Value;
+}
+
+func parseExplicitResult() -> i32
+{
+    let number = parseExplicit<Number>();
+    return number.Value;
+}
+
+func labelResult() -> string
+{
+    return labelOf<Number>();
+}
+
+func directResult() -> i32
+{
+    let number = Number::Default();
+    return number.Value;
+}
+
+func main() { }

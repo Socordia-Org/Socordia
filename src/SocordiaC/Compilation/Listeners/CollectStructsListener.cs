@@ -10,6 +10,7 @@ public class CollectStructsListener : Listener<Driver, AstNode, StructDeclaratio
     protected override void ListenToNode(Driver context, StructDeclaration node)
     {
         var ns = context.GetNamespaceOf(node);
+        Utils.RejectVariance(node, node.TypeParameterVariances);
         var genericParameters = Utils.CreateGenericParameters(node.TypeParameters, node.GenericConstraints);
         var typeName = Utils.TypeDefinitionName(node.Name, genericParameters.Length);
         var type = context.Compilation.Module.CreateType(ns, typeName,

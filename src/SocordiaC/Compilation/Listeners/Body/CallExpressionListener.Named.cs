@@ -91,7 +91,9 @@ public partial class CallExpressionListener
                 return null;
             }
 
-            var members = type is TypeDefOrSpec ? type.Methods : [];
+            IEnumerable<MethodDesc> members = type is GenericParamType parameter
+                ? ConstraintStaticMethods(parameter, node.Callee.Name)
+                : type is TypeDefOrSpec declared ? TypeMethods(declared) : [];
             if (node.Callee.Name == "new")
             {
                 return FindExpectedNamedTypes(context, node, arguments,
@@ -103,6 +105,11 @@ public partial class CallExpressionListener
             if (expected is not null)
             {
                 return expected;
+            }
+
+            if (type is GenericParamType)
+            {
+                return null;
             }
 
             var extensions = ExtensionMethods.Named(node.Callee.Name)
@@ -495,6 +502,35 @@ public partial class CallExpressionListener
         CallInstruction = context.Builder.CreateCall(chosen.Method, converted);
     }
 
+    private void CompileNamedConstrainedStatic(BodyCompilation context, CallExpression node,
+        IReadOnlyList<AstNode> arguments, IReadOnlyList<Value> sourceValues, GenericParamType parameter)
+    {
+        var raw = ConstraintStaticMethods(parameter, node.Callee.Name).ToList();
+        var resolution = ResolveNamedCandidates(node, raw, arguments, sourceValues, context, 0);
+        if (resolution.Bound.Count > 0)
+        {
+            var chosen = PickNamedCandidate(resolution.Bound, sourceValues);
+            ValidateNamedByref(arguments, sourceValues, chosen);
+            var converted = Utils.ConvertNamedArguments(chosen.Method, chosen.Binding, sourceValues, context, 0,
+                CallerValueProvider(chosen.Method, node, arguments, 0));
+            var call = context.Builder.CreateCall(chosen.Method, converted);
+            call.Constraint = parameter;
+            CallInstruction = call;
+            return;
+        }
+
+        if (resolution.RawCount > 0)
+        {
+            ReportNamedResolutionFailure(resolution, node, arguments,
+                $"No matching static function '{node.Callee.Name}' on type parameter '{parameter.Name}'");
+        }
+        else
+        {
+            node.AddError($"Type parameter '{parameter.Name}' has no constraint declaring static function " +
+                          $"'{node.Callee.Name}'");
+        }
+    }
+
     private void CompileNamedFreeFunction(BodyCompilation context, CallExpression node,
         IReadOnlyList<AstNode> arguments, IReadOnlyList<Value> sourceValues)
     {
@@ -616,7 +652,21 @@ public partial class CallExpressionListener
             return;
         }
 
-        var members = type is TypeDefOrSpec ? type.Methods : [];
+        if (type is GenericParamType parameter)
+        {
+            CompileNamedConstrainedStatic(context, node, arguments, sourceValues, parameter);
+            return;
+        }
+
+        if (type.IsInterface && type is TypeDefOrSpec declaredInterface
+            && TypeMethods(declaredInterface).Any(member => member.IsStatic && member.Name == node.Callee.Name))
+        {
+            node.AddError($"Cannot call static interface member '{node.Callee.Name}' on interface '{type.Name}'; " +
+                          "call it through a type parameter constrained to it");
+            return;
+        }
+
+        var members = type is TypeDefOrSpec declared ? TypeMethods(declared) : [];
         var staticRaw = members.Where(method => method.Name == node.Callee.Name && method.IsStatic).ToList();
         var staticResolution = ResolveNamedCandidates(node, staticRaw, arguments, sourceValues, context, 0);
         if (staticResolution.Bound.Count > 0)

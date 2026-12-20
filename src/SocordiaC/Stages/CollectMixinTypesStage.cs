@@ -32,6 +32,13 @@ public sealed class CollectMixinTypesStage : IHandler<Driver, Driver>
 
     private static void Emit(Driver context, MixinDeclaration mixin, string documentText)
     {
+        var existingErrors = mixin.Errors.Count();
+        Utils.RejectVariance(mixin, mixin.TypeParameterVariances);
+
+        // The expansion removes the declaration, so the new errors are recorded now instead of by PrintErrorsStage.
+        foreach (var error in mixin.Errors.Skip(existingErrors))
+            context.Messages.Add(Socordia.CodeAnalysis.Parsing.Message.Error(error.Text));
+
         var ns = context.GetNamespaceOf(mixin);
 
         // A static class, so nothing tries to construct it and no constructor is generated for it later: the stage that

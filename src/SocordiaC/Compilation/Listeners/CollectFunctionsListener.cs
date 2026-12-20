@@ -30,6 +30,7 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
         }
 
         var attrs = GetModifiers(node);
+        Utils.RejectVariance(node, node.Signature.TypeParameterVariances);
         var type = context.GetGlobalsType(context.GetNamespaceOf(node));
         var genericParams = Utils.CreateGenericParameters(node.Signature.TypeParameters,
             node.Signature.GenericConstraints, isMethodParam: true);

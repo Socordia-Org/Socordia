@@ -1,0 +1,6 @@
+class Box<out T>
+{
+    let Value: T;
+}
+
+func main() { }

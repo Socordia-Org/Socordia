@@ -12,6 +12,7 @@ public class StructDeclaration(
     List<ParameterDeclaration>? primaryParameters = null,
     List<string>? typeParameters = null,
     List<GenericConstraintClause>? genericConstraints = null,
-    List<TypeName?>? typeParameterDefaults = null)
+    List<TypeName?>? typeParameterDefaults = null,
+    List<TypeParameterVariance>? typeParameterVariances = null)
     : ClassDeclaration(name, baseType, inheritances, members, includes, primaryParameters, typeParameters,
-        genericConstraints, typeParameterDefaults);
+        genericConstraints, typeParameterDefaults, typeParameterVariances);

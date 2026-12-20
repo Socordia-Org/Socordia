@@ -1,0 +1,5 @@
+mixin Producer<out T> for class
+{
+}
+
+func main() { }

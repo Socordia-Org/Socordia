@@ -1,0 +1,6 @@
+interface IProducer<out T>
+{
+    func Accept(value: T);
+}
+
+func main() { }

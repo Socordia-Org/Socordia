@@ -141,7 +141,9 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
                 }
 
                 // A primitive such as `string` has no member list of its own; only a type definition does.
-                var members = type is TypeDefOrSpec ? type.Methods : [];
+                IEnumerable<MethodDesc> members = type is GenericParamType parameter
+                    ? ConstraintStaticMethods(parameter, node.Callee.Name)
+                    : type is TypeDefOrSpec declared ? TypeMethods(declared) : [];
 
                 if (node.Callee.Name == "new")
                 {
@@ -470,6 +472,19 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
             return true;
         }
 
+        if (type is GenericParamType parameter)
+        {
+            return CreateConstrainedStaticCall(context, node, parameter, args);
+        }
+
+        if (type.IsInterface && type is TypeDefOrSpec declaredInterface
+            && TypeMethods(declaredInterface).Any(member => member.IsStatic && member.Name == node.Callee.Name))
+        {
+            node.AddError($"Cannot call static interface member '{node.Callee.Name}' on interface '{type.Name}'; " +
+                          "call it through a type parameter constrained to it");
+            return true;
+        }
+
         var candidates = GetStaticMethodCandidates(node, args, type, context);
 
         // No static member of the type: an extension method that takes the type as its receiver is the next place.
@@ -696,11 +711,99 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
                ?? candidates[0];
     }
 
+    private bool CreateConstrainedStaticCall(BodyCompilation context, CallExpression node,
+        GenericParamType parameter, Value[] args)
+    {
+        var raw = ConstraintStaticMethods(parameter, node.Callee.Name).ToArray();
+        var candidates = ApplicableCandidates(node, raw, args, context, 0);
+        if (candidates.Length == 0)
+        {
+            if (raw.Length == 0)
+            {
+                node.AddError($"Type parameter '{parameter.Name}' has no constraint declaring static function " +
+                              $"'{node.Callee.Name}'");
+            }
+            else
+            {
+                node.AddError($"No matching static function '{node.Callee.Name}' on type parameter '{parameter.Name}'");
+            }
+
+            return true;
+        }
+
+        var best = PickBest(candidates, [.. args.Select(a => a.ResultType)], 0)!;
+        var converted = Utils.ConvertArguments(best, FillCallerArguments(best, node, args, context), 0, context);
+        var call = context.Builder.CreateCall(best, converted);
+        call.Constraint = parameter;
+        CallInstruction = call;
+        return true;
+    }
+
+    // The static abstract members a type parameter's constraints make available. Inherited interfaces are searched
+    // too, and a constraint that is another type parameter contributes its own constraints.
+    private static IEnumerable<MethodDesc> ConstraintStaticMethods(GenericParamType parameter, string name)
+    {
+        var result = new List<MethodDesc>();
+        var visitedTypes = new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance);
+        var visitedParameters = new HashSet<GenericParamType>(ReferenceEqualityComparer.Instance);
+        CollectConstraintStaticMethods(parameter, name, result, visitedTypes, visitedParameters);
+        return result;
+    }
+
+    private static void CollectConstraintStaticMethods(GenericParamType parameter, string name,
+        List<MethodDesc> result, HashSet<TypeDesc> visitedTypes, HashSet<GenericParamType> visitedParameters)
+    {
+        if (!visitedParameters.Add(parameter))
+        {
+            return;
+        }
+
+        foreach (var constraint in parameter.Constraints)
+        {
+            switch (constraint.Sig.Type)
+            {
+                case GenericParamType other:
+                    CollectConstraintStaticMethods(other, name, result, visitedTypes, visitedParameters);
+                    break;
+                case TypeDefOrSpec contract:
+                    CollectInterfaceStaticMethods(contract, name, result, visitedTypes);
+                    break;
+            }
+        }
+    }
+
+    private static void CollectInterfaceStaticMethods(TypeDefOrSpec contract, string name, List<MethodDesc> result,
+        HashSet<TypeDesc> visitedTypes)
+    {
+        if (!visitedTypes.Add(contract))
+        {
+            return;
+        }
+
+        foreach (var member in TypeMethods(contract))
+        {
+            if (member.IsStatic && member.Attribs.HasFlag(MethodAttributes.Abstract) && member.Name == name)
+            {
+                result.Add(member);
+            }
+        }
+
+        foreach (var inherited in contract.Interfaces.OfType<TypeDefOrSpec>())
+        {
+            CollectInterfaceStaticMethods(inherited, name, result, visitedTypes);
+        }
+    }
+
+    // TypeSpec hides Methods with a covariant property, so reading it through TypeDesc would lose the substitution
+    // of the interface's generic arguments.
+    private static IReadOnlyList<MethodDesc> TypeMethods(TypeDefOrSpec type) =>
+        type is TypeSpec spec ? spec.Methods : type.Definition.Methods;
+
     private static MethodDesc[] GetStaticMethodCandidates(CallExpression node, IReadOnlyList<Value> args, TypeDesc type,
         BodyCompilation context)
     {
         // A primitive has no member list; its statics can only be extension methods.
-        var members = type is TypeDefOrSpec ? type.Methods : [];
+        var members = type is TypeDefOrSpec declared ? TypeMethods(declared) : [];
 
         return ApplicableCandidates(node, members
             .Where(m => m.Name == node.Callee.Name && m.IsStatic), args, context, 0);

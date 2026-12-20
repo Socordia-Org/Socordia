@@ -303,7 +303,6 @@ Ziel: Die Sprache soll die Fähigkeiten von .NET vollständig abdecken. Erweiter
 - Records und `with`-Ausdrücke; die bereits unterstützten Primärkonstruktoren dafür wiederverwenden.
 - `using`-Deklaration ohne Block für `IDisposable`.
 - Index vom Ende (`^1`) und Bereichszugriff auf Sequenzen; bestehende Range-Werte und `for`-Ranges unverändert lassen.
-- Varianz bei Generics (`in`/`out`).
 - Generische Unions (`union Option<T>(...)`). Enums sind bewusst nicht generisch.
 - Default-Methoden in Interfaces.
 - Annotationen: Unterstützung für nichtliterale konstante Argumente erweitern (beispielsweise Enum-Werte).
@@ -652,32 +651,6 @@ erst nach einer Prüfung aller normal abschließenden Pfade emittieren; keinen S
 Zuweisungen ziehen. Abhängigkeit: `init`, CLR-Property-Metadaten und Objektinitialisierung. Abnahme:
 fehlende, geerbte und vollständig initialisierte Member sowie C#-Interop in beide Richtungen;
 Completion bietet fehlende Pflichtmember zuerst an.
-
-### 12.10 – Statische Interface-Verträge (geplant)
-
-Sprachstufe: 3 (setzt Mitgliedsverträge in Interfaces voraus).
-
-```sc
-public interface IZero<T>
-{
-    static abstract func Zero() -> T;
-}
-
-func zero_of<T>() -> T where T : IZero<T>
-{
-    return T::Zero();
-}
-```
-
-Implementierende Typen nennen die Schnittstelle wie gewohnt nach `:`. Die statische Methode muss
-mit ihrer vollständig aufgelösten Signatur passen; eine gleichnamige Instanzmethode reicht nicht.
-Aufrufe wie `T::Zero()` sind an den Generic-Constraint gebunden und werden an den konkreten Typ
-weitergeleitet, nicht über eine Instanz, Reflection oder einen Interface-Typ ohne konkreten Empfänger.
-
-Zuerst statische abstrakte Methoden implementieren, danach Operatoren und Properties für
-.NET Generic Math. Statische Default-Implementierungen sind ein eigener Schritt. Abnahme:
-Socordia und C# deklarieren und konsumieren denselben Vertrag; fehlende Member, Signaturfehler
-und Aufrufe ohne passenden Constraint ergeben gezielte Diagnosen.
 
 ### 12.12 – Postfix-Unpack `?` und nullbedingter Zugriff `!.` (geplant)
 

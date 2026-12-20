@@ -1,0 +1,6 @@
+interface IConsumer<in T>
+{
+    func Get() -> T;
+}
+
+func main() { }
