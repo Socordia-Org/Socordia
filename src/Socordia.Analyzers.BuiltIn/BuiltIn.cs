@@ -40,6 +40,7 @@ public static class BuiltIn
         new SelfReceiverAnalyzer(),
         new PrivateMemberAccessAnalyzer(),
         new UnknownMemberAnalyzer(),
+        new ArgumentCountAnalyzer(),
         new MixinOperatorOnFieldAnalyzer(),
         new PreferCancellationTokenOverloadAnalyzer(),
     ];

@@ -14,22 +14,24 @@ namespace SocordiaC.Analysis;
 // build or hide the findings of the others.
 public static class AnalyzerRunner
 {
-    public static IReadOnlyList<Message> Run(IEnumerable<CompilationUnit> units, IEnumerable<string> assemblyPaths)
+    public static IReadOnlyList<Message> Run(IEnumerable<CompilationUnit> units, IEnumerable<string> assemblyPaths,
+        IEnumerable<string>? referenceAssemblies = null)
     {
         // The built-in rules run on every build, as they do in the editor; the project's own analyzers come after them.
         var analyzers = BuiltInAnalyzers().Concat(Load(assemblyPaths)).ToList();
         var severities = new DiagnosticSeverityResolver(new EditorConfigOptionsProvider(new EditorConfigReader()));
         var messages = new List<Message>();
         var allUnits = units.ToList();
+        var references = (referenceAssemblies ?? []).ToList();
 
         foreach (var unit in allUnits)
         {
             foreach (var analyzer in analyzers)
             {
-                // The editor's options of the file reach the rules. The namespace lookup is not known to the compiler yet, so a
-                // rule that needs it (missing import) is left out of the build rather than report every library type.
-                var context = new AnalysisContext(unit, _ => [], options: severities.OptionsOf(unit.Document.Name),
-                    units: allUnits);
+                // The editor's options of the file reach the rules, and the names the referenced libraries declare reach
+                // them as well, so a build judges a library name as the editor does.
+                var context = new AnalysisContext(unit, _ => [], module => LibraryNames.In(module, references),
+                    options: severities.OptionsOf(unit.Document.Name), units: allUnits);
 
                 try
                 {

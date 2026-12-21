@@ -21,6 +21,7 @@ public sealed class ImmutableAssignmentAnalyzer : IDiagnosticAnalyzer
             if (function.Body is null)
                 continue;
 
+            var locals = RuleSupport.Descendants(function.Body).OfType<VariableStatement>().ToList();
             var immutable = ImmutableLocals(function);
             if (immutable.Count == 0)
                 continue;
@@ -31,6 +32,11 @@ public sealed class ImmutableAssignmentAnalyzer : IDiagnosticAnalyzer
                     continue;
 
                 if (!immutable.Contains(target.Name))
+                    continue;
+
+                // An assignment before the `let` is not to that binding: the name is not declared there yet.
+                var declaration = locals.First(local => local.Name == target.Name);
+                if (declaration.Span is not { } declared || span.Start < declared.End)
                     continue;
 
                 context.Report(Descriptor, $"'{target.Name}' is immutable; declare it with 'let mut' to assign it.",

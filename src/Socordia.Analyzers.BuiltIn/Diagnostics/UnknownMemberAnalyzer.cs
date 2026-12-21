@@ -20,18 +20,14 @@ public sealed class UnknownMemberAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        var types = context.Units
-            .SelectMany(unit => unit.Declarations.Children.OfType<ClassDeclaration>())
-            .GroupBy(type => type.Name, StringComparer.Ordinal)
-            .Where(group => group.Count() == 1)
-            .ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal);
+        var types = TypedBindings.ClassesOf(context.Units);
 
         foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             if (function.Body is null)
                 continue;
 
-            var bindings = TypedBindings(function);
+            var bindings = TypedBindings.Of(function);
 
             foreach (var access in RuleSupport.Descendants(function.Body).OfType<BinaryOperatorExpression>())
             {
@@ -69,28 +65,4 @@ public sealed class UnknownMemberAnalyzer : IDiagnosticAnalyzer
         return own.Concat(implemented).Any(declaration => DeclarationNames.Of(declaration) == name);
     }
 
-    // The parameters and `let` bindings of the function that have a plain type name, by their name. A name bound twice is
-    // left out, because its type could be either.
-    private static Dictionary<string, string> TypedBindings(FunctionDefinition function)
-    {
-        var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
-        var duplicates = new HashSet<string>(StringComparer.Ordinal);
-
-        void Add(string name, TypeName? type)
-        {
-            if (type is not SimpleTypeName simple || !bindings.TryAdd(name, simple.Name))
-                duplicates.Add(name);
-        }
-
-        foreach (var parameter in function.Signature.Parameters)
-            Add(parameter.Name, parameter.Type);
-
-        foreach (var variable in RuleSupport.Descendants(function.Body!).OfType<VariableStatement>())
-            Add(variable.Name, variable.Type);
-
-        foreach (var name in duplicates)
-            bindings.Remove(name);
-
-        return bindings;
-    }
 }
