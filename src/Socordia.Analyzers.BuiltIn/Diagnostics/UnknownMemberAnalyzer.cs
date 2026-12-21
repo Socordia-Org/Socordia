@@ -64,5 +64,4 @@ public sealed class UnknownMemberAnalyzer : IDiagnosticAnalyzer
 
         return own.Concat(implemented).Any(declaration => DeclarationNames.Of(declaration) == name);
     }
-
 }
