@@ -11,6 +11,7 @@ public static class Mappings
     // tags of the function that was called.
     public static readonly Dictionary<MethodDef, FunctionDefinition> FunctionNodes = [];
     public static readonly Dictionary<ClassDeclaration, TypeDef> Types = [];
+    public static readonly Dictionary<EnumDeclaration, TypeDef> Enums = [];
     public static readonly Dictionary<DelegateDeclaration, TypeDef> Delegates = [];
 
     // The structs of this compilation that are declared with `@InterpolatedStringHandler`.

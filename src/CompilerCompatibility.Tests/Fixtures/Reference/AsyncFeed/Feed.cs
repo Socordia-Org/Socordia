@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 
 namespace AsyncFeed;
@@ -25,6 +26,48 @@ public static class Feed
     // Yields one value, then observes cancellation, so a test can check the token reaches the producer and the loop
     // disposes when enumeration is canceled.
     public static IAsyncEnumerable<int> Cancellable() => new TrackedSequence(CancelAfterOne());
+
+    // Counts how many synchronous enumerators were disposed, so a test can check spread cleanup on every exit path.
+    public static int SyncDisposed;
+
+    public static IEnumerable<int> SyncTracked() => new SyncSequence(false);
+
+    // Yields one value, then throws from MoveNext, so only an explicit Dispose call can record cleanup.
+    public static IEnumerable<int> SyncFaulting() => new SyncSequence(true);
+
+    private sealed class SyncSequence(bool throwAfterOne) : IEnumerable<int>
+    {
+        public IEnumerator<int> GetEnumerator() => new SyncEnumerator(throwAfterOne);
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class SyncEnumerator(bool throwAfterOne) : IEnumerator<int>
+    {
+        private bool first = true;
+
+        public int Current => 1;
+
+        object IEnumerator.Current => Current;
+
+        public bool MoveNext()
+        {
+            if (first)
+            {
+                first = false;
+                return true;
+            }
+
+            if (throwAfterOne)
+                throw new System.InvalidOperationException("boom");
+
+            return false;
+        }
+
+        public void Reset() { }
+
+        public void Dispose() => System.Threading.Interlocked.Increment(ref SyncDisposed);
+    }
 
     private static async IAsyncEnumerable<int> FaultAfterOne()
     {

@@ -1625,7 +1625,7 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **`implement` auf einem Typ einer anderen Assembly erzeugt Extension-Methoden:** Der Block schreibt statische Methoden in eine Holder-Klasse der eigenen Assembly (`StringExtensions`, `ValueTuple2Extensions`), die wie in C# mit `ExtensionAttribute` markiert ist. Der Empfänger ist der erste Parameter, `self` ist ein gewöhnlicher Parameter.
   - Umsetzung: `CollectImplementationsListener.EmitExtensions` mit Holder je Ziel und Namespace. Ein Name in den Typargumenten des Ziels, der kein Typ ist, wird Typparameter der Methode, auch verschachtelt (`ValueTuple<T1, ValueTuple<T8>>`). Die Anzahl der Typargumente muss zum Ziel passen.
   - Vorher: Der Block wurde übersetzt, aber nichts ausgegeben (siehe Korrektur bei #196).
-  - Proposal: [extension-methods](../../Proposals/planned/extension-methods.md).
+  - Proposal: [extension-methods](../../Proposals/1.0/extension-methods.md).
 - [x] **Aufrufe finden Extensions:** `value.Name(args)` fällt auf Extensions zurück, wenn der Typ kein passendes Mitglied hat, auch auf Arrays und für statische Klassen aus referenzierten Assemblies wie `System.Linq.Enumerable`. Ein Instanzmember hat immer Vorrang.
   - Umsetzung: `ExtensionMethods` (Suche, Typparameter aus dem Empfänger binden), `CallExpressionListener.CreateExtensionCall`. `IEnumerable<T>` wird gegen `List<T>`, andere Implementierer und Arrays inferiert (`ImplicitTypeCastTable.IsArraySequence`).
   - `System.Linq` ist wie `System` standardmäßig geladen. `System.Runtime.Numerics` kommt dazu, damit `BigInteger` ohne `--reference` auflösbar ist.
@@ -1754,3 +1754,11 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **C#-Interop:** C# und Socordia deklarieren und konsumieren denselben statischen Vertrag in beide Richtungen.
 - Belege: Fixture `Fixtures/Features/static-abstract-interface.scs`, Referenz-Fixture `Fixtures/Reference/static-abstract-interface-csharp.scs` mit `CSharpSource/Source.cs` und Test `StaticAbstractInterfaceTests` (Metadaten, Laufzeitwerte, Diagnosen, Feature-Gating und C#-Interop).
 - Proposal: [static-abstract-interface-members](../../Proposals/1.0/static-abstract-interface-members.md).
+
+## 12.14 – Spread in Collection-Literalen (aus [ROADMAP.md](./ROADMAP.md))
+
+- [x] **Syntax und Parser:** `..quelle` ist am Anfang eines Listeneintrags eines Collection-Literals ein Spread und wird als eigener AST-Knoten (`SpreadExpression`) abgebildet. `1..4` bleibt eine Range; in `[..(1..4)]` ist die geklammerte Range die Quelle des äußeren Spreads. Makros lehnen eine Expansion mit Spread ab.
+- [x] **Codegenerierung und Laufzeit:** Das Ergebnis ist ein materialisiertes Array. Einträge werden von links nach rechts ausgewertet; jede Spread-Quelle wird genau einmal ausgewertet und vollständig enumeriert, bevor der nächste Eintrag folgt. Leere Quellen fügen nichts ein, und Enumeratoren werden auch bei Ausnahmen freigegeben. Unterstützt werden Arrays und `IEnumerable<T>` als Quellen; der Ziel-Elementtyp wird über die normalen impliziten Konvertierungen geprüft, und ohne Zieltyp wird er aus Einzelwerten und Spread-Elementtypen bestimmt.
+- [x] **Diagnosen:** Mehrdimensionale Arrays, asynchrone Quellen, Nicht-Sequenzen, inkompatible Elementtypen und gemischte abgeleitete Elementtypen ohne explizite Typangabe werden am Spread-Eintrag gemeldet.
+- [x] **LSP:** Nach `..` ordnet der LSP den Kontext als `SpreadSource` ein und filtert sichtbare Deklarationen sowie Bibliotheksfunktionen nach dem erwarteten Sequenztyp. Ohne Zieltyp werden nur Sequenzen angeboten. Normal geschriebene Ranges und innere Ranges werden nicht als Spread-Kontext umgedeutet.
+- Belege: Fixture `Fixtures/Features/spread-collection.scs`, Tests `SpreadCollectionTests` (8 Tests: Reihenfolge, einmalige und vollständige Enumeration, leere Quellen, gemischte Einträge, implizite Konvertierung und Enumerator-Freigabe), `SpreadCollectionErrorTests` (6 Diagnosetests), `SpreadParserTests` (7 Tests) und `LSP.Tests.SpreadCompletionTests` (9 Tests).

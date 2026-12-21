@@ -874,6 +874,12 @@ public sealed class MacroExpander
         if (expression is CollectionExpression collection)
         {
             var elements = collection.Elements.ToList();
+            if (elements.Any(element => element is SpreadExpression))
+            {
+                AddError("Macro 'unroll' does not support spread entries.", call);
+                return null;
+            }
+
             if (elements.Count == 0)
             {
                 return [];

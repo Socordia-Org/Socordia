@@ -20,6 +20,11 @@ public static class SyntaxTree
         return new CollectionExpression(elements);
     }
 
+    public static AstNode Spread(AstNode source)
+    {
+        return new SpreadExpression(source);
+    }
+
     public static AstNode ArrayInstantiation(AstNode arr, List<AstNode> indices)
     {
         return new IndexExpression(arr, indices);

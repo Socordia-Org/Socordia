@@ -14,18 +14,12 @@ public sealed class PlaceholderStatementParser : IParsePoint
         // The dispatcher consumes the `$` before the statement is parsed, so the placeholder starts one token back.
         var start = iterator.Position - 1;
 
-        // `$if $type.StartsWith("…") { … }` is a type condition the mixin expander replaces. `if` is a keyword, so it is
-        // not read as a name; the block is skipped like the other placeholders.
-        if (iterator.IsMatch(TokenType.If))
-        {
-            // The condition reads `$type.StartsWith("…")`, which is not a block, so the tokens up to the block are skipped.
-            while (!iterator.IsMatch(TokenType.OpenCurly) && !iterator.IsMatch(TokenType.EOF))
-                iterator.NextToken();
-
-            parser.SkipPlaceholderArguments();
-
-            return new EmptyNode();
-        }
+        // Compile-time constructs (`$if`, `$let`, `$init`, loops) are kept as one placeholder with their span, so the
+        // expander can read the construct back from the document text.
+        if (PlaceholderParserHelpers.IsLogicKeyword(iterator.Current)
+            || iterator.Current.Text is "fields" or "properties" or "methods" or "parameters" or "constructors"
+                or "indexers" or "annotations" or "constants")
+            return PlaceholderParserHelpers.Parse(iterator, parser);
 
         iterator.Match(TokenType.Identifier);
 

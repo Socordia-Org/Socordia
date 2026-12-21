@@ -22,7 +22,8 @@ public static class MixinTemplateModelBuilder
             mixin.TargetKinds,
             [.. parameters.Select(parameter => new MixinParameterTemplate(parameter.Name, parameter.Type.ToString(),
                 DefaultOf(parameter, documentText, names, typeParameters)))],
-            [.. mixin.Requirements.Select(requirement => requirement.ToString())],
+            [.. mixin.Requirements.Select(requirement => requirement.ToString())
+                .Concat(mixin.MemberRequirements.Select(requirement => requirement.Text))],
             [.. mixin.Implementations.Select(implementation => implementation.ToString())],
             [.. mixin.Annotations.Select(MixinSourceText.AnnotationText)],
             [.. MembersOf(mixin, documentText, names, typeParameters)],
@@ -43,10 +44,12 @@ public static class MixinTemplateModelBuilder
     {
         foreach (var member in mixin.Members)
         {
-            if (member is EmptyNode)
+            var source = SourceOf(member, documentText);
+
+            if (member is EmptyNode && (!IsRawLogic(source) || IsRuleDeclaration(source)))
                 continue;
 
-            var body = MixinFragmenter.Fragmentize(SourceOf(member, documentText), parameters,
+            var body = MixinFragmenter.Fragmentize(source, parameters,
                 typeParameters: typeParameters);
 
             yield return new MixinMemberTemplate(KindOf(member), body,
@@ -148,9 +151,26 @@ public static class MixinTemplateModelBuilder
         body.Any(fragment => fragment switch
         {
             TemplateTypeCondition => true,
+            TemplateLiteral literal => IsRawLogic(literal.Text),
             TemplateMemberLoop loop => HasTypeCondition(loop.Body),
             _ => false
         });
+
+    // A `$rule` block is kept in the rules of the template and never becomes a member of the target.
+    private static bool IsRuleDeclaration(string text) =>
+        text.TrimStart().StartsWith("$rule(", StringComparison.Ordinal);
+
+    private static bool IsRawLogic(string text)
+    {
+        var trimmed = text.TrimStart();
+
+        if (!trimmed.StartsWith('$'))
+            return false;
+
+        // Every compile-time marker is kept out of the syntax graph: the graph cannot represent raw logic, so the
+        // member has to take the text path where the expander evaluates it.
+        return trimmed.StartsWith('$');
+    }
 
     private static int CountLoops(IEnumerable<TemplateFragment> body) =>
         body.Sum(fragment => fragment switch

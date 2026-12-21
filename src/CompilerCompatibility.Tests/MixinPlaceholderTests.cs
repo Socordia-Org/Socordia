@@ -143,6 +143,142 @@ public class MixinPlaceholderTests
         Assert.Contains(unit.Messages, message => message.Text.Contains("has no 'text' rule for the type 'f64'"));
     }
 
+    // A `?kind` rule only fits a target of that kind; a target of another kind falls back to the wildcard rule.
+    [Fact]
+    public void Rule_TargetKind_SelectsOnlyMatchingKinds()
+    {
+        var unit = Expand("""
+            public mixin Texted for class
+            {
+                func Text() -> string
+                {
+                    return $fields(", ") { $code(text, $field) };
+                }
+
+                $rule(text, ?enum) { "enum" }
+                $rule(text, *) { "fallback" }
+            }
+
+            public class Point includes Texted
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+        Assert.Equal("fallback", RuleText(unit, "Point"));
+    }
+
+    // A `?class` rule fits a class even when a wildcard rule is also present.
+    [Fact]
+    public void Rule_TargetKind_MatchesTheTargetClass()
+    {
+        var unit = Expand("""
+            public mixin Texted for class
+            {
+                func Text() -> string
+                {
+                    return $fields(", ") { $code(text, $field) };
+                }
+
+                $rule(text, ?class) { "class" }
+                $rule(text, *) { "fallback" }
+            }
+
+            public class Point includes Texted
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+        Assert.Equal("class", RuleText(unit, "Point"));
+    }
+
+    // An interface constraint fits a target that implements that interface and is more specific than a target kind.
+    [Fact]
+    public void Rule_InterfaceConstraint_BeatsTargetKind()
+    {
+        var unit = Expand("""
+            public interface IMarker
+            {
+            }
+
+            public mixin Texted for class
+            {
+                func Text() -> string
+                {
+                    return $fields(", ") { $code(text, $field) };
+                }
+
+                $rule(text, *:IMarker) { "interface" }
+                $rule(text, ?class) { "class" }
+                $rule(text, *) { "fallback" }
+            }
+
+            public class Point : IMarker includes Texted
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+        Assert.Equal("interface", RuleText(unit, "Point"));
+    }
+
+    // Two equally specific rules for the same type are reported instead of silently choosing the first one.
+    [Fact]
+    public void Rule_AmbiguousSelection_IsReported()
+    {
+        var unit = Expand("""
+            public interface IA
+            {
+            }
+
+            public interface IB
+            {
+            }
+
+            public mixin Texted for class
+            {
+                func Text() -> string
+                {
+                    return $fields(", ") { $code(text, $field) };
+                }
+
+                $rule(text, *:IA) { "a" }
+                $rule(text, *:IB) { "b" }
+            }
+
+            public class Point : IA, IB includes Texted
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("more than one 'text' rule"));
+    }
+
+    // A rule type with nested generic arguments is scanned as one type, not split at the inner comma.
+    [Fact]
+    public void Rule_NestedGenericArguments_AreScannedAsOneType()
+    {
+        var rule = Assert.Single(MixinSourceText.RulesOf(
+            "$rule(text, Dictionary<string, i32>, *) { $value }"));
+
+        Assert.Equal(["Dictionary<string, i32>", "*"], rule.Types);
+    }
+
+    private static string RuleText(CompilationUnit unit, string typeName)
+    {
+        var function = Type(unit, typeName).Children.OfType<FunctionDefinition>()
+            .Single(candidate => candidate.Signature.Name.Name == "Text");
+        var returnStatement = function.Body!.Children.OfType<ReturnStatement>().Single();
+        var literal = returnStatement.Children.OfType<LiteralNode>().Single();
+
+        return Assert.IsType<string>(literal.Value);
+    }
+
     // A `SELF` in the generated code is the name of the type the mixin is applied to, never the placeholder itself. A
     // qualified `implement Shop.Point includes …;` finds the declaration and names the type by its name.
     [Fact]

@@ -1,5 +1,6 @@
 ﻿using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Core;
 
@@ -11,11 +12,15 @@ public sealed class UnionDeclarationParser : IParsePoint
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
         var nameToken = iterator.Match(TokenType.Identifier);
+        var includes = new List<MixinReference>();
 
         if (iterator.IsMatch(TokenType.OpenCurly))
         {
+            while (iterator.ConsumeIfMatch(TokenType.Includes))
+                includes.AddRange(MixinReferenceParser.ParseList(parser));
+
             var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
-            return new UnionDeclaration(nameToken.Text, [], members, isMemoryUnion: true);
+            return new UnionDeclaration(nameToken.Text, [], members, isMemoryUnion: true, includes);
         }
 
         iterator.Match(TokenType.OpenParen);
@@ -37,8 +42,12 @@ public sealed class UnionDeclarationParser : IParsePoint
         }
 
         iterator.Match(TokenType.CloseParen);
+
+        while (iterator.ConsumeIfMatch(TokenType.Includes))
+            includes.AddRange(MixinReferenceParser.ParseList(parser));
+
         iterator.Match(TokenType.Semicolon);
 
-        return new UnionDeclaration(nameToken.Text, caseTypes);
+        return new UnionDeclaration(nameToken.Text, caseTypes, includes: includes);
     }
 }

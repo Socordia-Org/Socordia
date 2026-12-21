@@ -898,7 +898,7 @@ public static partial class Utils
     private static readonly List<(TypeDef Definition, ImmutableArray<TypeDesc> Arguments, AstNode ReportNode)>
         PendingGenericConstraintChecks = [];
 
-    private static readonly List<(ClassDeclaration Target, MixinReference Reference, MixinDeclaration Mixin)>
+    private static readonly List<(Declaration Target, MixinReference Reference, MixinDeclaration Mixin)>
         PendingMixinConstraintChecks = [];
 
     public static void ClearGenericConstraintChecks()
@@ -909,7 +909,7 @@ public static partial class Utils
 
     // Schedules the `where` clauses of a generic mixin against the type arguments of an `includes` clause. The check
     // runs right after the types and constructors exist, so `new()` sees the constructor a class actually has.
-    public static void ScheduleMixinConstraintCheck(ClassDeclaration target, MixinReference reference,
+    public static void ScheduleMixinConstraintCheck(Declaration target, MixinReference reference,
         MixinDeclaration mixin)
     {
         if (mixin.TypeParameters.Count > 0 && mixin.GenericConstraints.Count > 0)
@@ -942,9 +942,19 @@ public static partial class Utils
         }
     }
 
-    private static void ValidateMixinConstraints(ClassDeclaration target, MixinReference reference, MixinDeclaration mixin)
+    private static void ValidateMixinConstraints(Declaration target, MixinReference reference, MixinDeclaration mixin)
     {
-        if (!Mappings.Types.TryGetValue(target, out var targetType))
+        TypeDef? targetType = null;
+        if (target is ClassDeclaration declaration)
+        {
+            Mappings.Types.TryGetValue(declaration, out targetType);
+        }
+        else if (target is EnumDeclaration @enum)
+        {
+            Mappings.Enums.TryGetValue(@enum, out targetType);
+        }
+
+        if (targetType is null)
         {
             return;
         }

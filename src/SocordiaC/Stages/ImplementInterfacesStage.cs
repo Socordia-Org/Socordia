@@ -124,6 +124,7 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
         }
 
         Mappings.Types.Clear();
+        Mappings.Enums.Clear();
 
         return await next.Invoke(context);
     }

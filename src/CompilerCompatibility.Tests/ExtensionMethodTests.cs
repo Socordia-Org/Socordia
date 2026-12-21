@@ -43,6 +43,11 @@ public class ExtensionMethodTests
             [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-enum.scs")],
             "--root-namespace", "ExtensionEnumOut")));
 
+    private static readonly Lazy<Assembly> EnumMixins = new(() => Assembly.LoadFrom(
+        CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-enum-mixin.scs")],
+            "--root-namespace", "ExtensionEnumMixinOut")));
+
     // An enum cannot have methods in the runtime, so what an `implement` block adds to it, its own or a foreign one,
     // is a static holder class with extension methods that the call syntax reaches like members.
     [Fact]
@@ -64,6 +69,17 @@ public class ExtensionMethodTests
                                       | BindingFlags.Instance));
         Assert.Contains(EnumExtensions.Value.GetTypes(), type => type.Name == "ColorExtensions" && type.IsAbstract
                                                                   && type.IsSealed);
+    }
+
+    // A mixin included by an enum and an `implement ... includes` block both become extension members of the enum.
+    [Fact]
+    public void Enum_ReceivesMembersFromMixins()
+    {
+        Assert.True((bool)Call(EnumMixins.Value, "redAfterTwoSteps")!);
+        Assert.False((bool)Call(EnumMixins.Value, "greenIsRed")!);
+        Assert.True((bool)Call(EnumMixins.Value, "blueIsBlue")!);
+        Assert.True((bool)Call(EnumMixins.Value, "sundayIsWeekend")!);
+        Assert.False((bool)Call(EnumMixins.Value, "mondayIsWeekend")!);
     }
 
     private static object? Call(Assembly assembly, string name, params object[] arguments) =>

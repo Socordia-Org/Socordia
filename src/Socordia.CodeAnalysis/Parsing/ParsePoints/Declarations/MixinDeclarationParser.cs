@@ -30,9 +30,10 @@ public sealed class MixinDeclarationParser : IParsePoint
         }
 
         var requirements = new List<TypeName>();
+        var memberRequirements = new List<MixinRequirement>();
 
         while (iterator.ConsumeIfMatch(TokenType.Requires))
-            requirements.AddRange(ParsingHelpers.ParseSeperated(parser, TokenType.Semicolon, TypeNameParser.Parse));
+            ParseRequirements(parser, requirements, memberRequirements);
 
         // `mixin Record includes Equality, Hashing { ... }`: the mixins whose members this one brings along.
         var includes = new List<MixinReference>();
@@ -46,13 +47,14 @@ public sealed class MixinDeclarationParser : IParsePoint
         var members = new List<AstNode>();
 
         // `requires` is written in the header or as the first line of the body; both end up in the same list.
-        var annotations = ParseBody(parser, requirements, implementations, members);
+        var annotations = ParseBody(parser, requirements, memberRequirements, implementations, members);
 
         var signature = new Signature(new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) },
             new SimpleTypeName("none"), parameters, []);
 
         var mixin = new MixinDeclaration(signature, targetKinds, requirements, implementations, members,
-            typeParameters, typeParameterDefaults, includes, genericConstraints, typeParameterVariances);
+            typeParameters, typeParameterDefaults, includes, genericConstraints, typeParameterVariances,
+            memberRequirements);
         mixin.Annotations.AddRange(annotations);
 
         return mixin;
@@ -61,7 +63,7 @@ public sealed class MixinDeclarationParser : IParsePoint
     // The body holds the annotations for the target, the interfaces the target gains, and the declarations to
     // generate. An annotation that starts the body belongs to the target; later ones belong to the member below it.
     private static List<Annotation> ParseBody(Parser parser, List<TypeName> requirements,
-        List<TypeName> implementations, List<AstNode> members)
+        List<MixinRequirement> memberRequirements, List<TypeName> implementations, List<AstNode> members)
     {
         parser.Iterator.Match(TokenType.OpenCurly);
 
@@ -73,8 +75,7 @@ public sealed class MixinDeclarationParser : IParsePoint
             if (parser.Iterator.IsMatch(TokenType.Requires))
             {
                 parser.Iterator.NextToken();
-                requirements.AddRange(ParsingHelpers.ParseSeperated(parser, TokenType.Semicolon,
-                    TypeNameParser.Parse));
+                ParseRequirements(parser, requirements, memberRequirements);
             }
             else if (parser.Iterator.IsMatch(TokenType.Implements))
             {
@@ -103,6 +104,69 @@ public sealed class MixinDeclarationParser : IParsePoint
         parser.Iterator.Match(TokenType.CloseCurly);
 
         return annotations;
+    }
+
+    // `requires IComparable, IDisposable;` names interfaces; `requires func Clone() -> Self;` and
+    // `requires prop Count: i32;` name members with a signature. The items of one clause are separated by commas.
+    private static void ParseRequirements(Parser parser, List<TypeName> requirements,
+        List<MixinRequirement> memberRequirements)
+    {
+        var endsWithBlock = false;
+
+        do
+        {
+            endsWithBlock = false;
+
+            if (parser.Iterator.IsMatch(TokenType.Function))
+            {
+                parser.Iterator.NextToken();
+                var signature = SignatureParser.Parse(parser);
+                var parameters = signature.Parameters.ToList();
+
+                memberRequirements.Add(MixinRequirement.Function(signature.Name.Name,
+                    parameters.Select(parameter => parameter.Name).ToList(),
+                    parameters.Select(parameter => parameter.Type.ToString()).ToList(),
+                    (signature.ReturnType ?? new SimpleTypeName("none")).ToString()));
+            }
+            else if (parser.Iterator.IsMatch(TokenType.Property))
+            {
+                parser.Iterator.NextToken();
+                var name = ParsingHelpers.Name(parser.Iterator).Text;
+                parser.Iterator.Match(TokenType.Colon);
+                var type = TypeNameParser.Parse(parser);
+
+                if (parser.Iterator.IsMatch(TokenType.OpenCurly))
+                {
+                    parser.Iterator.NextToken();
+
+                    while (!parser.Iterator.IsMatch(TokenType.CloseCurly) && !parser.Iterator.IsMatch(TokenType.EOF))
+                        parser.Iterator.NextToken();
+
+                    parser.Iterator.Match(TokenType.CloseCurly);
+                    endsWithBlock = true;
+                }
+
+                memberRequirements.Add(MixinRequirement.Property(name, type.ToString()));
+            }
+            else if (parser.Iterator.IsMatch(TokenType.Let))
+            {
+                parser.Iterator.NextToken();
+                var name = ParsingHelpers.Name(parser.Iterator).Text;
+                parser.Iterator.Match(TokenType.Colon);
+                var type = TypeNameParser.Parse(parser);
+
+                memberRequirements.Add(MixinRequirement.Field(name, type.ToString()));
+            }
+            else
+            {
+                requirements.Add(TypeNameParser.Parse(parser));
+            }
+        } while (parser.Iterator.ConsumeIfMatch(TokenType.Comma));
+
+        if (endsWithBlock)
+            parser.Iterator.ConsumeIfMatch(TokenType.Semicolon);
+        else
+            parser.Iterator.Match(TokenType.Semicolon);
     }
 
     // `class`, `struct`, `union`, `enum` or `interface` in the `for` clause.

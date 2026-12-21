@@ -25,6 +25,13 @@ public static class MixinFragmenter
     private const string TypeStartsWithMarker = ".StartsWith(";
     private const string SelfMarker = "SELF";
 
+    private static readonly string[] LoopNames =
+        ["fields", "properties", "methods", "parameters", "constructors", "indexers", "annotations", "constants"];
+
+    private static readonly string[] TransformNames =
+        ["upper", "lower", "pascal", "camel", "snake", "prefix", "suffix", "concat", "length", "trim", "replace",
+            "gensym"];
+
     public static IReadOnlyList<TemplateFragment> Fragmentize(string code, IReadOnlyCollection<string> parameters,
         bool inRule = false, IReadOnlyCollection<string>? typeParameters = null)
     {
@@ -74,6 +81,10 @@ public static class MixinFragmenter
         // `my$fields` is part of an identifier, not a marker. The other markers are read even after a letter, because
         // `__$field` names a parameter after a field.
         var partOfName = index > 0 && MixinSourceText.TextPart(code[index - 1]);
+
+        // Compile-time logic is kept as one raw literal; the expander evaluates it with the target's metadata.
+        if (!partOfName && RawLogicAt(code, index) is { } raw)
+            return (new TemplateLiteral(raw.Text), raw.End);
 
         if (!partOfName && LoopMarkerAt(code, index, out var loopKind, out var loopMarker))
         {
@@ -183,6 +194,174 @@ public static class MixinFragmenter
         var body = Fragmentize(code[(open + 1)..close], parameters, inRule, typeParameters);
 
         return (new TemplateTypeCondition(prefix, body), close + 1);
+    }
+
+    private static (string Text, int End)? RawLogicAt(string code, int index)
+    {
+        if (code[index] != '$')
+            return null;
+
+        foreach (var keyword in new[] { "if", "when", "let", "const", "init" })
+        {
+            if (!StartsAt(code, index, "$" + keyword) || !IdentifierEnd(code, index + keyword.Length + 1))
+                continue;
+
+            if (keyword is "let" or "const")
+            {
+                var semicolon = code.IndexOf(';', index);
+                return semicolon > index ? (code[index..(semicolon + 1)], semicolon + 1) : null;
+            }
+
+            var open = code.IndexOf('{', index);
+            if (open < 0 || MixinSourceText.MatchingBrace(code, open) is var close && close < open)
+                return null;
+
+            var end = close + 1;
+
+            if (keyword is "if" or "when")
+            {
+                while (true)
+                {
+                    var rest = code[end..].TrimStart();
+                    var skipped = code.Length - rest.Length;
+
+                    if (!StartsAt(code, skipped, "$else"))
+                        break;
+
+                    var after = skipped + "$else".Length;
+                    var tail = code[after..].TrimStart();
+                    var next = after + (code.Length - after - tail.Length);
+
+                    if (tail.StartsWith("if", StringComparison.Ordinal) || tail.StartsWith("when", StringComparison.Ordinal))
+                    {
+                        var conditionStart = tail.StartsWith("if", StringComparison.Ordinal) ? next + 2 : next + 4;
+                        open = code.IndexOf('{', conditionStart);
+                        if (open < 0 || MixinSourceText.MatchingBrace(code, open) is var elseClose && elseClose < open)
+                            break;
+
+                        end = elseClose + 1;
+                        continue;
+                    }
+
+                    open = code.IndexOf('{', next);
+                    if (open < 0 || MixinSourceText.MatchingBrace(code, open) is var finalClose && finalClose < open)
+                        break;
+
+                    end = finalClose + 1;
+                    break;
+                }
+            }
+
+            return (code[index..end], end);
+        }
+
+        foreach (var loop in LoopNames)
+        {
+            if (!StartsAt(code, index, "$" + loop) || !IdentifierEnd(code, index + loop.Length + 1))
+                continue;
+
+            var open = code.IndexOf('{', index);
+            if (open < 0 || MixinSourceText.MatchingBrace(code, open) is var close && close < open)
+                return null;
+
+            var header = code[(index + loop.Length + 1)..open];
+
+            if (loop is not ("fields" or "properties")
+                || header.Contains("where:", StringComparison.Ordinal)
+                || header.Contains("order:", StringComparison.Ordinal)
+                || header.Contains("descending:", StringComparison.Ordinal)
+                || header.Contains("separator:", StringComparison.Ordinal))
+                return (code[index..(close + 1)], close + 1);
+
+            return null;
+        }
+
+        if (StartsAt(code, index, "$field|") || StartsAt(code, index, "$property|"))
+        {
+            var end = index + (code[index + 1] == 'f' ? "$field".Length : "$property".Length);
+            end = ReadTransforms(code, end);
+            return (code[index..end], end);
+        }
+
+        foreach (var transform in TransformNames)
+        {
+            if (!StartsAt(code, index, "$" + transform) || !IdentifierEnd(code, index + transform.Length + 1))
+                continue;
+
+            if (StartsAt(code, index, "$" + transform + "("))
+            {
+                var close = MatchingParen(code, index + transform.Length + 1);
+                if (close > index)
+                    return (code[index..(close + 1)], close + 1);
+            }
+        }
+
+        return null;
+    }
+
+    private static int ReadTransforms(string code, int index)
+    {
+        while (index < code.Length)
+        {
+            var space = index;
+            while (space < code.Length && char.IsWhiteSpace(code[space]))
+                space++;
+
+            if (space >= code.Length || code[space] != '|')
+                return index;
+
+            var nameStart = space + 1;
+            var nameEnd = nameStart;
+            while (nameEnd < code.Length && MixinSourceText.TextPart(code[nameEnd]))
+                nameEnd++;
+
+            if (nameEnd == nameStart)
+                return index;
+
+            index = nameEnd;
+
+            if (index < code.Length && code[index] == '(')
+            {
+                var close = MatchingParen(code, index);
+                if (close < 0)
+                    return index;
+
+                index = close + 1;
+            }
+        }
+
+        return index;
+    }
+
+    private static int MatchingParen(string code, int open)
+    {
+        var depth = 0;
+        var quote = '\0';
+
+        for (var index = open; index < code.Length; index++)
+        {
+            var current = code[index];
+
+            if (quote != '\0')
+            {
+                if (current == quote && (index == 0 || code[index - 1] != '\\'))
+                    quote = '\0';
+                continue;
+            }
+
+            if (current is '"' or '\'')
+            {
+                quote = current;
+                continue;
+            }
+
+            if (current == '(')
+                depth++;
+            else if (current == ')' && --depth == 0)
+                return index;
+        }
+
+        return -1;
     }
 
     private static bool StartsAt(string code, int index, string marker) =>

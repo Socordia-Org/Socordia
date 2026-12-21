@@ -361,9 +361,73 @@ public sealed partial class Parser
     {
         Iterator.NextToken();
 
-        var elements = Expression.ParseList(this, TokenType.CloseSquare);
+        var elements = ParseArrayElements();
 
         return SyntaxTree.ArrayInstantiation(elements);
+    }
+
+    // Parses the entries of a collection literal after its opening `[` and consumes the closing `]`. A leading `..`
+    // starts a spread entry; anywhere else `..` stays the range operator of an expression.
+    internal List<AstNode> ParseArrayElements()
+    {
+        var elements = new List<AstNode>();
+
+        if (Iterator.IsMatch(TokenType.CloseSquare))
+        {
+            Iterator.Match(TokenType.CloseSquare);
+            return elements;
+        }
+
+        do
+        {
+            var startToken = Iterator.Current;
+            AstNode? item;
+
+            if (Iterator.Current.Type == TokenType.RangeOperator)
+            {
+                var spreadToken = Iterator.NextToken();
+                if (Iterator.IsMatch(TokenType.CloseSquare) || Iterator.IsMatch(TokenType.Comma) || Iterator.AtEnd)
+                {
+                    AddError("Expected an expression after '..'");
+                    break;
+                }
+
+                var source = Expression.Parse(this);
+                if (source is null)
+                {
+                    break;
+                }
+
+                item = new SpreadExpression(source) { Span = (spreadToken.Start, Iterator.Prev.End) };
+            }
+            else
+            {
+                item = Expression.Parse(this);
+            }
+
+            if (item is null)
+            {
+                break;
+            }
+
+            RecordSpan(item, startToken);
+            elements.Add(item);
+
+            if (Iterator.IsMatch(TokenType.Comma) && Iterator.Peek(1).Type == TokenType.CloseSquare)
+            {
+                AddError("Trailing comma is forbidden");
+                Iterator.Match(TokenType.Comma);
+            }
+
+            if (Iterator.AtEnd)
+            {
+                break;
+            }
+        } while (Iterator.ConsumeIfMatch(TokenType.Comma));
+
+        Iterator.Match(TokenType.CloseSquare);
+
+        return elements;
     }
 
     private AstNode? InvokeExpressionParsePoint(ParsePointCollection parsePoints)

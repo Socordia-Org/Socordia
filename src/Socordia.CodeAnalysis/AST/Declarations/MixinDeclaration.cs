@@ -11,7 +11,8 @@ public class MixinDeclaration : Declaration
         List<TypeName> implementations, List<AstNode> members, List<string>? typeParameters = null,
         List<TypeName?>? typeParameterDefaults = null, List<MixinReference>? includes = null,
         List<GenericConstraintClause>? genericConstraints = null,
-        List<TypeParameterVariance>? typeParameterVariances = null)
+        List<TypeParameterVariance>? typeParameterVariances = null,
+        List<MixinRequirement>? memberRequirements = null)
     {
         Children.Add(signature);
         Children.Add(members);
@@ -23,6 +24,7 @@ public class MixinDeclaration : Declaration
         Properties.Set(nameof(TypeParameterVariances), typeParameterVariances ?? []);
         Properties.Set(nameof(Includes), includes ?? []);
         Properties.Set(nameof(GenericConstraints), genericConstraints ?? []);
+        Properties.Set(nameof(MemberRequirements), memberRequirements ?? []);
     }
 
     // The `where` clauses of a generic mixin, one per written clause.
@@ -52,6 +54,10 @@ public class MixinDeclaration : Declaration
 
     // What the target must already provide, such as an interface it implements.
     public List<TypeName> Requirements => Properties.GetOrThrow<List<TypeName>>(nameof(Requirements));
+
+    // The member signatures the target must provide, such as `func Clone() -> Self;`.
+    public List<MixinRequirement> MemberRequirements =>
+        Properties.GetOrDefault<List<MixinRequirement>>(nameof(MemberRequirements)) ?? [];
 
     // The interfaces the target gains by including the mixin.
     public List<TypeName> Implementations => Properties.GetOrThrow<List<TypeName>>(nameof(Implementations));

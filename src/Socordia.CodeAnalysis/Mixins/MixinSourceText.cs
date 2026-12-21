@@ -21,8 +21,8 @@ public static class MixinSourceText
             if (start < 0)
                 break;
 
-            var close = source.IndexOf(')', start);
-            var open = source.IndexOf('{', close < 0 ? start : close);
+            var close = MatchingParenthesis(source, start + "$rule(".Length - 1);
+            var open = close < 0 ? -1 : NextOutsideString(source, close + 1, '{');
 
             if (close < 0 || open < 0)
                 break;
@@ -32,16 +32,118 @@ public static class MixinSourceText
             if (end < 0)
                 break;
 
-            var arguments = source[(start + "$rule(".Length)..close]
-                .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var arguments = SplitArguments(source[(start + "$rule(".Length)..close]);
 
-            if (arguments.Length >= 2)
-                rules.Add(new ScannedRule(arguments[0], [.. arguments[1..]], source[(open + 1)..end]));
+            if (arguments.Count >= 2)
+                rules.Add(new ScannedRule(arguments[0], [.. arguments.Skip(1)], source[(open + 1)..end]));
 
             index = end + 1;
         }
 
         return rules;
+    }
+
+    private static int MatchingParenthesis(string source, int open)
+    {
+        var depth = 0;
+
+        for (var index = open; index < source.Length; index++)
+        {
+            switch (source[index])
+            {
+                case '(':
+                    depth++;
+                    break;
+                case ')':
+                    depth--;
+
+                    if (depth == 0)
+                        return index;
+
+                    break;
+                case '"' or '\'':
+                    var quote = source[index];
+
+                    for (index++; index < source.Length && source[index] != quote; index++)
+                    {
+                        if (source[index] == '\\')
+                            index++;
+                    }
+
+                    break;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int NextOutsideString(string source, int start, char target)
+    {
+        for (var index = start; index < source.Length; index++)
+        {
+            if (source[index] == target)
+                return index;
+
+            if (source[index] is '"' or '\'')
+            {
+                var quote = source[index];
+
+                for (index++; index < source.Length && source[index] != quote; index++)
+                {
+                    if (source[index] == '\\')
+                        index++;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    // Commas inside nested angle brackets, parentheses, brackets or braces belong to a single argument, so a generic
+    // type such as `Dictionary<string, i32>` stays one.
+    private static List<string> SplitArguments(string text)
+    {
+        var arguments = new List<string>();
+        var depth = 0;
+        var start = 0;
+
+        for (var index = 0; index < text.Length; index++)
+        {
+            switch (text[index])
+            {
+                case '(' or '[' or '{' or '<':
+                    depth++;
+                    break;
+                case ')' or ']' or '}' or '>':
+                    depth--;
+                    break;
+                case ',' when depth == 0:
+                    AddArgument(arguments, text[start..index]);
+                    start = index + 1;
+                    break;
+                case '"' or '\'':
+                    var quote = text[index];
+
+                    for (index++; index < text.Length && text[index] != quote; index++)
+                    {
+                        if (text[index] == '\\')
+                            index++;
+                    }
+
+                    break;
+            }
+        }
+
+        AddArgument(arguments, text[start..]);
+        return arguments;
+    }
+
+    private static void AddArgument(List<string> arguments, string argument)
+    {
+        var trimmed = argument.Trim();
+
+        if (trimmed.Length > 0)
+            arguments.Add(trimmed);
     }
 
     // The brace that closes the one at `open`, skipping braces inside a string.

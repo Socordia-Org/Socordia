@@ -11,23 +11,49 @@ public sealed record MixinRuleTemplate(
     IReadOnlyList<TemplateFragment> Code,
     TemplateSyntax? Graph = null)
 {
-    // The rule that fits a declared type: an exact type name first, then the array rule, then the rule for any type.
-    public static MixinRuleTemplate? Select(IReadOnlyList<MixinRuleTemplate> rules, string side, string type)
+    // The rule that fits a declared type, with a fallback order of exact type, interface constraint, target kind,
+    // array and wildcard. `ambigous` is true when two rules fit equally well, so the caller can report it.
+    public static MixinRuleTemplate? Select(IReadOnlyList<MixinRuleTemplate> rules, string side, string type,
+        string? targetKind, IReadOnlyCollection<string>? interfaces, out bool ambiguous)
     {
-        var forSide = rules.Where(rule => rule.Side == side).ToList();
+        var best = (Rule: (MixinRuleTemplate?)null, Score: -1, Ambigous: false);
 
-        foreach (var rule in forSide)
+        foreach (var rule in rules.Where(rule => rule.Side == side))
         {
-            if (rule.Types.Any(candidate => candidate == type))
-                return rule;
+            var score = rule.Types
+                .Select(candidate => Score(candidate, type, targetKind, interfaces))
+                .DefaultIfEmpty(-1).Max();
+
+            if (score < 0)
+                continue;
+
+            if (score > best.Score)
+                best = (rule, score, false);
+            else if (score == best.Score && !ReferenceEquals(best.Rule, rule))
+                best.Ambigous = true;
         }
 
-        if (type.EndsWith("[]", StringComparison.Ordinal)
-            && forSide.FirstOrDefault(rule => rule.Types.Contains("*[]")) is { } array)
-        {
-            return array;
-        }
+        ambiguous = best.Ambigous;
+        return best.Rule;
+    }
 
-        return forSide.FirstOrDefault(rule => rule.Types.Contains("*"));
+    public static MixinRuleTemplate? Select(IReadOnlyList<MixinRuleTemplate> rules, string side, string type) =>
+        Select(rules, side, type, null, null, out _);
+
+    private static int Score(string candidate, string type, string? targetKind, IReadOnlyCollection<string>? interfaces)
+    {
+        if (candidate == type)
+            return 4;
+
+        if (candidate.StartsWith("*:", StringComparison.Ordinal))
+            return interfaces is not null && interfaces.Contains(candidate[2..], StringComparer.Ordinal) ? 3 : -1;
+
+        if (candidate.StartsWith('?'))
+            return targetKind is not null && candidate[1..] == targetKind ? 2 : -1;
+
+        if (candidate == "*[]")
+            return type.EndsWith("[]", StringComparison.Ordinal) ? 1 : -1;
+
+        return candidate == "*" ? 0 : -1;
     }
 }

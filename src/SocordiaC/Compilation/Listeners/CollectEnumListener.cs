@@ -14,6 +14,7 @@ public class CollectEnumListener : Listener<Driver, AstNode, EnumDeclaration>
         var ns = context.GetNamespaceOf(node);
         var type = context.Compilation.Module.CreateType(ns, node.Name,
             GetModifiers(node), context.Compilation.Module.Resolver.Import(typeof(Enum)));
+        Mappings.Enums[node] = type;
 
         var valueType = Utils.GetTypeFromNode(node.BaseType, type);
         if (!valueType.IsInt())

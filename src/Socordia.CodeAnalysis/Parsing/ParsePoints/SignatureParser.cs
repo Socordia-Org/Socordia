@@ -11,7 +11,7 @@ public sealed class SignatureParser
     {
         var iterator = parser.Iterator;
 
-        var nameToken = ParsingHelpers.AnyName(iterator);
+        var nameToken = ParsingHelpers.AnyName(iterator, allowArguments: false);
         var name = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
         var typeParameters = ClassDeclarationParser.ParseTypeParameters(parser, out var typeParameterDefaults,
             out var typeParameterVariances);

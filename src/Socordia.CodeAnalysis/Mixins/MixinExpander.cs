@@ -13,7 +13,42 @@ namespace Socordia.CodeAnalysis.Mixins;
 
 // A mixin applied to a type, kept for the compiler: the `where` clauses of a generic mixin are checked after the types
 // of the compilation exist, because they need the resolved type arguments.
-public sealed record MixinApplication(ClassDeclaration Target, MixinReference Reference, MixinDeclaration Mixin);
+public sealed record MixinApplication(Declaration Target, MixinReference Reference, MixinDeclaration Mixin);
+
+// A type a mixin is applied to: a class-like declaration, an enum declaration, or the synthetic declaration that
+// describes a type of a referenced assembly.
+internal sealed record MixinTarget(Declaration Declaration)
+{
+    public string Name => Declaration switch
+    {
+        ClassDeclaration type => type.Name,
+        EnumDeclaration @enum => @enum.Name,
+        UnionDeclaration union => union.Name,
+        _ => throw new ArgumentOutOfRangeException(nameof(Declaration))
+    };
+
+    public bool IsEnum => Declaration is EnumDeclaration;
+    public bool IsUnion => Declaration is UnionDeclaration;
+
+    public bool FromReference => Declaration is ClassDeclaration { FromReference: true };
+
+    public string Kind => Declaration switch
+    {
+        InterfaceDeclaration => "interface",
+        StructDeclaration => "struct",
+        EnumDeclaration => "enum",
+        UnionDeclaration => "union",
+        _ => "class"
+    };
+
+    public List<MixinReference> Includes => Declaration switch
+    {
+        ClassDeclaration type => type.Includes,
+        EnumDeclaration @enum => @enum.Includes,
+        UnionDeclaration union => union.Includes,
+        _ => []
+    };
+}
 
 // Applies the mixins of an `includes` clause. The declaration of a mixin is parsed again for every type that uses it,
 // with `SELF` replaced by that type and the arguments pasted in, so every generated member has its own parent.
@@ -33,6 +68,14 @@ public sealed class MixinExpander(List<Message> messages)
     // Point is and can reach it for the interfaces and annotations of a mixin.
     private readonly Dictionary<string, ClassDeclaration> _types = new(StringComparer.Ordinal);
 
+    // The enum declarations of the compilation, which mixins can target as well. Enums are not classes in the AST,
+    // because their base type is the underlying integer type rather than a base class.
+    private readonly Dictionary<string, EnumDeclaration> _enums = new(StringComparer.Ordinal);
+
+    // Union declarations, which mixins can target as well. A union carries its case types or memory fields rather than
+    // inheriting from a base class.
+    private readonly Dictionary<string, UnionDeclaration> _unions = new(StringComparer.Ordinal);
+
     // The `implement` blocks of the compilation by their target, so properties declared in one block are seen by a
     // mixin applied through another block. The blocks are read live, so properties generated into them still count.
     private readonly Dictionary<string, List<ImplementationDeclaration>> _implementationBlocks =
@@ -45,6 +88,12 @@ public sealed class MixinExpander(List<Message> messages)
 
         foreach (var type in unit.Declarations.Children.OfType<ClassDeclaration>())
             _types[type.Name] = type;
+
+        foreach (var @enum in unit.Declarations.Children.OfType<EnumDeclaration>())
+            _enums[@enum.Name] = @enum;
+
+        foreach (var union in unit.Declarations.Children.OfType<UnionDeclaration>())
+            _unions[union.Name] = union;
 
         foreach (var mixin in unit.Declarations.Children.OfType<MixinDeclaration>())
         {
@@ -155,7 +204,13 @@ public sealed class MixinExpander(List<Message> messages)
         }
 
         foreach (var type in unit.Declarations.Children.OfType<ClassDeclaration>().ToList())
-            ExpandType(unit, type, documentText);
+            ExpandType(unit, new MixinTarget(type), documentText);
+
+        foreach (var @enum in unit.Declarations.Children.OfType<EnumDeclaration>().ToList())
+            ExpandType(unit, new MixinTarget(@enum), documentText);
+
+        foreach (var union in unit.Declarations.Children.OfType<UnionDeclaration>().ToList())
+            ExpandType(unit, new MixinTarget(union), documentText);
 
         foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>().ToList())
             ExpandImplementation(implementation, documentText, unit.Document);
@@ -167,15 +222,16 @@ public sealed class MixinExpander(List<Message> messages)
             unit.Declarations.Children.Remove(mixin);
     }
 
-    private void ExpandType(CompilationUnit unit, ClassDeclaration type, string documentText)
+    private void ExpandType(CompilationUnit unit, MixinTarget type, string documentText)
     {
         if (type.Includes.Count == 0)
             return;
 
         // A member the type declares itself wins over a generated one, so its signatures are collected first.
-        var own = type.Children.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
+        var own = type.Declaration.Children.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
         var generated = new Dictionary<string, string>(StringComparer.Ordinal);
         var applied = new List<MixinDeclaration>();
+        ImplementationDeclaration? extensions = null;
 
         // Every field and property the type will have, including the ones its mixins declare, so a generated body that
         // reads them sees all of them, whichever mixin they come from.
@@ -184,17 +240,34 @@ public sealed class MixinExpander(List<Message> messages)
 
         foreach (var reference in FlattenIncludes(type.Includes))
         {
-            if (Generate(reference, type.Name, KindOf(type), fields, properties, documentText, unit.Document) is not { } mixins)
+            if (Generate(reference, type.Name, type.Kind, fields, properties, documentText, unit.Document, type) is not { } mixins)
                 continue;
 
             var original = mixins.Original;
             applied.Add(original);
 
             if (type.Includes.Contains(reference))
-                _applications.Add(new MixinApplication(type, reference, original));
+                _applications.Add(new MixinApplication(type.Declaration, reference, original));
 
-            type.Annotations.AddRange(original.Annotations);
-            type.Implementations.AddRange(mixins.Generated.Implementations);
+            type.Declaration.Annotations.AddRange(original.Annotations);
+
+            if (mixins.Generated.Implementations.Count > 0)
+            {
+                if (type.IsEnum)
+                {
+                    messages.Add(Message.Error(
+                        $"Mixin '{original.Name}' adds interfaces to enum '{type.Name}', which an enum cannot implement."));
+                }
+                else if (type.IsUnion)
+                {
+                    messages.Add(Message.Error(
+                        $"Mixin '{original.Name}' adds interfaces to union '{type.Name}', which a union cannot implement."));
+                }
+                else
+                {
+                    ((ClassDeclaration)type.Declaration).Implementations.AddRange(mixins.Generated.Implementations);
+                }
+            }
 
             var sources = original.Members.ToList();
             var members = mixins.Generated.Members.ToList();
@@ -216,20 +289,62 @@ public sealed class MixinExpander(List<Message> messages)
                     {
                         MarkGenerated(block, source);
                         unit.Declarations.Children.Add(block);
+
+                        if (!_implementationBlocks.TryGetValue(type.Name, out var generatedBlocks))
+                            _implementationBlocks[type.Name] = generatedBlocks = [];
+
+                        generatedBlocks.Add(block);
                     }
 
                     continue;
                 }
 
-                if (Suits(member, original.Name, own, generated))
+                if (!Suits(member, original.Name, own, generated))
+                    continue;
+
+                MarkGenerated(member, source);
+
+                if (type.IsEnum)
                 {
-                    MarkGenerated(member, source);
-                    type.Children.Add(member);
+                    if (member is VariableStatement field)
+                    {
+                        messages.Add(Message.Error(
+                            $"Mixin '{original.Name}' adds the field '{field.Name}' to enum '{type.Name}', which an enum cannot have."));
+                        continue;
+                    }
+
+                    // An enum has no member bodies of its own, so a generated function or property becomes an extension
+                    // member through a synthetic implementation block, which the collector handles like a written one.
+                    extensions ??= AddExtensionBlock(unit, type.Name, original);
+                    extensions.Children.Add(member);
+
+                    if (!_implementationBlocks.TryGetValue(type.Name, out var extensionBlocks))
+                        _implementationBlocks[type.Name] = extensionBlocks = [];
+
+                    if (!extensionBlocks.Contains(extensions))
+                        extensionBlocks.Add(extensions);
+                }
+                else
+                {
+                    type.Declaration.Children.Add(member);
                 }
             }
         }
 
-        CheckRequirements(type, applied);
+        CheckRequirements(type, applied, extensions);
+    }
+
+    // A generated function or property of an enum target is collected as an extension member, which needs an
+    // implementation block naming the enum.
+    private static ImplementationDeclaration AddExtensionBlock(CompilationUnit unit, string targetName, AstNode origin)
+    {
+        var block = new ImplementationDeclaration(new SimpleTypeName(targetName), [])
+        {
+            Origin = origin
+        };
+
+        unit.Declarations.Children.Add(block);
+        return block;
     }
 
     // `implement Point includes Equality;` adds the mixin to a type that is declared elsewhere. Its members join this
@@ -244,10 +359,20 @@ public sealed class MixinExpander(List<Message> messages)
         // `implement Point includes X;` names the type plainly, `implement Shop.Point includes X;` qualifies it. The
         // declaration of the type is known under its own name, so the last segment is used when the whole name misses.
         // The generated code then names the type by its name, not by the path it was written with.
-        if (!_types.TryGetValue(targetName, out var type)
-            && _types.TryGetValue(targetName[(targetName.LastIndexOf('.') + 1)..], out type))
+        ClassDeclaration? type = null;
+        EnumDeclaration? declaredEnum = null;
+        UnionDeclaration? declaredUnion = null;
+        if (!_types.TryGetValue(targetName, out type) && !_enums.TryGetValue(targetName, out declaredEnum)
+                                                      && !_unions.TryGetValue(targetName, out declaredUnion))
         {
-            targetName = type.Name;
+            var lastSegment = targetName[(targetName.LastIndexOf('.') + 1)..];
+
+            if (_types.TryGetValue(lastSegment, out type))
+                targetName = type.Name;
+            else if (_enums.TryGetValue(lastSegment, out declaredEnum))
+                targetName = declaredEnum.Name;
+            else if (_unions.TryGetValue(lastSegment, out declaredUnion))
+                targetName = declaredUnion.Name;
         }
 
         // A type that is not declared in the compilation may come from a referenced assembly. Its fields and properties
@@ -260,7 +385,14 @@ public sealed class MixinExpander(List<Message> messages)
         var typeArguments = simpleName.Contains('<')
             ? SplitTypeArguments(simpleName[(simpleName.IndexOf('<') + 1)..^1])
             : null;
-        type ??= ReferencedType.Of(bareName, ReferenceAssemblies, typeArguments);
+        type ??= declaredEnum is null && declaredUnion is null
+            ? ReferencedType.Of(bareName, ReferenceAssemblies, typeArguments)
+            : null;
+        var target = type is not null
+            ? new MixinTarget(type)
+            : declaredEnum is not null
+                ? new MixinTarget(declaredEnum)
+                : declaredUnion is not null ? new MixinTarget(declaredUnion) : null;
 
         var own = implementation.Members.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
         var generated = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -268,32 +400,56 @@ public sealed class MixinExpander(List<Message> messages)
 
         foreach (var reference in FlattenIncludes(implementation.Includes))
         {
-            if (Generate(reference, targetName, type is null ? null : KindOf(type),
-                    type is null ? null : FieldsOf(type), type is null ? null : PropertiesOf(type), documentText,
-                    document) is not { } mixins)
+            // A type of another assembly has no declaration here, so its kind is checked by the collector once the
+            // referenced type is resolved.
+            var kind = target is { FromReference: true } ? null : target?.Kind;
+
+            if (Generate(reference, targetName, kind, target is null ? null : FieldsOf(target),
+                    target is null ? null : PropertiesOf(target), documentText, document, target) is not { } mixins)
                 continue;
 
             var original = mixins.Original;
             applied.Add(original);
 
             // A type of another assembly has no declaration here, so its kinds are checked when it is resolved.
-            if (type is null || type.FromReference)
+            if (target is null || target.FromReference)
                 implementation.MixinTargets.Add(new MixinTargetKinds(original.Name, original.TargetKinds));
 
-            if (type is not null && implementation.Includes.Contains(reference))
-                _applications.Add(new MixinApplication(type, reference, original));
+            if (target is not null && implementation.Includes.Contains(reference))
+                _applications.Add(new MixinApplication(target.Declaration, reference, original));
 
             if (mixins.Generated.Implementations.Count > 0 || original.Annotations.Count > 0)
             {
-                if (type is null)
+                if (target is null)
                 {
                     messages.Add(Message.Error($"Mixin '{original.Name}' adds interfaces or annotations, which need "
                                                + $"the declaration of '{targetName}'."));
                 }
+                else if (target.IsEnum)
+                {
+                    target.Declaration.Annotations.AddRange(original.Annotations);
+
+                    if (mixins.Generated.Implementations.Count > 0)
+                    {
+                        messages.Add(Message.Error(
+                            $"Mixin '{original.Name}' adds interfaces to enum '{targetName}', which an enum cannot implement."));
+                    }
+                }
+                else if (target.IsUnion)
+                {
+                    target.Declaration.Annotations.AddRange(original.Annotations);
+
+                    if (mixins.Generated.Implementations.Count > 0)
+                    {
+                        messages.Add(Message.Error(
+                            $"Mixin '{original.Name}' adds interfaces to union '{targetName}', which a union cannot implement."));
+                    }
+                }
                 else
                 {
-                    type.Annotations.AddRange(original.Annotations);
-                    type.Implementations.AddRange(mixins.Generated.Implementations);
+                    var declaration = (ClassDeclaration)target.Declaration;
+                    declaration.Annotations.AddRange(original.Annotations);
+                    declaration.Implementations.AddRange(mixins.Generated.Implementations);
                 }
             }
 
@@ -327,15 +483,20 @@ public sealed class MixinExpander(List<Message> messages)
                             // A field belongs to the declaration of the type, which an `implement` block cannot carry.
                             if (member2 is VariableStatement field)
                             {
-                                if (type is null)
+                                if (target is null)
                                 {
                                     messages.Add(Message.Error($"Mixin '{original.Name}' adds the field "
                                                                + $"'{field.Name}', which needs the declaration of "
                                                                + $"'{targetName}'."));
                                 }
+                                else if (target.IsEnum)
+                                {
+                                    messages.Add(Message.Error($"Mixin '{original.Name}' adds the field "
+                                                               + $"'{field.Name}' to enum '{targetName}', which an enum cannot have."));
+                                }
                                 else
                                 {
-                                    type.Children.Add(field);
+                                    target.Declaration.Children.Add(field);
                                 }
 
                                 continue;
@@ -351,31 +512,63 @@ public sealed class MixinExpander(List<Message> messages)
                 if (Suits(member, original.Name, own, generated))
                 {
                     MarkGenerated(member, source);
+
+                    if (target?.IsEnum == true && member is VariableStatement field)
+                    {
+                        messages.Add(Message.Error($"Mixin '{original.Name}' adds the field '{field.Name}' to enum "
+                                                   + $"'{targetName}', which an enum cannot have."));
+                        continue;
+                    }
+
                     implementation.Children.Add(member);
                 }
             }
         }
 
-        if (type is not null)
-            CheckRequirements(type, applied);
+        if (target is not null)
+            CheckRequirements(target, applied);
     }
 
     // A field declared inside `implement SELF` belongs to the declaration of the type: an `implement` block carries
     // members only, and the collector reads the fields of a type from its declaration.
-    private void MoveFieldsTo(ClassDeclaration type, ImplementationDeclaration block, string mixinName)
+    private void MoveFieldsTo(MixinTarget type, ImplementationDeclaration block, string mixinName)
     {
         foreach (var field in block.Members.OfType<VariableStatement>().ToList())
         {
             block.Children.Remove(field);
-            type.Children.Add(field);
+
+            if (type.IsEnum)
+            {
+                messages.Add(Message.Error($"Mixin '{mixinName}' adds the field '{field.Name}' to enum '{type.Name}', "
+                                           + "which an enum cannot have."));
+                continue;
+            }
+
+            type.Declaration.Children.Add(field);
         }
     }
 
     // Reports every requirement of the applied mixins the type does not fulfil. The type's own interfaces and the
-    // ones a mixin added are both considered, so the order of the `includes` clause does not matter.
-    private void CheckRequirements(ClassDeclaration type, List<MixinDeclaration> applied)
+    // ones a mixin added are both considered, so the order of the `includes` clause does not matter. Member
+    // requirements are matched against the members already on the declaration, its implementation blocks and the
+    // members generated in this expansion, so one mixin can require what another one adds.
+    private void CheckRequirements(MixinTarget type, List<MixinDeclaration> applied,
+        ImplementationDeclaration? extensions = null)
     {
-        var provided = type.Implementations.Select(name => name.ToString()).ToHashSet(StringComparer.Ordinal);
+        var provided = type.Declaration is ClassDeclaration declaration
+            ? declaration.Implementations.Select(name => name.ToString()).ToHashSet(StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+
+        var members = type.Declaration.Children.ToList();
+
+        if (_implementationBlocks.TryGetValue(type.Name, out var blocks))
+        {
+            foreach (var block in blocks)
+                members.AddRange(block.Children);
+        }
+
+        if (extensions is not null)
+            members.AddRange(extensions.Children);
 
         foreach (var mixin in applied)
         {
@@ -389,7 +582,60 @@ public sealed class MixinExpander(List<Message> messages)
                 messages.Add(Message.Error(
                     $"Mixin '{mixin.Name}' requires '{name}', which '{type.Name}' does not implement."));
             }
+
+            foreach (var requirement in mixin.MemberRequirements)
+            {
+                if (HasRequirement(members, requirement, type.Name))
+                    continue;
+
+                messages.Add(Message.Error(
+                    $"Mixin '{mixin.Name}' requires '{requirement.Text}', which '{type.Name}' does not provide."));
+            }
         }
+    }
+
+    private static IReadOnlyCollection<string> TargetInterfaces(MixinTarget? target) =>
+        target?.Declaration is ClassDeclaration declaration
+            ? declaration.Implementations.Select(name => name.ToString()).ToList()
+            : [];
+
+    private static bool HasRequirement(List<AstNode> members, MixinRequirement requirement, string targetName)
+    {
+        var type = NormalizeRequirementType(requirement.Type, targetName);
+
+        return requirement.Kind switch
+        {
+            "field" => members.OfType<VariableStatement>()
+                .Any(field => field.Name == requirement.Name
+                              && NormalizeRequirementType(field.Type?.ToString() ?? "", targetName) == type),
+            "property" => members.OfType<PropertyDeclaration>()
+                .Any(property => property.Name == requirement.Name
+                                 && NormalizeRequirementType(property.Type?.ToString() ?? "", targetName) == type),
+            "function" => members.OfType<FunctionDefinition>()
+                .Any(function => Matches(function.Signature, requirement, targetName)),
+            _ => false
+        };
+    }
+
+    // `Self` and `SELF` in a requirement stand for the target type, matching the return type written on a member.
+    private static string NormalizeRequirementType(string type, string targetName) =>
+        type is "Self" or "SELF" ? targetName : type;
+
+    private static bool Matches(Signature signature, MixinRequirement requirement, string targetName)
+    {
+        if (signature.Name.Name != requirement.Name)
+            return false;
+
+        if (NormalizeRequirementType(signature.ReturnType?.ToString() ?? "", targetName)
+            != NormalizeRequirementType(requirement.Type, targetName))
+            return false;
+
+        var parameters = signature.Parameters.ToList();
+
+        return parameters.Count == requirement.Parameters.Count
+               && parameters.Select(parameter => NormalizeRequirementType(parameter.Type.ToString(), targetName))
+                   .SequenceEqual(requirement.Parameters.Select(type => NormalizeRequirementType(type, targetName)),
+                       StringComparer.Ordinal);
     }
 
     // Removes the members the type declares itself and the ones another mixin already generated.
@@ -475,18 +721,10 @@ public sealed class MixinExpander(List<Message> messages)
         _ => "a member"
     };
 
-    // The kind of type a mixin's `for` clause names.
-    private static string KindOf(ClassDeclaration type) => type switch
-    {
-        InterfaceDeclaration => "interface",
-        StructDeclaration => "struct",
-        _ => "class"
-    };
-
     // The original mixin declaration and the copy generated for one target, or null after reporting an error.
     private (MixinDeclaration Original, MixinDeclaration Generated)? Generate(MixinReference reference,
         string targetName, string? kind, IReadOnlyList<MixinField>? fields, IReadOnlyList<MixinField>? properties,
-        string documentText, TextFile? document)
+        string documentText, TextFile? document, MixinTarget? target)
     {
         if (!_mixins.TryGetValue(reference.Name, out var mixin))
         {
@@ -502,7 +740,7 @@ public sealed class MixinExpander(List<Message> messages)
             return null;
         }
 
-        if (ApplySource(mixin, reference, targetName, fields, properties, documentText, document) is not { } generated)
+        if (ApplySource(mixin, reference, targetName, fields, properties, documentText, document, target, kind) is not { } generated)
             return null;
 
         return (mixin.Declaration, generated);
@@ -513,7 +751,7 @@ public sealed class MixinExpander(List<Message> messages)
     // type. The result is the code the type asked for, parsed like a written declaration.
     private MixinDeclaration? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
         IReadOnlyList<MixinField>? fields, IReadOnlyList<MixinField>? properties, string documentText,
-        TextFile? document)
+        TextFile? document, MixinTarget? target, string? targetKind)
     {
         var template = mixin.Template;
         var arguments = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -580,10 +818,16 @@ public sealed class MixinExpander(List<Message> messages)
             return null;
         }
 
+        var logicState = MixinLogicState.FromTarget(target?.Declaration, targetName,
+            target?.Kind ?? targetKind ?? "class", arguments,
+            fields?.Select(field => (Name: field.Name, Type: field.TypeName)).ToList(),
+            properties?.Select(property => (Name: property.Name, Type: property.TypeName)).ToList());
+        logicState.OnError = message => messages.Add(Message.Error(message));
+
         // A member whose graph keeps every placeholder is built directly as syntax nodes. The others (a `$fields` or
         // `$properties` block the parser skipped, a rule without a graph, a placeholder inside a string) take the text
         // path as before.
-        var instantiated = InstantiateMembers(template, reference, targetName, fields, properties);
+        var instantiated = InstantiateMembers(template, reference, targetName, fields, properties, target);
         var textMembers = new List<MixinMemberTemplate>();
 
         for (var index = 0; index < template.Members.Count; index++)
@@ -592,7 +836,8 @@ public sealed class MixinExpander(List<Message> messages)
                 textMembers.Add(template.Members[index]);
         }
 
-        var source = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, textMembers);
+        var source = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
+            textMembers, targetKind, TargetInterfaces(target));
         var unit = CompilationUnit.FromText("mixin.scs", source);
         var declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
 
@@ -601,7 +846,8 @@ public sealed class MixinExpander(List<Message> messages)
         if (declaration is null || declaration.Members.Count() != textMembers.Count)
         {
             unit = CompilationUnit.FromText("mixin.scs",
-                RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name));
+                RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
+                    null, targetKind, TargetInterfaces(target)));
             declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
             instantiated = new AstNode?[template.Members.Count];
         }
@@ -623,7 +869,7 @@ public sealed class MixinExpander(List<Message> messages)
     // The members the graph can build for this reference, aligned with the template's members; null where the member
     // has no graph or has to take the text path.
     private AstNode?[] InstantiateMembers(MixinTemplateModel template, MixinReference reference, string targetName,
-        IReadOnlyList<MixinField>? fields, IReadOnlyList<MixinField>? properties)
+        IReadOnlyList<MixinField>? fields, IReadOnlyList<MixinField>? properties, MixinTarget? target = null)
     {
         var argumentGraphs = new Dictionary<string, TemplateSyntax>(StringComparer.Ordinal);
 
@@ -638,7 +884,8 @@ public sealed class MixinExpander(List<Message> messages)
         var instantiator = new MixinInstantiator(
             new MixinInstantiationContext(targetName, template.TypeParameters, argumentGraphs, typeArgumentGraphs,
                 fields?.Select(field => new TemplateField(field.Name, field.TypeName)).ToList(), template.Rules,
-                properties?.Select(property => new TemplateField(property.Name, property.TypeName)).ToList()));
+                properties?.Select(property => new TemplateField(property.Name, property.TypeName)).ToList(),
+                target?.Kind, TargetInterfaces(target)));
         var instantiated = new AstNode?[template.Members.Count];
 
         for (var index = 0; index < template.Members.Count; index++)
@@ -739,19 +986,34 @@ public sealed class MixinExpander(List<Message> messages)
 
     // True when a member stands once per member of the target, so the expansion needs the declaration of that type.
     private static bool NeedsFields(IEnumerable<MixinMemberTemplate> members) =>
-        members.Any(member => member.Body.OfType<TemplateMemberLoop>()
-            .Any(loop => loop.Kind == MixinMemberKindName.Field));
+        NeedsLoop(members, MixinMemberKindName.Field, "$fields");
 
     private static bool NeedsProperties(IEnumerable<MixinMemberTemplate> members) =>
-        members.Any(member => member.Body.OfType<TemplateMemberLoop>()
-            .Any(loop => loop.Kind == MixinMemberKindName.Property));
+        NeedsLoop(members, MixinMemberKindName.Property, "$properties");
+
+    private static bool NeedsLoop(IEnumerable<MixinMemberTemplate> members, MixinMemberKindName kind,
+        string rawKeyword) =>
+        members.Any(member => BodyNeedsLoop(member.Body, kind, rawKeyword));
+
+    private static bool BodyNeedsLoop(IEnumerable<TemplateFragment> fragments, MixinMemberKindName kind,
+        string rawKeyword) =>
+        fragments.Any(fragment => fragment switch
+        {
+            TemplateMemberLoop loop when loop.Kind == kind => true,
+            TemplateMemberLoop loop => BodyNeedsLoop(loop.Body, kind, rawKeyword),
+            TemplateTypeCondition condition => BodyNeedsLoop(condition.Body, kind, rawKeyword),
+            TemplateLiteral literal => literal.Text.Contains(rawKeyword, StringComparison.Ordinal),
+            _ => false
+        });
 
     // Writes the declaration the type asked for. The placeholders of the template are filled while it is written, so
     // the code is never searched for them. `members` names the members to render, so the members built from the graph
     // stay out of the text; null renders every member.
     private string RenderDeclaration(MixinTemplateModel template, string targetName,
         IReadOnlyDictionary<string, string> arguments, IReadOnlyList<MixinField>? fields,
-        IReadOnlyList<MixinField>? properties, string mixinName, IReadOnlyList<MixinMemberTemplate>? members = null)
+        IReadOnlyList<MixinField>? properties, string mixinName, MixinLogicState logicState,
+        IReadOnlyList<MixinMemberTemplate>? members = null, string? targetKind = null,
+        IReadOnlyCollection<string>? targetInterfaces = null)
     {
         var text = new System.Text.StringBuilder();
 
@@ -777,7 +1039,8 @@ public sealed class MixinExpander(List<Message> messages)
 
         foreach (var requirement in template.Requirements)
             text.Append(" requires ")
-                .Append(ReplaceTypeParameters(requirement, template.TypeParameters, arguments)).Append(';');
+                .Append(ReplaceTypeParameters(requirement, template.TypeParameters, arguments)
+                    .Replace("SELF", targetName)).Append(';');
 
         text.AppendLine().AppendLine("{");
 
@@ -792,7 +1055,8 @@ public sealed class MixinExpander(List<Message> messages)
                 .AppendLine(";");
 
         var context = new RenderContext(targetName, arguments, fields, properties, template.Rules, mixinName, null, null,
-            null);
+            null, logicState, template.Parameters.Select(parameter => parameter.Name).ToList(), template.TypeParameters,
+            targetKind, targetInterfaces ?? []);
 
         foreach (var member in members ?? template.Members)
             text.Append("    ").AppendLine(RenderBody(member.Body, context));
@@ -810,6 +1074,36 @@ public sealed class MixinExpander(List<Message> messages)
         {
             switch (fragment)
             {
+                case TemplateLiteral literal when literal.Text.TrimStart().StartsWith('$'):
+                    var state = context.State;
+                    var savedVariables = new Dictionary<string, string>(state.Variables, StringComparer.Ordinal);
+
+                    if (context.Field is { } currentField)
+                    {
+                        state.Variables["field"] = currentField.Name;
+                        state.Variables["name"] = currentField.Name;
+                        state.Variables["type"] = currentField.TypeName;
+                    }
+
+                    if (context.Property is { } currentProperty)
+                    {
+                        state.Variables["property"] = currentProperty.Name;
+                        state.Variables["name"] = currentProperty.Name;
+                        state.Variables["type"] = currentProperty.TypeName;
+                    }
+
+                    text.Append(MixinLogic.Render(literal.Text, state, code =>
+                    {
+                        var loopParameters = context.Parameters.Concat(state.Variables.Keys)
+                            .Distinct(StringComparer.Ordinal).ToList();
+                        return RenderBody(MixinFragmenter.Fragmentize(code, loopParameters,
+                            typeParameters: context.TypeParameters), context);
+                    }));
+
+                    state.Variables.Clear();
+                    foreach (var pair in savedVariables)
+                        state.Variables[pair.Key] = pair.Value;
+                    break;
                 case TemplateLiteral literal:
                     text.Append(literal.Text);
                     break;
@@ -818,6 +1112,9 @@ public sealed class MixinExpander(List<Message> messages)
                     break;
                 case TemplateArgument argument when context.Arguments.TryGetValue(argument.Parameter, out var value):
                     text.Append(value);
+                    break;
+                case TemplateArgument argument when context.State.Variables.TryGetValue(argument.Parameter, out var variable):
+                    text.Append(variable);
                     break;
                 case TemplateMemberLoop loop when loop.Kind == MixinMemberKindName.Field
                                                   && context.Fields is { } fields:
@@ -848,6 +1145,22 @@ public sealed class MixinExpander(List<Message> messages)
                 case TemplateMemberType type when type.Kind == MixinMemberKindName.Field
                                                   && context.Field is { } field:
                     text.Append(field.TypeName);
+                    break;
+                case TemplateMemberName name when name.Kind == MixinMemberKindName.Field
+                                                  && context.State.Field is { } logicField:
+                    text.Append(logicField.Name);
+                    break;
+                case TemplateMemberType type when type.Kind == MixinMemberKindName.Field
+                                                  && context.State.Field is { } logicField:
+                    text.Append(logicField.Type);
+                    break;
+                case TemplateMemberName name when name.Kind == MixinMemberKindName.Property
+                                                  && context.State.Property is { } logicProperty:
+                    text.Append(logicProperty.Name);
+                    break;
+                case TemplateMemberType type when type.Kind == MixinMemberKindName.Property
+                                                  && context.State.Property is { } logicProperty:
+                    text.Append(logicProperty.Type);
                     break;
                 case TemplateMemberName name when name.Kind == MixinMemberKindName.Property
                                                   && context.Property is { } property:
@@ -888,7 +1201,14 @@ public sealed class MixinExpander(List<Message> messages)
 
         var subject = code.Expression.Replace("$field", current.Name).Replace("$property", current.Name);
 
-        if (MixinRuleTemplate.Select(context.Rules, code.Side, current.TypeName) is not { } rule)
+        var rule = MixinRuleTemplate.Select(context.Rules, code.Side, current.TypeName, context.TargetKind,
+            context.TargetInterfaces, out var ambiguous);
+
+        if (ambiguous)
+            messages.Add(Message.Error($"Mixin '{context.MixinName}' has more than one '{code.Side}' rule that fits the "
+                                       + $"type '{current.TypeName}' of {(isProperty ? "property" : "field")} '{current.Name}' on '{context.Target}'."));
+
+        if (rule is not { } selected)
         {
             // Without a rule the placeholder would reach the compiler as code and fail far from here. It stands in as
             // an empty text instead, so the message below is the only one the build reports.
@@ -899,13 +1219,13 @@ public sealed class MixinExpander(List<Message> messages)
             return "\"\"";
         }
 
-        var nested = rule.Types.Contains("*[]") && ArrayElementOf(current.TypeName) is { } element
+        var nested = selected.Types.Contains("*[]") && ArrayElementOf(current.TypeName) is { } element
             ? current with { TypeName = element }
             : current;
 
         return isProperty
-            ? RenderBody(rule.Code, context with { Property = nested, Value = subject })
-            : RenderBody(rule.Code, context with { Field = nested, Value = subject });
+            ? RenderBody(selected.Code, context with { Property = nested, Value = subject })
+            : RenderBody(selected.Code, context with { Field = nested, Value = subject });
     }
 
     // What the expansion needs while it writes a member: the type the mixin is applied to, the text of the arguments,
@@ -919,15 +1239,38 @@ public sealed class MixinExpander(List<Message> messages)
         string MixinName,
         MixinField? Field,
         MixinField? Property,
-        string? Value);
+        string? Value,
+        MixinLogicState State,
+        IReadOnlyCollection<string> Parameters,
+        IReadOnlyCollection<string> TypeParameters,
+        string? TargetKind = null,
+        IReadOnlyCollection<string>? TargetInterfaces = null);
 
     // The fields of a type, which a mixin can compare or hash without knowing the type: the targets of `$fields`.
+    private static IReadOnlyList<MixinField> FieldsOf(MixinTarget type) => type.Declaration switch
+    {
+        ClassDeclaration declaration => FieldsOf(declaration),
+        UnionDeclaration union => union.Children.OfType<VariableStatement>()
+            .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type)))
+            .ToList(),
+        _ => []
+    };
+
     private static IReadOnlyList<MixinField> FieldsOf(ClassDeclaration type) =>
         type.Children.OfType<VariableStatement>()
             .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type)))
             .ToList();
 
     // The properties of a type, which a mixin can read and write without knowing the type: the targets of `$properties`.
+    private IReadOnlyList<MixinField> PropertiesOf(MixinTarget type) => type.Declaration switch
+    {
+        ClassDeclaration declaration => PropertiesOf(declaration),
+        UnionDeclaration union => union.Children.OfType<PropertyDeclaration>()
+            .Select(property => new MixinField(property.Name, property.Type is null ? "" : TypeText(property.Type)))
+            .ToList(),
+        _ => []
+    };
+
     private IReadOnlyList<MixinField> PropertiesOf(ClassDeclaration type)
     {
         var properties = type.Children.OfType<PropertyDeclaration>();
@@ -982,7 +1325,7 @@ public sealed class MixinExpander(List<Message> messages)
 
     // The fields the type will have once all its mixins are applied: the ones it declares and the ones the mixins of
     // its `includes` clause bring. A mixin body reads them while it is expanded, so they are collected up front.
-    private IReadOnlyList<MixinField> PlannedFields(ClassDeclaration type)
+    private IReadOnlyList<MixinField> PlannedFields(MixinTarget type)
     {
         var fields = FieldsOf(type).ToList();
 
@@ -993,7 +1336,7 @@ public sealed class MixinExpander(List<Message> messages)
 
             var kinds = mixin.Declaration.TargetKinds;
 
-            if (kinds.Count > 0 && !kinds.Contains(KindOf(type)))
+            if (kinds.Count > 0 && !kinds.Contains(type.Kind))
                 continue;
 
             foreach (var field in mixin.Declaration.Members.OfType<VariableStatement>())
@@ -1008,7 +1351,7 @@ public sealed class MixinExpander(List<Message> messages)
 
     // The properties the type will have once all its mixins are applied: the ones it declares and the ones the mixins
     // of its `includes` clause bring, including properties a mixin declares inside `implement SELF`.
-    private IReadOnlyList<MixinField> PlannedProperties(ClassDeclaration type)
+    private IReadOnlyList<MixinField> PlannedProperties(MixinTarget type)
     {
         var properties = PropertiesOf(type).ToList();
 
@@ -1019,7 +1362,7 @@ public sealed class MixinExpander(List<Message> messages)
 
             var kinds = mixin.Declaration.TargetKinds;
 
-            if (kinds.Count > 0 && !kinds.Contains(KindOf(type)))
+            if (kinds.Count > 0 && !kinds.Contains(type.Kind))
                 continue;
 
             foreach (var property in PropertiesOfMixin(mixin.Declaration))

@@ -54,11 +54,8 @@ public sealed class TypeMemberParser : IParsePoint
             // text and removes it, so the parser only has to keep the declaration parseable. The `$` and the name are
             // consumed here, because the member parser peeks at the token instead of letting the dispatcher consume it.
             iterator.Match(TokenType.Dollar);
-            iterator.Match(TokenType.Identifier);
 
-            parser.SkipPlaceholderArguments();
-
-            return new EmptyNode();
+            return PlaceholderParserHelpers.Parse(iterator, parser);
         }
         else
         {

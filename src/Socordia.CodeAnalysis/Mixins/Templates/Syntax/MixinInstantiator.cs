@@ -14,7 +14,9 @@ public sealed record MixinInstantiationContext(
     IReadOnlyDictionary<string, TemplateSyntax> TypeArguments,
     IReadOnlyList<TemplateField>? Fields = null,
     IReadOnlyList<MixinRuleTemplate>? Rules = null,
-    IReadOnlyList<TemplateField>? Properties = null);
+    IReadOnlyList<TemplateField>? Properties = null,
+    string? TargetKind = null,
+    IReadOnlyCollection<string>? TargetInterfaces = null);
 
 // Builds the syntax tree of a mixin member from its graph: `SELF` becomes the target type, a `$name` placeholder
 // becomes the argument's syntax, and a type parameter becomes the type argument. When the graph names a placeholder
@@ -204,7 +206,9 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         if (field is null || context.Rules is not { } rules
                           || TemplateGraph.StringProperty(code, "Side") is not { } side
                           || Resolve(code.Children[1], field, inProperty) is not { } subject || !IsAtomic(subject)
-                          || MixinRuleTemplate.Select(rules, side, field.TypeName) is not { Graph: { } graph } rule)
+                          || MixinRuleTemplate.Select(rules, side, field.TypeName, context.TargetKind,
+                              context.TargetInterfaces, out var ambiguous) is not { Graph: { } graph } rule
+                          || ambiguous)
             return null;
 
         var nested = rule.Types.Contains("*[]") && ArrayElementOf(field.TypeName) is { } element

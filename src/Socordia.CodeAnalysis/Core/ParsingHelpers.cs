@@ -8,28 +8,77 @@ internal static class ParsingHelpers
 {
     // A name where a declaration expects one: `x`, or `$x` for a value a mixin fills in. The `$` stays in the text,
     // because the expander replaces `$name` in the source of the mixin before the declaration is used.
-    public static Token Name(TokenIterator iterator)
+    public static Token Name(TokenIterator iterator, bool allowArguments = true)
     {
         if (!iterator.IsMatch(TokenType.Dollar))
         {
             return iterator.Match(TokenType.Identifier);
         }
 
-        return Placeholder(iterator);
+        return Placeholder(iterator, allowArguments);
     }
 
     // The same for a place that accepts any token as the name, such as a macro named like the keyword `set`. Only the
     // `$` is read differently; everything else stays the token that follows.
-    public static Token AnyName(TokenIterator iterator) =>
-        iterator.IsMatch(TokenType.Dollar) ? Placeholder(iterator) : iterator.NextToken();
+    public static Token AnyName(TokenIterator iterator, bool allowArguments = true) =>
+        iterator.IsMatch(TokenType.Dollar) ? Placeholder(iterator, allowArguments) : iterator.NextToken();
 
-    private static Token Placeholder(TokenIterator iterator)
+    private static Token Placeholder(TokenIterator iterator, bool allowArguments)
     {
         var dollar = iterator.NextToken();
         var identifier = iterator.Match(TokenType.Identifier);
+        var text = "$" + identifier.Text;
+        var end = identifier.End;
 
-        return new Token(TokenType.Identifier, "$" + identifier.Text, dollar.Start, identifier.End,
-            dollar.Line, dollar.Column);
+        // Name positions accept transforms and `$gensym(...)` as part of the name: `prop $field|pascal: string`.
+        while (true)
+        {
+            if (iterator.IsMatch(TokenType.Pipe) && iterator.Peek(1).Type == TokenType.Identifier)
+            {
+                iterator.NextToken();
+                var transform = iterator.NextToken();
+                text += "|" + transform.Text;
+                end = transform.End;
+
+                if (iterator.IsMatch(TokenType.OpenParen))
+                    end = AppendBalanced(iterator, text, out text);
+                continue;
+            }
+
+            // A `(` after a declaration name is its parameter list, not an argument of the placeholder.
+            if (allowArguments && iterator.IsMatch(TokenType.OpenParen))
+            {
+                end = AppendBalanced(iterator, text, out text);
+                continue;
+            }
+
+            break;
+        }
+
+        return new Token(TokenType.Identifier, text, dollar.Start, end, dollar.Line, dollar.Column);
+    }
+
+    private static int AppendBalanced(TokenIterator iterator, string current, out string text)
+    {
+        var builder = new System.Text.StringBuilder(current);
+        var depth = 0;
+        Token last = default;
+
+        do
+        {
+            var token = iterator.NextToken();
+            builder.Append(token.Text);
+            last = token;
+
+            if (token.Type is TokenType.OpenParen or TokenType.OpenSquare or TokenType.OpenCurly)
+                depth++;
+            else if (token.Type is TokenType.CloseParen or TokenType.CloseSquare or TokenType.CloseCurly)
+                depth--;
+        }
+        while (depth > 0 && !iterator.IsMatch(TokenType.EOF));
+
+        text = builder.ToString();
+        return last.End;
     }
 
     public static List<T> ParseDeclarationMembers<T>(Parser parser)

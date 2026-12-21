@@ -775,7 +775,7 @@ public partial class Utils
             NoneLiteral => new Undef(PrimType.Void),
             CastExpression cast => CreateCast(cast, compilation),
             UnitLiteral unitLiteral => CreateUnitLiteral(unitLiteral, compilation),
-            CollectionExpression collection => CreateArrayLiteral(collection, compilation),
+            CollectionExpression collection => CreateArrayLiteral(collection, compilation, expected),
             MacroCallExpression { Callee.Name: "typeof" } typeOfMacro => CreateTypeOfMacro(typeOfMacro, compilation),
             MacroCallExpression typedMacro => CreateTypedMacroValue(typedMacro, compilation),
             IndexExpression index => CreateArrayAccess(index, compilation),
@@ -1179,30 +1179,429 @@ public partial class Utils
         }
     }
 
-    // `[a, b, c]`: allocates an array of the first element's type and stores every element into it.
-    private static Value CreateArrayLiteral(CollectionExpression collection, BodyCompilation compilation)
+    // `[a, b, ..seq, c]`: every entry is evaluated left to right and appended to a growable array. A spread source is
+    // evaluated once, enumerated completely, and its enumerator is disposed even when an exception leaves the loop.
+    private static Value CreateArrayLiteral(CollectionExpression collection, BodyCompilation compilation,
+        TypeDesc? expected)
     {
-        var elements = collection.Elements.Select(e => CreateValue(e, compilation)).ToList();
-        if (elements.Count == 0)
+        var builder = compilation.Builder;
+        var scope = compilation.Method.Body!;
+        var entries = collection.Elements.ToList();
+
+        var elemType = ExpectedArrayElementType(expected);
+        if (elemType is null)
         {
-            collection.AddError("An empty array literal needs a type to be created");
-            return new Undef(PrimType.Void);
+            if (entries.Count == 0)
+            {
+                collection.AddError("An empty array literal needs a type to be created");
+                return new Undef(PrimType.Void);
+            }
+
+            var inferred = new List<TypeDesc>();
+            foreach (var entry in entries)
+            {
+                if (entry is SpreadExpression spread)
+                {
+                    if (!TryInferSpreadElementType(spread, compilation, out var spreadElement))
+                    {
+                        return new Undef(PrimType.Void);
+                    }
+
+                    inferred.Add(spreadElement);
+                    continue;
+                }
+
+                var errorsBefore = compilation.Driver.Messages.Count;
+                var type = TypeOf(entry, compilation);
+                if (type is null || type.Kind == PrimType.Void.Kind)
+                {
+                    if (compilation.Driver.Messages.Count == errorsBefore)
+                    {
+                        collection.AddError(
+                            "Could not infer the element type of the array literal; add an explicit type");
+                    }
+
+                    return new Undef(PrimType.Void);
+                }
+
+                inferred.Add(type);
+            }
+
+            elemType = inferred[0];
+            if (inferred.Any(type => type != elemType))
+            {
+                collection.AddError("All elements of an array literal must have the same type");
+                return new Undef(PrimType.Void);
+            }
         }
 
-        var elemType = elements[0].ResultType;
-        if (elements.Any(e => e.ResultType != elemType))
+        var arraySlot = scope.CreateVar(elemType.CreateArray(), Utils.GenerateIdentifier());
+        var countSlot = scope.CreateVar(PrimType.Int32, Utils.GenerateIdentifier());
+        var capacitySlot = scope.CreateVar(PrimType.Int32, Utils.GenerateIdentifier());
+        var indexSlot = scope.CreateVar(PrimType.Int32, Utils.GenerateIdentifier());
+        var valueSlot = scope.CreateVar(elemType, Utils.GenerateIdentifier());
+        var grownSlot = scope.CreateVar(elemType.CreateArray(), Utils.GenerateIdentifier());
+
+        builder.CreateStore(arraySlot, builder.CreateNewArray(elemType, ConstInt.CreateI(4)));
+        builder.CreateStore(capacitySlot, ConstInt.CreateI(4));
+        builder.CreateStore(countSlot, ConstInt.CreateI(0));
+
+        void AppendValue(Value value)
         {
-            collection.AddError("All elements of an array literal must have the same type");
-            return new Undef(PrimType.Void);
+            builder.CreateStore(valueSlot, value);
+
+            var check = builder.Method.CreateBlock();
+            check.SetName("array_append_check");
+            var grow = builder.Method.CreateBlock();
+            grow.SetName("array_append_grow");
+            var store = builder.Method.CreateBlock();
+            store.SetName("array_append_store");
+            var done = builder.Method.CreateBlock();
+            done.SetName("array_append_done");
+
+            builder.Block.SetBranch(check);
+
+            builder.SetPosition(check);
+            var hasRoom = builder.CreateCmp(CompareOp.Slt, builder.CreateLoad(countSlot),
+                builder.CreateLoad(capacitySlot));
+            check.SetBranch(new BranchInst(hasRoom, store, grow));
+
+            builder.SetPosition(grow);
+            var newCapacity = builder.CreateMul(builder.CreateLoad(capacitySlot), ConstInt.CreateI(2));
+            builder.CreateStore(grownSlot, builder.CreateNewArray(elemType, newCapacity));
+            builder.CreateStore(capacitySlot, newCapacity);
+            builder.CreateStore(indexSlot, ConstInt.CreateI(0));
+
+            var copyCond = builder.Method.CreateBlock();
+            copyCond.SetName("array_grow_cond");
+            var copyBody = builder.Method.CreateBlock();
+            copyBody.SetName("array_grow_body");
+            var copyDone = builder.Method.CreateBlock();
+            copyDone.SetName("array_grow_done");
+            builder.Block.SetBranch(copyCond);
+
+            builder.SetPosition(copyCond);
+            var copyMore = builder.CreateCmp(CompareOp.Slt, builder.CreateLoad(indexSlot),
+                builder.CreateLoad(countSlot));
+            copyCond.SetBranch(new BranchInst(copyMore, copyBody, copyDone));
+
+            builder.SetPosition(copyBody);
+            var previous = builder.CreateArrayLoad(builder.CreateLoad(arraySlot), builder.CreateLoad(indexSlot),
+                elemType, false);
+            builder.CreateArrayStore(builder.CreateLoad(grownSlot), builder.CreateLoad(indexSlot), previous, elemType,
+                false);
+            builder.CreateStore(indexSlot, builder.CreateAdd(builder.CreateLoad(indexSlot), ConstInt.CreateI(1)));
+            builder.Block.SetBranch(copyCond);
+
+            builder.SetPosition(copyDone);
+            builder.CreateStore(arraySlot, builder.CreateLoad(grownSlot));
+            builder.Block.SetBranch(store);
+
+            builder.SetPosition(store);
+            builder.CreateArrayStore(builder.CreateLoad(arraySlot), builder.CreateLoad(countSlot),
+                builder.CreateLoad(valueSlot), elemType, false);
+            builder.CreateStore(countSlot, builder.CreateAdd(builder.CreateLoad(countSlot), ConstInt.CreateI(1)));
+            builder.Block.SetBranch(done);
+
+            builder.SetPosition(done);
         }
 
-        var array = compilation.Builder.CreateNewArray(elemType, ConstInt.CreateI(elements.Count));
-        for (var i = 0; i < elements.Count; i++)
+        foreach (var entry in entries)
         {
-            compilation.Builder.CreateArrayStore(array, ConstInt.CreateI(i), elements[i], elemType, false);
+            if (entry is SpreadExpression spread)
+            {
+                var source = CreateValue(spread.Source, compilation);
+                if (source is Undef || source.ResultType is null)
+                {
+                    return new Undef(PrimType.Void);
+                }
+
+                var sourceType = source.ResultType;
+                TypeDesc sourceElement;
+                if (sourceType is ArrayType sourceArray)
+                {
+                    sourceElement = sourceArray.ElemType;
+                }
+                else if (sourceType is MDArrayType)
+                {
+                    spread.AddError(
+                        "Cannot spread a multidimensional array; spread needs a one-dimensional array or IEnumerable<T>");
+                    return new Undef(PrimType.Void);
+                }
+                else if (!TryGetSequenceElementType(sourceType, out sourceElement, out var sourceError))
+                {
+                    spread.AddError(sourceError);
+                    return new Undef(PrimType.Void);
+                }
+
+                if (!ImplicitTypeCastTable.CanAssignTo(sourceElement, elemType))
+                {
+                    spread.AddError(
+                        $"A spread source with elements of type '{sourceElement.Name}' cannot be added to an array of '{elemType.Name}'");
+                    return new Undef(PrimType.Void);
+                }
+
+                var getEnumerator = FindSpreadGetEnumerator(sourceType, compilation);
+                if (getEnumerator is null)
+                {
+                    spread.AddError($"'{sourceType.Name}' cannot be spread because it has no GetEnumerator method");
+                    return new Undef(PrimType.Void);
+                }
+
+                var enumeratorType = getEnumerator.ReturnType;
+                var moveNext = SpreadInterfaceMethod(enumeratorType, "MoveNext");
+                var current = SpreadInterfaceMethod(enumeratorType, "get_Current");
+                if (moveNext is null || current is null)
+                {
+                    spread.AddError($"The enumerator of '{sourceType.Name}' has no MoveNext or Current");
+                    return new Undef(PrimType.Void);
+                }
+
+                var dispose = SpreadInterfaceMethod(enumeratorType, "Dispose");
+                var collectionSlot = scope.CreateVar(sourceType, Utils.GenerateIdentifier());
+                var enumeratorSlot = scope.CreateVar(enumeratorType, Utils.GenerateIdentifier());
+
+                builder.CreateStore(collectionSlot, source);
+                builder.CreateStore(enumeratorSlot, CallOn(compilation, getEnumerator, collectionSlot));
+
+                var after = builder.Method.CreateBlock();
+                after.SetName("spread_after");
+                var finallyHandler = builder.Method.CreateBlock();
+                finallyHandler.SetName("spread_finally");
+                var protectedBlock = builder.Method.CreateBlock();
+                protectedBlock.SetName("spread_try");
+                var cond = builder.Method.CreateBlock();
+                cond.SetName("spread_cond");
+                var body = builder.Method.CreateBlock();
+                body.SetName("spread_body");
+                var exit = builder.Method.CreateBlock();
+                exit.SetName("spread_exit");
+
+                builder.Block.SetBranch(protectedBlock);
+                builder.SetPosition(protectedBlock);
+                builder.Emit(new GuardInst(GuardKind.Finally, finallyHandler, null!, null!));
+                builder.Block.SetBranch(cond);
+
+                builder.SetPosition(cond);
+                var more = CallOn(compilation, moveNext, enumeratorSlot);
+                cond.SetBranch(new BranchInst(more, body, exit));
+
+                builder.SetPosition(body);
+                var element = ConvertTo(CallOn(compilation, current, enumeratorSlot), elemType, compilation);
+                AppendValue(element);
+                builder.Block.SetBranch(cond);
+
+                builder.SetPosition(exit);
+                builder.Emit(new LeaveInst(after));
+
+                builder.SetPosition(finallyHandler);
+                if (dispose is not null)
+                {
+                    Emitted(CallOn(compilation, dispose, enumeratorSlot), compilation);
+                }
+
+                builder.Emit(new ResumeInst(new HashSet<BasicBlock> { after }, null!));
+                builder.SetPosition(after);
+                continue;
+            }
+
+            var value = CreateValue(entry, compilation, expected: elemType);
+            if (value is Undef || value.ResultType is null)
+            {
+                return new Undef(PrimType.Void);
+            }
+
+            if (!ImplicitTypeCastTable.CanAssignTo(value.ResultType, elemType))
+            {
+                collection.AddError("All elements of an array literal must have the same type");
+                return new Undef(PrimType.Void);
+            }
+
+            AppendValue(ConvertTo(value, elemType, compilation));
         }
 
-        return array;
+        var resultSlot = scope.CreateVar(elemType.CreateArray(), Utils.GenerateIdentifier());
+        builder.CreateStore(resultSlot, builder.CreateNewArray(elemType, builder.CreateLoad(countSlot)));
+        builder.CreateStore(indexSlot, ConstInt.CreateI(0));
+
+        var resultCond = builder.Method.CreateBlock();
+        resultCond.SetName("array_result_cond");
+        var resultBody = builder.Method.CreateBlock();
+        resultBody.SetName("array_result_body");
+        var resultDone = builder.Method.CreateBlock();
+        resultDone.SetName("array_result_done");
+
+        builder.Block.SetBranch(resultCond);
+
+        builder.SetPosition(resultCond);
+        var resultMore = builder.CreateCmp(CompareOp.Slt, builder.CreateLoad(indexSlot), builder.CreateLoad(countSlot));
+        resultCond.SetBranch(new BranchInst(resultMore, resultBody, resultDone));
+
+        builder.SetPosition(resultBody);
+        var resultValue = builder.CreateArrayLoad(builder.CreateLoad(arraySlot), builder.CreateLoad(indexSlot),
+            elemType, false);
+        builder.CreateArrayStore(builder.CreateLoad(resultSlot), builder.CreateLoad(indexSlot), resultValue, elemType,
+            false);
+        builder.CreateStore(indexSlot, builder.CreateAdd(builder.CreateLoad(indexSlot), ConstInt.CreateI(1)));
+        builder.Block.SetBranch(resultCond);
+
+        builder.SetPosition(resultDone);
+        return builder.CreateLoad(resultSlot);
+    }
+
+    private static TypeDesc? ExpectedArrayElementType(TypeDesc? expected)
+    {
+        if (expected is ArrayType array)
+        {
+            return array.ElemType;
+        }
+
+        if (expected is TypeDefOrSpec declared && declared.GenericParams.Count == 1)
+        {
+            var definition = declared is TypeSpec spec ? spec.Definition : (TypeDef)declared;
+            if (ImplicitTypeCastTable.IsArraySequence(definition))
+            {
+                return declared.GenericParams[0];
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryInferSpreadElementType(SpreadExpression spread, BodyCompilation compilation,
+        out TypeDesc element)
+    {
+        element = null!;
+
+        TypeDesc? sourceType;
+        // A range expression builds blocks of its own, so its result type is derived from the bound instead of
+        // compiling a throwaway probe.
+        if (spread.Source is BinaryOperatorExpression { Operator: ".." or "..<" } range)
+        {
+            var boundType = TypeOf(range.Left, compilation);
+            if (boundType is null || boundType.Kind == PrimType.Void.Kind)
+            {
+                return false;
+            }
+
+            sourceType = boundType.CreateArray();
+        }
+        else
+        {
+            sourceType = TypeOf(spread.Source, compilation);
+        }
+
+        if (sourceType is null || sourceType.Kind == PrimType.Void.Kind)
+        {
+            return false;
+        }
+
+        if (sourceType is MDArrayType)
+        {
+            spread.AddError(
+                "Cannot spread a multidimensional array; spread needs a one-dimensional array or IEnumerable<T>");
+            return false;
+        }
+
+        if (sourceType is ArrayType array)
+        {
+            element = array.ElemType;
+            return true;
+        }
+
+        if (!TryGetSequenceElementType(sourceType, out element, out var error))
+        {
+            spread.AddError(error);
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryGetSequenceElementType(TypeDesc type, out TypeDesc element, out string error)
+    {
+        element = null!;
+        error = string.Empty;
+
+        var hasSync = TryFindSequenceElement(type, "IEnumerable`1", out var syncElement,
+            new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance));
+        if (hasSync)
+        {
+            element = syncElement;
+            return true;
+        }
+
+        var hasAsync = TryFindSequenceElement(type, "IAsyncEnumerable`1", out _,
+            new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance));
+        if (hasAsync)
+        {
+            error = "Cannot spread an asynchronous sequence; spread needs a one-dimensional array or IEnumerable<T>";
+            return false;
+        }
+
+        error = $"Cannot spread a value of type '{type.Name}'; spread needs a one-dimensional array or IEnumerable<T>";
+        return false;
+    }
+
+    private static bool TryFindSequenceElement(TypeDesc type, string interfaceName, out TypeDesc element,
+        HashSet<TypeDesc> visited)
+    {
+        element = null!;
+        if (type is not TypeDefOrSpec declared || !visited.Add(declared))
+        {
+            return false;
+        }
+
+        if (declared.Namespace == "System.Collections.Generic" && declared.Name == interfaceName
+            && declared.GenericParams.Count == 1)
+        {
+            element = declared.GenericParams[0];
+            return true;
+        }
+
+        foreach (var item in declared.Interfaces)
+        {
+            if (TryFindSequenceElement(item, interfaceName, out element, visited))
+            {
+                return true;
+            }
+        }
+
+        return declared.BaseType is { } baseType
+               && TryFindSequenceElement(baseType, interfaceName, out element, visited);
+    }
+
+    private static MethodDesc? FindSpreadGetEnumerator(TypeDesc collectionType, BodyCompilation compilation)
+    {
+        if (collectionType is ArrayType array)
+        {
+            var definition = compilation.Driver.Compilation.Module.Resolver.Import(typeof(IEnumerable<>));
+            var enumerable = definition?.GetSpec([array.ElemType]);
+            return enumerable is null ? null : SpreadInterfaceMethod(enumerable, "GetEnumerator");
+        }
+
+        return SpreadInterfaceMethod(collectionType, "GetEnumerator");
+    }
+
+    private static Value CallOn(BodyCompilation compilation, MethodDesc method, Value slot)
+    {
+        var receiver = method.DeclaringType.IsValueType ? slot : compilation.Builder.CreateLoad(slot);
+        return method.DeclaringType.IsInterface || method.Attribs.HasFlag(MethodAttributes.Virtual)
+            ? compilation.Builder.CreateCallVirt(method, receiver)
+            : compilation.Builder.CreateCall(method, receiver);
+    }
+
+    private static MethodDesc? SpreadInterfaceMethod(TypeDesc type, string name)
+    {
+        return Utils.InstanceMethods(type)
+                   .FirstOrDefault(m => LastNamePart(m.Name) == name && Utils.AcceptsArgumentCount(m, 0, 1))
+               ?? type.Interfaces.Select(i => SpreadInterfaceMethod(i, name)).FirstOrDefault(m => m is not null);
+    }
+
+    private static string LastNamePart(string name)
+    {
+        var dot = name.LastIndexOf('.');
+        return dot < 0 ? name : name[(dot + 1)..];
     }
 
     // `arr[i] = value` and `arr[i, j] = value` write one element, mirroring the read in CreateArrayAccess.

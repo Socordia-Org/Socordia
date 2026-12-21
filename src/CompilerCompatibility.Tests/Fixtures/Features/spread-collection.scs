@@ -1,0 +1,79 @@
+// `..source` inserts the elements of a sequence into a collection literal. A leading `..` starts a spread entry;
+// `1..4` stays a range, and `(1..4)` can be spread itself. Entries are evaluated left to right, each source once and
+// completely, and the result is a materialized array.
+
+import System;
+import System.Collections.Generic;
+
+let mut trace: i32;
+
+func mark(id: i32, value: i32) -> i32
+{
+    trace = trace * 10 + id;
+    return value;
+}
+
+func produce(id: i32): IEnumerable<i32>
+{
+    trace = trace * 10 + (id + 1);
+    yield return id * 10;
+    trace = trace * 10 + (id + 2);
+    yield return id * 10 + 1;
+}
+
+func source(id: i32): IEnumerable<i32>
+{
+    trace = trace * 10 + id;
+    return produce(id);
+}
+
+func basic() -> i32[]
+{
+    let first = [1, 2];
+    let second = [3];
+    let all: i32[] = [0, ..first, ..second, 99];
+    return all;
+}
+
+func rangeSpread() -> i32[]
+{
+    let values = [..(1..4), 10];
+    return values;
+}
+
+func conversion() -> i64[]
+{
+    let small: i32[] = [1, 2];
+    let values: i64[] = [0, ..small, 3];
+    return values;
+}
+
+func emptySource(): IEnumerable<i32>
+{
+    yield break;
+}
+
+func emptyResult() -> i32[]
+{
+    let values: i32[] = [0, ..emptySource(), 7];
+    return values;
+}
+
+func order() -> i32
+{
+    trace = 0;
+    let values: i32[] = [mark(1, 10), ..source(2), mark(5, 50), ..source(6)];
+    return trace;
+}
+
+func orderValues() -> i32[]
+{
+    return [mark(1, 10), ..source(2), mark(5, 50), ..source(6)];
+}
+
+func spreadOf(source: IEnumerable<i32>) -> i32[]
+{
+    return [..source];
+}
+
+func main() { }

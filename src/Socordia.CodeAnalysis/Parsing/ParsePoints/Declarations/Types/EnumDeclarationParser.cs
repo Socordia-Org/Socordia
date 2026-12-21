@@ -1,5 +1,6 @@
 ﻿using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Core;
 
@@ -20,12 +21,19 @@ public sealed class EnumDeclarationParser : IParsePoint
             baseType = TypeNameParser.Parse(parser);
         }
 
+        var includes = new List<MixinReference>();
+        while (iterator.IsMatch(TokenType.Includes))
+        {
+            iterator.NextToken();
+            includes.AddRange(MixinReferenceParser.ParseList(parser));
+        }
+
         iterator.Match(TokenType.OpenCurly);
 
         var members =
             ParsingHelpers.ParseSeperated<EnumMemberDeclarationParser, EnumMemberDeclaration>(parser,
                 TokenType.CloseCurly);
 
-        return new EnumDeclaration(nameToken.Text, baseType, members);
+        return new EnumDeclaration(nameToken.Text, baseType, members, includes);
     }
 }

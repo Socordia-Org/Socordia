@@ -1,0 +1,87 @@
+// An enum can include mixins directly and can be the target of an `implement ... includes` block. Both produce
+// extension methods and properties, because an enum cannot carry methods of its own.
+
+import System;
+
+enum Color includes EnumCycle
+{
+    Red,
+    Green,
+    Blue
+}
+
+mixin EnumCycle for enum
+{
+    implement SELF
+    {
+        func Next() -> Color
+        {
+            if (self == Color::Red)
+            {
+                return Color::Green;
+            }
+            else if (self == Color::Green)
+            {
+                return Color::Blue;
+            }
+            else
+            {
+                return Color::Red;
+            }
+        }
+
+        prop IsRed: bool
+        {
+            get { return self == Color::Red; }
+        }
+    }
+}
+
+mixin LocalExtras for enum
+{
+    func IsBlue() -> bool
+    {
+        return self == Color::Blue;
+    }
+}
+
+implement Color includes LocalExtras;
+
+mixin DayExtras for enum
+{
+    func IsWeekend() -> bool
+    {
+        return self == DayOfWeek::Saturday || self == DayOfWeek::Sunday;
+    }
+}
+
+implement System.DayOfWeek includes DayExtras;
+
+func redAfterTwoSteps() -> bool
+{
+    return Color::Green.Next().Next().IsRed;
+}
+
+func greenIsRed() -> bool
+{
+    return Color::Green.IsRed;
+}
+
+func blueIsBlue() -> bool
+{
+    return Color::Blue.IsBlue();
+}
+
+func sundayIsWeekend() -> bool
+{
+    return DayOfWeek::Sunday.IsWeekend();
+}
+
+func mondayIsWeekend() -> bool
+{
+    return DayOfWeek::Monday.IsWeekend();
+}
+
+func main() -> none
+{
+}

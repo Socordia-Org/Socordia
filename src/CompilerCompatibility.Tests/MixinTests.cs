@@ -363,6 +363,170 @@ public class MixinTests
 
         Assert.Empty(unit.Messages);
     }
+
+    [Fact]
+    public void MemberRequirements_AreCheckedAgainstTargetMembers()
+    {
+        var unit = Expand("""
+            mixin Cloning
+            {
+                requires func Clone() -> Self;
+                requires prop Count: i32;
+                requires let Value: string;
+
+                func Copy() -> SELF
+                {
+                    return self.Clone();
+                }
+            }
+
+            class Point includes Cloning
+            {
+                let Value: string;
+
+                prop Count: i32 => 3;
+
+                func Clone() -> Point
+                {
+                    return self;
+                }
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+    }
+
+    [Fact]
+    public void MissingMemberRequirement_IsAnError()
+    {
+        var unit = Expand("""
+            mixin Named
+            {
+                requires func Name() -> string;
+                requires prop Count: i32;
+                requires let Value: string;
+
+                let Marker: bool;
+            }
+
+            class Person includes Named
+            {
+                let Value: string;
+
+                func Name(value: i32) -> string
+                {
+                    return "";
+                }
+            }
+            """);
+
+        Assert.Contains(unit.Messages,
+            message => message.Text.Contains("requires 'prop Count: i32', which 'Person' does not provide"));
+        Assert.Contains(unit.Messages,
+            message => message.Text.Contains("requires 'func Name() -> string', which 'Person' does not provide"));
+        Assert.DoesNotContain(unit.Messages,
+            message => message.Text.Contains("requires 'let Value: string'"));
+    }
+
+    [Fact]
+    public void MemberRequirement_CanBeSatisfiedByAnotherMixin()
+    {
+        var unit = Expand("""
+            mixin ProvidesCount
+            {
+                implement SELF
+                {
+                    prop Count: i32 => 2;
+                }
+            }
+
+            mixin NeedsCount
+            {
+                requires prop Count: i32;
+
+                implement SELF
+                {
+                    func Twice() -> i32
+                    {
+                        return self.Count * 2;
+                    }
+                }
+            }
+
+            class Point includes ProvidesCount, NeedsCount
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+    }
+
+    [Fact]
+    public void Union_Includes_AddsMembersToTheUnion()
+    {
+        var unit = Expand("""
+            mixin Described
+            {
+                implement SELF
+                {
+                    func Describe() -> string
+                    {
+                        return "shape";
+                    }
+                }
+            }
+
+            union Shape(Circle, Square) includes Described;
+
+            class Circle
+            {
+            }
+
+            class Square
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        Assert.Equal("Shape", implementation.Target.ToString());
+        Assert.Contains(implementation.Children.OfType<FunctionDefinition>(),
+            function => function.Signature.Name.Name == "Describe");
+    }
+
+    [Fact]
+    public void Union_MixinInterfaces_AreAnError()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            interface IMarker
+            {
+            }
+
+            mixin Marked
+            {
+                implements IMarker;
+            }
+
+            union Shape(Circle, Square) includes Marked;
+
+            class Circle
+            {
+            }
+
+            class Square
+            {
+            }
+            """);
+        Assert.Empty(unit.Messages);
+
+        var expander = new MixinExpander(unit.Messages);
+        expander.Collect(unit);
+        expander.Expand(unit);
+
+        Assert.Contains(unit.Messages,
+            message => message.Text.Contains("adds interfaces to union 'Shape'"));
+    }
     // A `$fields { ... $field ... }` block is written once per field of the type, so a mixin can name the fields it
     // has never seen.
     [Fact]
@@ -479,5 +643,319 @@ public class MixinTests
         expander.Expand(unit);
 
         Assert.Contains(unit.Messages, message => message.Text.Contains("Mixin 'Unknown' is not known"));
+    }
+
+    // An enum has no methods of its own, so the members a mixin generates become an implementation block and reach
+    // the enum as extension members.
+    [Fact]
+    public void Enum_Members_AreAddedAsExtensionBlock()
+    {
+        var unit = Expand("""
+            mixin EnumExtras for enum
+            {
+                implement SELF
+                {
+                    func IsRed() -> bool
+                    {
+                        return self == Color::Red;
+                    }
+
+                    prop IsGreen: bool
+                    {
+                        get { return self == Color::Green; }
+                    }
+                }
+            }
+
+            enum Color includes EnumExtras
+            {
+                Red,
+                Green
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        Assert.Equal("Color", implementation.Target.ToString());
+        Assert.Contains(implementation.Members, member => member is FunctionDefinition function
+                                                          && function.Signature.Name.Name == "IsRed");
+        Assert.Contains(implementation.Members, member => member is PropertyDeclaration property
+                                                          && property.Name == "IsGreen");
+    }
+
+    [Fact]
+    public void Enum_TopLevelMixinMembers_AreAddedAsExtensionBlock()
+    {
+        var unit = Expand("""
+            mixin EnumExtras for enum
+            {
+                func IsRed() -> bool
+                {
+                    return self == Color::Red;
+                }
+            }
+
+            enum Color includes EnumExtras
+            {
+                Red
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        Assert.Equal("Color", implementation.Target.ToString());
+        Assert.Contains(implementation.Members, member => member is FunctionDefinition function
+                                                          && function.Signature.Name.Name == "IsRed");
+    }
+
+    [Fact]
+    public void ImplementDeclaredEnum_WithMixin_AddsExtensionMembers()
+    {
+        var unit = Expand("""
+            enum Color
+            {
+                Red,
+                Green
+            }
+
+            mixin LocalExtras for enum
+            {
+                func IsRed() -> bool
+                {
+                    return self == Color::Red;
+                }
+            }
+
+            implement Color includes LocalExtras;
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        Assert.Equal("Color", implementation.Target.ToString());
+        Assert.Contains(implementation.Members, member => member is FunctionDefinition function
+                                                          && function.Signature.Name.Name == "IsRed");
+    }
+
+    [Fact]
+    public void Enum_MixinOfAnotherKind_IsAnError()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            mixin Equality for class
+            {
+                implement SELF
+                {
+                    func IsRed() -> bool
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            enum Color includes Equality
+            {
+                Red
+            }
+            """);
+        Assert.Empty(unit.Messages);
+
+        var expander = new MixinExpander(unit.Messages);
+        expander.Collect(unit);
+        expander.Expand(unit);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("cannot be used on enum 'Color'"));
+    }
+
+    [Fact]
+    public void Enum_MixinWithField_IsAnError()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            mixin WithField for enum
+            {
+                implement SELF
+                {
+                    let Value: i32;
+                }
+            }
+
+            enum Color includes WithField
+            {
+                Red
+            }
+            """);
+        Assert.Empty(unit.Messages);
+
+        var expander = new MixinExpander(unit.Messages);
+        expander.Collect(unit);
+        expander.Expand(unit);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("adds the field 'Value' to enum 'Color'"));
+    }
+
+    [Fact]
+    public void Enum_MixinWithInterface_IsAnError()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            mixin WithInterface for enum
+            {
+                implements System.IComparable<SELF>;
+            }
+
+            enum Color includes WithInterface
+            {
+                Red
+            }
+            """);
+        Assert.Empty(unit.Messages);
+
+        var expander = new MixinExpander(unit.Messages);
+        expander.Collect(unit);
+        expander.Expand(unit);
+
+        Assert.Contains(unit.Messages,
+            message => message.Text.Contains("adds interfaces to enum 'Color'"));
+    }
+
+    [Fact]
+    public void Enum_TypeCondition_MatchesItsName()
+    {
+        var unit = Expand("""
+            mixin RedOnly for enum
+            {
+                implement SELF
+                {
+                    func IsRed() -> bool
+                    {
+                        $if $type.StartsWith("Col") { return true; }
+                        return false;
+                    }
+                }
+            }
+
+            enum Color includes RedOnly
+            {
+                Red
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
+        Assert.Equal(2, function.Body!.Children.OfType<ReturnStatement>().Count());
+    }
+
+    [Fact]
+    public void Logic_IfElseAndPredicates_SelectMembers()
+    {
+        var unit = Expand("""
+            mixin Rules for class
+            {
+                $let hasX = $has(field, X);
+                $if $hasX && $is(class) { let HasX: bool; }
+                $else { let MissingX: bool; }
+                $if !$has(field, Y) { let NoY: bool; }
+            }
+
+            class Point includes Rules
+            {
+                let X: i32;
+                let Z: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = point.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("HasX", names);
+        Assert.Contains("NoY", names);
+        Assert.DoesNotContain("MissingX", names);
+    }
+
+    [Fact]
+    public void Logic_LoopOptionsAndTransforms_GenerateMembers()
+    {
+        var unit = Expand("""
+            mixin Listing for class
+            {
+                $fields(where: $name != "X", order: $name, descending: true) {
+                    let Extra$name: i32;
+                }
+            }
+
+            class Point includes Listing
+            {
+                let X: i32;
+                let A: i32;
+                let B: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var extraNames = point.Children.OfType<VariableStatement>()
+            .Select(member => member.Name)
+            .Where(name => name.StartsWith("Extra", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(["ExtraB", "ExtraA"], extraNames);
+    }
+
+    [Fact]
+    public void Logic_Init_GeneratesConstructor()
+    {
+        var unit = Expand("""
+            mixin Auto for class
+            {
+                $init {
+                    $fields { self.$name = $name; }
+                }
+            }
+
+            class Point includes Auto
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var constructor = point.Children.OfType<ConstructorDefinition>().SingleOrDefault();
+        Assert.NotNull(constructor);
+        Assert.NotEmpty(constructor!.Body!.Children);
+    }
+
+    [Fact]
+    public void Logic_Gensym_IsUniquePerExpansion()
+    {
+        var unit = Expand("""
+            mixin Fresh for class
+            {
+                func Get() -> string
+                {
+                    return $gensym(temp);
+                }
+            }
+
+            class Point includes Fresh
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var function = Assert.IsType<FunctionDefinition>(point.Children.OfType<FunctionDefinition>()
+            .Single(member => member.Signature.Name.Name == "Get"));
+        var identifier = Assert.Single(Descendants(function.Body!).OfType<Identifier>(),
+            node => node.Name.StartsWith("temp", StringComparison.Ordinal));
+        Assert.NotEqual("temp", identifier.Name);
     }
 }

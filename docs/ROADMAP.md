@@ -408,49 +408,6 @@ struct Counter
   Completion und Hervorhebung im LSP für `readonly struct`, `readonly func`, `readonly get` und `ref struct`
   im jeweiligen Deklarationskontext ergänzen.
 
-### 12.3 – `catch` mit `when`-Filter (umgesetzt)
-
-Sprachstufe: 2 (CLR-Filterregionen müssen von der Codegenerierung erzeugt werden).
-
-Die vorhandene Form `catch (name: Typ)` um `when (<boolescher Ausdruck>)` vor dem Rumpf erweitern.
-Gefilterte und ungefilterte Handler dürfen gemischt werden.
-
-```sc
-import System;
-
-func report(error: Exception)
-{
-    try
-    {
-        throw error;
-    }
-    catch (e: Exception) when (e.Message == "retry")
-    {
-        print("Retry requested");
-    }
-    catch (e: Exception)
-    {
-        print(e.Message);
-    }
-}
-```
-
-- **Auswertung:** Handler in Quellreihenfolge prüfen. Erst muss der Exception-Typ passen, dann wird der
-  Filter einmal ausgewertet. Die Exception-Variable ist im Filter und im zugehörigen Handler sichtbar.
-  Bei `false` (oder wenn der Filter selbst eine Exception wirft) sucht die CLR mit der ursprünglichen
-  Exception weiter. Ohne passenden Handler wird sie weitergereicht.
-- **.NET-Semantik:** Echte CLR-Filterregionen (`endfilter`) emittieren. Nicht in ein `if` im `catch`-Rumpf
-  umschreiben: Die CLR wertet den Filter schon bei der Handler-Suche aus, bevor sie den Stack abwickelt
-  und dabei innere `finally`-Blöcke ausführt. Voraussetzung ist die korrekte Ausgabe von `try`/`catch`/`finally`
-  einschließlich vorzeitiger Ausstiege; den vorhandenen `return`-Fehler dabei absichern.
-- **Diagnosen:** Fehlenden Filterausdruck oder Klammern am `when` melden, einen Nicht-`bool`-Ausdruck am
-  Ausdruck und einen unerreichbaren Handler an seiner `catch`-Klausel (z. B. nach einem ungefilterten
-  Handler desselben Typs). Ein früherer gefilterter Handler macht den späteren Handler nicht unerreichbar.
-- **Abnahme:** Fixtures für passenden Typ mit `true`/`false`, Typ-Mismatch ohne Filteraufruf, mehrere Handler,
-  Ausnahme im Filter und Weiterreichen ohne Treffer. Ein Laufzeittest protokolliert Filter, inneres `finally`
-  und Handler in genau dieser Reihenfolge; ein Metadatentest prüft die Filterregion. Im LSP `when` nach
-  der Catch-Signatur anbieten und die Exception-Variable im Filter auflösen.
-
 ### 12.4 – LINQ-Abfrageausdrücke (geplant)
 
 Sprachstufe: 3 (setzt typisierte Lambdas und generische Aufrufbindung aus 12.x voraus; `IQueryable` erst mit Expression Trees).
@@ -695,31 +652,6 @@ Unterschied zu `T?` sowie gemischte Zugriffe wie `(found_user?)!.Name`. Für `!.
 nachweisen, dass der Empfänger genau einmal und die Aufrufargumente bei `none` gar nicht ausgewertet
 werden. Das LSP bietet nach `!.` dieselben Member wie nach `.` am nicht-nullbaren Empfängertyp an.
 
-### 12.14 – Spread in Collection-Literalen (geplant)
-
-Sprachstufe: 2 (neue Literal-Syntax `..`).
-
-```sc
-let all: i32[] = [0, ..first, ..second, 99];
-let values = [..(1..4), 10];
-```
-
-`..quelle` fügt die Elemente einer Sequenz an dieser Stelle des Literals ein. Das ist nur am Anfang
-eines Listeneintrags Spread; `1..4` bleibt eine Range. In `[..(1..4)]` bildet die innere Range die
-Quelle des äußeren Spreads. Einzelwerte und mehrere Spreads dürfen beliebig gemischt werden.
-
-- Zunächst Arrays als Ergebnis und eindimensionale Arrays oder `IEnumerable<T>` als Spread-Quellen
-  unterstützen. Auf den Ziel-Elementtyp die normalen impliziten Konvertierungen anwenden. Ohne
-  Zieltyp den Elementtyp aus Einzelwerten und Spread-Elementtypen nach den Regeln normaler Literale
-  bestimmen; bei fehlendem eindeutigem Typ eine explizite Typangabe verlangen.
-- Einträge von links nach rechts auswerten. Jede Spread-Quelle einmal auswerten und vollständig
-  enumerieren, bevor der nächste Eintrag ausgewertet wird. Das Ergebnis ist ein materialisiertes
-  Array, keine verzögerte Abfrage; leere Quellen fügen nichts ein. Enumerator auch bei Fehlern
-  freigeben. Mehrdimensionale Arrays und asynchrone Quellen sind zunächst nicht zugelassen.
-- **Abnahme:** Reihenfolge mit Seiteneffekten, einmalige Enumeration, leere Quellen, implizite
-  Elementkonvertierung und fehlerhafte Quellen mit Diagnose am Spread-Eintrag abdecken. Im LSP
-  nach `..` den erwarteten Sequenztyp berücksichtigen, ohne normal geschriebene Ranges umzudeuten.
-
 ## Phase 13 – Mixins (offene Erweiterungen)
 
 Sprachstufe: 2 für `requires` und die generierten Mitglieder aus Bibliotheken. `where`-Constraints bei generischen Mixins sind umgesetzt.
@@ -765,35 +697,6 @@ Ziel: Wiederholungsbuilds und Editor-Analysen ohne vollständige Neukompilation.
 - Test/Messung: Build mit einer geänderten Datei kompiliert nicht alles neu.
 
 Abhängigkeit: keine; nutzt Phase 17/19.
-
-## Phase 24 – scc-CLI ausbauen (umgesetzt)
-
-Ziel: Kompilieren, Prüfen und Formatieren lokal und in CI, ohne bestehende Compiler-Aufrufe zu brechen.
-
-| Befehl | Vertrag |
-| --- | --- |
-| `scc build <Dateien>` | Baut eine Assembly wie der bisherige Datei-Compiler. Bestehende Aufrufe ohne Unterbefehl und mit bisherigen Optionen funktionieren weiter; die MSBuild-Task behält ihren direkten Aufruf. |
-| `scc check <Dateien>` | Prüft dieselben Quelltext-, Typ- und Analyzer-Fehler wie `build`, einschließlich Funktionsrümpfen und Constraints. Keine Optimierung, keine Ausgabe von DLL, PDB oder XML. |
-| `scc format <Dateien> [--check]` | Nutzt denselben Formatter und dieselben `.editorconfig`-Optionen wie der LSP. Schreibt standardmäßig nur geänderte Dateien; `--check` nennt sie, ohne zu schreiben. Syntaktisch ungültige Dateien nicht überschreiben. |
-| `scc doc <Dateien> [--format xml\|html] --output <Pfad>` | Schreibt nur Dokumentation: standardmäßig XML in eine Datei (Phase 19), mit `--format html` statische API-Seiten in ein Verzeichnis (Phase 19.1). Für Bibliotheken `--library` verwenden. |
-| `scc --version`, `scc <Befehl> --help` | Zeigt Paketversion bzw. befehlsspezifische Hilfe ohne Zugriff auf Quelldateien. |
-
-**Diagnosen und Exit-Codes:** `build`, `check` und `doc` teilen die Diagnosen und die relevanten Optionen aus
-Phase 17/19/20. Bei `--error-format json` steht genau ein JSON-Dokument auf stdout, mit Schemaversion und
-einer Liste aus stabiler Diagnose-ID (falls vorhanden), Schweregrad, Text und optionaler Datei/Spanne
-(1-basiert, Ende exklusiv). Status- und Debug-Ausgaben dürfen den JSON-Stream nicht verunreinigen. Im
-Textmodus gehen Diagnosen nach stderr. Für die neuen lokalen Befehle: `0` Erfolg, `1` Prüf-/Buildfehler
-oder Formatabweichung, `2` ungültiger Aufruf. Warnungen allein sind kein Fehler, außer sie sind zu Fehlern
-hochgestuft. Bestehende Aufrufe und die delegierten Prozess-Exit-Codes ändern sich dadurch nicht.
-
-**Reihenfolge und Abnahme:** Zuerst Befehlsrouting und das gemeinsame Diagnoseformat mit Prozess-Tests
-(Altaufruf, Hilfe, JSON ohne Bei-Ausgaben). Dann `check` gegen `build` auf denselben fehlerhaften Quellen
-vergleichen und ein leeres Ausgabeverzeichnis nachweisen. Anschließend Formatierungsparität mit dem LSP
-und unveränderte Dateien bei `--check` prüfen. Danach `doc` nach Phase 19. `check` und `format` brauchen keinen Compiler-Server aus Phase 23.
-
-**Offen aus Phase 33:** Refactorings wie Rename bleiben LSP-spezifisch, bis eine Workspace-Abstraktion für die CLI
-existiert; das ist eine eigene Aufgabe. Code-Fixes für die Analyzer aus Phase 26 folgen, sobald diese implementiert
-sind. Die Belege der umgesetzten Teile von Phase 33 stehen in [implemented.md](./implemented.md).
 
 ## Phase 28 – Source-Generatoren (geplant)
 
