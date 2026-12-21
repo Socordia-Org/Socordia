@@ -30,6 +30,35 @@ public class ConstructorDestructorTests
         Assert.Equal("String", ctor.GetParameters()[0].ParameterType.Name);
     }
 
+    // A constructor that takes the type itself, like a copy constructor, must not be mistaken for the parameterless
+    // constructor the compiler adds, so both exist.
+    [Fact]
+    public void Constructor_TakingItsOwnType_KeepsTheParameterlessConstructor()
+    {
+        var source = Path.Combine(Path.GetTempPath(), $"selfctor_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(source, """
+            public class Entry
+            {
+                let Value: i32;
+
+                constructor(original: Entry)
+                {
+                    Value = original.Value + 100;
+                }
+            }
+            """);
+
+        var entry = Assembly.LoadFrom(CompilerRunner.CompileLibrary(source, "SelfConstructorOut")).GetTypes()
+            .Single(type => type.Name == "Entry");
+
+        var counts = entry.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+                                           | BindingFlags.DeclaredOnly)
+            .Select(constructor => constructor.GetParameters().Length)
+            .Order();
+
+        Assert.Equal([0, 1], counts);
+    }
+
     // The destructor is compiler-only: it has a name that is not a valid source identifier, is marked
     // compiler-generated, and cannot be invoked as `dtor` from Socordia or C# source code.
     [Fact]

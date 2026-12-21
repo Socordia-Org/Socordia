@@ -142,8 +142,13 @@ public class CommonIR
         var thisType = type.IsValueType ? new TypeSig(self.CreateByref()) : new TypeSig(self);
         var parameters = new List<ParamDef> { new(thisType, "this") };
 
-        var ctor = type.CreateMethod(".ctor", new TypeSig(PrimType.Void), [.. parameters],
-            MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);
+        // CreateMethod compares the new signature with the receiver counted as a parameter and the existing ones without
+        // it, so the empty constructor would clash with `constructor(original: SELF)`. The caller has already checked that
+        // no constructor with the receiver alone exists, so the method is added without that comparison.
+        var ctor = new MethodDef(type, new TypeSig(PrimType.Void), [.. parameters], ".ctor",
+            MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName,
+            MethodImplAttributes.IL, null);
+        type.Methods.Add(ctor);
         ctor.Body = new MethodBody(ctor);
         var irBuilder = new IRBuilder(ctor.Body.CreateBlock());
 
