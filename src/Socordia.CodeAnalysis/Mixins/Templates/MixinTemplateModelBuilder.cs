@@ -64,6 +64,10 @@ public static class MixinTemplateModelBuilder
         if (StartsWithParenthesis(body))
             return null;
 
+        // The parser skips a type condition like a loop it cannot read, so the tree would lose its block.
+        if (HasTypeCondition(body))
+            return null;
+
         TemplateSyntax graph;
 
         try
@@ -140,10 +144,19 @@ public static class MixinTemplateModelBuilder
                              && literal.Text.TrimStart().StartsWith('(')
         || StartsWithParenthesis(body);
 
+    private static bool HasTypeCondition(IEnumerable<TemplateFragment> body) =>
+        body.Any(fragment => fragment switch
+        {
+            TemplateTypeCondition => true,
+            TemplateMemberLoop loop => HasTypeCondition(loop.Body),
+            _ => false
+        });
+
     private static int CountLoops(IEnumerable<TemplateFragment> body) =>
         body.Sum(fragment => fragment switch
         {
             TemplateMemberLoop loop => 1 + CountLoops(loop.Body),
+            TemplateTypeCondition condition => CountLoops(condition.Body),
             _ => 0
         });
 
@@ -152,6 +165,7 @@ public static class MixinTemplateModelBuilder
         {
             TemplateRuleCode => 1,
             TemplateMemberLoop loop => CountRuleCodes(loop.Body),
+            TemplateTypeCondition condition => CountRuleCodes(condition.Body),
             _ => 0
         });
 

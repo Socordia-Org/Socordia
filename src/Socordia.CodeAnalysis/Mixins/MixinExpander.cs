@@ -26,6 +26,9 @@ public sealed class MixinExpander(List<Message> messages)
 
     public IReadOnlyList<MixinApplication> Applications => _applications;
 
+    // The referenced assemblies of the build, where a type that the compilation does not declare is looked up.
+    public IEnumerable<string> ReferenceAssemblies { get; init; } = [];
+
     // The type declarations of the compilation, so `implement Point includes Equality` can check which kind of type
     // Point is and can reach it for the interfaces and annotations of a mixin.
     private readonly Dictionary<string, ClassDeclaration> _types = new(StringComparer.Ordinal);
@@ -247,6 +250,18 @@ public sealed class MixinExpander(List<Message> messages)
             targetName = type.Name;
         }
 
+        // A type that is not declared in the compilation may come from a referenced assembly. Its fields and properties
+        // are then read from the metadata, so a mixin that repeats over them sees the members of that type too.
+        // The metadata names a type by its simple name, so the lookup uses the last segment of the written name.
+        // The written type arguments stay with the lookup: `ValueTuple<i32, string>` finds ValueTuple`2 with its parameters
+        // given those types, so the members the mixin reads carry real types.
+        var simpleName = targetName[(targetName.LastIndexOf('.') + 1)..];
+        var bareName = simpleName.Contains('<') ? simpleName[..simpleName.IndexOf('<')] : simpleName;
+        var typeArguments = simpleName.Contains('<')
+            ? SplitTypeArguments(simpleName[(simpleName.IndexOf('<') + 1)..^1])
+            : null;
+        type ??= ReferencedType.Of(bareName, ReferenceAssemblies, typeArguments);
+
         var own = implementation.Members.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
         var generated = new Dictionary<string, string>(StringComparer.Ordinal);
         var applied = new List<MixinDeclaration>();
@@ -262,7 +277,7 @@ public sealed class MixinExpander(List<Message> messages)
             applied.Add(original);
 
             // A type of another assembly has no declaration here, so its kinds are checked when it is resolved.
-            if (type is null)
+            if (type is null || type.FromReference)
                 implementation.MixinTargets.Add(new MixinTargetKinds(original.Name, original.TargetKinds));
 
             if (type is not null && implementation.Includes.Contains(reference))
@@ -694,6 +709,34 @@ public sealed class MixinExpander(List<Message> messages)
         return parameter.Default.Count > 0 ? MixinTemplateRenderer.Render(parameter.Default) : null;
     }
 
+    // The written type arguments of a generic name, split at the commas that are not inside a nested `<...>`.
+    private static IReadOnlyList<string> SplitTypeArguments(string text)
+    {
+        var arguments = new List<string>();
+        var depth = 0;
+        var start = 0;
+
+        for (var index = 0; index < text.Length; index++)
+        {
+            switch (text[index])
+            {
+                case '<':
+                    depth++;
+                    break;
+                case '>':
+                    depth--;
+                    break;
+                case ',' when depth == 0:
+                    arguments.Add(text[start..index].Trim());
+                    start = index + 1;
+                    break;
+            }
+        }
+
+        arguments.Add(text[start..].Trim());
+        return arguments;
+    }
+
     // True when a member stands once per member of the target, so the expansion needs the declaration of that type.
     private static bool NeedsFields(IEnumerable<MixinMemberTemplate> members) =>
         members.Any(member => member.Body.OfType<TemplateMemberLoop>()
@@ -817,6 +860,10 @@ public sealed class MixinExpander(List<Message> messages)
                 case TemplateElementType when (context.Field ?? context.Property) is { } member:
                     text.Append(ArrayElementOf(member.TypeName) ?? member.TypeName);
                     break;
+                case TemplateTypeCondition condition
+                    when context.Target.StartsWith(condition.Prefix, StringComparison.Ordinal):
+                    text.Append(RenderBody(condition.Body, context));
+                    break;
                 case TemplateRuleCode code:
                     text.Append(RenderRule(code, context));
                     break;
@@ -888,9 +935,18 @@ public sealed class MixinExpander(List<Message> messages)
         if (_implementationBlocks.TryGetValue(type.Name, out var blocks))
             properties = properties.Concat(blocks.SelectMany(block => block.Members.OfType<PropertyDeclaration>()));
 
-        return properties
+        var described = properties
             .Select(property => new MixinField(property.Name, property.Type is null ? "" : TypeText(property.Type)))
             .ToList();
+
+        // A referenced type has no property declarations of its own: its public fields are the members a mixin reads as
+        // properties, such as the `Item1` of a ValueTuple. A declared class keeps its fields out of `$properties`.
+        if (type.FromReference)
+        {
+            described.AddRange(FieldsOf(type).Where(field => described.All(property => property.Name != field.Name)));
+        }
+
+        return described;
     }
 
     // The declared type of a member as it is written, so a mixin can pick a member by that type.

@@ -52,4 +52,7 @@ public class ClassDeclaration : Declaration
     // The mixins the type includes, in the order they are written.
     public List<MixinReference> Includes =>
         Properties.GetOrDefault<List<MixinReference>>(nameof(Includes)) ?? [];
+
+    // True for a type of a referenced assembly described from its metadata, rather than declared in the compilation.
+    public bool FromReference { get; init; }
 }

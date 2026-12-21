@@ -16,6 +16,11 @@ public static class TagMetadataReader
     {
         foreach (var path in assemblyPaths.Distinct(StringComparer.OrdinalIgnoreCase))
         {
+            // The runtime's core library is already loaded in this process and carries no tag declarations, so it is
+            // not loaded again; loading it a second time fails and is reported as an error for every build.
+            if (Path.GetFileName(path).Equals("System.Private.CoreLib.dll", StringComparison.OrdinalIgnoreCase))
+                continue;
+
             Assembly assembly;
             try
             {

@@ -20,7 +20,7 @@ public mixin Deconstruct for class, struct
     {
         func Deconstruct($properties(", ") { out __$property: $propertyType })
         {
-            $properties { __$property = $property; }
+            $properties { __$property = self.$property; }
         }
     }
 }

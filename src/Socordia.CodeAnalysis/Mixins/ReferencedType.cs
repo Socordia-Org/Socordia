@@ -1,0 +1,124 @@
+using System.Reflection;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.TypeNames;
+
+namespace Socordia.CodeAnalysis.Mixins;
+
+// A type of a referenced assembly, described as a class declaration, so a mixin expanded for it can read its members the
+// same way it reads the members of a declared type. The public instance fields are described as fields and, so that a
+// mixin repeating over properties sees them too, as read-only properties.
+public static class ReferencedType
+{
+    // `typeArguments` are the type arguments the type was written with, as written text, so `ValueTuple<i32, string>` gives
+    // its generic parameters their written types. The number of arguments selects the generic type with that many parameters.
+    public static ClassDeclaration? Of(string name, IEnumerable<string> assemblies, IReadOnlyList<string>? typeArguments = null)
+    {
+        var arity = typeArguments?.Count ?? 0;
+
+        var type = assemblies
+            .Select(TryLoad)
+            .Where(assembly => assembly is not null)
+            .SelectMany(assembly => ExportedTypes(assembly!))
+            .FirstOrDefault(candidate => candidate.Name.Split('`')[0] == name
+                                         && (candidate.IsGenericTypeDefinition ? candidate.GetGenericArguments().Length : 0) == arity);
+
+        return type is null ? null : Describe(type, typeArguments ?? []);
+    }
+
+    private static ClassDeclaration Describe(Type type, IReadOnlyList<string> typeArguments)
+    {
+        // The generic parameters of the metadata type, mapped to the types the declaration was written with.
+        var parameters = type.IsGenericTypeDefinition ? type.GetGenericArguments() : [];
+        var written = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var index = 0; index < parameters.Length && index < typeArguments.Count; index++)
+            written[parameters[index].Name] = typeArguments[index];
+
+        var members = new List<AstNode>();
+
+        foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var fieldType = TypeNameOf(field.FieldType, written);
+            members.Add(new VariableStatement(field.Name, fieldType, new LiteralNode(null), isMutable: true));
+        }
+
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            members.Add(new PropertyDeclaration(property.Name,
+                Getter(property.Name, TypeNameOf(property.PropertyType, written)), null));
+        }
+
+        return new ClassDeclaration(type.Name.Split('`')[0], null, [], members) { FromReference = true };
+    }
+
+    // The getter a property is described by. Its signature carries the return type, which is where the type of a property
+    // is read; the body is left out, since a mixin only reads and writes the property, it does not compile it.
+    private static FunctionDefinition Getter(string name, TypeName type)
+    {
+        var signature = new Signature(new Identifier(name), type, [], []);
+        return new FunctionDefinition(signature, isExpressionBody: false, body: null);
+    }
+
+    // The name a member's type has in Socordia. A generic parameter takes the type it was written with, when one was given,
+    // and otherwise keeps its name. Primitive types have their own keywords.
+    private static TypeName TypeNameOf(Type type, IReadOnlyDictionary<string, string> written)
+    {
+        if (type.IsGenericParameter && written.TryGetValue(type.Name, out var text))
+            return new SimpleTypeName(text);
+
+        return new SimpleTypeName(SocordiaNameOf(type));
+    }
+
+    private static string SocordiaNameOf(Type type) => type.FullName switch
+    {
+        "System.String" => "string",
+        "System.Boolean" => "bool",
+        "System.Int32" => "i32",
+        "System.Int64" => "i64",
+        "System.UInt32" => "u32",
+        "System.UInt64" => "u64",
+        "System.Int16" => "i16",
+        "System.UInt16" => "u16",
+        "System.SByte" => "i8",
+        "System.Byte" => "u8",
+        "System.Single" => "f32",
+        "System.Double" => "f64",
+        "System.Char" => "char",
+        _ => type.Name.Split('`')[0]
+    };
+
+    // An assembly the process already has loaded, such as the runtime's core library, is taken from there. Loading it again
+    // from its file fails, so the path is only used for assemblies that are not loaded yet.
+    private static Assembly? TryLoad(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var loaded = AppDomain.CurrentDomain.GetAssemblies()
+            .FirstOrDefault(assembly => !assembly.IsDynamic
+                                        && string.Equals(assembly.Location, full, StringComparison.OrdinalIgnoreCase));
+        if (loaded is not null)
+            return loaded;
+
+        try
+        {
+            return Assembly.LoadFrom(full);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static IEnumerable<Type> ExportedTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetExportedTypes();
+        }
+        catch (ReflectionTypeLoadException exception)
+        {
+            return exception.Types.Where(type => type is not null)!;
+        }
+    }
+}

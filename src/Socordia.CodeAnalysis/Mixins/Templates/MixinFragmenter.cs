@@ -21,6 +21,8 @@ public static class MixinFragmenter
     private const string FieldNameMarker = "$field";
     private const string PropertyNameMarker = "$property";
     private const string ValueMarker = "$value";
+    private const string TypeConditionMarker = "$if $type";
+    private const string TypeStartsWithMarker = ".StartsWith(";
     private const string SelfMarker = "SELF";
 
     public static IReadOnlyList<TemplateFragment> Fragmentize(string code, IReadOnlyCollection<string> parameters,
@@ -91,6 +93,14 @@ public static class MixinFragmenter
             }
         }
 
+        if (!partOfName && StartsAt(code, index, TypeConditionMarker))
+        {
+            var condition = TypeConditionAt(code, index, parameters, inRule, typeParameters);
+
+            if (condition is not null)
+                return condition;
+        }
+
         if (StartsAt(code, index, RuleCodeMarker))
         {
             var close = code.IndexOf(')', index);
@@ -146,6 +156,33 @@ public static class MixinFragmenter
             return (new TemplateSelf(), index + SelfMarker.Length);
 
         return null;
+    }
+
+    // `$if $type.StartsWith("prefix") { body }`, read as one block. Returns null when the text is not that form.
+    private static (TemplateFragment Fragment, int End)? TypeConditionAt(string code, int index,
+        IReadOnlyCollection<string> parameters, bool inRule, IReadOnlyCollection<string>? typeParameters)
+    {
+        var rest = index + TypeConditionMarker.Length;
+
+        if (!StartsAt(code, rest, TypeStartsWithMarker))
+            return null;
+
+        var argumentStart = rest + TypeStartsWithMarker.Length;
+        var argumentEnd = code.IndexOf('"', argumentStart + 1);
+        var closeParen = argumentEnd < 0 ? -1 : code.IndexOf(')', argumentEnd);
+
+        if (argumentEnd < 0 || closeParen < 0 || code[argumentStart] != '"')
+            return null;
+
+        var prefix = code[(argumentStart + 1)..argumentEnd];
+        var open = code.IndexOf('{', closeParen);
+
+        if (open < 0 || MixinSourceText.MatchingBrace(code, open) is var close && close <= open)
+            return null;
+
+        var body = Fragmentize(code[(open + 1)..close], parameters, inRule, typeParameters);
+
+        return (new TemplateTypeCondition(prefix, body), close + 1);
     }
 
     private static bool StartsAt(string code, int index, string marker) =>
