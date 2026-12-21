@@ -35,7 +35,6 @@ public static class BuiltIn
         new AwaitOutsideAsyncAnalyzer(),
         new DuplicateMemberAnalyzer(),
         new UnknownOperatorNameAnalyzer(),
-        new UnknownVariableAnalyzer(),
         new ImmutableAssignmentAnalyzer(),
         new SelfReceiverAnalyzer(),
         new PrivateMemberAccessAnalyzer(),

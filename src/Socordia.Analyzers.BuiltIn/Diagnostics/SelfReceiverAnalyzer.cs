@@ -50,6 +50,13 @@ public sealed class SelfReceiverAnalyzer : IDiagnosticAnalyzer
 
             if (current is FunctionDefinition { Parent: ImplementationDeclaration implement })
                 return implement;
+
+            // A getter or setter of a property is a member too, so `self` inside it is valid.
+            if (current is FunctionDefinition { Parent: PropertyDeclaration { Parent: ClassDeclaration owner } })
+                return owner;
+
+            if (current is FunctionDefinition { Parent: PropertyDeclaration { Parent: ImplementationDeclaration block } })
+                return block;
         }
 
         return null;
