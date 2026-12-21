@@ -1,3 +1,4 @@
+using System.Text;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
@@ -43,19 +44,160 @@ public static class MixinTemplateModelBuilder
     private static IEnumerable<MixinMemberTemplate> MembersOf(MixinDeclaration mixin, string documentText,
         IReadOnlyCollection<string> parameters, IReadOnlyCollection<string> typeParameters)
     {
+        var description = DescriptionOf(mixin);
+        var descriptionDirective = description is null ? null : DocDirective(description);
+        var pendingDocs = new List<string>();
+
         foreach (var member in mixin.Members)
         {
             var source = SourceOf(member, documentText);
 
-            if (member is EmptyNode && (!IsRawLogic(source) || IsRuleDeclaration(source)))
-                continue;
+            if (member is EmptyNode)
+            {
+                if (IsDocDirective(source))
+                {
+                    pendingDocs.Add(source.Trim());
+                    continue;
+                }
+
+                if (!IsRawLogic(source) || IsRuleDeclaration(source))
+                    continue;
+            }
+
+            var docDirective = pendingDocs.Count > 0
+                ? string.Join("\n    ", pendingDocs)
+                : descriptionDirective;
+            pendingDocs.Clear();
+
+            if (docDirective is not null && member is ImplementationDeclaration implementation)
+                source = InjectDoc(source, implementation, docDirective, documentText);
 
             var body = MixinFragmenter.Fragmentize(source, parameters,
                 typeParameters: typeParameters);
 
+            if (docDirective is not null && member is not ImplementationDeclaration)
+            {
+                var docFragments = MixinFragmenter.Fragmentize(docDirective, parameters,
+                    typeParameters: typeParameters);
+                body = ApplyDoc(body, docFragments, recurse: member is EmptyNode);
+            }
+
             yield return new MixinMemberTemplate(KindOf(member), body,
                 GraphOf(member, body, parameters, typeParameters));
         }
+    }
+
+    // The text of the doc comment of a mixin, or null when it has none. Generated members without their own doc
+    // comment take it as their description.
+    private static string? DescriptionOf(MixinDeclaration mixin)
+    {
+        var inner = mixin.DocCommentOrDefault?.Document.DocumentElement?.InnerXml;
+        return string.IsNullOrWhiteSpace(inner) ? null : inner.Trim();
+    }
+
+    // Adds the doc to each member the fragments generate: before a member directly, or inside the loop or type
+    // condition when the member is written as one, so every generated member receives it. A member whose own doc
+    // comes first keeps it.
+    private static IReadOnlyList<TemplateFragment> ApplyDoc(IReadOnlyList<TemplateFragment> body,
+        IReadOnlyList<TemplateFragment> doc, bool recurse)
+    {
+        if (HasLeadingDoc(body))
+            return body;
+
+        if (recurse && body.Any(fragment => fragment is TemplateMemberLoop or TemplateTypeCondition))
+        {
+            return [.. body.Select(fragment => fragment switch
+            {
+                TemplateMemberLoop loop => new TemplateMemberLoop(loop.Kind, loop.Separator,
+                    ApplyDoc(loop.Body, doc, recurse: true)),
+                TemplateTypeCondition condition => new TemplateTypeCondition(condition.Prefix,
+                    ApplyDoc(condition.Body, doc, recurse: true)),
+                _ => fragment
+            })];
+        }
+
+        return [.. doc, new TemplateLiteral("\n    "), .. body];
+    }
+
+    private static bool HasLeadingDoc(IReadOnlyList<TemplateFragment> body)
+    {
+        foreach (var fragment in body)
+        {
+            if (fragment is not TemplateLiteral literal)
+                return false;
+
+            var trimmed = literal.Text.TrimStart();
+            if (trimmed.Length == 0)
+                continue;
+
+            return trimmed.StartsWith("///", StringComparison.Ordinal);
+        }
+
+        return false;
+    }
+
+    // Adds the description as `$doc` to each inner member of an implementation block unless the member already has a
+    // doc comment of its own.
+    private static string InjectDoc(string source, ImplementationDeclaration implementation, string directive,
+        string documentText)
+    {
+        if (implementation.Span is not { } blockSpan)
+            return HasDoc(source) ? source : directive + "\n    " + source;
+
+        var insertions = implementation.Members.OfType<Declaration>()
+            .Where(inner => inner.DocCommentOrDefault is null
+                            && inner.Span is { } span
+                            && span.Start >= blockSpan.Start
+                            && span.End <= blockSpan.End
+                            && !HasDoc(documentText[span.Start..span.End]))
+            .OrderByDescending(inner => inner.Span!.Value.Start)
+            .ToList();
+
+        if (insertions.Count == 0)
+            return source;
+
+        var text = source;
+
+        foreach (var inner in insertions)
+        {
+            var offset = inner.Span!.Value.Start - blockSpan.Start;
+            var indent = IndentationAt(source, offset);
+            text = text.Insert(offset, directive + "\n" + indent);
+        }
+
+        return text;
+    }
+
+    private static bool HasDoc(string source)
+    {
+        var trimmed = source.TrimStart();
+        return trimmed.StartsWith("///", StringComparison.Ordinal) || IsDocDirective(trimmed);
+    }
+
+    private static bool IsDocDirective(string text) =>
+        text.TrimStart().StartsWith("$doc(", StringComparison.Ordinal);
+
+    private static string IndentationAt(string source, int offset)
+    {
+        var lineStart = source.LastIndexOf('\n', Math.Max(0, offset - 1)) + 1;
+        var indent = new StringBuilder();
+
+        for (var index = lineStart; index < offset && char.IsWhiteSpace(source[index]) && source[index] != '\n'; index++)
+            indent.Append(source[index]);
+
+        return indent.ToString();
+    }
+
+    private static string DocDirective(string content)
+    {
+        var escaped = content
+            .Replace("\\", "\\\\")
+            .Replace("\"", "\\\"")
+            .Replace("\r\n", "\\n")
+            .Replace("\r", "\\n")
+            .Replace("\n", "\\n")
+            .Replace("\t", "\\t");
+        return "$doc(\"" + escaped + "\")";
     }
 
     // The member's syntax tree as a graph, or null when the expansion has to render it as text. The parser skips a
@@ -70,6 +212,10 @@ public static class MixinTemplateModelBuilder
 
         // The parser skips a type condition like a loop it cannot read, so the tree would lose its block.
         if (HasTypeCondition(body))
+            return null;
+
+        // A doc comment is no syntax node, so the tree would lose it.
+        if (ContainsDoc(body))
             return null;
 
         TemplateSyntax graph;
@@ -154,6 +300,15 @@ public static class MixinTemplateModelBuilder
             TemplateTypeCondition => true,
             TemplateLiteral literal => IsRawLogic(literal.Text),
             TemplateMemberLoop loop => HasTypeCondition(loop.Body),
+            _ => false
+        });
+
+    private static bool ContainsDoc(IEnumerable<TemplateFragment> body) =>
+        body.Any(fragment => fragment switch
+        {
+            TemplateLiteral literal => literal.Text.TrimStart().StartsWith("///", StringComparison.Ordinal),
+            TemplateMemberLoop loop => ContainsDoc(loop.Body),
+            TemplateTypeCondition condition => ContainsDoc(condition.Body),
             _ => false
         });
 

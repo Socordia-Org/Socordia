@@ -8,13 +8,20 @@ module Socordia.Base.Mixins;
 // expression that turns the field into its text. A float is left out on purpose: its text depends on the culture of the
 // machine (`1,5` in German), which would not be a format. A field of an own type needs a `ToString` and is not covered
 // either.
-public mixin Serialize for class, struct
+public mixin Serialize(ignore_fields: bool = false) for class, struct
 {
     implement SELF
     {
         func Serialize() -> string
         {
-            return "SELF(" + $fields(' + ", " + ') { "$field=" + $code(text, $field) } + ")";
+            $if $ignore_fields
+            {
+                return "SELF(" + $properties(' + ", " + ') { "$property=" + $code(text, $property) } + ")";
+            }
+            $else
+            {
+                return "SELF(" + $fields(' + ", " + ') { "$field=" + $code(text, $field) } + ")";
+            }
         }
         
         $rule(text, bool) { System.Convert::ToString($value) }

@@ -958,4 +958,144 @@ public class MixinTests
             node => node.Name.StartsWith("temp", StringComparison.Ordinal));
         Assert.NotEqual("temp", identifier.Name);
     }
+
+    [Fact]
+    public void Doc_IsAddedToGeneratedMember_WithPlaceholders()
+    {
+        var unit = Expand("""
+            mixin Documented for class
+            {
+                $fields {
+                    $doc("The $field field.")
+                    let Copy$field: i32;
+                }
+            }
+
+            class Point includes Documented
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var field = Assert.Single(point.Children.OfType<VariableStatement>(),
+            member => member.Name == "CopyX");
+        Assert.NotNull(field.DocCommentOrDefault);
+        Assert.Contains("<summary>The X field.</summary>",
+            field.DocCommentOrDefault!.Document.DocumentElement!.InnerXml);
+    }
+
+    [Fact]
+    public void Doc_ExpandsMixinArguments_AndKeepsRawXml()
+    {
+        var unit = Expand("""
+            mixin Copied(member: name) for class
+            {
+                $doc("<summary>Copies $member <see cref=\"Point\"/>.</summary>")
+                let Added: i32;
+            }
+
+            class Point includes Copied(Value)
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var field = Assert.Single(point.Children.OfType<VariableStatement>(),
+            member => member.Name == "Added");
+        Assert.NotNull(field.DocCommentOrDefault);
+        Assert.Contains("Copies Value <see cref=\"Point\" />.",
+            field.DocCommentOrDefault!.Document.DocumentElement!.InnerXml);
+    }
+
+    [Fact]
+    public void MixinDescription_GeneratesDocsForMembers()
+    {
+        var unit = Expand("""
+            /// <summary>Generated for $field.</summary>
+            mixin Described for class
+            {
+                $fields {
+                    let Copy$field: i32;
+                }
+            }
+
+            class Point includes Described
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var field = Assert.Single(point.Children.OfType<VariableStatement>(),
+            member => member.Name == "CopyX");
+        Assert.NotNull(field.DocCommentOrDefault);
+        Assert.Contains("<summary>Generated for X.</summary>",
+            field.DocCommentOrDefault!.Document.DocumentElement!.InnerXml);
+    }
+
+    [Fact]
+    public void OwnDoc_OverridesMixinDescription()
+    {
+        var unit = Expand("""
+            /// <summary>Mixin description.</summary>
+            mixin Described for class
+            {
+                /// <summary>Own doc.</summary>
+                let X: i32;
+
+                let Y: i32;
+            }
+
+            class Point includes Described
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var own = Assert.Single(point.Children.OfType<VariableStatement>(), member => member.Name == "X");
+        var generated = Assert.Single(point.Children.OfType<VariableStatement>(), member => member.Name == "Y");
+        Assert.Contains("<summary>Own doc.</summary>", own.DocCommentOrDefault!.Document.DocumentElement!.InnerXml);
+        Assert.Contains("<summary>Mixin description.</summary>",
+            generated.DocCommentOrDefault!.Document.DocumentElement!.InnerXml);
+        Assert.DoesNotContain("Mixin description", own.DocCommentOrDefault!.Document.DocumentElement!.InnerXml);
+    }
+
+    [Fact]
+    public void MixinDescription_GeneratesDocsForImplementationMembers()
+    {
+        var unit = Expand("""
+            /// <summary>Generated for SELF.</summary>
+            mixin Described for class
+            {
+                implement SELF
+                {
+                    func Value() -> i32
+                    {
+                        return 1;
+                    }
+                }
+            }
+
+            class Point includes Described
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var function = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>())
+            .Members.OfType<FunctionDefinition>().Single(member => member.Signature.Name.Name == "Value");
+        Assert.Contains("<summary>Generated for Point.</summary>",
+            function.DocCommentOrDefault!.Document.DocumentElement!.InnerXml);
+    }
 }

@@ -86,6 +86,23 @@ public class Record includes Serialize, Deserialize
     let Title: string;
 }
 
+// `Serialize(ignore_fields: true)` writes properties instead of fields.
+public class Settings includes Serialize(ignore_fields: true)
+{
+    let Secret: i32;
+    prop Name: string
+    {
+        get;
+        set;
+    }
+
+    constructor(secret: i32, name: string)
+    {
+        Secret = secret;
+        Name = name;
+    }
+}
+
 // `DebugPrint` shows the type and its fields the way a debugger does, and it takes a float along, which `Serialize`
 // leaves out because its text depends on the culture of the machine. A field of an own type prints by its own
 // `DebugPrint`, so the whole tree appears.

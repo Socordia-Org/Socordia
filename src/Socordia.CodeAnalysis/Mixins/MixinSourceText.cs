@@ -35,12 +35,78 @@ public static class MixinSourceText
             var arguments = SplitArguments(source[(start + "$rule(".Length)..close]);
 
             if (arguments.Count >= 2)
-                rules.Add(new ScannedRule(arguments[0], [.. arguments.Skip(1)], source[(open + 1)..end]));
+                rules.Add(new ScannedRule(arguments[0], [.. arguments.Skip(1)], source[(open + 1)..end], start,
+                    end + 1));
 
             index = end + 1;
         }
 
         return rules;
+    }
+
+    // The sides that a `$code(side, …)` placeholder in the source asks for. Placeholders in strings and comments do
+    // not count, since they are text, not template code.
+    public static IReadOnlySet<string> CodeSidesOf(string source)
+    {
+        const string marker = "$code(";
+        var sides = new HashSet<string>(StringComparer.Ordinal);
+
+        for (var index = 0; index < source.Length; index++)
+        {
+            if (source[index] is '"' or '\'')
+            {
+                index = SkipString(source, index);
+                continue;
+            }
+
+            if (source[index] == '/' && index + 1 < source.Length && source[index + 1] is '/' or '*')
+            {
+                index = SkipComment(source, index);
+                continue;
+            }
+
+            if (!source.AsSpan(index).StartsWith(marker, StringComparison.Ordinal))
+                continue;
+
+            var close = MatchingParenthesis(source, index + marker.Length - 1);
+            if (close < 0)
+                continue;
+
+            var arguments = SplitArguments(source[(index + marker.Length)..close]);
+            if (arguments.Count > 0)
+                sides.Add(arguments[0]);
+
+            index = close;
+        }
+
+        return sides;
+    }
+
+    private static int SkipString(string source, int index)
+    {
+        var quote = source[index];
+
+        for (index++; index < source.Length; index++)
+        {
+            if (source[index] == '\\')
+                index++;
+            else if (source[index] == quote)
+                return index;
+        }
+
+        return source.Length;
+    }
+
+    private static int SkipComment(string source, int index)
+    {
+        if (source[index + 1] == '/')
+        {
+            var end = source.IndexOfAny(['\n', '\r'], index + 2);
+            return end < 0 ? source.Length : end;
+        }
+
+        var close = source.IndexOf("*/", index + 2, StringComparison.Ordinal);
+        return close < 0 ? source.Length : close + 1;
     }
 
     private static int MatchingParenthesis(string source, int open)

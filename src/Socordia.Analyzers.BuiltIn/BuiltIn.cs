@@ -41,6 +41,7 @@ public static class BuiltIn
         new UnknownMemberAnalyzer(),
         new ArgumentCountAnalyzer(),
         new MixinOperatorOnFieldAnalyzer(),
+        new UnusedMixinRuleAnalyzer(),
         new PreferCancellationTokenOverloadAnalyzer(),
     ];
 }

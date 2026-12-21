@@ -1763,3 +1763,23 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **Diagnosen:** Mehrdimensionale Arrays, asynchrone Quellen, Nicht-Sequenzen, inkompatible Elementtypen und gemischte abgeleitete Elementtypen ohne explizite Typangabe werden am Spread-Eintrag gemeldet.
 - [x] **LSP:** Nach `..` ordnet der LSP den Kontext als `SpreadSource` ein und filtert sichtbare Deklarationen sowie Bibliotheksfunktionen nach dem erwarteten Sequenztyp. Ohne Zieltyp werden nur Sequenzen angeboten. Normal geschriebene Ranges und innere Ranges werden nicht als Spread-Kontext umgedeutet.
 - Belege: Fixture `Fixtures/Features/spread-collection.scs`, Tests `SpreadCollectionTests` (8 Tests: Reihenfolge, einmalige und vollständige Enumeration, leere Quellen, gemischte Einträge, implizite Konvertierung und Enumerator-Freigabe), `SpreadCollectionErrorTests` (6 Diagnosetests), `SpreadParserTests` (7 Tests) und `LSP.Tests.SpreadCompletionTests` (9 Tests).
+
+## Mixin-`$doc`-Kommentare und generierte Dokumentation
+
+- [x] **`$doc`:** `$doc("…")` vor einem generierten Member erzeugt einen `///`-Dokumentationskommentar. Platzhalter, Transforms, Loop-Werte und Mixin-Parameter werden darin expandiert; reiner Text wird escaped in `<summary>` gesetzt, vorhandenes XML bleibt unverändert, mehrzeilige Inhalte erhalten pro Zeile ein `///`-Präfix.
+- [x] **Mixin-Beschreibung:** Ein `///`-Kommentar an der Mixin-Deklaration dokumentiert alle generierten Member ohne eigenen Kommentar, auch innerhalb von `implement SELF`. Der eigene Kommentar oder `$doc` eines Members hat Vorrang; Platzhalter und `SELF` werden je Ziel und Member expandiert.
+- [x] **Editor:** `$doc` ist in Template-Vervollständigung, Hover und Highlighting enthalten.
+- Belege: Umsetzung in `MixinFragmenter` (`DocAt`, `DocText`) und `MixinTemplateModelBuilder` (`DescriptionOf`, `ApplyDoc`, `InjectDoc`); Tests `MixinTests` (`Doc_IsAddedToGeneratedMember_WithPlaceholders`, `Doc_ExpandsMixinArguments_AndKeepsRawXml`, `MixinDescription_GeneratesDocsForMembers`, `OwnDoc_OverridesMixinDescription`, `MixinDescription_GeneratesDocsForImplementationMembers`) sowie `LSP.Tests.MixinTemplateTests`; Proposal `1.0/mixin-templates.md`.
+
+## Mixin-Codevorschau mit Generated-Code-Lens
+
+- [x] **Vorschau:** Der LSP rendert für ein Ziel aus den `GeneratedSources` der Expansion den generierten Code, gruppiert nach `// from mixin <Name>` mit Kopfzeile `// Generated code for <target>`. Die Expansion läuft auf dem aktuellen Editor-Buffer (inklusive ungespeicherter Änderungen), sonst auf der Datei. Qualifizierte `implement`-Ziele werden über das letzte Namenssegment gefunden; ohne Generat erscheint `// No mixin generated code for this target.`
+- [x] **Lens:** Über Klassen, Structs, Interfaces, Enums, Unions und `implement … includes …`-Blöcken mit `includes` zeigt der LSP den CodeLens **Show generated code** (`socordia.showGeneratedCode`); er öffnet eine schreibgeschützte virtuelle Vorschau (`socordia-generated:`) neben dem Editor. Die Einstellung `socordia.generatedCodeLens.enabled` (Standard `true`) schaltet den Lens ab.
+- [x] **Client und Protokoll:** Die VS-Code-Extension registriert Command und `TextDocumentContentProvider` für `socordia-generated:` und fragt `socordia/generatedSource` ab; `GeneratedSourceRenderer.UriOf` kodiert Ziel und Quelldokument in `socordia-generated:/<target>.scs?doc=<document>`.
+- Belege: Umsetzung in `GeneratedSourceRenderer`, `GeneratedSourceHandler`, `CodeLensHandler`, `VSCode-Extension/Source/client/src/extension.ts` und `package.json`; Tests `LSP.Tests.GeneratedSourceTests` (URI-Roundtrip, Render, qualifiziertes Ziel, kein Generator, falsches Schema) und `LSP.Tests.CodeLensTests` (`GeneratedCodeLens_OpensThePreviewForATypeWithMixin`, `GeneratedCodeLens_IsOffWhenTheSettingIsOff`); Proposal `1.0/mixin-generated-code-preview.md`.
+
+## SOC042 – Unbenutzte Mixin-Regel
+
+- [x] **Analyse:** `UnusedMixinRuleAnalyzer` liest die Regeln und `$code`-Seiten einer Mixin-Quelle. Eine Regel, deren Seite in keiner `$code(side, …)`-Anfrage derselben Mixins vorkommt, wird gemeldet; `$code` in Regelrümpfen zählt, Vorkommen in Kommentaren und Strings nicht.
+- [x] **Diagnose:** `SOC042` mit Titel `Unused mixin rule`, Schweregrad Warning und Kategorie Usage; die Meldung lautet `Rule for side '<side>' is never used: no $code in mixin '<mixin>' asks for '<side>'.` und umfasst den gesamten `$rule(…) { … }`-Block.
+- Belege: Umsetzung in `UnusedMixinRuleAnalyzer`; Tests `UnusedMixinRuleTests`; Dokumentation in `learn/src/mixins.md` und `learn/src/diagnostics.md`; Proposal `1.0/mixin-templates.md`.

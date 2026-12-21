@@ -61,6 +61,11 @@ public sealed class MixinExpander(List<Message> messages)
 
     public IReadOnlyList<MixinApplication> Applications => _applications;
 
+    // The rendered source of every mixin applied to a type of the last expanded unit, in application order.
+    private readonly List<GeneratedMixinSource> _generatedSources = [];
+
+    public IReadOnlyList<GeneratedMixinSource> GeneratedSources => _generatedSources;
+
     // The referenced assemblies of the build, where a type that the compilation does not declare is looked up.
     public IEnumerable<string> ReferenceAssemblies { get; init; } = [];
 
@@ -193,6 +198,7 @@ public sealed class MixinExpander(List<Message> messages)
         var documentText = unit.Document.Text.ToString();
 
         _implementationBlocks.Clear();
+        _generatedSources.Clear();
 
         foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>())
         {
@@ -247,6 +253,7 @@ public sealed class MixinExpander(List<Message> messages)
 
             var original = mixins.Original;
             applied.Add(original);
+            _generatedSources.Add(new GeneratedMixinSource(type.Name, original.Name, mixins.Source));
 
             if (type.Includes.Contains(reference))
                 _applications.Add(new MixinApplication(type.Declaration, reference, original));
@@ -412,6 +419,7 @@ public sealed class MixinExpander(List<Message> messages)
 
             var original = mixins.Original;
             applied.Add(original);
+            _generatedSources.Add(new GeneratedMixinSource(targetName, original.Name, mixins.Source));
 
             // A type of another assembly has no declaration here, so its kinds are checked when it is resolved.
             if (target is null || target.FromReference)
@@ -724,7 +732,7 @@ public sealed class MixinExpander(List<Message> messages)
     };
 
     // The original mixin declaration and the copy generated for one target, or null after reporting an error.
-    private (MixinDeclaration Original, MixinDeclaration Generated)? Generate(MixinReference reference,
+    private (MixinDeclaration Original, MixinDeclaration Generated, string Source)? Generate(MixinReference reference,
         string targetName, string? kind, IReadOnlyList<MixinField>? fields, IReadOnlyList<MixinField>? properties,
         string documentText, TextFile? document, MixinTarget? target)
     {
@@ -745,13 +753,13 @@ public sealed class MixinExpander(List<Message> messages)
         if (ApplySource(mixin, reference, targetName, fields, properties, documentText, document, target, kind) is not { } generated)
             return null;
 
-        return (mixin.Declaration, generated);
+        return (mixin.Declaration, generated.Declaration, generated.Source);
     }
 
     // Reads the template of the mixin for the type that includes it: `SELF` becomes that type, the parameters become the
     // arguments, a `$fields`/`$properties` block stands once per member and `$code` becomes the rule of that member's
     // type. The result is the code the type asked for, parsed like a written declaration.
-    private MixinDeclaration? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
+    private (MixinDeclaration Declaration, string Source)? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
         IReadOnlyList<MixinField>? fields, IReadOnlyList<MixinField>? properties, string documentText,
         TextFile? document, MixinTarget? target, string? targetKind)
     {
@@ -847,9 +855,9 @@ public sealed class MixinExpander(List<Message> messages)
         // so nothing is built from the graph for this mixin.
         if (declaration is null || declaration.Members.Count() != textMembers.Count)
         {
-            unit = CompilationUnit.FromText("mixin.scs",
-                RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
-                    null, targetKind, TargetInterfaces(target)));
+            source = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
+                null, targetKind, TargetInterfaces(target));
+            unit = CompilationUnit.FromText("mixin.scs", source);
             declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
             instantiated = new AstNode?[template.Members.Count];
         }
@@ -865,7 +873,12 @@ public sealed class MixinExpander(List<Message> messages)
 
         InsertMembers(declaration, instantiated);
 
-        return declaration;
+        // `source` holds only the members built from text, so the graph-built ones can be inserted as nodes. The
+        // preview shows the whole declaration, so it is rendered again with every member of the template.
+        var preview = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
+            null, targetKind, TargetInterfaces(target));
+
+        return (declaration, preview);
     }
 
     // The members the graph can build for this reference, aligned with the template's members; null where the member

@@ -12,6 +12,7 @@ public static class MixinFragmenter
     // The markers that stand furthest into the text first, so `$fieldType` is not read as `$field` and a following
     // letter.
     private const string FieldLoopMarker = "$fields";
+    private const string DocMarker = "$doc";
     private const string PropertyLoopMarker = "$properties";
     private const string RuleMarker = "$rule(";
     private const string RuleCodeMarker = "$code(";
@@ -46,6 +47,21 @@ public static class MixinFragmenter
                                                    && RuleBlockEnd(code, index) is var ruleEnd && ruleEnd > index)
             {
                 index = ruleEnd;
+                continue;
+            }
+
+            // `$doc("…")` becomes a `///` doc comment whose placeholders are read like those of the member.
+            if (!(index > 0 && MixinSourceText.TextPart(code[index - 1]))
+                && DocAt(code, index, parameters, inRule, typeParameters) is { } doc)
+            {
+                if (text.Length > 0)
+                {
+                    fragments.Add(new TemplateLiteral(text.ToString()));
+                    text.Clear();
+                }
+
+                index = doc.End;
+                fragments.AddRange(doc.Fragments);
                 continue;
             }
 
@@ -167,6 +183,91 @@ public static class MixinFragmenter
             return (new TemplateSelf(), index + SelfMarker.Length);
 
         return null;
+    }
+
+    // Reads `$doc("…")` into doc-comment text and fragments its placeholders. Plain text is wrapped in a `summary`
+    // element; text that already holds XML markup is kept as written.
+    private static (IReadOnlyList<TemplateFragment> Fragments, int End)? DocAt(string code, int index,
+        IReadOnlyCollection<string> parameters, bool inRule, IReadOnlyCollection<string>? typeParameters)
+    {
+        if (!StartsAt(code, index, DocMarker) || !IdentifierEnd(code, index + DocMarker.Length))
+            return null;
+
+        var cursor = index + DocMarker.Length;
+
+        while (cursor < code.Length && char.IsWhiteSpace(code[cursor]))
+            cursor++;
+
+        if (cursor >= code.Length || code[cursor] != '(')
+            return null;
+
+        cursor++;
+
+        while (cursor < code.Length && char.IsWhiteSpace(code[cursor]))
+            cursor++;
+
+        if (cursor >= code.Length || code[cursor] is not ('"' or '\''))
+            return null;
+
+        var quote = code[cursor];
+        cursor++;
+        var content = new StringBuilder();
+
+        for (; cursor < code.Length; cursor++)
+        {
+            var current = code[cursor];
+
+            if (current == quote)
+                break;
+
+            if (current == '\\' && cursor + 1 < code.Length)
+            {
+                cursor++;
+                content.Append(code[cursor] switch
+                {
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    _ => code[cursor]
+                });
+                continue;
+            }
+
+            content.Append(current);
+        }
+
+        if (cursor >= code.Length || code[cursor] != quote)
+            return null;
+
+        cursor++;
+
+        while (cursor < code.Length && char.IsWhiteSpace(code[cursor]))
+            cursor++;
+
+        if (cursor >= code.Length || code[cursor] != ')')
+            return null;
+
+        var text = DocText(content.ToString());
+        return (Fragmentize(text, parameters, inRule, typeParameters), cursor + 1);
+    }
+
+    // Turns the content of a `$doc` into `///` lines. Each line after the first starts with the indentation of a
+    // member, so a doc remains aligned after the expansion prepends the member's indentation.
+    private static string DocText(string content)
+    {
+        var text = content.Replace("\r\n", "\n").Replace('\r', '\n');
+
+        if (!text.Contains('<'))
+        {
+            var escaped = System.Security.SecurityElement.Escape(text) ?? text;
+            text = text.Contains('\n')
+                ? "<summary>\n" + escaped + "\n</summary>"
+                : "<summary>" + escaped + "</summary>";
+        }
+
+        var lines = text.Split('\n')
+            .Select(line => line.Length == 0 ? "///" : "/// " + line);
+        return string.Join("\n    ", lines);
     }
 
     // `$if $type.StartsWith("prefix") { body }`, read as one block. Returns null when the text is not that form.

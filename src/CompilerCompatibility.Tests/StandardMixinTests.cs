@@ -382,6 +382,15 @@ public class StandardMixinTests
         Assert.Equal("Vec2(X=1, Y=2)", Serialize(Create(vec, 1, 2)));
     }
 
+    [Fact]
+    public void Serialize_IgnoreFields_WritesProperties()
+    {
+        var assembly = Load();
+        var settings = assembly.GetTypes().Single(type => type.Name == "Settings");
+
+        Assert.Equal("Settings(Name=abc)", Serialize(Create(settings, 5, "abc")));
+    }
+
     // A struct has its zeroed constructor as well, so the one with the given arguments is picked.
     private static object Create(Type type, params object[] arguments) =>
         type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
