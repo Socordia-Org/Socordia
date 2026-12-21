@@ -46,8 +46,9 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             return;
         }
 
-        // A type of another assembly cannot get members, so the members become extension methods of this one.
-        if (!ReferenceEquals(target.Module, context.Compilation.Module))
+        // A type of another assembly cannot get members, so the members become extension methods of this one. An enum
+        // cannot have methods in the runtime either, so it is handled the same way, also when it is declared here.
+        if (!ReferenceEquals(target.Module, context.Compilation.Module) || target.IsEnum)
         {
             EmitExtensions(context, node, target);
             return;
@@ -145,9 +146,17 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     {
         foreach (var member in node.Members)
         {
+            // A property of a foreign type is a pair of extension methods named like the accessors of a real property, so
+            // `value.Name` finds the getter and `value.Name = x` the setter.
+            if (member is PropertyDeclaration property)
+            {
+                EmitExtensionProperty(context, holder, receiver, targetArguments, introduced, property);
+                continue;
+            }
+
             if (member is not FunctionDefinition function)
             {
-                member.AddError("Only functions can be added to a type of another assembly");
+                member.AddError("Only functions and properties can be added to a type of another assembly");
                 continue;
             }
 
@@ -243,6 +252,45 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             {
                 Utils.ApplyMethodGenericConstraints(function, holder, method.GenericParams);
             }
+        }
+    }
+
+    private static void EmitExtensionProperty(Driver context, TypeDef holder, TypeDesc receiver,
+        IReadOnlyList<TypeName> targetArguments, List<string> introduced, PropertyDeclaration property)
+    {
+        if (property.Type is null || property.Getter?.Body is null && property.Setter?.Body is null)
+        {
+            property.AddError($"The property '{property.Name}' needs accessors with a body: "
+                              + "a type of another assembly has no field to store a value in");
+            return;
+        }
+
+        var generics = Utils.CreateGenericParameters(introduced, [], isMethodParam: true);
+        var selfType = receiver is TypeDef definition
+            ? SelfTypeOf(definition, targetArguments, generics, holder, property)
+            : receiver;
+        var propertyType = Utils.GetTypeFromNode(property.Type, holder, property.Type, generics);
+
+        foreach (var (accessor, isGetter) in new[] { (property.Getter, true), (property.Setter, false) })
+        {
+            if (accessor is null)
+                continue;
+
+            var parameters = new List<ParamDef> { new(new TypeSig(selfType), "self") };
+
+            if (!isGetter)
+                parameters.Add(new ParamDef(new TypeSig(propertyType), "value"));
+
+            var method = holder.CreateMethod((isGetter ? "get_" : "set_") + property.Name,
+                isGetter ? propertyType : PrimType.Void, [.. parameters],
+                System.Reflection.MethodAttributes.Public | System.Reflection.MethodAttributes.Static
+                | System.Reflection.MethodAttributes.HideBySig,
+                generics.Length == 0 ? null! : generics);
+            method.AddExtensionAttribute(context.Compilation);
+            method.Body = new MethodBody(method);
+
+            Mappings.Functions.Add(accessor, method);
+            ExtensionMethods.Register(method);
         }
     }
 

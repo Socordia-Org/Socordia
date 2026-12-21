@@ -16,7 +16,9 @@ public class ExtensionMethodTests
         "--root-namespace", "ExtensionMethodsOut")));
 
     private static readonly Lazy<Assembly> TupleDeconstruction = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
-        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "tuple-deconstruction.scs"), Tuples],
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "tuple-deconstruction.scs"), Tuples,
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Mixins",
+                "Deconstruct.scs"))],
         "--root-namespace", "TupleDeconstructionOut")));
 
     private static readonly Lazy<Assembly> Linq = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
@@ -35,6 +37,34 @@ public class ExtensionMethodTests
         [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "big-integer-operators.scs"),
             BigIntegerOperators],
         "--root-namespace", "BigIntegerOperatorsOut")));
+
+    private static readonly Lazy<Assembly> EnumExtensions = new(() => Assembly.LoadFrom(
+        CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-enum.scs")],
+            "--root-namespace", "ExtensionEnumOut")));
+
+    // An enum cannot have methods in the runtime, so what an `implement` block adds to it, its own or a foreign one,
+    // is a static holder class with extension methods that the call syntax reaches like members.
+    [Fact]
+    public void Enum_GetsItsMembersAsExtensionMethods()
+    {
+        Assert.True((bool)Call(EnumExtensions.Value, "redAfterTwoSteps")!);
+        Assert.False((bool)Call(EnumExtensions.Value, "greenIsRed")!);
+        Assert.True((bool)Call(EnumExtensions.Value, "sundayIsWeekend")!);
+        Assert.False((bool)Call(EnumExtensions.Value, "mondayIsWeekend")!);
+    }
+
+    [Fact]
+    public void Enum_DoesNotGetMethodsOnItsOwnType()
+    {
+        var color = EnumExtensions.Value.GetTypes().Single(type => type.Name == "Color");
+
+        Assert.True(color.IsEnum);
+        Assert.Empty(color.GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Static
+                                      | BindingFlags.Instance));
+        Assert.Contains(EnumExtensions.Value.GetTypes(), type => type.Name == "ColorExtensions" && type.IsAbstract
+                                                                  && type.IsSealed);
+    }
 
     private static object? Call(Assembly assembly, string name, params object[] arguments) =>
         CompilerRunner.ProgramGlobals(assembly)
@@ -101,14 +131,16 @@ public class ExtensionMethodTests
         Assert.Equal(3, Call(assembly, "count"));
     }
 
-    // Only functions can be added to a type of another assembly, so a field in an implement block is an error.
+    // Only functions and properties can be added to a type of another assembly, so a field in an implement block is an
+    // error.
     [Fact]
     public void Implement_OfAForeignTypeWithAField_IsAnError()
     {
         var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "extension-non-function-member.scs")));
 
-        Assert.Contains("Only functions can be added to a type of another assembly", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Only functions and properties can be added to a type of another assembly", ex.Message,
+            StringComparison.Ordinal);
     }
 
     // A mixin with `for class, struct` applies to ValueTuple (a struct) and Tuple (a class) alike.

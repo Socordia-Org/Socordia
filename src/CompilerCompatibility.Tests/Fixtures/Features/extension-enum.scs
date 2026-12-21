@@ -1,0 +1,63 @@
+// An enum has no methods in the runtime, so the functions and properties of an `implement` block become extension
+// methods of a holder class. A call on a value of the enum reaches them like members.
+
+import System;
+
+public enum Color { Red, Green, Blue }
+
+implement Color
+{
+    func Next() -> Color
+    {
+        if (self == Color::Red)
+        {
+            return Color::Green;
+        }
+        else if (self == Color::Green)
+        {
+            return Color::Blue;
+        }
+        else
+        {
+            return Color::Red;
+        }
+    }
+
+    prop IsRed: bool
+    {
+        get { return self == Color::Red; }
+    }
+}
+
+implement System.DayOfWeek
+{
+    func IsWeekend() -> bool
+    {
+        return self == DayOfWeek::Saturday || self == DayOfWeek::Sunday;
+    }
+}
+
+func redAfterTwoSteps() -> bool
+{
+    return Color::Green.Next().Next().IsRed;
+}
+
+func greenIsRed() -> bool
+{
+    return Color::Green.IsRed;
+}
+
+func sundayIsWeekend() -> bool
+{
+    return DayOfWeek::Sunday.IsWeekend();
+}
+
+func mondayIsWeekend() -> bool
+{
+    return DayOfWeek::Monday.IsWeekend();
+}
+
+func main() -> none
+{
+}
+

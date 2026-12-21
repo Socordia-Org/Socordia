@@ -2082,6 +2082,17 @@ public partial class Utils
                 : compilation.Builder.CreateCall(getter, instance);
         }
 
+        // A property that an `implement` block added to a type of another assembly or to an enum is an extension getter.
+        var extensionGetter = ExtensionMethods.Named("get_" + member.Name)
+            .Where(method => method.ParamSig.Count == 1 && IsExtensionInScope(binary, method.DeclaringType.Namespace))
+            .Select(method => ExtensionMethods.SpecializeFor(method, type))
+            .FirstOrDefault(method => method is not null);
+
+        if (extensionGetter is not null)
+        {
+            return compilation.Builder.CreateCall(extensionGetter, ConvertToParameter(instance, extensionGetter.ParamSig[0].Type, compilation));
+        }
+
         member.AddError($"Type '{type.Name}' has no member '{member.Name}'");
 
         return new Undef(PrimType.Void);
