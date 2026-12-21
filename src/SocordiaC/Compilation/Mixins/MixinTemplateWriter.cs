@@ -134,6 +134,9 @@ public static class MixinTemplateWriter
         }
 
         Text("Name", model.Name);
+        if (model.Source is { Length: > 0 } source)
+            Text("Source", source);
+
         Call("Kinds", ConstInt.CreateI((int)KindsOf(mixin)));
 
         foreach (var typeParameter in model.TypeParameters)

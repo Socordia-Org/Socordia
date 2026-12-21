@@ -652,15 +652,6 @@ Unterschied zu `T?` sowie gemischte Zugriffe wie `(found_user?)!.Name`. Für `!.
 nachweisen, dass der Empfänger genau einmal und die Aufrufargumente bei `none` gar nicht ausgewertet
 werden. Das LSP bietet nach `!.` dieselben Member wie nach `.` am nicht-nullbaren Empfängertyp an.
 
-## Phase 13 – Mixins (offene Erweiterungen)
-
-Sprachstufe: 2 für `requires` und die generierten Mitglieder aus Bibliotheken. `where`-Constraints bei generischen Mixins sind umgesetzt.
-
-Die umgesetzten Schritte stehen in [implemented.md](./implemented.md#mixins--phase-13-schritte-1-bis-5-aus-roadmapmd).
-
-- Definition für generierte Mitglieder aus referenzierten Bibliotheken anbieten. Der Mixin-Quelltext steckt in den
-  Assembly-Metadaten und hat keinen Dateipfad; dafür etwa ein schreibgeschütztes virtuelles Dokument anbieten.
-
 ## Phase 21 – Multi-Targeting (geplant)
 
 Ziel: `TargetFrameworks` mit mehreren Zielen bauen. Die Referenz-Assemblies sind umgesetzt und in [implemented.md](./implemented.md) beschrieben.
@@ -727,7 +718,7 @@ Ziel: Die Standardbibliothek über die vorhandenen Mixins hinaus erweitern.
 - Offen: JSON-APIs, Datei-I/O und Assertions für Tests; weitere Mixins nach dem Muster `Socordia.Base/Mixins/*.scs`.
 - Standardmakro `#first_some` und opt-in DSL-Makros `#xml`, `#json` und `#grammar` nach Phase 11 bereitstellen.
 - Standardallokatoren nach Phase 12.19 bereitstellen: Arena, native Einzelallokationen und festes Speicherbudget.
-- Bibliotheksgrenze mitprüfen: Makros, Mixins und Units reisen über `MacroLibAttribute`/`MeasureAttribute`; Tests über eine Assembly-Grenze.
+- Bibliotheksgrenze mitprüfen: Makros reisen über `MacroLibAttribute`, Mixins über das Template in `Describe()` und Units über `MeasureAttribute`; Tests über eine Assembly-Grenze.
 
 Abhängigkeit: Phase 12/29 bei Sprachbezug.
 

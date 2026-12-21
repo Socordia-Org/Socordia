@@ -110,7 +110,9 @@ public sealed class MixinExpander(List<Message> messages)
     // declaration compiles to. It is written back into a declaration as well, so the editor can show the mixin.
     public void Collect(MixinTemplateModel template)
     {
-        var source = MixinTemplateRenderer.ToSource(template);
+        var source = template.Source is { Length: > 0 } original
+            ? original
+            : MixinTemplateRenderer.ToSource(template);
         var unit = CompilationUnit.FromText("template.scs", source);
 
         if (unit.Messages.Count > 0)

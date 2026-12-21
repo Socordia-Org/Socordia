@@ -118,7 +118,8 @@ public class MixinTypeTests
             ?.Invoke(instance, null));
     }
 
-    // The library's source attribute is left to the macros: a mixin declaration no longer writes its text there.
+    // The library's source attribute is left to the macros: a mixin declaration no longer writes its text there. Its
+    // template carries the declaration instead, for tools that show the mixin and map generated members back to it.
     [Fact]
     public void Library_DoesNotCarryTheMixinSource()
     {
@@ -131,5 +132,20 @@ public class MixinTypeTests
             .ToList();
 
         Assert.DoesNotContain(source, text => text.Contains("mixin", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MixinType_CarriesTheDeclarationSource()
+    {
+        var library = CompilerRunner.CompileLibrary(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "library.scs"), "MixinTemplateSourceLib");
+
+        var mixin = Assembly.LoadFrom(library).GetTypes().Single(type => type.Name == "Shout");
+        var describe = mixin.GetMethod(MixinTemplateWriter.DescribeName, BindingFlags.Public | BindingFlags.Static);
+        var template = Assert.IsType<MixinTemplate>(describe!.Invoke(null, null));
+
+        Assert.NotNull(template.Source);
+        Assert.StartsWith("mixin Shout", template.Source, StringComparison.Ordinal);
+        Assert.Equal(template.Source, template.ToSource());
     }
 }

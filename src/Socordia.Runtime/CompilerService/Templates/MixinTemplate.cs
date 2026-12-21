@@ -48,10 +48,17 @@ public sealed class MixinTemplate(
     // existed has none.
     public string[] GenericConstraints { get; init; } = [];
 
+    // The declaration as it was written, including the annotations that precede it. Null for a template written by a
+    // compiler that did not keep the source; ToSource then builds it from the fragments.
+    public string? Source { get; init; }
+
     // The declaration this template describes, with the placeholders as they were written. A tool shows it as the
     // definition of the mixin, because the declaration itself is no longer part of the assembly.
     public string ToSource()
     {
+        if (Source is { Length: > 0 })
+            return Source;
+
         var text = new StringBuilder();
 
         text.Append("mixin ").Append(Name);

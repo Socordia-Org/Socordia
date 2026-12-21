@@ -208,6 +208,16 @@ public static class MixinSourceText
         return separator;
     }
 
+    // The declaration as written, with the annotations that precede it: they are what the target gains as well.
+    public static string? DeclarationSource(AST.Declarations.MixinDeclaration mixin, string text)
+    {
+        if (mixin.Span is not { } span || span.Start < 0 || span.End > text.Length)
+            return null;
+
+        var annotations = string.Concat(mixin.Annotations.Select(annotation => AnnotationText(annotation) + "\n"));
+        return annotations + text[span.Start..span.End];
+    }
+
     public static bool TextPart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     // An annotation as it is written, with the `@` and its arguments. A string argument keeps its quotes.

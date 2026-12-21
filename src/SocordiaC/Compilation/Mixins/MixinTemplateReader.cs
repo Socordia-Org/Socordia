@@ -96,7 +96,8 @@ public static class MixinTemplateReader
             [.. template.Rules.Select(rule => new MixinRuleTemplate(rule.Side, rule.Types, Fragments(rule.Code),
                 GraphOf(rule.Graph)))],
             [.. template.TypeParameterDefaults],
-            [.. template.GenericConstraints]);
+            [.. template.GenericConstraints],
+            template.Source);
 
     // The graph of a member, or null for a template without one and for a graph this compiler cannot build: an
     // assembly of another compiler version can name a node kind that does not exist here, and the member is then
