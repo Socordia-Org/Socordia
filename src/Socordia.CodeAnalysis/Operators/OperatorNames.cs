@@ -50,6 +50,38 @@ public static class OperatorNames
         ["explicit"] = "op_Explicit"
     };
 
+    // The symbol an operator is written with, for the readable names that have one. Compound assignment and the names
+    // without a symbol (`default`, `implicit`, `explicit`, ...) have none and are not listed.
+    private static readonly Dictionary<string, string> Symbols = new(StringComparer.Ordinal)
+    {
+        ["add"] = "+",
+        ["sub"] = "-",
+        ["mul"] = "*",
+        ["div"] = "/",
+        ["mod"] = "%",
+        ["neg"] = "-",
+        ["percentage"] = "%",
+        ["exclusive_or"] = "^",
+        ["bitwise_and"] = "&",
+        ["bitwise_or"] = "|",
+        ["left_shift"] = "<<",
+        ["right_shift"] = ">>",
+        ["power"] = "**",
+        ["bitwise_not"] = "~",
+        ["logical_not"] = "!",
+        ["equality"] = "==",
+        ["inequality"] = "!=",
+        ["less_than"] = "<",
+        ["greater_than"] = ">",
+        ["less_equal"] = "<=",
+        ["greater_equal"] = ">=",
+        ["deref"] = "*",
+        ["addrof"] = "&"
+    };
+
+    // The symbol of an operator function's readable name, such as `+` for `add`, or null when the name has none.
+    public static string? SymbolOf(string name) => Symbols.GetValueOrDefault(name);
+
     public static bool TryGetCilName(string name, out string cilName) => CilNames.TryGetValue(name, out cilName!);
 
     public static bool IsOperatorName(string name) => CilNames.ContainsKey(name);
