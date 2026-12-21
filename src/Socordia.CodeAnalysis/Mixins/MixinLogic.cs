@@ -1073,7 +1073,7 @@ internal static class MixinLogic
                 }
 
                 if (char.IsUpper(character) && index > 0 && text[index - 1] != '_'
-                    && (char.IsLower(text[index - 1]) || index + 1 < text.Length && char.IsLower(text[index + 1])))
+                    && (char.IsLower(text[index - 1]) || (index + 1 < text.Length && char.IsLower(text[index + 1]))))
                     builder.Append('_');
 
                 builder.Append(char.ToLowerInvariant(character));
