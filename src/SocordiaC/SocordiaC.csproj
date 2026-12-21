@@ -25,6 +25,14 @@
         </None>
     </ItemGroup>
 
+    <!-- A program compiled without a project references the base library by default, so the compiler ships it. -->
+    <ItemGroup>
+        <Reference Include="Socordia.Base">
+            <HintPath>..\Socordia.Base\bin\$(Configuration)\net11.0\Socordia.Base.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+    </ItemGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\Socordia.CodeAnalysis\Socordia.CodeAnalysis.csproj"/>
         <ProjectReference Include="..\Socordia.Runtime\Socordia.Runtime.csproj"/>
