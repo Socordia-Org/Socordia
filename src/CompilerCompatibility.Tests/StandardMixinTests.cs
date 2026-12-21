@@ -332,7 +332,7 @@ public class StandardMixinTests
 
         // The constructor takes the field of the type only, not the field behind the auto property.
         var constructor = plain.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single();
+            .Single(candidate => candidate.GetParameters().Length > 0);
         Assert.Equal(["Raw"], constructor.GetParameters().Select(parameter => parameter.Name));
     }
 
@@ -375,7 +375,7 @@ public class StandardMixinTests
     public void Serialize_WritesTheFieldNames()
     {
         var assembly = Load();
-        var record = assembly.GetTypes().Single(type => type.Name == "Record");
+        var record = assembly.GetTypes().Single(type => type.Name == "Record" && !type.Namespace!.StartsWith("Socordia.Base"));
         var vec = assembly.GetTypes().Single(type => type.Name == "Vec2");
 
         Assert.Equal("Record(Id=7, Title=abc)", Serialize(Create(record, 7, "abc")));
@@ -413,7 +413,7 @@ public class StandardMixinTests
     public void Deserialize_ReadsTheTextBack()
     {
         var assembly = Load();
-        var record = assembly.GetTypes().Single(type => type.Name == "Record");
+        var record = assembly.GetTypes().Single(type => type.Name == "Record" && !type.Namespace!.StartsWith("Socordia.Base"));
         var vec = assembly.GetTypes().Single(type => type.Name == "Vec2");
 
         var recordCopy = Create(record, 0, "");

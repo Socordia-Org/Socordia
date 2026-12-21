@@ -4,12 +4,24 @@ public struct Point includes Deconstruct
 {
     prop X: i32 { get; set; }
     prop Y: i32 { get; set; }
+
+    constructor(x: i32, y: i32)
+    {
+        X = x;
+        Y = y;
+    }
 }
 
 public class Person includes Deconstruct
 {
     prop Name: string { get; set; }
     prop Age: i32 { get; set; }
+
+    constructor(name: string, age: i32)
+    {
+        Name = name;
+        Age = age;
+    }
 }
 
 func deconstructedPoint() -> i32

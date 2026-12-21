@@ -16,7 +16,7 @@ public class OverrideTests
 
     private static object New(Type hashed, int value) =>
         hashed.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single()
+            .Single(constructor => constructor.GetParameters().Length > 0)
             .Invoke([value]);
 
     [Fact]

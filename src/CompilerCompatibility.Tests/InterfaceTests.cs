@@ -14,7 +14,7 @@ public class InterfaceTests
 
     private static object New(Type type, params object[] arguments) =>
         type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single()
+            .Single(constructor => constructor.GetParameters().Length > 0)
             .Invoke(arguments);
 
     // The member carries no body, so it is abstract. An abstract method is virtual by definition.

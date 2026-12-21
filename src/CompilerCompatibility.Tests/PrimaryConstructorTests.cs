@@ -22,7 +22,7 @@ public class PrimaryConstructorTests
     [Fact]
     public void Constructor_TakesThePrimaryParameters()
     {
-        var ctor = Named("Person").GetConstructors().Single();
+        var ctor = Named("Person").GetConstructors().Single(constructor => constructor.GetParameters().Length > 0);
 
         Assert.Equal<string>(["String", "Int32"],
             [.. ctor.GetParameters().Select(parameter => parameter.ParameterType.Name)]);

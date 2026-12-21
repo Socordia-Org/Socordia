@@ -135,10 +135,12 @@ public class GenericConstraintTests
     [Fact]
     public void NewConstraint_IsChecked()
     {
+        // A class always gets a parameterless constructor from the compiler, so only a type without one, such as an
+        // interface, breaks the constraint.
         var error = CompileError("""
-            class NoDefault { let X: i32; }
+            interface IShape { }
             class NewBox<T> where T : new() { let Value: T; }
-            func main() { let box = NewBox<NoDefault>::new(); }
+            func main() { let box = NewBox<IShape>::new(); }
             """);
 
         Assert.Contains("violates the 'new()' constraint", error.Message, StringComparison.Ordinal);
