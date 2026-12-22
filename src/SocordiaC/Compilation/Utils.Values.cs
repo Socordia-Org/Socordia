@@ -210,7 +210,7 @@ public partial class Utils
             for (var source = 0; source < argumentNodes.Count; source++)
             {
                 var valueNode = argumentNodes[source] is NamedArgument namedArgument ? namedArgument.Value : argumentNodes[source];
-                var expected = NamedArgumentParameterType(invoke, binding, source);
+                var expected = NamedArgumentParameterType(invoke, binding, source, 1);
                 var value = CreateValue(valueNode, compilation, expected: expected);
                 if (value is Instruction { Block: null } instruction)
                 {
@@ -620,16 +620,27 @@ public partial class Utils
     // Whether every argument fits, the ones beyond the fixed parameters against the element type of the array.
     public static bool AcceptsArguments(MethodDesc method, IReadOnlyList<Value> args, int receiverCount)
     {
-        var fixedCount = method.ParamSig.Count - receiverCount;
+        var declared = Math.Max(0, method.ParamSig.Count - receiverCount);
+        var paramsParameter = ParamsParameter(method);
+        var parameters = new ArgumentParameter[declared];
 
-        if (ParamsParameter(method) is not null)
+        for (var index = 0; index < declared; index++)
         {
-            fixedCount--;
+            var isParams = paramsParameter is not null && index == declared - 1;
+            parameters[index] = new ArgumentParameter(null, IsRequiredParameter(method, index, receiverCount), isParams);
+        }
+
+        if (!ArgumentBinder.TryBind(new string?[args.Count], parameters, hasParameterNames: false,
+                out var binding, out _))
+        {
+            return false;
         }
 
         for (var i = 0; i < args.Count; i++)
         {
-            var parameter = i < fixedCount ? method.ParamSig[i + receiverCount].Type : ArrayElementType(method);
+            var parameter = binding.Kinds[i] == ArgumentBindingKind.ParamsElement
+                ? ArrayElementType(method)
+                : method.ParamSig[binding.ParameterOf[i] + receiverCount].Type;
 
             if (parameter is null)
             {

@@ -1,6 +1,7 @@
 using Cilica.AsmIO;
 using Cilica.CodeGen.Cil;
 using Cilica.IR;
+using Socordia.Semantics.Binding;
 using SocordiaC.Compilation.Listeners.Body;
 using System.Collections.Immutable;
 
@@ -11,7 +12,8 @@ public partial class Utils
     public static Value ConvertToParameter(Value argument, TypeDesc parameterType, BodyCompilation compilation) =>
         ConvertParameter(argument, parameterType, compilation);
 
-    public static TypeDesc? NamedArgumentParameterType(MethodDesc method, NamedArgumentBinding binding, int source)
+    public static TypeDesc? NamedArgumentParameterType(MethodDesc method, ArgumentBinding binding, int source,
+        int receiverCount)
     {
         var index = binding.ParameterOf[source];
         if (index < 0)
@@ -19,14 +21,14 @@ public partial class Utils
             return null;
         }
 
-        var parameter = index + binding.ReceiverCount;
+        var parameter = index + receiverCount;
         if (parameter >= method.ParamSig.Count)
         {
             return null;
         }
 
         var type = method.ParamSig[parameter].Type;
-        if (binding.Kinds[source] == BoundArgumentKind.ParamsElement && TryParamsElementType(type, out var element))
+        if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement && TryParamsElementType(type, out var element))
         {
             return element;
         }
@@ -34,7 +36,7 @@ public partial class Utils
         return type is ByrefType byref ? byref.ElemType : type;
     }
 
-    public static bool AcceptsNamedArguments(MethodDesc method, NamedArgumentBinding binding,
+    public static bool AcceptsNamedArguments(MethodDesc method, ArgumentBinding binding,
         IReadOnlyList<Value> sourceValues, int receiverCount, Value? extensionReceiver = null)
     {
         if (binding.Kinds.Length != sourceValues.Count)
@@ -74,7 +76,7 @@ public partial class Utils
             var parameterType = method.ParamSig[index + receiverCount].Type;
             var target = parameterType;
 
-            if (binding.Kinds[source] == BoundArgumentKind.ParamsElement)
+            if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
             {
                 if (parameterType is not (ArrayType or MDArrayType))
                 {
@@ -117,7 +119,7 @@ public partial class Utils
         return true;
     }
 
-    public static Value[] ConvertNamedArguments(MethodDesc method, NamedArgumentBinding binding,
+    public static Value[] ConvertNamedArguments(MethodDesc method, ArgumentBinding binding,
         IReadOnlyList<Value> sourceValues, BodyCompilation compilation, int receiverCount,
         Func<int, Value?>? omittedValue = null)
     {
@@ -134,7 +136,7 @@ public partial class Utils
                 continue;
             }
 
-            if (binding.Kinds[source] == BoundArgumentKind.ParamsElement)
+            if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
             {
                 elementSources.Add(source);
             }
@@ -156,11 +158,11 @@ public partial class Utils
                 continue;
             }
 
-            if (binding.Kinds[source] == BoundArgumentKind.ParamsArray || source == normalFormSource)
+            if (binding.Kinds[source] == ArgumentBindingKind.ParamsArray || source == normalFormSource)
             {
                 slots[index] = sourceValues[source];
             }
-            else if (binding.Kinds[source] == BoundArgumentKind.ParamsElement)
+            else if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
             {
                 paramsElements.Add(sourceValues[source]);
             }

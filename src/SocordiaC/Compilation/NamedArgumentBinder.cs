@@ -5,52 +5,12 @@ using Socordia.Semantics.Binding;
 
 namespace SocordiaC.Compilation;
 
-public enum BoundArgumentKind
-{
-    Parameter,
-    ParamsElement,
-    ParamsArray
-}
-
-public enum NamedArgumentFailureKind
-{
-    UnknownName,
-    DuplicateParameter,
-    PositionalAfterNamed,
-    TooManyArguments,
-    MissingRequired,
-    MethodHasNoParameterNames
-}
-
-public sealed record NamedArgumentFailure(NamedArgumentFailureKind Kind, int ArgumentIndex, string? ParameterName = null);
-
-// For each argument in source order: the parameter it binds to and whether it is a regular parameter, one element packed
-// into the params array, or the whole params array itself.
-public sealed class NamedArgumentBinding
-{
-    public NamedArgumentBinding(MethodDesc method, int receiverCount, int[] parameterOf, BoundArgumentKind[] kinds,
-        int parameterCount)
-    {
-        Method = method;
-        ReceiverCount = receiverCount;
-        ParameterOf = parameterOf;
-        Kinds = kinds;
-        ParameterCount = parameterCount;
-    }
-
-    public MethodDesc Method { get; }
-    public int ReceiverCount { get; }
-    public int[] ParameterOf { get; }
-    public BoundArgumentKind[] Kinds { get; }
-    public int ParameterCount { get; }
-}
-
 // Binds the arguments of a call to the parameters of one callable by name. Candidate search is side-effect free: errors
 // are collected and reported only once the chosen overload (or the best failure) is known.
 public static class NamedArgumentBinder
 {
     public static bool TryBind(MethodDesc method, IReadOnlyList<AstNode> arguments, int receiverCount,
-        out NamedArgumentBinding binding, out IReadOnlyList<NamedArgumentFailure> failures)
+        out ArgumentBinding binding, out IReadOnlyList<ArgumentBindingFailure> failures)
     {
         var declared = Math.Max(0, method.ParamSig.Count - receiverCount);
         var names = ParameterNames(method, receiverCount, declared);
@@ -69,39 +29,11 @@ public static class NamedArgumentBinder
             .Select(argument => argument is NamedArgument named ? named.Name : null)
             .ToList();
 
-        var success = ArgumentBinder.TryBind(argumentNames, parameters, names is not null,
-            out var sharedBinding, out var sharedFailures);
-
-        binding = new NamedArgumentBinding(method, receiverCount, sharedBinding.ParameterOf,
-            sharedBinding.Kinds.Select(MapKind).ToArray(), sharedBinding.ParameterCount);
-        failures = sharedFailures
-            .Select(failure => new NamedArgumentFailure(MapFailureKind(failure.Kind), failure.ArgumentIndex,
-                failure.ParameterName))
-            .ToList();
-        return success;
+        return ArgumentBinder.TryBind(argumentNames, parameters, names is not null, out binding, out failures);
     }
 
-    private static BoundArgumentKind MapKind(ArgumentBindingKind kind) => kind switch
-    {
-        ArgumentBindingKind.Parameter => BoundArgumentKind.Parameter,
-        ArgumentBindingKind.ParamsElement => BoundArgumentKind.ParamsElement,
-        ArgumentBindingKind.ParamsArray => BoundArgumentKind.ParamsArray,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
-    };
-
-    private static NamedArgumentFailureKind MapFailureKind(ArgumentBindingFailureKind kind) => kind switch
-    {
-        ArgumentBindingFailureKind.UnknownName => NamedArgumentFailureKind.UnknownName,
-        ArgumentBindingFailureKind.DuplicateParameter => NamedArgumentFailureKind.DuplicateParameter,
-        ArgumentBindingFailureKind.PositionalAfterNamed => NamedArgumentFailureKind.PositionalAfterNamed,
-        ArgumentBindingFailureKind.TooManyArguments => NamedArgumentFailureKind.TooManyArguments,
-        ArgumentBindingFailureKind.MissingRequired => NamedArgumentFailureKind.MissingRequired,
-        ArgumentBindingFailureKind.ParameterNamesMissing => NamedArgumentFailureKind.MethodHasNoParameterNames,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
-    };
-
     public static void ReportFailures(AstNode node, IReadOnlyList<AstNode> arguments,
-        IReadOnlyList<NamedArgumentFailure> failures)
+        IReadOnlyList<ArgumentBindingFailure> failures)
     {
         var reported = new HashSet<string>(StringComparer.Ordinal);
 
@@ -112,27 +44,27 @@ public static class NamedArgumentBinder
 
             switch (failure.Kind)
             {
-                case NamedArgumentFailureKind.UnknownName:
+                case ArgumentBindingFailureKind.UnknownName:
                     message = $"No parameter named '{failure.ParameterName}'";
                     target = ArgumentAt(node, arguments, failure.ArgumentIndex);
                     break;
-                case NamedArgumentFailureKind.DuplicateParameter:
+                case ArgumentBindingFailureKind.DuplicateParameter:
                     message = $"Parameter '{failure.ParameterName}' is already given";
                     target = ArgumentAt(node, arguments, failure.ArgumentIndex);
                     break;
-                case NamedArgumentFailureKind.PositionalAfterNamed:
+                case ArgumentBindingFailureKind.PositionalAfterNamed:
                     message = "A positional argument cannot follow a named argument";
                     target = ArgumentAt(node, arguments, failure.ArgumentIndex);
                     break;
-                case NamedArgumentFailureKind.TooManyArguments:
+                case ArgumentBindingFailureKind.TooManyArguments:
                     message = "Too many arguments for this function";
                     target = ArgumentAt(node, arguments, failure.ArgumentIndex);
                     break;
-                case NamedArgumentFailureKind.MissingRequired:
+                case ArgumentBindingFailureKind.MissingRequired:
                     message = $"Missing required argument '{failure.ParameterName}'";
                     target = node;
                     break;
-                case NamedArgumentFailureKind.MethodHasNoParameterNames:
+                case ArgumentBindingFailureKind.ParameterNamesMissing:
                     message = "The function does not provide parameter names";
                     target = node;
                     break;

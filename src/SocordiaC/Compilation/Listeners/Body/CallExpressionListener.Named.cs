@@ -13,13 +13,13 @@ namespace SocordiaC.Compilation.Listeners.Body;
 
 public partial class CallExpressionListener
 {
-    private sealed record NamedBoundCandidate(MethodDesc Method, NamedArgumentBinding Binding);
+    private sealed record NamedBoundCandidate(MethodDesc Method, ArgumentBinding Binding, int ReceiverCount);
 
     private sealed class NamedResolution
     {
         public int RawCount { get; set; }
         public List<NamedBoundCandidate> Bound { get; } = [];
-        public List<(MethodDesc Method, IReadOnlyList<NamedArgumentFailure> Failures)> BindingFailures { get; } = [];
+        public List<(MethodDesc Method, IReadOnlyList<ArgumentBindingFailure> Failures)> BindingFailures { get; } = [];
         public int TypeFailures { get; set; }
     }
 
@@ -199,11 +199,11 @@ public partial class CallExpressionListener
                 }
 
                 var type = candidate.ParamSig[index].Type;
-                if (binding.Kinds[source] == BoundArgumentKind.ParamsElement && type is ArrayType array)
+                if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement && type is ArrayType array)
                 {
                     type = array.ElemType;
                 }
-                else if (binding.Kinds[source] == BoundArgumentKind.ParamsElement && type is MDArrayType mdArray)
+                else if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement && type is MDArrayType mdArray)
                 {
                     type = mdArray.ElemType;
                 }
@@ -257,14 +257,14 @@ public partial class CallExpressionListener
                 continue;
             }
 
-            resolution.Bound.Add(new NamedBoundCandidate(candidate, binding));
+            resolution.Bound.Add(new NamedBoundCandidate(candidate, binding, receiverCount));
         }
 
         return resolution;
     }
 
     private static MethodDesc? SpecializeNamedInferred(CallExpression node, MethodDesc method,
-        NamedArgumentBinding binding, IReadOnlyList<Value> sourceValues, BodyCompilation context,
+        ArgumentBinding binding, IReadOnlyList<Value> sourceValues, BodyCompilation context,
         int receiverCount, IReadOnlyList<TypeDesc>? given = null, Value? extensionReceiver = null)
     {
         var genericParameters = Utils.MethodTypeParameters(method);
@@ -292,7 +292,7 @@ public partial class CallExpressionListener
         var paramsElementSources = new List<int>();
         for (var source = 0; source < sourceValues.Count; source++)
         {
-            if (binding.Kinds[source] == BoundArgumentKind.ParamsElement)
+            if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
             {
                 paramsElementSources.Add(source);
             }
@@ -315,7 +315,7 @@ public partial class CallExpressionListener
             var parameterType = method.ParamSig[parameterIndex].Type;
             var pattern = parameterType;
 
-            if (binding.Kinds[source] == BoundArgumentKind.ParamsElement)
+            if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
             {
                 if (parameterType is not (ArrayType or MDArrayType))
                 {
@@ -387,14 +387,14 @@ public partial class CallExpressionListener
 
         for (var source = 0; source < sourceValues.Count; source++)
         {
-            var index = candidate.Binding.ParameterOf[source] + candidate.Binding.ReceiverCount;
+            var index = candidate.Binding.ParameterOf[source] + candidate.ReceiverCount;
             if (index < 0 || index >= candidate.Method.ParamSig.Count)
             {
                 return false;
             }
 
             var type = candidate.Method.ParamSig[index].Type;
-            if (candidate.Binding.Kinds[source] == BoundArgumentKind.ParamsElement)
+            if (candidate.Binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
             {
                 if (type is ArrayType array)
                 {
@@ -425,7 +425,7 @@ public partial class CallExpressionListener
     {
         for (var source = 0; source < sourceValues.Count; source++)
         {
-            var index = candidate.Binding.ParameterOf[source] + candidate.Binding.ReceiverCount;
+            var index = candidate.Binding.ParameterOf[source] + candidate.ReceiverCount;
             if (index < 0 || index >= candidate.Method.ParamSig.Count)
             {
                 continue;
