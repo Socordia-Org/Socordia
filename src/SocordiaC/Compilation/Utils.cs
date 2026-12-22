@@ -1491,13 +1491,9 @@ public static partial class Utils
     // its path, so the document does not have to list every one of them.
     public static IEnumerable<string> ImportedNamespaces(AstNode node)
     {
-        var root = RootBlockOf(node);
-        if (root is null)
-            return [];
-
         List<string> namespaces = [];
 
-        foreach (var import in ModuleNames.ImportPathsOf(root))
+        foreach (var import in ModuleNames.ImportPathsOf(node))
         {
             namespaces.Add(import.Path);
 
@@ -1518,17 +1514,6 @@ public static partial class Utils
     // The namespaces a node can reach a name in: the imports of its document and the references of the compilation.
     public static IEnumerable<string> VisibleNamespaces(AstNode node) =>
         ImportedNamespaces(node).Concat(ReferenceNamespaces).Distinct(StringComparer.Ordinal);
-
-    private static RootBlock? RootBlockOf(AstNode node)
-    {
-        for (var current = node; current is not null; current = current.HasParent ? current.Parent : null)
-        {
-            if (current is RootBlock root)
-                return root;
-        }
-
-        return null;
-    }
 
     public static IEnumerable<string> ReferenceNamespacesFor(ModuleDef module) => ReferenceNamespaces;
 

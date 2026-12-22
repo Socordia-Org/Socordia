@@ -15,12 +15,14 @@ public static class ModuleNames
         declarations.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
 
     // The module of a document a node belongs to, read from the root of its tree.
-    public static string? Of(AstNode node)
+    public static string? Of(AstNode node) => RootOf(node) is { } root ? Of(root) : null;
+
+    private static RootBlock? RootOf(AstNode node)
     {
         for (var current = node; current is not null; current = current.HasParent ? current.Parent : null)
         {
             if (current is RootBlock root)
-                return Of(root);
+                return root;
         }
 
         return null;
@@ -67,6 +69,10 @@ public static class ModuleNames
         [.. declarations.Children.OfType<ImportStatement>()
             .Select(statement => (Path: PathOf(statement.Expression), statement.Wildcard))
             .Where(import => import.Path.Length > 0)];
+
+    // The imports of the document a node belongs to, for a caller that only holds the node (the compiler).
+    public static IReadOnlyList<(string Path, bool Wildcard)> ImportPathsOf(AstNode node) =>
+        RootOf(node) is { } root ? ImportPathsOf(root) : [];
 
     // True when an import covers the module: its own path, and with a star every module below it.
     public static bool Covers((string Path, bool Wildcard) import, string? module)
