@@ -1,3 +1,5 @@
+using Socordia.CodeAnalysis.AST;
+using Socordia.LSP.Core;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -55,6 +57,17 @@ public class ImportTests
         var dll = CompilerRunner.CompileWith([program], "--reference", library, "--root-namespace", "WildcardOut");
 
         Assert.True(File.Exists(dll));
+    }
+
+    // The compiler reaches the imports of a tree through the shared module-name rule; the unit and its declarations
+    // read the same paths.
+    [Fact]
+    public void ImportPaths_FollowTheSharedModuleNameRule()
+    {
+        var unit = CompilationUnit.FromFile(Source("import Lib.Sub;\nimport Lib.Deep.*;\n"));
+
+        Assert.Equal([("Lib.Sub", false), ("Lib.Deep", true)], ModuleNames.ImportPathsOf(unit).ToList());
+        Assert.Equal(ModuleNames.ImportPathsOf(unit).ToList(), ModuleNames.ImportPathsOf(unit.Declarations).ToList());
     }
 
     // Without the star only the namespace itself is imported, and nothing of `Lib.Sub.Deep` is visible.

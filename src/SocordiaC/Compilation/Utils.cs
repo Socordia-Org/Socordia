@@ -6,6 +6,7 @@ using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Core;
 using Socordia.Semantics.Binding;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
@@ -1491,21 +1492,17 @@ public static partial class Utils
     public static IEnumerable<string> ImportedNamespaces(AstNode node)
     {
         var root = RootBlockOf(node);
-       if (root is null)
+        if (root is null)
             return [];
 
         List<string> namespaces = [];
 
-        foreach (var import in root.Children.OfType<ImportStatement>())
+        foreach (var import in ModuleNames.ImportPathsOf(root))
         {
-            var path = PathOf(import.Expression);
-            if (path.Length == 0)
-                continue;
-
-            namespaces.Add(path);
+            namespaces.Add(import.Path);
 
             if (import.Wildcard)
-                namespaces.AddRange(WildcardNamespaces(path));
+                namespaces.AddRange(WildcardNamespaces(import.Path));
         }
 
         return namespaces;
@@ -1521,17 +1518,6 @@ public static partial class Utils
     // The namespaces a node can reach a name in: the imports of its document and the references of the compilation.
     public static IEnumerable<string> VisibleNamespaces(AstNode node) =>
         ImportedNamespaces(node).Concat(ReferenceNamespaces).Distinct(StringComparer.Ordinal);
-
-    // The dotted path of the name, as `System.Text` is written in an import.
-    private static string PathOf(AstNode node) => node switch
-    {
-        Identifier identifier => identifier.Name,
-        BinaryOperatorExpression { Operator: "." } access => JoinPath(PathOf(access.Left), PathOf(access.Right)),
-        _ => string.Empty
-    };
-
-    private static string JoinPath(string left, string right) =>
-        left.Length == 0 ? right : right.Length == 0 ? left : left + "." + right;
 
     private static RootBlock? RootBlockOf(AstNode node)
     {

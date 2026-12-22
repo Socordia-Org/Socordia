@@ -42,7 +42,11 @@ public static class ModuleNames
 
     // The imports of the document with the star they may carry.
     public static IReadOnlyList<(string Path, bool Wildcard)> ImportPathsOf(CompilationUnit unit) =>
-        [.. unit.Declarations.Children.OfType<ImportStatement>()
+        ImportPathsOf(unit.Declarations);
+
+    // The same for the declarations of a document, for a caller that reaches a node without its unit (the compiler).
+    public static IReadOnlyList<(string Path, bool Wildcard)> ImportPathsOf(RootBlock declarations) =>
+        [.. declarations.Children.OfType<ImportStatement>()
             .Select(statement => (Path: PathOf(statement.Expression), statement.Wildcard))
             .Where(import => import.Path.Length > 0)];
 
