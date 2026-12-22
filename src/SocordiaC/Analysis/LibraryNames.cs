@@ -1,4 +1,5 @@
 using System.Reflection;
+using Socordia.Semantics.Binding;
 
 namespace SocordiaC.Analysis;
 
@@ -26,7 +27,7 @@ public static class LibraryNames
             foreach (var type in ExportedTypes(assembly))
             {
                 if (type.Namespace == module)
-                    names.Add(type.Name.Split('`')[0]);
+                    names.Add(TypeNameSyntax.StripArity(type.Name));
 
                 if (type.Name == "Globals" && type.Namespace == module)
                 {

@@ -165,7 +165,7 @@ public static class LibraryIndex
                 continue;
 
             // Generic types carry an arity suffix, such as List`1. The lookup uses the name without it.
-            var name = type.Name.Split('`')[0];
+            var name = TypeNameSyntax.StripArity(type.Name);
             if (!TypeNamespaces.TryGetValue(name, out var namespaces))
                 TypeNamespaces[name] = namespaces = new HashSet<string>(StringComparer.Ordinal);
             namespaces.Add(type.Namespace);
@@ -354,10 +354,7 @@ public static class LibraryIndex
 
         if (type.IsGenericType)
         {
-            var name = type.GetGenericTypeDefinition().FullName ?? type.Name;
-            var open = name.IndexOf('`');
-            if (open >= 0)
-                name = name[..open];
+            var name = TypeNameSyntax.StripArity(type.GetGenericTypeDefinition().FullName ?? type.Name);
             var arguments = type.GetGenericArguments().Select(DisplayOfType);
             return $"{name}<{string.Join(", ", arguments)}>";
         }
