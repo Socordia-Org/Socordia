@@ -1,4 +1,11 @@
+using Number as i32;
+
 func make() -> string | i32
+{
+    return 7;
+}
+
+func makeAliased() -> string | Number
 {
     return 7;
 }

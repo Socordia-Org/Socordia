@@ -1,8 +1,13 @@
 import System;
 
+using MarkedAliasAttribute as MarkedAttribute;
+
 // The annotation is used before its attribute class is declared: the class is complete before it is read.
 @Marked("first")
 class Early {}
+
+@MarkedAlias("aliased")
+class Aliased {}
 
 @Marked("second")
 @AttributeUsage(AttributeTargets::Class)

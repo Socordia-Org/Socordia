@@ -235,7 +235,8 @@ public static partial class Utils
         }
         else if (node is DisjunctionTypeName disjunction)
         {
-            return DisjunctionTypes.GetOrCreate(disjunction, containingType.Module);
+            return DisjunctionTypes.GetOrCreate(disjunction, containingType.Module,
+                member => GetTypeFromNodeImpl(member, containingType, lookupNode, reportNode, methodParams));
         }
         else if (node is ArrayTypeName arr)
         {
@@ -1670,7 +1671,8 @@ public static partial class Utils
 
         if (node is DisjunctionTypeName disjunction)
         {
-            return DisjunctionTypes.GetOrCreate(disjunction, module);
+            return DisjunctionTypes.GetOrCreate(disjunction, module,
+                member => GetTypeFromNode(member, module, context));
         }
 
         if (node is GenericTypeName generic)
@@ -1854,12 +1856,13 @@ public static partial class Utils
         return FieldAttributes.Public | FieldAttributes.InitOnly;
     }
 
-    public static void EmitAnnotation(Annotation annotation, ModuleEntity entity, AstNode reportTo)
+    public static void EmitAnnotation(Annotation annotation, ModuleEntity entity, TypeDef containingType,
+        AstNode reportTo)
     {
         AppendAttributeToName();
 
         // The declaration is the lookup context, so an import in its document makes the attribute's namespace visible.
-        var type = GetTypeFromNode(annotation.Name, entity.Module, reportTo);
+        var type = TryGetTypeFromNode(annotation.Name, containingType, reportTo);
         if (type == null)
         {
             // The annotation is held in the declaration's properties, not among its children, so an error on the
@@ -2053,6 +2056,13 @@ public static partial class Utils
 
     public static void EmitAnnotations(Declaration declaration, ModuleEntity entity, bool isModuleInitializerTarget = false)
     {
+        var containingType = entity switch
+        {
+            TypeDef type => type,
+            MethodDef method => method.DeclaringType,
+            _ => throw new InvalidOperationException($"Annotations cannot be emitted on {entity.GetType().Name}")
+        };
+
         foreach (var annotation in declaration.Annotations)
         {
             // `@ModuleInitializer` names an attribute of the runtime, which the compilation's scope does not hold, so
@@ -2071,7 +2081,7 @@ public static partial class Utils
                 continue;
             }
 
-            EmitAnnotation(annotation, entity, declaration);
+            EmitAnnotation(annotation, entity, containingType, declaration);
         }
     }
 

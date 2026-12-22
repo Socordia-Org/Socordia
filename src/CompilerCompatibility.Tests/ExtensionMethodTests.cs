@@ -629,6 +629,15 @@ public class ExtensionMethodTests
     }
 
     [Fact]
+    public void Annotation_WithTypeAlias_IsWritten()
+    {
+        var aliased = AnnotationClasses.Value.GetTypes().Single(type => type.Name == "Aliased");
+        var attribute = aliased.GetCustomAttributesData().Single(data => data.AttributeType.Name == "MarkedAttribute");
+
+        Assert.Equal("aliased", attribute.ConstructorArguments[0].Value);
+    }
+
+    [Fact]
     public void Annotation_WithAnEnumConstant_WritesTheRawValue()
     {
         var late = AnnotationClasses.Value.GetTypes().Single(type => type.Name == "Late");

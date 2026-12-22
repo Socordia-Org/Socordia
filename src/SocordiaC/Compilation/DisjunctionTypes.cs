@@ -22,12 +22,13 @@ public static class DisjunctionTypes
         "Union$" + string.Join("|", memberNames.Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal));
 
     // The type for the members, created on first use. Null when a member type cannot be resolved.
-    public static TypeDef? GetOrCreate(DisjunctionTypeName disjunction, ModuleDef module)
+    public static TypeDef? GetOrCreate(DisjunctionTypeName disjunction, ModuleDef module,
+        Func<TypeName, TypeDesc?> resolveMember)
     {
         var members = new List<TypeDesc>();
         foreach (var member in disjunction.Members)
         {
-            var type = Utils.GetTypeFromNode(member, module);
+            var type = resolveMember(member);
             if (type is null)
             {
                 disjunction.AddError($"Type '{member}' not found");
