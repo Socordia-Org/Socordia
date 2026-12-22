@@ -7,6 +7,7 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.Semantics.Binding;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
@@ -507,9 +508,7 @@ public partial class Utils
         var declared = method.ParamSig.Count - receiverCount;
         var required = RequiredCount(method, receiverCount);
 
-        return ParamsParameter(method) is not null
-            ? count >= required
-            : count >= required && count <= declared;
+        return ArgumentBinder.AcceptsArgumentCount(required, declared, ParamsParameter(method) is not null, count);
     }
 
     // The parameters a call has to pass: everything without a default value. A params parameter counts as optional,

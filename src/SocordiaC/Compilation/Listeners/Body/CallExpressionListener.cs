@@ -4,6 +4,8 @@ using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.Semantics.Binding;
+using Socordia.Semantics.Library;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
 using System.Collections.Immutable;
@@ -396,23 +398,15 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
 
     private bool CreatePrintCalls(BodyCompilation context, CallExpression node, Value[] args)
     {
-        if (node.Callee.Name == "print")
+        if (!PrintAliases.TryGetTarget(node.Callee.Name, out var type, out var target))
         {
-            var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::Write", args);
-            CallInstruction = context.Builder.CreateCall(method,
-                Utils.ConvertArguments(method, args, 0, context));
-            return true;
+            return false;
         }
 
-        if (node.Callee.Name == "println")
-        {
-            var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.Console::WriteLine", args);
-            CallInstruction = context.Builder.CreateCall(method,
-                Utils.ConvertArguments(method, args, 0, context));
-            return true;
-        }
-
-        return false;
+        var method = context.Driver.Compilation.Module.Resolver.FindMethod($"{type}::{target}", args);
+        CallInstruction = context.Builder.CreateCall(method,
+            Utils.ConvertArguments(method, args, 0, context));
+        return true;
     }
 
     private bool CreateStaticExternalCall(BodyCompilation context, CallExpression node, Value[] args)
@@ -697,19 +691,11 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
     // Overload resolution: an overload whose parameters match the arguments exactly wins over one that only accepts them
     // through a conversion. Without that, `writer.Write(value)` would reach `Write(double)` for an `i32` argument,
     // because an `i32` converts to a `double` as well and the first overload of the type would be taken.
-    private static MethodDesc? PickBest(MethodDesc[] candidates, TypeDesc[] arguments, int receiverCount)
-    {
-        if (candidates.Length == 0)
-        {
-            return null;
-        }
-
-        return candidates.FirstOrDefault(m => m.ParamSig
-                   .Skip(receiverCount)
-                   .Zip(arguments, (parameter, argument) => parameter.Type == argument)
-                   .All(exact => exact))
-               ?? candidates[0];
-    }
+    private static MethodDesc? PickBest(MethodDesc[] candidates, TypeDesc[] arguments, int receiverCount) =>
+        OverloadPicker.PickExactFirst(candidates, method => method.ParamSig
+            .Skip(receiverCount)
+            .Zip(arguments, (parameter, argument) => parameter.Type == argument)
+            .All(exact => exact));
 
     private bool CreateConstrainedStaticCall(BodyCompilation context, CallExpression node,
         GenericParamType parameter, Value[] args)

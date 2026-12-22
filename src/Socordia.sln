@@ -1,4 +1,4 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
@@ -10,6 +10,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Socordia.CodeAnalysis", "Socordia.CodeAnalysis\Socordia.CodeAnalysis.csproj", "{49EAB195-353E-4F75-B0C0-EC8E84665BA3}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Socordia.Runtime", "Socordia.Runtime\Socordia.Runtime.csproj", "{9DA0B4F1-029B-4481-A28F-4205159BD39B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Socordia.Semantics", "Socordia.Semantics\Socordia.Semantics.csproj", "{6B2C9F1A-7E4D-4C3B-9A21-5D8E0F3B7C42}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sample", "SdkSample\Sample.scproj", "{C8344E96-E4C4-4FB2-BAF3-CC4A83373435}"
 EndProject
@@ -38,6 +40,10 @@ Global
 		{9DA0B4F1-029B-4481-A28F-4205159BD39B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9DA0B4F1-029B-4481-A28F-4205159BD39B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9DA0B4F1-029B-4481-A28F-4205159BD39B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6B2C9F1A-7E4D-4C3B-9A21-5D8E0F3B7C42}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6B2C9F1A-7E4D-4C3B-9A21-5D8E0F3B7C42}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6B2C9F1A-7E4D-4C3B-9A21-5D8E0F3B7C42}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6B2C9F1A-7E4D-4C3B-9A21-5D8E0F3B7C42}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 	EndGlobalSection

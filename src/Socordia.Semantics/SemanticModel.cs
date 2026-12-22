@@ -1,0 +1,450 @@
+using Socordia.CodeAnalysis;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.Parsing;
+using Socordia.Core.CompilerService;
+using Socordia.Core.CompilerService.Templates;
+using Socordia.LSP.Core;
+using Socordia.Semantics.Binding;
+using Socordia.Semantics.Library;
+using Socordia.Semantics.Symbols;
+using ClrType = System.Type;
+
+namespace Socordia.Semantics;
+
+// The semantic view of one document at one position: what a name refers to, what type an expression has, which
+// members a receiver offers and which overload a call binds to. Queries never throw on incomplete code; they answer
+// with the part that is known and mark the result incomplete or failed.
+public sealed class SemanticModel
+{
+    private readonly TypeResolver _resolver;
+    private readonly ExpressionBinder _binder;
+    private readonly OverloadResolver _overloads;
+
+    internal SemanticModel(ISemanticCompilation compilation, CompilationUnit unit, IReadOnlyList<AstNode> matchings,
+        int offset)
+    {
+        Compilation = compilation;
+        Unit = unit;
+        Matchings = matchings;
+        Offset = offset;
+        _resolver = new TypeResolver(compilation.Units, compilation.Assemblies);
+        _binder = new ExpressionBinder(compilation.Units, _resolver);
+        _overloads = new OverloadResolver(_binder, _resolver);
+    }
+
+    public ISemanticCompilation Compilation { get; }
+    public CompilationUnit Unit { get; }
+    public DocumentId Document => DocumentId.Of(Unit);
+
+    // The declarations the cursor position sits in, innermost first, as the language server finds them for a
+    // completion request. They decide whether a private member is visible and which implement block is open.
+    public IReadOnlyList<AstNode> Matchings { get; }
+    public int Offset { get; }
+
+    public SymbolInfo GetSymbolInfo(AstNode? node)
+    {
+        if (node is null)
+            return SymbolInfo.None;
+
+        switch (node)
+        {
+            case CallExpression call:
+            {
+                var callee = GetSymbolInfo(call.Callee);
+                var result = _overloads.ResolveAt(call, Unit, call.Arguments.Count(),
+                    OverloadResolver.ArgumentNames(call));
+
+                var selected = result.Selected ?? callee.Symbol;
+                var candidates = result.Candidates.Count > 0 ? result.Candidates : callee.Candidates;
+                return new SymbolInfo(selected, candidates, result.Result);
+            }
+            case Declaration declaration:
+            {
+                var symbol = SymbolOf(new BoundNode(Unit, declaration, DeclarationNames.Of(declaration) ?? string.Empty));
+                return new SymbolInfo(symbol, CandidatesOf(new BoundNode(Unit, declaration, symbol.Name), symbol),
+                    BindingResult.Success);
+            }
+            case Identifier or BinaryOperatorExpression:
+            {
+                var name = node switch
+                {
+                    Identifier identifier => identifier.Name,
+                    BinaryOperatorExpression binary => AstShapes.MemberNameOf(binary.Right),
+                    _ => null
+                };
+
+                return name is null ? SymbolInfo.None : ResolveName(node, name);
+            }
+            default:
+                return SymbolInfo.None;
+        }
+    }
+
+    // Resolves a name written at a cursor node: a local or parameter in scope, a member of a receiver, a top-level
+    // declaration, an alias or a type. Incomplete code yields an incomplete result rather than an exception.
+    public SymbolInfo ResolveName(AstNode? cursorNode, string name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return SymbolInfo.None;
+
+        var bound = _binder.Resolve(Unit,
+            cursorNode is Identifier identifier ? AstShapes.CursorOf(identifier) : cursorNode, name);
+
+        if (bound is not null)
+        {
+            var symbol = SymbolOf(bound);
+            return new SymbolInfo(symbol, CandidatesOf(bound, symbol), BindingResult.Success);
+        }
+
+        if (PrintAliases.Is(name))
+        {
+            var aliases = PrintAliases.Symbols(name);
+            return new SymbolInfo(aliases.FirstOrDefault(), aliases, BindingResult.Success);
+        }
+
+        // A type name written in an expression or a signature does not bind to a local declaration, so the
+        // type is looked up directly; a library type has no declaration in the documents at all.
+        if (_resolver.FindTypeDeclaration(Unit, name) is { } type)
+        {
+            var symbol = SymbolFactory.FromDeclaration(type.Node, type.Unit, _resolver);
+            return new SymbolInfo(symbol, [symbol], BindingResult.Success);
+        }
+
+        if (LibraryIndex.LibraryTypeNamed(name, _resolver.Assemblies) is { } clr)
+            return new SymbolInfo(
+                new Symbol(name, SymbolKind.Type, type: TypeResolver.FromClrType(clr)), [], BindingResult.Success);
+
+        return new SymbolInfo(null, [], BindingResult.Incomplete);
+    }
+
+    public TypeInfo GetTypeInfo(AstNode? node)
+    {
+        if (node is null)
+            return TypeInfo.None;
+
+        if (node is Declaration declaration)
+        {
+            var bound = new BoundNode(Unit, declaration, DeclarationNames.Of(declaration) ?? string.Empty);
+            return TypeInfo.Of(_resolver.CreateSymbolOrNull(_binder.DeclaredTypeOf(bound), Unit));
+        }
+
+        return TypeInfo.Of(_resolver.CreateSymbolOrNull(_binder.TypeOf(node, Unit), Unit));
+    }
+
+    // The type a receiver expression written in the source has: `p` for a `Point p`, `Point` for `Point`, and the
+    // element type of a `for` loop variable.
+    public TypeSymbol? GetReceiverType(string receiver, int? offset = null) =>
+        _resolver.CreateSymbolOrNull(_binder.ReceiverTypeText(receiver, Matchings, offset ?? Offset), Unit);
+
+    // The names visible at a position: bindings of the enclosing scopes already declared, the fields of the
+    // enclosing type and the declarations of the document. Imported documents are passed in by the caller because
+    // the import rules live with the language server.
+    public IReadOnlyList<Symbol> GetSymbolsInScope(int position, CompletionFilter filter = CompletionFilter.All,
+        Func<CompilationUnit, IEnumerable<Symbol>>? imported = null) =>
+        ScopeBuilder.SymbolsInScope(Unit, position, filter, imported);
+
+    // The members a receiver of that type offers: fields, properties, events and methods of a source type together
+    // with the extension members an implement block adds to it, or the reflected members of a library type.
+    public MemberResult GetMembers(TypeSymbol? receiver, MemberAccessKind access = MemberAccessKind.Instance)
+    {
+        if (receiver is null)
+            return MemberResult.None;
+
+        var typeName = receiver.Display;
+        var simple = AstShapes.SimpleTypeNameOf(typeName);
+        var found = _resolver.FindTypeInDocuments(typeName) ?? _resolver.FindTypeDeclaration(Unit, typeName);
+        var inImplement = Matchings.OfType<ImplementationDeclaration>()
+            .Any(implementation => AstShapes.LastSegment(implementation.Target.ToString()) == simple);
+
+        var members = new List<MemberSymbol>();
+        var implementations = TypeMembers.ImplementationsOf(_resolver.Units, typeName).ToList();
+
+        if (found?.Node is Declaration type)
+        {
+            foreach (var member in type.Children.OfType<Declaration>())
+                AddMember(members, member, found.Unit, receiver, access, inImplement, isExtension: false);
+        }
+
+        foreach (var implementation in implementations)
+        {
+            var implementationUnit = _resolver.UnitOf(implementation) ?? Unit;
+            foreach (var member in implementation.Members.OfType<Declaration>())
+                AddMember(members, member, implementationUnit, receiver, access, inImplement, isExtension: true);
+        }
+
+        if (found is null)
+            AddLibraryMembers(members, receiver, typeName, simple, access);
+
+        var distinct = members.DistinctBy(member =>
+            (member.Name, member.Kind, member.Access, member.IsExtension, member.Declaration)).ToList();
+        return new MemberResult(distinct, receiver, access,
+            distinct.Count > 0 ? BindingResult.Success : BindingResult.Error);
+    }
+
+    // The overloads of a member of a type, as signature help and overload completion need them. A declared type
+    // offers its source members and modern library types offer their reflected public methods.
+    public IReadOnlyList<Symbol> GetMemberOverloads(string? receiverTypeName, string name,
+        MemberAccessKind access = MemberAccessKind.All) =>
+        _overloads.MemberOverloads(receiverTypeName, name, access);
+
+    // The top-level functions with that name together with the `print` and `println` aliases, and the free
+    // functions a referenced library carries for the namespaces in scope.
+    public IReadOnlyList<Symbol> GetFunctionOverloads(string name, IEnumerable<string>? libraryNamespaces = null) =>
+        _overloads.FunctionOverloads(name, libraryNamespaces);
+
+    // The free functions a referenced library carries for the namespaces in scope, together with the print aliases
+    // the completion catalog offers.
+    public IReadOnlyList<Symbol> GetLibraryFunctions(IEnumerable<string>? libraryNamespaces = null)
+    {
+        var symbols = new List<Symbol>();
+        symbols.AddRange(PrintAliases.Symbols("print"));
+        symbols.AddRange(PrintAliases.Symbols("println"));
+
+        if (libraryNamespaces is not null)
+            symbols.AddRange(_overloads.LibraryFunctionsIn(libraryNamespaces).Select(_overloads.FreeFunctionSymbol));
+
+        return symbols;
+    }
+
+    // The mixins the open documents declare and the mixins the referenced libraries carry. A source mixin wins over a
+    // library mixin with the same name, because the compiler expands that one.
+    public IReadOnlyList<MixinCandidate> GetMixins()
+    {
+        var items = new Dictionary<string, MixinCandidate>(StringComparer.Ordinal);
+
+        foreach (var unit in Compilation.Units)
+        {
+            foreach (var mixin in unit.Declarations.Children.OfType<MixinDeclaration>())
+            {
+                var kinds = MixinKinds.None;
+                foreach (var kind in mixin.TargetKinds)
+                    kinds |= MixinKindNames.Parse(kind);
+
+                items[mixin.Name] = new MixinCandidate(mixin.Name, null, kinds, false, mixin);
+            }
+        }
+
+        foreach (var mixin in LibraryIndex.MixinTypes(Compilation.Assemblies))
+        {
+            if (!items.ContainsKey(mixin.Name))
+                items[mixin.Name] = new MixinCandidate(mixin.Name, mixin.Namespace, mixin.Kinds, true,
+                    Template: mixin.Template);
+        }
+
+        return items.Values.OrderBy(mixin => mixin.Name, StringComparer.Ordinal).ToList();
+    }
+
+    // The unit types and unit groups visible in this document: those of the visible open documents and those the
+    // referenced libraries declare in a module the document imports.
+    public IReadOnlyList<UnitCandidate> GetUnits()
+    {
+        var currentModule = ModuleNames.Of(Unit);
+        var imports = ModuleNames.ImportedModules(Unit, Compilation.Units, Compilation.Assemblies);
+        var units = new List<UnitCandidate>();
+
+        foreach (var unit in Compilation.Units)
+        {
+            if (!IsVisible(unit, currentModule, imports))
+                continue;
+
+            foreach (var declaration in unit.Declarations.Children)
+            {
+                switch (declaration)
+                {
+                    case UnitDeclaration unitDeclaration:
+                        units.Add(new UnitCandidate(unitDeclaration.Name, ModuleNames.Of(unit), false,
+                            $"unit {unitDeclaration.Name} of {unitDeclaration.Type}"));
+                        break;
+
+                    case UnitGroupDeclaration group:
+                        units.Add(new UnitCandidate(group.Name, ModuleNames.Of(unit), true,
+                            $"unit_group {group.Name} of {group.UnderlyingType}"));
+                        break;
+                }
+            }
+        }
+
+        foreach (var unit in LibraryIndex.UnitTypes(Compilation.Assemblies))
+        {
+            if (IsVisible(unit.Namespace, currentModule, imports))
+                units.Add(new UnitCandidate(unit.Name, unit.Namespace, unit.IsGroup, unit.Declaration));
+        }
+
+        return units
+            .DistinctBy(unit => unit.Name)
+            .OrderBy(unit => unit.Name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static bool IsVisible(CompilationUnit declaring, string? currentModule, IReadOnlySet<string> imports)
+    {
+        var module = ModuleNames.Of(declaring);
+        return string.IsNullOrEmpty(module)
+               || string.Equals(module, currentModule, StringComparison.Ordinal)
+               || imports.Contains(module);
+    }
+
+    private static bool IsVisible(string? module, string? currentModule, IReadOnlySet<string> imports) =>
+        string.IsNullOrEmpty(module)
+        || string.Equals(module, currentModule, StringComparison.Ordinal)
+        || imports.Contains(module);
+
+    // The constructors of a declared class or a library type.
+    public IReadOnlyList<Symbol> GetConstructorOverloads(string typeName) => _overloads.ConstructorOverloads(typeName);
+
+    public OverloadResult GetOverloads(AstNode? node, int? argumentCount = null)
+    {
+        if (node is null)
+            return OverloadResult.None();
+
+        if (node is CallExpression call)
+            return _overloads.ResolveAt(call, Unit, argumentCount ?? call.Arguments.Count(),
+                OverloadResolver.ArgumentNames(call));
+
+        return _overloads.ResolveAt(node, Unit, argumentCount);
+    }
+
+    public IReadOnlyList<SemanticDiagnostic> Diagnostics
+    {
+        get
+        {
+            var diagnostics = new List<SemanticDiagnostic>();
+
+            foreach (var message in Unit.Messages)
+            {
+                var severity = message.Severity switch
+                {
+                    MessageSeverity.Error => SemanticDiagnosticSeverity.Error,
+                    MessageSeverity.Warning => SemanticDiagnosticSeverity.Warning,
+                    _ => SemanticDiagnosticSeverity.Info
+                };
+
+                SourceSpan? span = message.Range is { } range
+                    ? new SourceSpan(range.File.Name, range.StartIndex, range.StartIndex + range.Length)
+                    : null;
+
+                diagnostics.Add(new SemanticDiagnostic(message.Code ?? "SC", message.Text, severity, span));
+            }
+
+            return diagnostics;
+        }
+    }
+
+    private void AddMember(List<MemberSymbol> members, Declaration member, CompilationUnit unit, TypeSymbol receiver,
+        MemberAccessKind access, bool inImplement, bool isExtension)
+    {
+        var kind = member switch
+        {
+            FunctionDefinition function
+                when function is ConstructorDefinition or DestructorDefinition or FinalizerDefinition => (SymbolKind?)null,
+            FunctionDefinition => SymbolKind.Method,
+            VariableStatement => SymbolKind.Field,
+            PropertyDeclaration => SymbolKind.Property,
+            EventDeclaration => SymbolKind.Event,
+            EnumMemberDeclaration => SymbolKind.EnumMember,
+            _ => null
+        };
+
+        if (kind is null)
+            return;
+
+        var symbol = SymbolFactory.FromDeclaration(member, unit, _resolver, receiver);
+        if (symbol.IsPrivate && !inImplement)
+            return;
+
+        var memberAccess = symbol.IsStatic || kind.Value == SymbolKind.EnumMember
+            ? MemberAccessKind.Static
+            : MemberAccessKind.Instance;
+
+        if (access != MemberAccessKind.All && memberAccess != access)
+            return;
+
+        members.Add(new MemberSymbol(symbol.Name, kind.Value, memberAccess, receiver, member, unit, symbol.Type,
+            symbol.IsPrivate, symbol.MixinOrigin, symbol.ClrType, symbol.ClrMember, symbol.Parameters, isExtension));
+    }
+
+    private void AddLibraryMembers(List<MemberSymbol> members, TypeSymbol receiver, string typeName, string simple,
+        MemberAccessKind access)
+    {
+        var libraryType = receiver.ClrType ?? LibraryIndex.LibraryTypeNamed(simple, _resolver.Assemblies);
+        if (libraryType is null || LibraryIndex.MembersOf(typeName, _resolver.Assemblies) is not { } library)
+            return;
+
+        var accesses = access == MemberAccessKind.All
+            ? new[] { MemberAccessKind.Instance, MemberAccessKind.Static }
+            : new[] { access };
+
+        foreach (var current in accesses)
+        {
+            var isStatic = current == MemberAccessKind.Static;
+            var methods = isStatic ? library.StaticMethods : library.InstanceMethods;
+            var values = isStatic ? library.StaticValues : library.InstanceValues;
+            var properties = isStatic ? library.StaticProperties : library.InstanceProperties;
+
+            foreach (var name in methods)
+                members.Add(new MemberSymbol(name, SymbolKind.Method, current, receiver, clrType: libraryType));
+
+            foreach (var name in values)
+            {
+                if (members.Any(member => member.Name == name && member.Access == current))
+                    continue;
+
+                var kind = properties?.Contains(name) == true ? SymbolKind.Property : SymbolKind.Field;
+                var valueType = _resolver.CreateSymbolOrNull(LibraryIndex.ValueType(typeName, name), Unit);
+                members.Add(new MemberSymbol(name, kind, current, receiver, type: valueType, clrType: libraryType));
+            }
+        }
+    }
+
+    private Symbol SymbolOf(BoundNode bound)
+    {
+        var containingType = ContainingTypeOf(bound.Node);
+        var symbol = SymbolFactory.FromDeclaration(bound.Node, bound.Unit, _resolver, containingType);
+
+        if (symbol.Type is null && _binder.DeclaredTypeOf(bound) is { } display
+            && _resolver.CreateSymbolOrNull(display, bound.Unit) is { } type)
+            return new Symbol(symbol.Name, symbol.Kind, symbol.Declaration, symbol.Unit, type, symbol.ContainingType,
+                symbol.IsStatic, symbol.IsPrivate, symbol.MixinOrigin, symbol.ClrType, symbol.ClrMember,
+                symbol.Parameters);
+
+        return symbol;
+    }
+
+    private IReadOnlyList<Symbol> CandidatesOf(BoundNode bound, Symbol symbol)
+    {
+        if (bound.Node is not FunctionDefinition function)
+            return [symbol];
+
+        var name = function.Signature.Name.Name;
+        if (ContainingTypeOf(function) is { } containing)
+        {
+            var members = _overloads.MemberOverloads(containing.Display, name);
+            return members.Count > 0 ? members : [symbol];
+        }
+
+        var functions = _overloads.FunctionOverloads(name);
+        return functions.Count > 0 ? functions : [symbol];
+    }
+
+    // The type a declaration is a member of: its enclosing type declaration, or the type an implement block extends.
+    private TypeSymbol? ContainingTypeOf(AstNode node)
+    {
+        for (var current = node.HasParent ? node.Parent : null; current is not null;
+             current = current.HasParent ? current.Parent : null)
+        {
+            switch (current)
+            {
+                case ClassDeclaration or StructDeclaration or InterfaceDeclaration or EnumDeclaration
+                    or UnionDeclaration or BitFieldDeclaration:
+                    return _resolver.CreateSymbol(DeclarationNames.Of((Declaration)current) ?? "unknown", Unit);
+                case ImplementationDeclaration implementation:
+                    return _resolver.CreateSymbol(AstShapes.LastSegment(implementation.Target.ToString()), Unit);
+            }
+        }
+
+        return null;
+    }
+}

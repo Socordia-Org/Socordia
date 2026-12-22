@@ -3,6 +3,8 @@ using Cilica.IR;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.Semantics.Binding;
+using Socordia.Semantics.Library;
 using SocordiaC.Compilation.Scoping;
 using System.Collections.Immutable;
 using System.Reflection;
@@ -167,12 +169,11 @@ public partial class CallExpressionListener
             return freeExpected;
         }
 
-        if (node.Callee.Name is "print" or "println"
-            && module.Resolver.FindType("System.Console") is TypeDef console)
+        if (PrintAliases.TryGetTarget(node.Callee.Name, out var aliasType, out var aliasTarget)
+            && module.Resolver.FindType(aliasType) is TypeDef console)
         {
-            var name = node.Callee.Name == "print" ? "Write" : "WriteLine";
             return FindExpectedNamedTypes(context, node, arguments,
-                console.Methods.Where(method => method.Name == name && method.IsStatic), 0);
+                console.Methods.Where(method => method.Name == aliasTarget && method.IsStatic), 0);
         }
 
         return null;
@@ -416,8 +417,8 @@ public partial class CallExpressionListener
 
     private static NamedBoundCandidate PickNamedCandidate(IReadOnlyList<NamedBoundCandidate> candidates,
         IReadOnlyList<Value> sourceValues, Value? extensionReceiver = null) =>
-        candidates.FirstOrDefault(candidate => IsExactNamedCandidate(candidate, sourceValues, extensionReceiver))
-        ?? candidates[0];
+        OverloadPicker.PickExactFirst(candidates,
+            candidate => IsExactNamedCandidate(candidate, sourceValues, extensionReceiver))!;
 
     private static void ValidateNamedByref(IReadOnlyList<AstNode> arguments,
         IReadOnlyList<Value> sourceValues, NamedBoundCandidate candidate)
@@ -560,12 +561,11 @@ public partial class CallExpressionListener
             return;
         }
 
-        if (node.Callee.Name is "print" or "println"
-            && module.Resolver.FindType("System.Console") is TypeDef console)
+        if (PrintAliases.TryGetTarget(node.Callee.Name, out var aliasType, out var aliasTarget)
+            && module.Resolver.FindType(aliasType) is TypeDef console)
         {
-            var name = node.Callee.Name == "print" ? "Write" : "WriteLine";
             var consoleRaw = console.Methods
-                .Where(method => method.Name == name && method.IsStatic)
+                .Where(method => method.Name == aliasTarget && method.IsStatic)
                 .ToList();
             var consoleResolution = ResolveNamedCandidates(node, consoleRaw, arguments, sourceValues, context, 0);
             if (consoleResolution.Bound.Count > 0)

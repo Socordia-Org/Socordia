@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Socordia.Semantics\Socordia.Semantics.csproj" />
     <ProjectReference Include="..\Socordia.Build.Tasks\Socordia.Sdk.csproj" />
     <ProjectReference Include="Fixtures\Reference\AsyncFeed\AsyncFeed.csproj" />
   </ItemGroup>

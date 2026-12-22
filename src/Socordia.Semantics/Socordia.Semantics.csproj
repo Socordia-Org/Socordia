@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <RootNamespace>Socordia.Semantics</RootNamespace>
+        <AssemblyName>Socordia.Semantics</AssemblyName>
+        <Description>The Shared Semantic Model Of The Socordia Compiler And Language Server</Description>
+        <EnableDefaultCompileItems>True</EnableDefaultCompileItems>
+    </PropertyGroup>
+
+    <!-- The shared helpers of the type names and the module/import rules live in the built-in analyzers. -->
+    <ItemGroup>
+        <ProjectReference Include="..\Socordia.CodeAnalysis\Socordia.CodeAnalysis.csproj"/>
+        <ProjectReference Include="..\Socordia.Runtime\Socordia.Runtime.csproj"/>
+        <ProjectReference Include="..\Socordia.Analyzers.BuiltIn\Socordia.Analyzers.BuiltIn.csproj"/>
+    </ItemGroup>
+
+</Project>
