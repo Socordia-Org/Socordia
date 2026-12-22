@@ -100,7 +100,7 @@ public sealed class MacroExpander
 
         var ok = kind switch
         {
-            "name" => text.Length > 0 && text.All(c => char.IsLetterOrDigit(c) || c == '_') && !char.IsDigit(text[0]),
+            "name" => NameText.IsSimpleIdentifier(text),
             "type" => text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_'),
             _ => true
         };
@@ -796,7 +796,7 @@ public sealed class MacroExpander
         }
 
         var name = left.Name + right.Name;
-        if (!IsIdentifier(name))
+        if (!NameText.IsSimpleIdentifier(name))
         {
             AddError($"Macro 'concatId' cannot join '{left.Name}' and '{right.Name}' into an identifier.", call);
             return [new EmptyNode()];
@@ -835,7 +835,7 @@ public sealed class MacroExpander
             return [new EmptyNode()];
         }
 
-        if (!IsIdentifier(variable.Name))
+        if (!NameText.IsSimpleIdentifier(variable.Name))
         {
             AddError($"Macro 'unroll' needs an identifier for the loop variable, not '{variable.Name}'.", call);
             return [new EmptyNode()];
@@ -938,11 +938,6 @@ public sealed class MacroExpander
                 return false;
         }
     }
-
-    // A source identifier: letters, digits and `_`, not starting with a digit.
-    private static bool IsIdentifier(string name) =>
-        name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_')
-                       && name.All(c => char.IsLetterOrDigit(c) || c == '_');
 
     // Replaces every identifier occurrence of `name` with a clone of the value. Member names after `.`/`::` stay
     // untouched, so `it.Field` only replaces the receiver.

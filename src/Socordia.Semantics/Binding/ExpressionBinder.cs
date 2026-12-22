@@ -421,7 +421,7 @@ internal sealed class ExpressionBinder
             return null;
         }
 
-        if (AstShapes.IsSimpleIdentifier(receiver))
+        if (NameText.IsSimpleIdentifier(receiver))
         {
             if (!seen.Add(receiver))
                 return null;

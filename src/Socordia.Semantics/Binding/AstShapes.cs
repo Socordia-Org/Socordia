@@ -87,14 +87,6 @@ internal static class AstShapes
         return arguments.Count == 1 ? arguments[0].Trim() : trimmed;
     }
 
-    public static bool IsSimpleIdentifier(string text)
-    {
-        if (text.Length == 0 || !(char.IsLetter(text[0]) || text[0] == '_'))
-            return false;
-
-        return text.All(c => char.IsLetterOrDigit(c) || c == '_');
-    }
-
     // The mixin a generated member came from. A member written in the document itself has a position, so it is not
     // reported as generated even when it stands beside a generated one.
     public static MixinDeclaration? MixinOf(AstNode node)

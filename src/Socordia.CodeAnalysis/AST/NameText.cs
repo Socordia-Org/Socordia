@@ -11,6 +11,10 @@ public static class NameText
         return open < 0 ? name : name[..open];
     }
 
+    public static bool IsSimpleIdentifier(string name) =>
+        name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_')
+                        && name.All(c => char.IsLetterOrDigit(c) || c == '_');
+
     // Splits the text between the angle brackets at the commas that are not inside a nested `<...>`.
     public static List<string> SplitTypeArguments(string text)
     {

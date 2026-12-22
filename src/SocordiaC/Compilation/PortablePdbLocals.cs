@@ -4,6 +4,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Cilica.AsmIO;
 using Cilica.IR;
+using Socordia.CodeAnalysis.AST;
 
 namespace SocordiaC.Compilation;
 
@@ -205,7 +206,7 @@ public static class PortablePdbLocals
 
             used[slotIndex] = true;
             var name = names.GetName(slots[slotIndex]);
-            if (!IsSourceName(name))
+            if (name is null || !NameText.IsSimpleIdentifier(name))
                 continue;
 
             result.Add((local.Index, name!));
@@ -217,14 +218,4 @@ public static class PortablePdbLocals
     private static bool SameType(TypeDesc left, TypeDesc right) =>
         string.Equals(left.ToString(), right.ToString(), StringComparison.Ordinal);
 
-    private static bool IsSourceName(string? name)
-    {
-        if (string.IsNullOrEmpty(name))
-            return false;
-
-        if (!char.IsLetter(name[0]) && name[0] != '_')
-            return false;
-
-        return name.All(c => char.IsLetterOrDigit(c) || c == '_');
-    }
 }
