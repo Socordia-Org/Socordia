@@ -7,6 +7,11 @@
         <EnableDefaultCompileItems>True</EnableDefaultCompileItems>
     </PropertyGroup>
 
+    <!-- The bridge to the compiler's type descriptions uses Cilica's type model. -->
+    <ItemGroup>
+        <PackageReference Include="Cilica.Core"/>
+    </ItemGroup>
+
     <!-- The shared helpers of the type names and the module/import rules live in the built-in analyzers. -->
     <ItemGroup>
         <ProjectReference Include="..\Socordia.CodeAnalysis\Socordia.CodeAnalysis.csproj"/>

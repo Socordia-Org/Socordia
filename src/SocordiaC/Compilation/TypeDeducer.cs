@@ -3,72 +3,14 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.Semantics.Bridging;
 using Socordia.Semantics.Types;
 
 namespace SocordiaC.Compilation;
 
 public static class TypeDeducer
 {
-    public static bool TryGetPrimType(string name, out PrimType type)
-    {
-        if (!PrimitiveTypeNames.TryGetKind(name, out var kind))
-        {
-            type = default;
-            return false;
-        }
-
-        switch (kind)
-        {
-            case PrimitiveTypeKind.Object:
-                type = PrimType.Object;
-                return true;
-            case PrimitiveTypeKind.None:
-                type = PrimType.Void;
-                return true;
-            case PrimitiveTypeKind.Bool:
-                type = PrimType.Bool;
-                return true;
-            case PrimitiveTypeKind.U8:
-                type = PrimType.Byte;
-                return true;
-            case PrimitiveTypeKind.U16:
-                type = PrimType.UInt16;
-                return true;
-            case PrimitiveTypeKind.U32:
-                type = PrimType.UInt32;
-                return true;
-            case PrimitiveTypeKind.U64:
-                type = PrimType.UInt64;
-                return true;
-            case PrimitiveTypeKind.I8:
-                type = PrimType.SByte;
-                return true;
-            case PrimitiveTypeKind.I16:
-                type = PrimType.Int16;
-                return true;
-            case PrimitiveTypeKind.I32:
-                type = PrimType.Int32;
-                return true;
-            case PrimitiveTypeKind.I64:
-                type = PrimType.Int64;
-                return true;
-            case PrimitiveTypeKind.F32:
-                type = PrimType.Single;
-                return true;
-            case PrimitiveTypeKind.F64:
-                type = PrimType.Double;
-                return true;
-            case PrimitiveTypeKind.Char:
-                type = PrimType.Char;
-                return true;
-            case PrimitiveTypeKind.String:
-                type = PrimType.String;
-                return true;
-            default:
-                type = default;
-                return false;
-        }
-    }
+    public static bool TryGetPrimType(string name, out PrimType type) => TypeBridge.TryGetPrimType(name, out type);
 
     public static bool TryGetRuntimePrimitiveTypeName(string name, out string typeName)
     {

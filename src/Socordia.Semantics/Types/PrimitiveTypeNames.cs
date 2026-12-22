@@ -46,10 +46,22 @@ public static class PrimitiveTypeNames
         [PrimitiveTypeKind.Decimal] = typeof(decimal)
     };
 
+    private static readonly Dictionary<PrimitiveTypeKind, string> NamesByKind = CreateNamesByKind();
+
     // Keyed by full name rather than Type identity so types from a MetadataLoadContext resolve as well.
     private static readonly Dictionary<string, string> NamesByClrTypeName = CreateNamesByClrTypeName();
 
     private static readonly Dictionary<string, Type> ClrTypesByClrName = CreateClrTypesByClrName();
+
+    private static Dictionary<PrimitiveTypeKind, string> CreateNamesByKind()
+    {
+        var names = new Dictionary<PrimitiveTypeKind, string>();
+
+        foreach (var (name, kind) in Names)
+            names[kind] = name;
+
+        return names;
+    }
 
     private static Dictionary<string, string> CreateNamesByClrTypeName()
     {
@@ -77,6 +89,8 @@ public static class PrimitiveTypeNames
     }
 
     public static bool TryGetKind(string name, out PrimitiveTypeKind kind) => Names.TryGetValue(name, out kind);
+
+    public static bool TryGetName(PrimitiveTypeKind kind, out string name) => NamesByKind.TryGetValue(kind, out name!);
 
     public static bool IsPrimitive(string name) => Names.ContainsKey(name);
 
