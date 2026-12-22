@@ -373,24 +373,7 @@ internal sealed class ExpressionBinder
             && !text.StartsWith("System.Action<", StringComparison.Ordinal)))
             return [];
 
-        var inner = text[(open + 1)..^1];
-        var arguments = new List<string>();
-        var depth = 0;
-        var start = 0;
-        for (var index = 0; index < inner.Length; index++)
-        {
-            if (inner[index] == '<')
-                depth++;
-            else if (inner[index] == '>')
-                depth--;
-            else if (inner[index] == ',' && depth == 0)
-            {
-                arguments.Add(inner[start..index].Trim());
-                start = index + 1;
-            }
-        }
-
-        arguments.Add(inner[start..].Trim());
+        var arguments = NameText.SplitTypeArguments(text[(open + 1)..^1]);
 
         return text.Contains("Action<", StringComparison.Ordinal)
             ? arguments
