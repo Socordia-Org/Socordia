@@ -1,4 +1,5 @@
 using Cilica.AsmIO;
+using Socordia.Semantics.Library;
 using Socordia.Semantics.Types;
 using SocordiaC.Compilation;
 using Xunit;
@@ -42,6 +43,57 @@ public class PrimitiveTypeNamesTests
         Assert.False(PrimitiveTypeNames.IsPrimitive(name));
         Assert.False(PrimitiveTypeNames.TryGetKind(name, out _));
     }
+
+    [Theory]
+    [InlineData("obj", typeof(object), "Object")]
+    [InlineData("none", typeof(void), "Void")]
+    [InlineData("bool", typeof(bool), "Boolean")]
+    [InlineData("u8", typeof(byte), "Byte")]
+    [InlineData("i8", typeof(sbyte), "SByte")]
+    [InlineData("i16", typeof(short), "Int16")]
+    [InlineData("u16", typeof(ushort), "UInt16")]
+    [InlineData("i32", typeof(int), "Int32")]
+    [InlineData("u32", typeof(uint), "UInt32")]
+    [InlineData("i64", typeof(long), "Int64")]
+    [InlineData("u64", typeof(ulong), "UInt64")]
+    [InlineData("f16", typeof(Half), "Half")]
+    [InlineData("f32", typeof(float), "Single")]
+    [InlineData("f64", typeof(double), "Double")]
+    [InlineData("char", typeof(char), "Char")]
+    [InlineData("string", typeof(string), "String")]
+    [InlineData("decimal", typeof(decimal), "Decimal")]
+    public void MapsPrimitiveNamesAndClrTypesBothWays(string name, Type clrType, string clrName)
+    {
+        Assert.True(PrimitiveTypeNames.TryGetClrType(name, out var resolved));
+        Assert.Equal(clrType, resolved);
+        Assert.Equal(clrName, PrimitiveTypeNames.ClrTypeName(name));
+
+        Assert.True(PrimitiveTypeNames.TryGetName(clrType, out var roundTrip));
+        Assert.Equal(name, roundTrip);
+        Assert.True(PrimitiveTypeNames.IsPrimitiveClrType(clrType));
+        Assert.Equal(clrName, LibraryIndex.ClrTypeName(name));
+    }
+
+    [Fact]
+    public void KeepsUnknownClrNamesAndMapsPrimitiveValues()
+    {
+        Assert.False(PrimitiveTypeNames.TryGetClrType("Custom", out _));
+        Assert.Equal("Custom", PrimitiveTypeNames.ClrTypeName("Custom"));
+        Assert.False(PrimitiveTypeNames.IsPrimitiveClrType(typeof(CustomType)));
+
+        Assert.Equal("i32", PrimitiveTypeNames.NameOfValue(1));
+        Assert.Equal("decimal", PrimitiveTypeNames.NameOfValue(1.5m));
+        Assert.Equal("f16", PrimitiveTypeNames.NameOfValue((Half)1));
+        Assert.Null(PrimitiveTypeNames.NameOfValue(null));
+        Assert.Null(PrimitiveTypeNames.NameOfValue(new CustomType()));
+
+        Assert.Equal("decimal", LibraryIndex.ToSocordiaTypeName(typeof(decimal)));
+        Assert.Equal("obj", LibraryIndex.ToSocordiaTypeName(typeof(object)));
+        Assert.Equal("f16", LibraryIndex.ToSocordiaTypeName(typeof(Half)));
+        Assert.Null(LibraryIndex.ToSocordiaTypeName(typeof(void)));
+    }
+
+    private sealed class CustomType;
 
     [Fact]
     public void CompilerAdapterMapsPrimTypesAndRuntimePrimitivesSeparately()

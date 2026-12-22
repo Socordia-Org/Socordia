@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.Core;
 using Socordia.Semantics.Library;
 using Socordia.Semantics.Symbols;
+using Socordia.Semantics.Types;
 using ClrType = System.Type;
 
 namespace Socordia.Semantics.Binding;
@@ -121,7 +122,5 @@ internal sealed class TypeResolver
         return new TypeSymbol(name, kind, type.Namespace, type.Assembly.GetName().Name, arguments, type);
     }
 
-    private static bool IsPrimitiveClrType(ClrType type) =>
-        type == typeof(string) || type == typeof(object) || type == typeof(decimal) || type == typeof(Half)
-        || type.IsPrimitive;
+    private static bool IsPrimitiveClrType(ClrType type) => PrimitiveTypeNames.IsPrimitiveClrType(type);
 }

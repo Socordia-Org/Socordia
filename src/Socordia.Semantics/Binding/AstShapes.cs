@@ -67,23 +67,7 @@ internal static class AstShapes
         _ => type.ToString()
     };
 
-    public static string? PrimitiveTypeOf(object? value) => value switch
-    {
-        true or false => "bool",
-        byte => "u8",
-        sbyte => "i8",
-        short => "i16",
-        ushort => "u16",
-        int => "i32",
-        uint => "u32",
-        long => "i64",
-        ulong => "u64",
-        float => "f32",
-        double => "f64",
-        string => "string",
-        char => "char",
-        _ => null
-    };
+    public static string? PrimitiveTypeOf(object? value) => PrimitiveTypeNames.NameOfValue(value);
 
     public static bool IsPrimitiveTypeName(string name) => PrimitiveTypeNames.IsPrimitive(name);
 

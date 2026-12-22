@@ -25,7 +25,73 @@ public static class PrimitiveTypeNames
         ["decimal"] = PrimitiveTypeKind.Decimal
     };
 
+    private static readonly Dictionary<PrimitiveTypeKind, Type> ClrTypes = new()
+    {
+        [PrimitiveTypeKind.Object] = typeof(object),
+        [PrimitiveTypeKind.None] = typeof(void),
+        [PrimitiveTypeKind.Bool] = typeof(bool),
+        [PrimitiveTypeKind.U8] = typeof(byte),
+        [PrimitiveTypeKind.U16] = typeof(ushort),
+        [PrimitiveTypeKind.U32] = typeof(uint),
+        [PrimitiveTypeKind.U64] = typeof(ulong),
+        [PrimitiveTypeKind.I8] = typeof(sbyte),
+        [PrimitiveTypeKind.I16] = typeof(short),
+        [PrimitiveTypeKind.I32] = typeof(int),
+        [PrimitiveTypeKind.I64] = typeof(long),
+        [PrimitiveTypeKind.F16] = typeof(Half),
+        [PrimitiveTypeKind.F32] = typeof(float),
+        [PrimitiveTypeKind.F64] = typeof(double),
+        [PrimitiveTypeKind.Char] = typeof(char),
+        [PrimitiveTypeKind.String] = typeof(string),
+        [PrimitiveTypeKind.Decimal] = typeof(decimal)
+    };
+
+    // Keyed by full name rather than Type identity so types from a MetadataLoadContext resolve as well.
+    private static readonly Dictionary<string, string> NamesByClrTypeName = CreateNamesByClrTypeName();
+
+    private static Dictionary<string, string> CreateNamesByClrTypeName()
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var (name, kind) in Names)
+        {
+            names[ClrTypes[kind].FullName!] = name;
+        }
+
+        return names;
+    }
+
     public static bool TryGetKind(string name, out PrimitiveTypeKind kind) => Names.TryGetValue(name, out kind);
 
     public static bool IsPrimitive(string name) => Names.ContainsKey(name);
+
+    public static bool TryGetClrType(string name, out Type type)
+    {
+        if (TryGetKind(name, out var kind) && ClrTypes.TryGetValue(kind, out type!))
+            return true;
+
+        type = null!;
+        return false;
+    }
+
+    public static string ClrTypeName(string name) =>
+        TryGetClrType(name, out var type) ? type.Name : name;
+
+    public static bool TryGetName(Type clrType, out string name) =>
+        TryGetMappedName(clrType, out name);
+
+    public static bool IsPrimitiveClrType(Type clrType) =>
+        TryGetMappedName(clrType, out _) || clrType.IsPrimitive;
+
+    public static string? NameOfValue(object? value) =>
+        value is not null && TryGetMappedName(value.GetType(), out var name) ? name : null;
+
+    private static bool TryGetMappedName(Type clrType, out string name)
+    {
+        if (clrType.FullName is { } fullName)
+            return NamesByClrTypeName.TryGetValue(fullName, out name!);
+
+        name = null!;
+        return false;
+    }
 }

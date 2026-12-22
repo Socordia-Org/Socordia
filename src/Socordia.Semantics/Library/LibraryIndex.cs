@@ -1,6 +1,7 @@
 using System.Reflection;
 using Socordia.Core.CompilerService;
 using Socordia.Core.CompilerService.Templates;
+using Socordia.Semantics.Types;
 using ClrType = System.Type;
 
 namespace Socordia.Semantics.Library;
@@ -279,25 +280,7 @@ public static class LibraryIndex
     }
 
     // The CLR name a Socordia type name stands for: `string` is `String`, `i32` is `Int32`.
-    public static string ClrTypeName(string typeName) => typeName switch
-    {
-        "string" => "String",
-        "bool" => "Boolean",
-        "char" => "Char",
-        "u8" => "Byte",
-        "i8" => "SByte",
-        "i16" => "Int16",
-        "u16" => "UInt16",
-        "i32" => "Int32",
-        "u32" => "UInt32",
-        "i64" => "Int64",
-        "u64" => "UInt64",
-        "f16" => "Half",
-        "f32" => "Single",
-        "f64" => "Double",
-        "obj" => "Object",
-        _ => typeName
-    };
+    public static string ClrTypeName(string typeName) => PrimitiveTypeNames.ClrTypeName(typeName);
 
     // The type a static library function returns, written the way Socordia writes it, for `System.Console::ReadLine()`.
     // Overloads that return different types give no answer, because the call decides which one runs.
@@ -354,25 +337,10 @@ public static class LibraryIndex
         if (type is null || type == typeof(void))
             return null;
 
-        return type switch
-        {
-            _ when type == typeof(string) => "string",
-            _ when type == typeof(bool) => "bool",
-            _ when type == typeof(char) => "char",
-            _ when type == typeof(byte) => "u8",
-            _ when type == typeof(sbyte) => "i8",
-            _ when type == typeof(short) => "i16",
-            _ when type == typeof(ushort) => "u16",
-            _ when type == typeof(int) => "i32",
-            _ when type == typeof(uint) => "u32",
-            _ when type == typeof(long) => "i64",
-            _ when type == typeof(ulong) => "u64",
-            _ when type == typeof(float) => "f32",
-            _ when type == typeof(double) => "f64",
-            _ when type == typeof(Half) => "f16",
-            _ when type.IsGenericType || type.IsArray || type.IsByRef || type.IsPointer => null,
-            _ => type.FullName
-        };
+        if (PrimitiveTypeNames.TryGetName(type, out var primitive))
+            return primitive;
+
+        return type.IsGenericType || type.IsArray || type.IsByRef || type.IsPointer ? null : type.FullName;
     }
 
     // A library type written the way a signature displays it, including generic arguments and arrays, for the
