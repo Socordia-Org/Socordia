@@ -15,6 +15,15 @@ public class NameTextTests
     }
 
     [Fact]
+    public void TryGetTypeArguments_RequiresAngleBracketsAroundTheArguments()
+    {
+        Assert.True(NameText.TryGetTypeArguments("Dictionary<Ns.Key, List<i32>>", out var arguments));
+        Assert.Equal(["Ns.Key", "List<i32>"], arguments);
+        Assert.False(NameText.TryGetTypeArguments("List", out _));
+        Assert.False(NameText.TryGetTypeArguments("List<i32", out _));
+    }
+
+    [Fact]
     public void SplitTypeArguments_TrimsArgumentsAndKeepsNestedGenericsTogether()
     {
         Assert.Equal(["i32", "string"],

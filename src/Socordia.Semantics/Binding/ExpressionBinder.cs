@@ -366,14 +366,12 @@ internal sealed class ExpressionBinder
     // brackets. A `Func`'s last argument is the result, so only the leading ones are parameter types.
     private static List<string> DelegateArguments(string text)
     {
-        var open = text.IndexOf('<');
-        if (open < 0 || !text.EndsWith('>') || (!text.StartsWith("Func<", StringComparison.Ordinal)
+        if ((!text.StartsWith("Func<", StringComparison.Ordinal)
             && !text.StartsWith("Action<", StringComparison.Ordinal)
             && !text.StartsWith("System.Func<", StringComparison.Ordinal)
-            && !text.StartsWith("System.Action<", StringComparison.Ordinal)))
+            && !text.StartsWith("System.Action<", StringComparison.Ordinal))
+            || !NameText.TryGetTypeArguments(text, out var arguments))
             return [];
-
-        var arguments = NameText.SplitTypeArguments(text[(open + 1)..^1]);
 
         return text.Contains("Action<", StringComparison.Ordinal)
             ? arguments

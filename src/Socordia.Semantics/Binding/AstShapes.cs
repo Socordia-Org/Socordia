@@ -79,11 +79,9 @@ internal static class AstShapes
         if (trimmed.EndsWith("[]", StringComparison.Ordinal))
             return trimmed[..^2];
 
-        var open = trimmed.IndexOf('<');
-        if (open < 0 || !trimmed.EndsWith('>'))
+        if (!NameText.TryGetTypeArguments(trimmed, out var arguments))
             return trimmed;
 
-        var arguments = NameText.SplitTypeArguments(trimmed[(open + 1)..^1]);
         return arguments.Count == 1 ? arguments[0].Trim() : trimmed;
     }
 

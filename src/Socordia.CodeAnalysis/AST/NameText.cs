@@ -18,6 +18,19 @@ public static class NameText
         name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_')
                         && name.All(c => char.IsLetterOrDigit(c) || c == '_');
 
+    public static bool TryGetTypeArguments(string name, out List<string> arguments)
+    {
+        var open = name.IndexOf('<');
+        if (open < 0 || !name.EndsWith('>'))
+        {
+            arguments = [];
+            return false;
+        }
+
+        arguments = SplitTypeArguments(name[(open + 1)..^1]);
+        return true;
+    }
+
     // Splits the text between the angle brackets at the commas that are not inside a nested `<...>`.
     public static List<string> SplitTypeArguments(string text)
     {

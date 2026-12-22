@@ -391,9 +391,7 @@ public sealed class MixinExpander(List<Message> messages)
         // given those types, so the members the mixin reads carry real types.
         var simpleName = NameText.LastSegment(targetName);
         var bareName = NameText.WithoutTypeArguments(simpleName);
-        var typeArguments = simpleName.Contains('<')
-            ? NameText.SplitTypeArguments(simpleName[(simpleName.IndexOf('<') + 1)..^1])
-            : null;
+        var typeArguments = NameText.TryGetTypeArguments(simpleName, out var arguments) ? arguments : null;
         type ??= declaredEnum is null && declaredUnion is null
             ? ReferencedType.Of(bareName, ReferenceAssemblies, typeArguments)
             : null;
