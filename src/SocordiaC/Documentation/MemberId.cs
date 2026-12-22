@@ -11,17 +11,14 @@ public static class MemberId
     // `owner` is the dotted name of the enclosing type for a member, and null for a top-level declaration.
     public static string? Of(Declaration declaration, string ns, string? owner = null)
     {
-        var scope = owner is null ? ns : Qualified(ns, owner);
+        var scope = owner is null ? ns : NameText.Qualify(ns, owner);
         return declaration switch
         {
-            ClassDeclaration cls when owner is null => $"T:{Qualified(ns, cls.Name)}",
-            FunctionDefinition function => $"M:{Qualified(scope, function.Signature.Name.Name)}({ParameterList(function)})",
+            ClassDeclaration cls when owner is null => $"T:{NameText.Qualify(ns, cls.Name)}",
+            FunctionDefinition function => $"M:{NameText.Qualify(scope, function.Signature.Name.Name)}({ParameterList(function)})",
             _ => null
         };
     }
-
-    private static string Qualified(string ns, string name) =>
-        string.IsNullOrEmpty(ns) ? name : $"{ns}.{name}";
 
     // The id lists the parameter types by their .NET names, as the C# compiler writes them. Other types keep their name.
     private static string ParameterList(FunctionDefinition function) =>

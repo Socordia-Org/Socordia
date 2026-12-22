@@ -590,7 +590,7 @@ public partial class Utils
             return false;
         }
 
-        var fullName = declaring.Namespace.Length == 0 ? declaring.Name : $"{declaring.Namespace}.{declaring.Name}";
+        var fullName = NameText.Qualify(declaring.Namespace, declaring.Name);
         var runtimeType = AppDomain.CurrentDomain.GetAssemblies()
             .Select(assembly => assembly.GetType(fullName, throwOnError: false))
             .FirstOrDefault(type => type is not null);

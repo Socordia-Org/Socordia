@@ -5,6 +5,15 @@ namespace CompilerCompatibility.Tests;
 
 public class NameTextTests
 {
+    [Theory]
+    [InlineData(null, "Name", "Name")]
+    [InlineData("", "Name", "Name")]
+    [InlineData("Ns", "Name", "Ns.Name")]
+    public void Qualify_JoinsTheNamespaceOnlyWhenItIsNotEmpty(string? @namespace, string name, string expected)
+    {
+        Assert.Equal(expected, NameText.Qualify(@namespace, name));
+    }
+
     [Fact]
     public void SplitTypeArguments_TrimsArgumentsAndKeepsNestedGenericsTogether()
     {

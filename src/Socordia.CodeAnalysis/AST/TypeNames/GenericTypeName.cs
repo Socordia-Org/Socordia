@@ -1,3 +1,5 @@
+using Socordia.CodeAnalysis.AST;
+
 namespace Socordia.CodeAnalysis.AST.TypeNames;
 
 public class GenericTypeName : SimpleTypeName
@@ -20,7 +22,7 @@ public class GenericTypeName : SimpleTypeName
 
     public string Namespace => Properties.GetOrThrow<string>(nameof(Namespace));
 
-    public string QualifiedName => Namespace.Length == 0 ? Name : $"{Namespace}.{Name}";
+    public string QualifiedName => NameText.Qualify(Namespace, Name);
 
     public List<TypeName> GenericArguments => Properties.GetOrThrow<List<TypeName>>(nameof(GenericArguments));
 
