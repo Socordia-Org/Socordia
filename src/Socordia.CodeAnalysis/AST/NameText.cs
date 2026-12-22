@@ -10,4 +10,32 @@ public static class NameText
         var open = name.IndexOf('<');
         return open < 0 ? name : name[..open];
     }
+
+    // Splits the text between the angle brackets at the commas that are not inside a nested `<...>`.
+    public static List<string> SplitTypeArguments(string text)
+    {
+        var arguments = new List<string>();
+        var depth = 0;
+        var start = 0;
+
+        for (var index = 0; index < text.Length; index++)
+        {
+            switch (text[index])
+            {
+                case '<':
+                    depth++;
+                    break;
+                case '>':
+                    depth--;
+                    break;
+                case ',' when depth == 0:
+                    arguments.Add(text[start..index].Trim());
+                    start = index + 1;
+                    break;
+            }
+        }
+
+        arguments.Add(text[start..].Trim());
+        return arguments;
+    }
 }

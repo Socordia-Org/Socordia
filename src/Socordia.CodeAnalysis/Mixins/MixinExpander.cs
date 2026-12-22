@@ -392,7 +392,7 @@ public sealed class MixinExpander(List<Message> messages)
         var simpleName = NameText.LastSegment(targetName);
         var bareName = NameText.WithoutTypeArguments(simpleName);
         var typeArguments = simpleName.Contains('<')
-            ? SplitTypeArguments(simpleName[(simpleName.IndexOf('<') + 1)..^1])
+            ? NameText.SplitTypeArguments(simpleName[(simpleName.IndexOf('<') + 1)..^1])
             : null;
         type ??= declaredEnum is null && declaredUnion is null
             ? ReferencedType.Of(bareName, ReferenceAssemblies, typeArguments)
@@ -972,34 +972,6 @@ public sealed class MixinExpander(List<Message> messages)
 
         // A default stands in the template of the mixin, so it needs no document.
         return parameter.Default.Count > 0 ? MixinTemplateRenderer.Render(parameter.Default) : null;
-    }
-
-    // The written type arguments of a generic name, split at the commas that are not inside a nested `<...>`.
-    private static IReadOnlyList<string> SplitTypeArguments(string text)
-    {
-        var arguments = new List<string>();
-        var depth = 0;
-        var start = 0;
-
-        for (var index = 0; index < text.Length; index++)
-        {
-            switch (text[index])
-            {
-                case '<':
-                    depth++;
-                    break;
-                case '>':
-                    depth--;
-                    break;
-                case ',' when depth == 0:
-                    arguments.Add(text[start..index].Trim());
-                    start = index + 1;
-                    break;
-            }
-        }
-
-        arguments.Add(text[start..].Trim());
-        return arguments;
     }
 
     // True when a member stands once per member of the target, so the expansion needs the declaration of that type.

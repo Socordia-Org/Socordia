@@ -83,35 +83,8 @@ internal static class AstShapes
         if (open < 0 || !trimmed.EndsWith('>'))
             return trimmed;
 
-        var arguments = SplitTypeArguments(trimmed[(open + 1)..^1]);
+        var arguments = NameText.SplitTypeArguments(trimmed[(open + 1)..^1]);
         return arguments.Count == 1 ? arguments[0].Trim() : trimmed;
-    }
-
-    public static List<string> SplitTypeArguments(string text)
-    {
-        var arguments = new List<string>();
-        var depth = 0;
-        var start = 0;
-
-        for (var i = 0; i < text.Length; i++)
-        {
-            switch (text[i])
-            {
-                case '<':
-                    depth++;
-                    break;
-                case '>':
-                    depth--;
-                    break;
-                case ',' when depth == 0:
-                    arguments.Add(text[start..i]);
-                    start = i + 1;
-                    break;
-            }
-        }
-
-        arguments.Add(text[start..]);
-        return arguments;
     }
 
     public static bool IsSimpleIdentifier(string text)
