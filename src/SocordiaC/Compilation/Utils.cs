@@ -77,17 +77,7 @@ public static partial class Utils
         }
 
         var containing = compilation.Builder.Method.Definition.DeclaringType;
-        var resolved = TryGetTypeFromNode(name, containing, node, node, compilation.Method.GenericParams);
-
-        // `Box::new(...)` with a `Box` from a referenced library: the name built from the expression has no document
-        // of its own, so the imports are asked through the expression's node.
-        if (resolved is null && name is SimpleTypeName simpleName && name is not GenericTypeName
-            && FindInReferences(containing.Module, node, simpleName.Name) is { } fromReferences)
-        {
-            return fromReferences;
-        }
-
-        return resolved;
+        return TryGetTypeFromNode(name, containing, node, node, compilation.Method.GenericParams);
     }
 
     // A type name read from an expression, for the places that need the name rather than the resolved type.
