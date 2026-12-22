@@ -738,15 +738,16 @@ public sealed class MixinExpander(List<Message> messages)
     {
         if (!_mixins.TryGetValue(reference.Name, out var mixin))
         {
-            messages.Add(Message.Error($"Mixin '{reference.Name}' is not known."));
+            messages.Add(AtReference($"Mixin '{reference.Name}' is not known.", reference, document));
             return null;
         }
 
         if (kind is not null && mixin.Declaration.TargetKinds.Count > 0
                               && !mixin.Declaration.TargetKinds.Contains(kind))
         {
-            messages.Add(Message.Error($"Mixin '{reference.Name}' cannot be used on {kind} '{targetName}', "
-                                       + $"it fits {string.Join(" and ", mixin.Declaration.TargetKinds)}."));
+            messages.Add(AtReference($"Mixin '{reference.Name}' cannot be used on {kind} '{targetName}', "
+                                     + $"it fits {string.Join(" and ", mixin.Declaration.TargetKinds)}.", reference,
+                document));
             return null;
         }
 
@@ -804,8 +805,9 @@ public sealed class MixinExpander(List<Message> messages)
 
             if (value is null)
             {
-                messages.Add(Message.Error(
-                    $"Mixin '{reference.Name}' needs an argument for parameter '{parameter.Name}'."));
+                messages.Add(AtReference(
+                    $"Mixin '{reference.Name}' needs an argument for parameter '{parameter.Name}'.", reference,
+                    document));
                 return null;
             }
 
@@ -816,15 +818,15 @@ public sealed class MixinExpander(List<Message> messages)
         // type there are no members to repeat, so a mixin that reads them is reported instead of generating nothing.
         if (NeedsFields(template.Members) && fields is null)
         {
-            messages.Add(Message.Error($"Mixin '{reference.Name}' reads the fields of '{targetName}', which needs "
-                                       + "the declaration of that type in the same compilation."));
+            messages.Add(AtReference($"Mixin '{reference.Name}' reads the fields of '{targetName}', which needs "
+                                     + "the declaration of that type in the same compilation.", reference, document));
             return null;
         }
 
         if (NeedsProperties(template.Members) && properties is null)
         {
-            messages.Add(Message.Error($"Mixin '{reference.Name}' reads the properties of '{targetName}', which needs "
-                                       + "the declaration of that type in the same compilation."));
+            messages.Add(AtReference($"Mixin '{reference.Name}' reads the properties of '{targetName}', which needs "
+                                     + "the declaration of that type in the same compilation.", reference, document));
             return null;
         }
 
@@ -867,7 +869,8 @@ public sealed class MixinExpander(List<Message> messages)
 
         if (declaration is null)
         {
-            messages.Add(Message.Error($"The declaration of mixin '{reference.Name}' could not be read."));
+            messages.Add(AtReference($"The declaration of mixin '{reference.Name}' could not be read.", reference,
+                document));
             return null;
         }
 

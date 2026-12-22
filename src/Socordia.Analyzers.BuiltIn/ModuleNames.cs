@@ -11,12 +11,19 @@ public static class ModuleNames
     public static string? Of(CompilationUnit unit) =>
         unit.Declarations.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
 
-    // The modules the document imports, in the order they are written and without duplicates. `System` is imported
-    // implicitly, so its types are available without an import statement.
+    // The modules of the base library, imported into every compilation, so their units, rules, macros, mixins and
+    // extension methods are available without an import statement. They only take effect when the base library is
+    // referenced.
+    public static readonly IReadOnlyList<string> DefaultImports =
+        ["Socordia.Base", "Socordia.Base.Units", "Socordia.Base.Macros", "Socordia.Base.Mixins", "Socordia.Base.Extensions"];
+
+    // The modules the document imports, in the order they are written and without duplicates. `System` and the
+    // modules of the base library are imported implicitly, so their names are available without an import statement.
     public static IEnumerable<string> ImportsOf(CompilationUnit unit) =>
         unit.Declarations.Children.OfType<ImportStatement>()
             .Select(statement => PathOf(statement.Expression))
             .Where(path => path.Length > 0)
+            .Concat(DefaultImports)
             .Append(ImplicitSystem)
             .Distinct(StringComparer.Ordinal);
 
@@ -29,6 +36,7 @@ public static class ModuleNames
     public static IEnumerable<string> NamespacesOf(CompilationUnit unit, IEnumerable<string> assemblies) =>
         unit.Declarations.Children.OfType<ImportStatement>()
             .SelectMany(statement => Expand(PathOf(statement.Expression), statement.Wildcard, assemblies))
+            .Concat(DefaultImports)
             .Append(ImplicitSystem)
             .Distinct(StringComparer.Ordinal);
 
@@ -72,6 +80,9 @@ public static class ModuleNames
                     modules.Add(module);
             }
         }
+
+        foreach (var module in DefaultImports)
+            modules.Add(module);
 
         modules.Add(ImplicitSystem);
 

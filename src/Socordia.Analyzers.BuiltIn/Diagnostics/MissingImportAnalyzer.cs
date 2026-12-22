@@ -24,6 +24,7 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
         var imports = context.Unit.Declarations.Children.OfType<ImportStatement>()
             .Select(import => (Path: ModuleNames.PathOf(import.Expression), import.Wildcard))
             .Where(import => import.Path.Length > 0)
+            .Concat(ModuleNames.DefaultImports.Select(module => (Path: module, Wildcard: false)))
             .Append((ModuleNames.ImplicitSystem, false))
             .ToList();
 
