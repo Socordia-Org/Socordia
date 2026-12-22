@@ -115,8 +115,7 @@ public sealed class PreferCancellationTokenOverloadAnalyzer : IDiagnosticAnalyze
             return false;
 
         var text = type.ToString().Trim();
-        var dot = text.LastIndexOf('.');
-        return (dot >= 0 ? text[(dot + 1)..] : text) == "CancellationToken";
+        return NameText.LastSegment(text) == "CancellationToken";
     }
 
     private static FunctionDefinition? EnclosingFunction(AstNode node)
@@ -269,10 +268,7 @@ public sealed class PreferCancellationTokenOverloadAnalyzer : IDiagnosticAnalyze
 
     private static string? LastSegment(string text)
     {
-        var cleaned = text.Trim();
-        var generic = cleaned.IndexOf('<');
-        if (generic >= 0)
-            cleaned = cleaned[..generic];
+        var cleaned = NameText.WithoutTypeArguments(text.Trim());
 
         return cleaned.Length > 0 ? NameText.LastSegment(cleaned) : null;
     }

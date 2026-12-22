@@ -55,16 +55,8 @@ public sealed class ImplementBlockAnalyzer : IDiagnosticAnalyzer
     }
 
     // The type name an implement target refers to, without a namespace prefix or generic arguments.
-    private static string TargetName(TypeName target)
-    {
-        var text = target.ToString() ?? string.Empty;
-
-        var angle = text.IndexOf('<');
-        if (angle >= 0)
-            text = text[..angle];
-
-        return NameText.LastSegment(text).Trim();
-    }
+    private static string TargetName(TypeName target) =>
+        NameText.LastSegment(NameText.WithoutTypeArguments(target.ToString() ?? string.Empty)).Trim();
 
     private static string FileNameWithoutExtension(string path)
     {

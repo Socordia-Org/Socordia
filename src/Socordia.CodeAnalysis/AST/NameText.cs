@@ -4,4 +4,10 @@ namespace Socordia.CodeAnalysis.AST;
 public static class NameText
 {
     public static string LastSegment(string name) => name[(name.LastIndexOf('.') + 1)..];
+
+    public static string WithoutTypeArguments(string name)
+    {
+        var open = name.IndexOf('<');
+        return open < 0 ? name : name[..open];
+    }
 }

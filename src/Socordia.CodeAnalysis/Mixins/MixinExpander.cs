@@ -390,7 +390,7 @@ public sealed class MixinExpander(List<Message> messages)
         // The written type arguments stay with the lookup: `ValueTuple<i32, string>` finds ValueTuple`2 with its parameters
         // given those types, so the members the mixin reads carry real types.
         var simpleName = NameText.LastSegment(targetName);
-        var bareName = simpleName.Contains('<') ? simpleName[..simpleName.IndexOf('<')] : simpleName;
+        var bareName = NameText.WithoutTypeArguments(simpleName);
         var typeArguments = simpleName.Contains('<')
             ? SplitTypeArguments(simpleName[(simpleName.IndexOf('<') + 1)..^1])
             : null;

@@ -1,3 +1,4 @@
+using Socordia.CodeAnalysis.AST;
 using Socordia.Semantics.Binding;
 using ClrType = System.Type;
 
@@ -31,8 +32,7 @@ public sealed class TypeSymbol : IEquatable<TypeSymbol>
             if (Display.StartsWith("unit ", StringComparison.Ordinal))
                 return Display["unit ".Length..];
 
-            var open = Display.IndexOf('<');
-            var withoutArguments = open < 0 ? Display : Display[..open];
+            var withoutArguments = NameText.WithoutTypeArguments(Display);
             return TypeNameSyntax.LastSegment(withoutArguments).Trim();
         }
     }

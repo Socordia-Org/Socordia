@@ -37,11 +37,8 @@ internal static class AstShapes
     public static string? Join(string? left, string? right) =>
         left is null || right is null ? null : $"{left}.{right}";
 
-    public static string WithoutTypeArguments(string typeName)
-    {
-        var open = typeName.IndexOf('<');
-        return open < 0 ? typeName : typeName[..open].TrimEnd();
-    }
+    public static string WithoutTypeArguments(string typeName) =>
+        NameText.WithoutTypeArguments(typeName).TrimEnd();
 
     public static string SimpleTypeNameOf(string typeName) =>
         TypeNameSyntax.LastSegment(WithoutTypeArguments(typeName));
