@@ -1771,7 +1771,7 @@ public static partial class Utils
             // An enum constant `Enum::Member` is passed as its raw value, which is how the blob stores an enum argument.
             if (child is BinaryOperatorExpression { Operator: "::" } enumReference)
             {
-                if (!TryGetEnumConstant(enumReference, entity.Module, reportTo, out var enumValue))
+                if (!TryGetEnumConstant(enumReference, containingType, reportTo, out var enumValue))
                 {
                     return;
                 }
@@ -1851,29 +1851,15 @@ public static partial class Utils
         }
     }
 
-    // The type a name in an annotation argument stands for, or null when no type has that name. Unlike GetTypeFromNode
-    // it does not throw, so the caller reports the argument as not constant.
-    private static TypeDesc? FindAnnotationType(TypeName name, ModuleDef module, AstNode lookup)
-    {
-        if (name is SimpleTypeName simple && FindSimpleType(module, lookup, simple.Name) is { } simpleType)
-        {
-            return simpleType;
-        }
-
-        return name is QualifiedTypeName qualified && qualified.Type is SimpleTypeName qualifiedSimple
-            ? module.FindType(qualified.Namespace, qualifiedSimple.Name) ?? module.Resolver.FindType(qualified.ToString()) as TypeDef
-            : null;
-    }
-
     // Reads `Enum::Member` in an annotation argument as the raw value of the member, boxed in the enum's underlying type.
-    private static bool TryGetEnumConstant(BinaryOperatorExpression reference, ModuleDef module, AstNode reportTo,
+    private static bool TryGetEnumConstant(BinaryOperatorExpression reference, TypeDef containingType, AstNode reportTo,
         out object? value)
     {
         value = null;
 
-        // The name is looked up from the declaration, whose imports apply to the annotation.
+        // The name is looked up from the declaration, whose imports and aliases apply to the annotation.
         var enumType = TypeNameOf(reference.Left) is { } enumName
-            ? FindAnnotationType(enumName, module, reportTo)
+            ? TryGetTypeFromNode(enumName, containingType, reportTo)
             : null;
 
         if (enumType is not TypeDef { IsEnum: true } enumDef

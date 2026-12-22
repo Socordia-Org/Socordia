@@ -652,6 +652,15 @@ public class ExtensionMethodTests
         Assert.Equal(AttributeTargets.Class, usage.ValidOn);
     }
 
+    [Fact]
+    public void Annotation_WithAnAliasedEnumConstant_WritesTheRawValue()
+    {
+        var aliased = AnnotationClasses.Value.GetTypes().Single(type => type.Name == "AliasedEnum");
+        var usage = aliased.GetCustomAttribute<AttributeUsageAttribute>()!;
+
+        Assert.Equal(AttributeTargets.Class, usage.ValidOn);
+    }
+
     // `~` flips every bit of an integer and keeps its type, and an operator `bitwise_not` of a type is used first.
     private static readonly Lazy<Assembly> BitwiseNot = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
         [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "bitwise-not.scs")],

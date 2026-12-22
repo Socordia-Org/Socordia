@@ -2,6 +2,8 @@ import System;
 
 using MarkedAliasAttribute as MarkedAttribute;
 
+using Targets as AttributeTargets;
+
 // The annotation is used before its attribute class is declared: the class is complete before it is read.
 @Marked("first")
 class Early {}
@@ -12,6 +14,9 @@ class Aliased {}
 @Marked("second")
 @AttributeUsage(AttributeTargets::Class)
 class Late {}
+
+@AttributeUsage(Targets::Class)
+class AliasedEnum {}
 
 class MarkedAttribute : Attribute {
     let Message: string;
