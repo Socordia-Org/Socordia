@@ -12,24 +12,25 @@ public static class NamedArgumentBinder
     public static bool TryBind(MethodDesc method, IReadOnlyList<AstNode> arguments, int receiverCount,
         out ArgumentBinding binding, out IReadOnlyList<ArgumentBindingFailure> failures)
     {
-        var declared = Math.Max(0, method.ParamSig.Count - receiverCount);
+        var declared = DeclaredCount(method, receiverCount);
         var names = ParameterNames(method, receiverCount, declared);
-        var paramsIndex = Utils.ParamsParameter(method) is null ? -1 : declared - 1;
-
-        var parameters = new ArgumentParameter[declared];
-        for (var index = 0; index < declared; index++)
-        {
-            parameters[index] = new ArgumentParameter(
-                names?[index],
-                Utils.IsRequiredParameter(method, index, receiverCount),
-                index == paramsIndex);
-        }
-
+        var parameters = CreateParameters(method, names, receiverCount, declared);
         var argumentNames = arguments
             .Select(argument => argument is NamedArgument named ? named.Name : null)
             .ToList();
 
         return ArgumentBinder.TryBind(argumentNames, parameters, names is not null, out binding, out failures);
+    }
+
+    public static bool TryBindPositional(MethodDesc method, int argumentCount, int receiverCount,
+        out ArgumentBinding binding)
+    {
+        var declared = DeclaredCount(method, receiverCount);
+        var names = ParameterNames(method, receiverCount, declared);
+        var parameters = CreateParameters(method, names, receiverCount, declared);
+
+        return ArgumentBinder.TryBind(new string?[argumentCount], parameters, hasParameterNames: false,
+            out binding, out _);
     }
 
     public static void ReportFailures(AstNode node, IReadOnlyList<AstNode> arguments,
@@ -77,6 +78,26 @@ public static class NamedArgumentBinder
                 target.AddError(message);
             }
         }
+    }
+
+    private static int DeclaredCount(MethodDesc method, int receiverCount) =>
+        Math.Max(0, method.ParamSig.Count - receiverCount);
+
+    private static ArgumentParameter[] CreateParameters(MethodDesc method, string?[]? names, int receiverCount,
+        int declared)
+    {
+        var paramsIndex = Utils.ParamsParameter(method) is null ? -1 : declared - 1;
+        var parameters = new ArgumentParameter[declared];
+
+        for (var index = 0; index < declared; index++)
+        {
+            parameters[index] = new ArgumentParameter(
+                names?[index],
+                Utils.IsRequiredParameter(method, index, receiverCount),
+                index == paramsIndex);
+        }
+
+        return parameters;
     }
 
     private static AstNode ArgumentAt(AstNode node, IReadOnlyList<AstNode> arguments, int index) =>

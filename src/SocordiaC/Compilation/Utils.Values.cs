@@ -617,51 +617,10 @@ public partial class Utils
         return true;
     }
 
-    // Whether every argument fits, the ones beyond the fixed parameters against the element type of the array.
-    public static bool AcceptsArguments(MethodDesc method, IReadOnlyList<Value> args, int receiverCount)
-    {
-        var declared = Math.Max(0, method.ParamSig.Count - receiverCount);
-        var paramsParameter = ParamsParameter(method);
-        var parameters = new ArgumentParameter[declared];
-
-        for (var index = 0; index < declared; index++)
-        {
-            var isParams = paramsParameter is not null && index == declared - 1;
-            parameters[index] = new ArgumentParameter(null, IsRequiredParameter(method, index, receiverCount), isParams);
-        }
-
-        if (!ArgumentBinder.TryBind(new string?[args.Count], parameters, hasParameterNames: false,
-                out var binding, out _))
-        {
-            return false;
-        }
-
-        for (var i = 0; i < args.Count; i++)
-        {
-            var parameter = binding.Kinds[i] == ArgumentBindingKind.ParamsElement
-                ? ArrayElementType(method)
-                : method.ParamSig[binding.ParameterOf[i] + receiverCount].Type;
-
-            if (parameter is null)
-            {
-                return false;
-            }
-
-            // An `out` parameter expects the address of the caller's variable, so the value the argument produces is
-            // compared with what the pointer points at.
-            var target = parameter is ByrefType byref ? byref.ElemType : parameter;
-
-            if (!ImplicitTypeCastTable.CanAssignTo(args[i].ResultType, target))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static TypeDesc? ArrayElementType(MethodDesc method) =>
-        ParamsParameter(method)?.Type is { } type && TryParamsElementType(type, out var element) ? element : null;
+    // Whether every argument fits, including passing the arrays themselves to params parameters.
+    public static bool AcceptsArguments(MethodDesc method, IReadOnlyList<Value> args, int receiverCount) =>
+        NamedArgumentBinder.TryBindPositional(method, args.Count, receiverCount, out var binding)
+        && AcceptsBoundArguments(method, binding, args, receiverCount);
 
     // Collects the arguments after the fixed parameters into the array the params parameter takes. The array is
     // emitted right away, because its elements are values the caller has already read from the source.

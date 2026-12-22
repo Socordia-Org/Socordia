@@ -52,6 +52,12 @@ public class ParamsTests
     }
 
     [Fact]
+    public void ArrayArgument_IsPassedAsTheParamsArray()
+    {
+        Assert.Equal(4, Call("probeArray"));
+    }
+
+    [Fact]
     public void ArgumentOfTheWrongElementType_IsCompilerError()
     {
         var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "params-type-mismatch.scs");

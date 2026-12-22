@@ -42,4 +42,10 @@ func probeEmpty() -> i32
     return ignores();
 }
 
+// Passing the array itself is the normal form of a params parameter.
+func probeArray() -> i32
+{
+    return first([4, 9]);
+}
+
 func main() { }

@@ -37,6 +37,10 @@ public partial class Utils
     }
 
     public static bool AcceptsNamedArguments(MethodDesc method, ArgumentBinding binding,
+        IReadOnlyList<Value> sourceValues, int receiverCount, Value? extensionReceiver = null) =>
+        AcceptsBoundArguments(method, binding, sourceValues, receiverCount, extensionReceiver);
+
+    public static bool AcceptsBoundArguments(MethodDesc method, ArgumentBinding binding,
         IReadOnlyList<Value> sourceValues, int receiverCount, Value? extensionReceiver = null)
     {
         if (binding.Kinds.Length != sourceValues.Count)
