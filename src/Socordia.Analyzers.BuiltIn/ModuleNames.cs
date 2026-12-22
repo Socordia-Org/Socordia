@@ -93,26 +93,14 @@ public static class ModuleNames
     {
         var openModules = units.Select(Of).OfType<string>().ToList();
         var known = assemblies is null ? [] : KnownNamespacesOf(assemblies).ToList();
+        var reachable = openModules.Concat(known).ToList();
         HashSet<string> modules = new(StringComparer.Ordinal);
 
-        foreach (var import in ImportPathsOf(unit))
+        foreach (var import in AllImportPathsOf(unit))
         {
-            modules.Add(import.Path);
-
-            if (!import.Wildcard)
-                continue;
-
-            foreach (var module in openModules.Concat(known))
-            {
-                if (Covers((import.Path, true), module))
-                    modules.Add(module);
-            }
+            foreach (var module in Expand(import, reachable))
+                modules.Add(module);
         }
-
-        foreach (var module in DefaultImports)
-            modules.Add(module);
-
-        modules.Add(ImplicitSystem);
 
         return modules;
     }
