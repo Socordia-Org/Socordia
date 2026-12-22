@@ -1,4 +1,5 @@
 using Cilica.AsmIO;
+using Socordia.CodeAnalysis.AST;
 using System.Collections.Immutable;
 using System.Reflection;
 
@@ -50,6 +51,11 @@ public static class ExtensionMethods
             }
         }
     }
+
+    // The operator methods in scope at the node. Without a node, as in an operator table built before the body, the
+    // scope is not known and every operator counts.
+    public static IEnumerable<MethodDef> OperatorsNamedInScope(string cilName, AstNode? at) =>
+        OperatorsNamed(cilName).Where(method => at is null || Utils.IsExtensionInScope(at, method.DeclaringType.Namespace));
 
     // Operators of the referenced holder classes. Only an extension holder is read: the types of a library declare
     // their own operators, which the lookup on the type finds.
@@ -113,6 +119,11 @@ public static class ExtensionMethods
             }
         }
     }
+
+    // The extension methods with the given name that are in scope where they are used: declared by the document or
+    // imported.
+    public static IEnumerable<MethodDef> NamedInScope(string name, AstNode at) =>
+        Named(name).Where(method => Utils.IsExtensionInScope(at, method.DeclaringType.Namespace));
 
     private static Dictionary<string, List<MethodDef>> ReferencedMethods()
     {

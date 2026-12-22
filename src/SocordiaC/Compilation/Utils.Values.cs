@@ -2437,8 +2437,8 @@ public partial class Utils
         }
 
         // A property that an `implement` block added to a type of another assembly or to an enum is an extension getter.
-        var extensionGetter = ExtensionMethods.Named("get_" + member.Name)
-            .Where(method => method.ParamSig.Count == 1 && IsExtensionInScope(binary, method.DeclaringType.Namespace))
+        var extensionGetter = ExtensionMethods.NamedInScope("get_" + member.Name, binary)
+            .Where(method => method.ParamSig.Count == 1)
             .Select(method => ExtensionMethods.SpecializeFor(method, type))
             .FirstOrDefault(method => method is not null);
 

@@ -364,17 +364,16 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
 
     // An extension `GetEnumerator` that takes only the collection, with its type parameters bound from the collection.
     private static MethodDesc? FindExtensionGetEnumerator(TypeDesc collectionType, AstNode node) =>
-        ExtensionMethods.Named("GetEnumerator")
-            .Where(method => method.ParamSig.Count == 1 && Utils.IsExtensionInScope(node, method.DeclaringType.Namespace))
+        ExtensionMethods.NamedInScope("GetEnumerator", node)
+            .Where(method => method.ParamSig.Count == 1)
             .Select(method => ExtensionMethods.SpecializeFor(method, collectionType))
             .FirstOrDefault(method => method is not null);
 
     // An extension GetAsyncEnumerator that needs no argument beyond the collection, with its type parameters bound from
     // the collection.
     private static MethodDesc? FindExtensionGetAsyncEnumerator(TypeDesc collectionType, AstNode node) =>
-        ExtensionMethods.Named("GetAsyncEnumerator")
-            .Where(method => Utils.AcceptsArgumentCount(method, 0, 1)
-                             && Utils.IsExtensionInScope(node, method.DeclaringType.Namespace))
+        ExtensionMethods.NamedInScope("GetAsyncEnumerator", node)
+            .Where(method => Utils.AcceptsArgumentCount(method, 0, 1))
             .Select(method => ExtensionMethods.SpecializeFor(method, collectionType))
             .FirstOrDefault(method => method is not null);
 

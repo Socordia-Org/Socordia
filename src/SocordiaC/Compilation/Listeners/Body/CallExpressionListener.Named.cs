@@ -114,9 +114,8 @@ public partial class CallExpressionListener
                 return null;
             }
 
-            var extensions = ExtensionMethods.Named(node.Callee.Name)
-                .Where(method => Utils.IsExtensionInScope(node, method.DeclaringType.Namespace)
-                                 && method.ParamSig.Count > 0 && method.ParamSig[0].Type == type);
+            var extensions = ExtensionMethods.NamedInScope(node.Callee.Name, node)
+                .Where(method => method.ParamSig.Count > 0 && method.ParamSig[0].Type == type);
             return FindExpectedNamedTypes(context, node, arguments, extensions, 0);
         }
 
@@ -145,8 +144,7 @@ public partial class CallExpressionListener
                 }
             }
 
-            var extensions = ExtensionMethods.Named(node.Callee.Name)
-                .Where(method => Utils.IsExtensionInScope(node, method.DeclaringType.Namespace));
+            var extensions = ExtensionMethods.NamedInScope(node.Callee.Name, node);
             return FindExpectedNamedTypes(context, node, arguments, extensions, 1);
         }
 
@@ -636,9 +634,8 @@ public partial class CallExpressionListener
         }
 
         NamedResolution? extensionResolution = null;
-        var extensionRaw = ExtensionMethods.Named(node.Callee.Name)
-            .Where(method => Utils.IsExtensionInScope(node, method.DeclaringType.Namespace)
-                             && method.ParamSig.Count > 0 && method.ParamSig[0].Type == type)
+        var extensionRaw = ExtensionMethods.NamedInScope(node.Callee.Name, node)
+            .Where(method => method.ParamSig.Count > 0 && method.ParamSig[0].Type == type)
             .ToList();
         if (extensionRaw.Count > 0)
         {
@@ -723,9 +720,7 @@ public partial class CallExpressionListener
         }
 
         NamedResolution? extensionResolution = null;
-        var extensionRaw = ExtensionMethods.Named(node.Callee.Name)
-            .Where(method => Utils.IsExtensionInScope(node, method.DeclaringType.Namespace))
-            .ToList();
+        var extensionRaw = ExtensionMethods.NamedInScope(node.Callee.Name, node).ToList();
         if (extensionRaw.Count > 0)
         {
             var receiver = instance.ResultType is ByrefType byRef

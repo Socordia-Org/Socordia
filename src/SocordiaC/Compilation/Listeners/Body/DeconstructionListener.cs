@@ -103,10 +103,9 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
     // The extension `Deconstruct` for the type, with its type parameters bound from the value. Its first parameter is
     // the value; the rest are the `out` parameters.
     private static MethodDesc? FindExtensionDeconstruct(TypeDesc type, int count, AstNode node) =>
-        ExtensionMethods.Named("Deconstruct")
+        ExtensionMethods.NamedInScope("Deconstruct", node)
             .Where(method => method.ParamSig.Count == count + 1
-                             && method.ParamSig.Skip(1).All(parameter => parameter.Type is ByrefType)
-                             && Utils.IsExtensionInScope(node, method.DeclaringType.Namespace))
+                             && method.ParamSig.Skip(1).All(parameter => parameter.Type is ByrefType))
             .Select(method => ExtensionMethods.SpecializeFor(method, type))
             .FirstOrDefault(method => method is not null);
 

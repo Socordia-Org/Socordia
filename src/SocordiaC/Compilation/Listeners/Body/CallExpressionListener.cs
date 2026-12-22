@@ -605,8 +605,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
 
         // An extension is in scope only when its namespace is imported, or when the document declares it. Two extensions
         // that fit the arguments equally well are an error, not a silent choice of the first.
-        var inScope = ExtensionMethods.Named(node.Callee.Name)
-            .Where(method => Utils.IsExtensionInScope(node, method.DeclaringType.Namespace));
+        var inScope = ExtensionMethods.NamedInScope(node.Callee.Name, node);
         var candidates = ApplicableCandidates(node, inScope, all, context, 0);
         if (candidates.Length == 0)
         {
@@ -802,9 +801,8 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
     private static MethodDesc[] ExtensionStaticCandidates(CallExpression node, TypeDesc type, IReadOnlyList<Value> args,
         BodyCompilation context)
     {
-        var inScope = ExtensionMethods.Named(node.Callee.Name)
-            .Where(method => Utils.IsExtensionInScope(node, method.DeclaringType.Namespace)
-                             && method.ParamSig.Count == args.Count
+        var inScope = ExtensionMethods.NamedInScope(node.Callee.Name, node)
+            .Where(method => method.ParamSig.Count == args.Count
                              && method.ParamSig[0].Type == type);
 
         return ApplicableCandidates(node, inScope, args, context, 0);

@@ -91,13 +91,8 @@ public static class OperatorOverloadingHelpers
         // The same operator can be listed more than once; it is one candidate, counted by its definition.
         var seen = new HashSet<MethodDef>(ReferenceEqualityComparer.Instance);
 
-        foreach (var method in ExtensionMethods.OperatorsNamed(cilName))
+        foreach (var method in ExtensionMethods.OperatorsNamedInScope(cilName, at))
         {
-            if (at is not null && !Utils.IsExtensionInScope(at, method.DeclaringType.Namespace))
-            {
-                continue;
-            }
-
             // A generic operator binds its type parameters from the operands, then must match them exactly.
             if (ExtensionMethods.SpecializeForOperands(method, args) is not { } specialized
                 || !seen.Add(method))
