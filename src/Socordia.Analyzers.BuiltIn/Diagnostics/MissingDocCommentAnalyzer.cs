@@ -16,7 +16,7 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
+        foreach (var function in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             // A member of a type or of an implement block only carries a documentation comment when the parser read
             // one, so the getter that throws for other declarations is not used here.
@@ -68,7 +68,7 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
 
     // The declarations that introduce a type, wherever they stand: a type can also be declared inside another one.
     private static IEnumerable<Declaration> TypeDeclarations(AstNode root) =>
-        RuleSupport.Descendants(root).OfType<Declaration>().Where(IsType);
+        AstTraversal.DescendantsAndSelfDistinct(root).OfType<Declaration>().Where(IsType);
 
     // A unit is a name for a scale, not a type with behaviour of its own, and a base library declares dozens of them:
     // `unit m of f64;` needs no sentence beside it.
@@ -78,7 +78,7 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
 
     // The name of a declaration, or null when it is not written as a single identifier.
     private static (int Start, int End)? NameSpan(Declaration declaration) =>
-        RuleSupport.Descendants(declaration).OfType<Identifier>()
+        AstTraversal.DescendantsAndSelfDistinct(declaration).OfType<Identifier>()
             .FirstOrDefault(identifier => string.Equals(identifier.Name, DeclarationNames.Of(declaration),
                 StringComparison.Ordinal))?.Span;
 

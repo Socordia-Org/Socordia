@@ -19,7 +19,7 @@ public sealed class NamingPrefixAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var declaration in RuleSupport.Descendants(context.Unit.Declarations))
+        foreach (var declaration in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations))
         {
             if (NameAndKind(declaration) is not { } named || named.Span is null)
                 continue;

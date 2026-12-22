@@ -18,7 +18,7 @@ public sealed class ConstantConditionAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var node in RuleSupport.Descendants(context.Unit.Declarations))
+        foreach (var node in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations))
         {
             var condition = node switch
             {

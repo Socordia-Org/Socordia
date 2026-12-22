@@ -18,9 +18,9 @@ public sealed class MixinOperatorOnFieldAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var mixin in RuleSupport.Descendants(context.Unit.Declarations).OfType<MixinDeclaration>())
+        foreach (var mixin in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<MixinDeclaration>())
         {
-            foreach (var expression in RuleSupport.Descendants(mixin).OfType<BinaryOperatorExpression>())
+            foreach (var expression in AstTraversal.DescendantsAndSelfDistinct(mixin).OfType<BinaryOperatorExpression>())
             {
                 if (!Operators.Contains(expression.Operator) || expression.Span is not { } span)
                     continue;

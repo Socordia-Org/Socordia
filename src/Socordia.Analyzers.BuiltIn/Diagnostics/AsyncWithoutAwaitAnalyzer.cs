@@ -18,14 +18,14 @@ public sealed class AsyncWithoutAwaitAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
+        foreach (var function in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             if (!function.HasModifier(Modifier.Async) || function.Body is null || function.Span is not { } span)
                 continue;
 
             // `await for` consumes an asynchronous sequence, so it counts as an await just like `await expr`.
             // An async iterator yields its values instead of returning a task, so it does not need an await.
-            var awaits = RuleSupport.Descendants(function.Body).Any(node =>
+            var awaits = AstTraversal.DescendantsAndSelfDistinct(function.Body).Any(node =>
                 node is AwaitExpression || node is ForStatement { IsAwait: true } || node is YieldStatement);
             if (awaits)
                 continue;

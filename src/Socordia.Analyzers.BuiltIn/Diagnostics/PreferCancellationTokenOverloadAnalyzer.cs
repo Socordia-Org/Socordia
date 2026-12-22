@@ -20,7 +20,7 @@ public sealed class PreferCancellationTokenOverloadAnalyzer : IDiagnosticAnalyze
     public void Analyze(AnalysisContext context)
     {
         var functions = context.Units
-            .SelectMany(unit => RuleSupport.Descendants(unit.Declarations))
+            .SelectMany(unit => AstTraversal.DescendantsAndSelfDistinct(unit.Declarations))
             .OfType<FunctionDefinition>()
             .Select(function => new FunctionInfo(function, OwnerTypeOf(function)))
             .ToList();
@@ -28,7 +28,7 @@ public sealed class PreferCancellationTokenOverloadAnalyzer : IDiagnosticAnalyze
         if (functions.Count == 0)
             return;
 
-        foreach (var call in RuleSupport.Descendants(context.Unit.Declarations).OfType<CallExpression>())
+        foreach (var call in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<CallExpression>())
         {
             if (call.Span is not { } span)
                 continue;
@@ -200,7 +200,7 @@ public sealed class PreferCancellationTokenOverloadAnalyzer : IDiagnosticAnalyze
         if (body is null)
             return null;
 
-        foreach (var variable in RuleSupport.Descendants(body).OfType<VariableStatement>())
+        foreach (var variable in AstTraversal.DescendantsAndSelfDistinct(body).OfType<VariableStatement>())
         {
             if (variable.Name == name)
                 return VariableTypeSegment(variable);

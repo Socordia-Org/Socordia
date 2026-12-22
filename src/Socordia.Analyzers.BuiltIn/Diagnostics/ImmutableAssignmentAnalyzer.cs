@@ -16,17 +16,17 @@ public sealed class ImmutableAssignmentAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
+        foreach (var function in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             if (function.Body is null)
                 continue;
 
-            var locals = RuleSupport.Descendants(function.Body).OfType<VariableStatement>().ToList();
+            var locals = AstTraversal.DescendantsAndSelfDistinct(function.Body).OfType<VariableStatement>().ToList();
             var immutable = ImmutableLocals(function);
             if (immutable.Count == 0)
                 continue;
 
-            foreach (var assignment in RuleSupport.Descendants(function.Body).OfType<BinaryOperatorExpression>())
+            foreach (var assignment in AstTraversal.DescendantsAndSelfDistinct(function.Body).OfType<BinaryOperatorExpression>())
             {
                 if (assignment.Operator != "=" || assignment.Left is not Identifier target || target.Span is not { } span)
                     continue;
@@ -49,7 +49,7 @@ public sealed class ImmutableAssignmentAnalyzer : IDiagnosticAnalyzer
     // assignment could mean either declaration.
     private static HashSet<string> ImmutableLocals(FunctionDefinition function)
     {
-        var declared = RuleSupport.Descendants(function.Body!).OfType<VariableStatement>()
+        var declared = AstTraversal.DescendantsAndSelfDistinct(function.Body!).OfType<VariableStatement>()
             .GroupBy(variable => variable.Name, StringComparer.Ordinal)
             .Where(group => group.Count() == 1)
             .Select(group => group.Single())

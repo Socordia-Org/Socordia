@@ -22,15 +22,15 @@ public sealed class UnknownVariableAnalyzer : IDiagnosticAnalyzer
         var topLevel = TopLevelNames(context.Unit);
         var libraries = LibraryNames(context);
 
-        foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
+        foreach (var function in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             if (function.Body is null)
                 continue;
 
             var visible = VisibleIn(function, topLevel, libraries);
-            var locals = RuleSupport.Descendants(function.Body).OfType<VariableStatement>().ToList();
+            var locals = AstTraversal.DescendantsAndSelfDistinct(function.Body).OfType<VariableStatement>().ToList();
 
-            foreach (var identifier in RuleSupport.Descendants(function.Body).OfType<Identifier>())
+            foreach (var identifier in AstTraversal.DescendantsAndSelfDistinct(function.Body).OfType<Identifier>())
             {
                 if (identifier.Span is not { } span || IsMemberName(identifier))
                     continue;

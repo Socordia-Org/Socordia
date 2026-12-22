@@ -25,7 +25,7 @@ public static class TypedBindings
         foreach (var parameter in function.Signature.Parameters)
             Add(parameter.Name, parameter.Type);
 
-        foreach (var variable in RuleSupport.Descendants(function.Body!).OfType<VariableStatement>())
+        foreach (var variable in AstTraversal.DescendantsAndSelfDistinct(function.Body!).OfType<VariableStatement>())
             Add(variable.Name, variable.Type);
 
         foreach (var name in duplicates)

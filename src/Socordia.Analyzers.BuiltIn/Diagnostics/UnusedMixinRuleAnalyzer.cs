@@ -1,3 +1,4 @@
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.Mixins;
 using Socordia.CodeAnalysis.Parsing;
@@ -17,7 +18,7 @@ public sealed class UnusedMixinRuleAnalyzer : IDiagnosticAnalyzer
     {
         var text = context.Unit.Document.Text;
 
-        foreach (var mixin in RuleSupport.Descendants(context.Unit.Declarations).OfType<MixinDeclaration>())
+        foreach (var mixin in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<MixinDeclaration>())
         {
             if (mixin.Span is not { } span || span.Start < 0 || span.End > text.Length)
                 continue;

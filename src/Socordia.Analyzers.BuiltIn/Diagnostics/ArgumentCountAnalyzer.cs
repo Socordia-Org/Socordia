@@ -23,7 +23,7 @@ public sealed class ArgumentCountAnalyzer : IDiagnosticAnalyzer
             .Where(group => group.Count() == 1)
             .ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal);
 
-        foreach (var call in RuleSupport.Descendants(context.Unit.Declarations).OfType<CallExpression>())
+        foreach (var call in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<CallExpression>())
         {
             if (call.Span is not { } span || !functions.TryGetValue(call.Callee.Name, out var function))
                 continue;

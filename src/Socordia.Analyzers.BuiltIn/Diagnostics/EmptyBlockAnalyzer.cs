@@ -17,7 +17,7 @@ public sealed class EmptyBlockAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var statement in RuleSupport.Descendants(context.Unit.Declarations).OfType<IfStatement>())
+        foreach (var statement in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<IfStatement>())
         {
             if (statement.Span is not { } span || statement.Body.Children.Count > 0)
                 continue;

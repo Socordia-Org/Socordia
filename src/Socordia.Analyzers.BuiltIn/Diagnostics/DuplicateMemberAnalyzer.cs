@@ -16,7 +16,7 @@ public sealed class DuplicateMemberAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var type in RuleSupport.Descendants(context.Unit.Declarations).OfType<ClassDeclaration>())
+        foreach (var type in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<ClassDeclaration>())
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var member in type.Children.OfType<Declaration>())

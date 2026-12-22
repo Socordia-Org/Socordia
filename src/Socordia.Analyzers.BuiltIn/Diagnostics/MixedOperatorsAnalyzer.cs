@@ -17,7 +17,7 @@ public sealed class MixedOperatorsAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var binary in RuleSupport.Descendants(context.Unit.Declarations).OfType<BinaryOperatorExpression>())
+        foreach (var binary in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<BinaryOperatorExpression>())
         {
             foreach (var operand in binary.Children.OfType<BinaryOperatorExpression>())
             {

@@ -22,14 +22,14 @@ public sealed class UnknownMemberAnalyzer : IDiagnosticAnalyzer
     {
         var types = TypedBindings.ClassesOf(context.Units);
 
-        foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
+        foreach (var function in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             if (function.Body is null)
                 continue;
 
             var bindings = TypedBindings.Of(function);
 
-            foreach (var access in RuleSupport.Descendants(function.Body).OfType<BinaryOperatorExpression>())
+            foreach (var access in AstTraversal.DescendantsAndSelfDistinct(function.Body).OfType<BinaryOperatorExpression>())
             {
                 if (access.Operator != "." || access.Left is not Identifier receiver || access.Right is not Identifier member
                     || member.Span is not { } span)

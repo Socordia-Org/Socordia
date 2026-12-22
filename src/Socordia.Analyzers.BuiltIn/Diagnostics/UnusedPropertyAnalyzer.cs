@@ -20,7 +20,7 @@ public sealed class UnusedPropertyAnalyzer : IDiagnosticAnalyzer
         if (context.Semantic is not { } semantic)
             return;
 
-        foreach (var property in RuleSupport.Descendants(context.Unit.Declarations).OfType<PropertyDeclaration>())
+        foreach (var property in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<PropertyDeclaration>())
         {
             var name = property.Name;
             if (property.Span is not { } span || name.StartsWith('_') || property.HasModifier(Modifier.Public))

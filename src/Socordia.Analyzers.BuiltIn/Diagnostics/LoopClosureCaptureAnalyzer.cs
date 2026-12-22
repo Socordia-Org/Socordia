@@ -20,12 +20,12 @@ public sealed class LoopClosureCaptureAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
+        foreach (var function in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             if (function.Body is null)
                 continue;
 
-            foreach (var loop in RuleSupport.Descendants(function.Body))
+            foreach (var loop in AstTraversal.DescendantsAndSelfDistinct(function.Body))
             {
                 AnalyzeLoop(context, function, loop);
             }
@@ -46,16 +46,16 @@ public sealed class LoopClosureCaptureAnalyzer : IDiagnosticAnalyzer
             return;
 
         // A name declared inside the body is new on every iteration, so it is not shared.
-        var declaredInBody = RuleSupport.Descendants(body).OfType<VariableStatement>().Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
-        var declaredBeforeLoop = RuleSupport.Descendants(function.Body!).OfType<VariableStatement>().Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
+        var declaredInBody = AstTraversal.DescendantsAndSelfDistinct(body).OfType<VariableStatement>().Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
+        var declaredBeforeLoop = AstTraversal.DescendantsAndSelfDistinct(function.Body!).OfType<VariableStatement>().Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
 
-        foreach (var lambda in RuleSupport.Descendants(body).OfType<LambdaExpression>())
+        foreach (var lambda in AstTraversal.DescendantsAndSelfDistinct(body).OfType<LambdaExpression>())
         {
             if (lambda.Span is not { } span)
                 continue;
 
             var parameters = lambda.Parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.Ordinal);
-            var captured = RuleSupport.Descendants(lambda.Body).OfType<Identifier>()
+            var captured = AstTraversal.DescendantsAndSelfDistinct(lambda.Body).OfType<Identifier>()
                 .Select(identifier => identifier.Name)
                 .FirstOrDefault(name => !parameters.Contains(name) && !declaredInBody.Contains(name)
                     && (name == loopVariable || declaredBeforeLoop.Contains(name)));

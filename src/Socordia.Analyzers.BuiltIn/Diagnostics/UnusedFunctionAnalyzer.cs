@@ -17,11 +17,11 @@ public sealed class UnusedFunctionAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        var calls = RuleSupport.Descendants(context.Unit.Declarations).OfType<CallExpression>()
+        var calls = AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<CallExpression>()
             .Select(call => call.Callee.Name)
             .ToHashSet(StringComparer.Ordinal);
 
-        foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
+        foreach (var function in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             var name = function.Signature.Name.Name;
             if (function.Span is not { } span || name == "main" || name.StartsWith('_') || calls.Contains(name))

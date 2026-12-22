@@ -1,3 +1,4 @@
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Parsing;
@@ -13,12 +14,12 @@ public sealed class MissingReturnTypeAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
+        foreach (var function in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             if (function.Signature.ReturnType is not null || function.Span is not { } span)
                 continue;
 
-            if (function.Body is null || !RuleSupport.Descendants(function.Body).OfType<ReturnStatement>().Any())
+            if (function.Body is null || !AstTraversal.DescendantsAndSelfDistinct(function.Body).OfType<ReturnStatement>().Any())
                 continue;
 
             context.Report(Descriptor,

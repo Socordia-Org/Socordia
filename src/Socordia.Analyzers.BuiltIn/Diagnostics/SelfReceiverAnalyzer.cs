@@ -15,7 +15,7 @@ public sealed class SelfReceiverAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var receiver in RuleSupport.Descendants(context.Unit.Declarations))
+        foreach (var receiver in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations))
         {
             if (receiver is not (SelfExpression or SuperExpression) || receiver.Span is not { } span)
                 continue;

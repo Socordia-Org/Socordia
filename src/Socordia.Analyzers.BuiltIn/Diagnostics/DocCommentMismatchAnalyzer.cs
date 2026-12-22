@@ -18,7 +18,7 @@ public sealed class DocCommentMismatchAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
+        foreach (var function in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             var root = function.DocCommentOrDefault?.Document.DocumentElement;
             if (root is null || function.Span is not { } span)

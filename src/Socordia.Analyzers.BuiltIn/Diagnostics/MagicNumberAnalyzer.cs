@@ -17,7 +17,7 @@ public sealed class MagicNumberAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var literal in RuleSupport.Descendants(context.Unit.Declarations).OfType<LiteralNode>())
+        foreach (var literal in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<LiteralNode>())
         {
             if (literal.Span is not { } span || !IsMagic(literal.Value))
                 continue;

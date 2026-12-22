@@ -18,12 +18,12 @@ public sealed class UnusedParameterAnalyzer : IDiagnosticAnalyzer
 
     public void Analyze(AnalysisContext context)
     {
-        foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
+        foreach (var function in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             if (function.Body is null)
                 continue;
 
-            var reads = RuleSupport.Descendants(function.Body).OfType<Identifier>()
+            var reads = AstTraversal.DescendantsAndSelfDistinct(function.Body).OfType<Identifier>()
                 .Select(identifier => identifier.Name)
                 .ToHashSet(StringComparer.Ordinal);
 
