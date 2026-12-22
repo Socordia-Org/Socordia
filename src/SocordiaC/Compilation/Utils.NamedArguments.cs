@@ -13,7 +13,7 @@ public partial class Utils
         ConvertParameter(argument, parameterType, compilation);
 
     public static TypeDesc? NamedArgumentParameterType(MethodDesc method, ArgumentBinding binding, int source,
-        int receiverCount)
+        int receiverCount, bool unwrapByref = true)
     {
         var index = binding.ParameterOf[source];
         if (index < 0)
@@ -33,7 +33,7 @@ public partial class Utils
             return element;
         }
 
-        return type is ByrefType byref ? byref.ElemType : type;
+        return unwrapByref && type is ByrefType byref ? byref.ElemType : type;
     }
 
     public static bool AcceptsNamedArguments(MethodDesc method, ArgumentBinding binding,
@@ -205,7 +205,7 @@ public partial class Utils
         return [.. converted];
     }
 
-    private static bool TryParamsElementType(TypeDesc type, out TypeDesc element)
+    public static bool TryParamsElementType(TypeDesc type, out TypeDesc element)
     {
         switch (type)
         {

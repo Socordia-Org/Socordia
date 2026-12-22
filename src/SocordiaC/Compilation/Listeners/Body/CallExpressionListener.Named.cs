@@ -192,23 +192,8 @@ public partial class CallExpressionListener
             var expected = new TypeDesc?[arguments.Count];
             for (var source = 0; source < arguments.Count; source++)
             {
-                var index = binding.ParameterOf[source] + receiverCount;
-                if (index < 0 || index >= candidate.ParamSig.Count)
-                {
-                    continue;
-                }
-
-                var type = candidate.ParamSig[index].Type;
-                if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement && type is ArrayType array)
-                {
-                    type = array.ElemType;
-                }
-                else if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement && type is MDArrayType mdArray)
-                {
-                    type = mdArray.ElemType;
-                }
-
-                expected[source] = type;
+                expected[source] = Utils.NamedArgumentParameterType(candidate, binding, source, receiverCount,
+                    unwrapByref: false);
             }
 
             return expected;
@@ -289,14 +274,8 @@ public partial class CallExpressionListener
             }
         }
 
-        var paramsElementSources = new List<int>();
-        for (var source = 0; source < sourceValues.Count; source++)
-        {
-            if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
-            {
-                paramsElementSources.Add(source);
-            }
-        }
+        var normalFormSource = ArgumentBinder.SingleParamsArraySource(binding,
+            source => sourceValues[source].ResultType is ArrayType or MDArrayType);
 
         for (var source = 0; source < sourceValues.Count; source++)
         {
@@ -317,17 +296,14 @@ public partial class CallExpressionListener
 
             if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
             {
-                if (parameterType is not (ArrayType or MDArrayType))
+                if (!Utils.TryParamsElementType(parameterType, out var elementType))
                 {
                     return null;
                 }
 
-                var normalForm = paramsElementSources.Count == 1
-                                 && value.ResultType is ArrayType or MDArrayType
-                                 && parameterType is ArrayType or MDArrayType;
-                if (!normalForm)
+                if (source != normalFormSource)
                 {
-                    pattern = parameterType is ArrayType array ? array.ElemType : ((MDArrayType)parameterType).ElemType;
+                    pattern = elementType;
                 }
             }
 
@@ -387,26 +363,9 @@ public partial class CallExpressionListener
 
         for (var source = 0; source < sourceValues.Count; source++)
         {
-            var index = candidate.Binding.ParameterOf[source] + candidate.ReceiverCount;
-            if (index < 0 || index >= candidate.Method.ParamSig.Count)
-            {
-                return false;
-            }
-
-            var type = candidate.Method.ParamSig[index].Type;
-            if (candidate.Binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
-            {
-                if (type is ArrayType array)
-                {
-                    type = array.ElemType;
-                }
-                else if (type is MDArrayType mdArray)
-                {
-                    type = mdArray.ElemType;
-                }
-            }
-
-            if (type != sourceValues[source].ResultType)
+            var type = Utils.NamedArgumentParameterType(candidate.Method, candidate.Binding, source,
+                candidate.ReceiverCount, unwrapByref: false);
+            if (type is null || type != sourceValues[source].ResultType)
             {
                 return false;
             }

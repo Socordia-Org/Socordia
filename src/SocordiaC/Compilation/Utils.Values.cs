@@ -661,12 +661,7 @@ public partial class Utils
     }
 
     private static TypeDesc? ArrayElementType(MethodDesc method) =>
-        ParamsParameter(method)?.Type switch
-        {
-            ArrayType array => array.ElemType,
-            MDArrayType array => array.ElemType,
-            _ => null
-        };
+        ParamsParameter(method)?.Type is { } type && TryParamsElementType(type, out var element) ? element : null;
 
     // Collects the arguments after the fixed parameters into the array the params parameter takes. The array is
     // emitted right away, because its elements are values the caller has already read from the source.
