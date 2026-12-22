@@ -1,5 +1,6 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.Semantics.Types;
 
 namespace SocordiaC.Documentation;
 
@@ -26,24 +27,7 @@ public static class MemberId
     private static string ParameterList(FunctionDefinition function) =>
         string.Join(",", function.Signature.Parameters.Select(parameter => DotNetName(parameter.Type.ToString() ?? string.Empty)));
 
-    // The .NET name of a Socordia primitive, following the table the compiler uses to deduce types.
-    private static readonly Dictionary<string, string> Primitives = new()
-    {
-        ["none"] = "System.Void",
-        ["bool"] = "System.Boolean",
-        ["u8"] = "System.Byte",
-        ["u16"] = "System.UInt16",
-        ["u32"] = "System.UInt32",
-        ["u64"] = "System.UInt64",
-        ["i8"] = "System.SByte",
-        ["i16"] = "System.Int16",
-        ["i32"] = "System.Int32",
-        ["i64"] = "System.Int64",
-        ["f32"] = "System.Single",
-        ["f64"] = "System.Double",
-        ["char"] = "System.Char",
-        ["string"] = "System.String"
-    };
-
-    private static string DotNetName(string name) => Primitives.TryGetValue(name, out var dotNet) ? dotNet : name;
+    // The .NET name of a Socordia primitive, from the shared primitive table.
+    private static string DotNetName(string name) =>
+        PrimitiveTypeNames.TryGetClrType(name, out var type) ? type.FullName ?? name : name;
 }

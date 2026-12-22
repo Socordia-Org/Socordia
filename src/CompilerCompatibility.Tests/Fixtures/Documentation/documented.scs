@@ -5,6 +5,10 @@ func Add(a: i32, b: i32) -> i32 {
     return a + b;
 }
 
+/// <summary>Shows the shared primitive parameter names.</summary>
+func Primitives(value: obj, amount: decimal) -> none {
+}
+
 func Helper() -> i32 {
     return 1;
 }

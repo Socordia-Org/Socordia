@@ -57,6 +57,9 @@ public class BuildTaskTests
         Assert.Equal("The second value.", paramB?.InnerText);
         var get = xml.SelectSingleNode($"//member[@name='M:{ns}.Box.Get()']/summary");
         Assert.Equal("Returns the stored value.", get?.InnerText);
+        var primitives = xml.SelectSingleNode(
+            $"//member[@name='M:{ns}.Primitives(System.Object,System.Decimal)']/summary");
+        Assert.Equal("Shows the shared primitive parameter names.", primitives?.InnerText);
         Assert.Null(xml.SelectSingleNode($"//member[contains(@name,'Helper')]"));
     }
 
