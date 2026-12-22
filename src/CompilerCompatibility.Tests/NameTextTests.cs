@@ -14,6 +14,14 @@ public class NameTextTests
         Assert.Equal(expected, NameText.Qualify(@namespace, name));
     }
 
+    [Theory]
+    [InlineData("Box`2", "Box")]
+    [InlineData("Box", "Box")]
+    public void StripArity_RemovesTheMetadataTypeParameterSuffix(string name, string expected)
+    {
+        Assert.Equal(expected, NameText.StripArity(name));
+    }
+
     [Fact]
     public void TryGetTypeArguments_RequiresAngleBracketsAroundTheArguments()
     {

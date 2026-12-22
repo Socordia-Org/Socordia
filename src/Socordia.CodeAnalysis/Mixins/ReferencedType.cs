@@ -22,7 +22,7 @@ public static class ReferencedType
             .Select(TryLoad)
             .Where(assembly => assembly is not null)
             .SelectMany(assembly => ExportedTypes(assembly!))
-            .FirstOrDefault(candidate => candidate.Name.Split('`')[0] == name
+            .FirstOrDefault(candidate => NameText.StripArity(candidate.Name) == name
                                          && (candidate.IsGenericTypeDefinition ? candidate.GetGenericArguments().Length : 0) == arity);
 
         return type is null ? null : Describe(type, typeArguments ?? []);
@@ -50,7 +50,7 @@ public static class ReferencedType
                 Getter(property.Name, TypeNameOf(property.PropertyType, written)), null));
         }
 
-        return new ClassDeclaration(type.Name.Split('`')[0], null, [], members) { FromReference = true };
+        return new ClassDeclaration(NameText.StripArity(type.Name), null, [], members) { FromReference = true };
     }
 
     // The getter a property is described by. Its signature carries the return type, which is where the type of a property
@@ -86,7 +86,7 @@ public static class ReferencedType
         "System.Single" => "f32",
         "System.Double" => "f64",
         "System.Char" => "char",
-        _ => type.Name.Split('`')[0]
+        _ => NameText.StripArity(type.Name)
     };
 
     // An assembly the process already has loaded, such as the runtime's core library, is taken from there. Loading it again

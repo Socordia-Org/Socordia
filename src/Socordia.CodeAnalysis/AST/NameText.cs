@@ -8,6 +8,12 @@ public static class NameText
 
     public static string LastSegment(string name) => name[(name.LastIndexOf('.') + 1)..];
 
+    public static string StripArity(string name)
+    {
+        var tick = name.IndexOf('`');
+        return tick < 0 ? name : name[..tick];
+    }
+
     public static string WithoutTypeArguments(string name)
     {
         var open = name.IndexOf('<');

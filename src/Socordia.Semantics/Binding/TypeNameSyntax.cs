@@ -49,9 +49,5 @@ public static class TypeNameSyntax
             : (qualifiedName[(lastDot + 1)..], qualifiedName[..lastDot]);
     }
 
-    public static string StripArity(string name)
-    {
-        var tick = name.IndexOf('`');
-        return tick < 0 ? name : name[..tick];
-    }
+    public static string StripArity(string name) => NameText.StripArity(name);
 }
