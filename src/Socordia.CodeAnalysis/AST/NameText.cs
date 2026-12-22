@@ -29,6 +29,18 @@ public static class NameText
         return open < 0 ? name : name[..open];
     }
 
+    public static string SimpleTypeName(string? typeName)
+    {
+        if (string.IsNullOrWhiteSpace(typeName))
+            return string.Empty;
+
+        var name = WithoutTypeArguments(typeName.Trim());
+        var colon = name.LastIndexOf("::", StringComparison.Ordinal);
+        if (colon >= 0)
+            name = name[(colon + 2)..];
+        return LastSegment(name).Trim();
+    }
+
     public static bool IsSimpleIdentifier(string name) =>
         name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_')
                         && name.All(c => char.IsLetterOrDigit(c) || c == '_');

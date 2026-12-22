@@ -60,6 +60,18 @@ public class NameTextTests
     }
 
     [Theory]
+    [InlineData(null, "")]
+    [InlineData("   ", "")]
+    [InlineData("Box", "Box")]
+    [InlineData("Ns.Box<i32>", "Box")]
+    [InlineData("Global::Ns.Box<T>", "Box")]
+    [InlineData(" Box <i32> ", "Box")]
+    public void SimpleTypeName_ReturnsTheUnqualifiedNameWithoutArguments(string? typeName, string expected)
+    {
+        Assert.Equal(expected, NameText.SimpleTypeName(typeName));
+    }
+
+    [Theory]
     [InlineData("name", true)]
     [InlineData("_private", true)]
     [InlineData("", false)]
