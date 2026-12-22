@@ -289,7 +289,7 @@ public static class MixinFragmenter
         var prefix = code[(argumentStart + 1)..argumentEnd];
         var open = code.IndexOf('{', closeParen);
 
-        if (open < 0 || MixinSourceText.MatchingBrace(code, open) is var close && close <= open)
+        if (open < 0 || (MixinSourceText.MatchingBrace(code, open) is var close && close <= open))
             return null;
 
         var body = Fragmentize(code[(open + 1)..close], parameters, inRule, typeParameters);
@@ -314,7 +314,7 @@ public static class MixinFragmenter
             }
 
             var open = code.IndexOf('{', index);
-            if (open < 0 || MixinSourceText.MatchingBrace(code, open) is var close && close < open)
+            if (open < 0 || (MixinSourceText.MatchingBrace(code, open) is var close && close < open))
                 return null;
 
             var end = close + 1;
@@ -337,7 +337,7 @@ public static class MixinFragmenter
                     {
                         var conditionStart = tail.StartsWith("if", StringComparison.Ordinal) ? next + 2 : next + 4;
                         open = code.IndexOf('{', conditionStart);
-                        if (open < 0 || MixinSourceText.MatchingBrace(code, open) is var elseClose && elseClose < open)
+                        if (open < 0 || (MixinSourceText.MatchingBrace(code, open) is var elseClose && elseClose < open))
                             break;
 
                         end = elseClose + 1;
@@ -345,7 +345,7 @@ public static class MixinFragmenter
                     }
 
                     open = code.IndexOf('{', next);
-                    if (open < 0 || MixinSourceText.MatchingBrace(code, open) is var finalClose && finalClose < open)
+                    if (open < 0 || (MixinSourceText.MatchingBrace(code, open) is var finalClose && finalClose < open))
                         break;
 
                     end = finalClose + 1;
@@ -362,7 +362,7 @@ public static class MixinFragmenter
                 continue;
 
             var open = code.IndexOf('{', index);
-            if (open < 0 || MixinSourceText.MatchingBrace(code, open) is var close && close < open)
+            if (open < 0 || (MixinSourceText.MatchingBrace(code, open) is var close && close < open))
                 return null;
 
             var header = code[(index + loop.Length + 1)..open];
