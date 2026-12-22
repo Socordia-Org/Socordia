@@ -274,8 +274,7 @@ public sealed class PreferCancellationTokenOverloadAnalyzer : IDiagnosticAnalyze
         if (generic >= 0)
             cleaned = cleaned[..generic];
 
-        var dot = cleaned.LastIndexOf('.');
-        return dot >= 0 ? cleaned[(dot + 1)..] : cleaned.Length > 0 ? cleaned : null;
+        return cleaned.Length > 0 ? NameText.LastSegment(cleaned) : null;
     }
 
     private sealed record FunctionInfo(FunctionDefinition Function, string? Owner);

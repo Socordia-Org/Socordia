@@ -781,10 +781,7 @@ public sealed class MacroExpander
         }
 
         var text = call.ArgumentSources[0].Trim();
-        var lastDot = text.LastIndexOf('.');
-        var name = lastDot >= 0 ? text[(lastDot + 1)..] : text;
-
-        return [new LiteralNode(name)];
+        return [new LiteralNode(NameText.LastSegment(text))];
     }
 
     // `concatId(a, b)` joins two identifiers into one: `a` and `b` become `ab`. The arguments must already be

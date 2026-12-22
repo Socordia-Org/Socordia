@@ -39,7 +39,7 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
 
             // The import names a module: it is used when a name from that module appears in the document, not only
             // when the last path segment itself is spelled out.
-            var lastSegment = path[(path.LastIndexOf('.') + 1)..];
+            var lastSegment = NameText.LastSegment(path);
             if (used.Contains(lastSegment))
                 continue;
 
@@ -90,7 +90,7 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
             if (string.IsNullOrEmpty(text))
                 return;
 
-            var lastSegment = text[(text.LastIndexOf('.') + 1)..];
+            var lastSegment = NameText.LastSegment(text);
             if (lastSegment.Length > 0)
                 names.Add(lastSegment);
         }

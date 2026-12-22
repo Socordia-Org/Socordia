@@ -203,7 +203,7 @@ public sealed class MixinExpander(List<Message> messages)
         foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>())
         {
             var targetName = implementation.Target.ToString();
-            var name = targetName[(targetName.LastIndexOf('.') + 1)..];
+            var name = NameText.LastSegment(targetName);
 
             if (!_implementationBlocks.TryGetValue(name, out var blocks))
                 _implementationBlocks[name] = blocks = [];
@@ -374,7 +374,7 @@ public sealed class MixinExpander(List<Message> messages)
         if (!_types.TryGetValue(targetName, out type) && !_enums.TryGetValue(targetName, out declaredEnum)
                                                       && !_unions.TryGetValue(targetName, out declaredUnion))
         {
-            var lastSegment = targetName[(targetName.LastIndexOf('.') + 1)..];
+            var lastSegment = NameText.LastSegment(targetName);
 
             if (_types.TryGetValue(lastSegment, out type))
                 targetName = type.Name;
@@ -389,7 +389,7 @@ public sealed class MixinExpander(List<Message> messages)
         // The metadata names a type by its simple name, so the lookup uses the last segment of the written name.
         // The written type arguments stay with the lookup: `ValueTuple<i32, string>` finds ValueTuple`2 with its parameters
         // given those types, so the members the mixin reads carry real types.
-        var simpleName = targetName[(targetName.LastIndexOf('.') + 1)..];
+        var simpleName = NameText.LastSegment(targetName);
         var bareName = simpleName.Contains('<') ? simpleName[..simpleName.IndexOf('<')] : simpleName;
         var typeArguments = simpleName.Contains('<')
             ? SplitTypeArguments(simpleName[(simpleName.IndexOf('<') + 1)..^1])

@@ -63,11 +63,7 @@ public sealed class ImplementBlockAnalyzer : IDiagnosticAnalyzer
         if (angle >= 0)
             text = text[..angle];
 
-        var dot = text.LastIndexOf('.');
-        if (dot >= 0)
-            text = text[(dot + 1)..];
-
-        return text.Trim();
+        return NameText.LastSegment(text).Trim();
     }
 
     private static string FileNameWithoutExtension(string path)
