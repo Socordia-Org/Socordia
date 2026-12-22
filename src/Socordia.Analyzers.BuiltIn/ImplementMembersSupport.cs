@@ -21,7 +21,7 @@ public static class ImplementMembersSupport
         {
             foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>())
             {
-                if (SourceContracts.SimpleName(implementation.Target) != type.Name)
+                if (TypeNameText.SimpleNameOrText(implementation.Target) != type.Name)
                     continue;
 
                 foreach (var function in implementation.Members.OfType<FunctionDefinition>())

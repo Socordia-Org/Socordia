@@ -14,6 +14,10 @@ public static class TypeNameText
         _ => null
     };
 
+    // The simple name, or the written text when the reference is a composed type the lookup above does not name.
+    public static string SimpleNameOrText(TypeName type) =>
+        SimpleName(type) ?? type.ToString() ?? string.Empty;
+
     public static IReadOnlyList<TypeName> GenericArguments(TypeName type) => type switch
     {
         GenericTypeName generic => generic.GenericArguments,

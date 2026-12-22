@@ -16,13 +16,6 @@ public static class SourceContracts
         return ResolveInternal(typeName, ordered, new HashSet<string>(StringComparer.Ordinal));
     }
 
-    public static string SimpleName(TypeName type) =>
-        TypeNameText.SimpleName(type) ?? type.ToString() ?? string.Empty;
-
-    public static IReadOnlyList<TypeName> GenericArguments(TypeName type) => TypeNameText.GenericArguments(type);
-
-    public static string? NamespaceOf(TypeName type) => TypeNameText.NamespaceOf(type);
-
     private static List<CompilationUnit> OrderedUnits(CompilationUnit context, IReadOnlyList<CompilationUnit>? units)
     {
         var ordered = new List<CompilationUnit> { context };
@@ -41,8 +34,8 @@ public static class SourceContracts
     private static TypeContract? ResolveInternal(TypeName typeName, List<CompilationUnit> units,
         HashSet<string> visiting)
     {
-        var simple = SimpleName(typeName);
-        var args = GenericArguments(typeName).Select(argument => argument.ToString()).ToList();
+        var simple = TypeNameText.SimpleNameOrText(typeName);
+        var args = TypeNameText.GenericArguments(typeName).Select(argument => argument.ToString()).ToList();
         var declaration = FindDeclaration(simple, args.Count, units);
         if (declaration is null)
             return null;
@@ -132,7 +125,7 @@ public static class SourceContracts
         {
             foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>())
             {
-                if (SimpleName(implementation.Target) != declaration.Name)
+                if (TypeNameText.SimpleNameOrText(implementation.Target) != declaration.Name)
                     continue;
 
                 foreach (var function in implementation.Members.OfType<FunctionDefinition>())
