@@ -15,6 +15,15 @@ public class NameTextTests
     }
 
     [Theory]
+    [InlineData("Name", "Name", null)]
+    [InlineData("Ns.Name", "Name", "Ns")]
+    [InlineData("A.B.Name", "Name", "A.B")]
+    public void SplitLastSegment_SplitsAtTheLastDot(string name, string expectedLast, string? expectedPrefix)
+    {
+        Assert.Equal((expectedLast, expectedPrefix), NameText.SplitLastSegment(name));
+    }
+
+    [Theory]
     [InlineData("Box`2", "Box")]
     [InlineData("Box", "Box")]
     public void StripArity_RemovesTheMetadataTypeParameterSuffix(string name, string expected)

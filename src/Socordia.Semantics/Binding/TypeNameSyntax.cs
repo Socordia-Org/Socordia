@@ -40,14 +40,8 @@ public static class TypeNameSyntax
 
     public static string LastSegment(string name) => NameText.LastSegment(name);
 
-    public static (string Simple, string? Namespace) SplitQualifiedName(string qualifiedName)
-    {
-        var lastDot = qualifiedName.LastIndexOf('.');
-
-        return lastDot < 0
-            ? (qualifiedName, null)
-            : (qualifiedName[(lastDot + 1)..], qualifiedName[..lastDot]);
-    }
+    public static (string Simple, string? Namespace) SplitQualifiedName(string qualifiedName) =>
+        NameText.SplitLastSegment(qualifiedName);
 
     public static string StripArity(string name) => NameText.StripArity(name);
 }

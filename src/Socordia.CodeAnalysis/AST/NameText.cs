@@ -6,7 +6,13 @@ public static class NameText
     public static string Qualify(string? @namespace, string name) =>
         string.IsNullOrEmpty(@namespace) ? name : $"{@namespace}.{name}";
 
-    public static string LastSegment(string name) => name[(name.LastIndexOf('.') + 1)..];
+    public static (string Last, string? Prefix) SplitLastSegment(string name)
+    {
+        var dot = name.LastIndexOf('.');
+        return dot < 0 ? (name, null) : (name[(dot + 1)..], name[..dot]);
+    }
+
+    public static string LastSegment(string name) => SplitLastSegment(name).Last;
 
     public static string StripArity(string name)
     {
