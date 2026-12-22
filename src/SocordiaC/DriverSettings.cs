@@ -1,3 +1,5 @@
+using Socordia.LSP.Core;
+
 namespace SocordiaC;
 
 public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
@@ -18,8 +20,7 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     // extension methods of the runtime's tuples and BigInteger need no `import`. They only take effect when the base
     // library is referenced. A mixin is found through the library that carries its source, so it needs no import either
     // way; the module is listed so the namespace belongs to every compilation like the other two.
-    public static readonly IReadOnlyList<string> DefaultImports =
-        ["Socordia.Base", "Socordia.Base.Units", "Socordia.Base.Macros", "Socordia.Base.Mixins", "Socordia.Base.Extensions"];
+    public static readonly IReadOnlyList<string> DefaultImports = ModuleNames.DefaultImports;
 
     [CommandLine.Option("no-default-imports", HelpText = "Do not import Socordia.Base, Socordia.Base.Units, Socordia.Base.Macros, Socordia.Base.Mixins and Socordia.Base.Extensions.")]
     public bool NoDefaultImports { get; set; }
