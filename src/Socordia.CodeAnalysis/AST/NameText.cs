@@ -20,6 +20,9 @@ public static class NameText
         return tick < 0 ? name : name[..tick];
     }
 
+    public static string? ArrayElementType(string typeName) =>
+        typeName.EndsWith("[]", StringComparison.Ordinal) && !typeName.Contains(',') ? typeName[..^2] : null;
+
     public static string WithoutTypeArguments(string name)
     {
         var open = name.IndexOf('<');

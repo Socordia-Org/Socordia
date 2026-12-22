@@ -1159,7 +1159,7 @@ public sealed class MixinExpander(List<Message> messages)
                     text.Append(property.TypeName);
                     break;
                 case TemplateElementType when (context.Field ?? context.Property) is { } member:
-                    text.Append(ArrayElementOf(member.TypeName) ?? member.TypeName);
+                    text.Append(NameText.ArrayElementType(member.TypeName) ?? member.TypeName);
                     break;
                 case TemplateTypeCondition condition
                     when context.Target.StartsWith(condition.Prefix, StringComparison.Ordinal):
@@ -1207,7 +1207,7 @@ public sealed class MixinExpander(List<Message> messages)
             return "\"\"";
         }
 
-        var nested = selected.Types.Contains("*[]") && ArrayElementOf(current.TypeName) is { } element
+        var nested = selected.Types.Contains("*[]") && NameText.ArrayElementType(current.TypeName) is { } element
             ? current with { TypeName = element }
             : current;
 
@@ -1378,12 +1378,6 @@ public sealed class MixinExpander(List<Message> messages)
             }
         }
     }
-
-    // The element type of an array, or null for anything else.
-    private static string? ArrayElementOf(string typeName) =>
-        typeName.EndsWith("[]", StringComparison.Ordinal) && !typeName.Contains(',')
-            ? typeName[..^2]
-            : null;
 
     private sealed record MixinField(string Name, string TypeName);
 

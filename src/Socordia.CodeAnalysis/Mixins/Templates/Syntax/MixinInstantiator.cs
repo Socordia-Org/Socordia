@@ -211,7 +211,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
                           || ambiguous)
             return null;
 
-        var nested = rule.Types.Contains("*[]") && ArrayElementOf(field.TypeName) is { } element
+        var nested = rule.Types.Contains("*[]") && NameText.ArrayElementType(field.TypeName) is { } element
             ? field with { TypeName = element }
             : field;
 
@@ -341,7 +341,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         'T' => inProperty ? null : field?.TypeName,
         'P' => inProperty ? field?.Name : null,
         'Q' => inProperty ? field?.TypeName : null,
-        'E' => field is null ? null : ArrayElementOf(field.TypeName) ?? field.TypeName,
+        'E' => field is null ? null : NameText.ArrayElementType(field.TypeName) ?? field.TypeName,
         'A' => ArgumentText(marker[3..]),
         _ => null
     };
@@ -365,9 +365,6 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             ? Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)
             : null;
     }
-
-    private static string? ArrayElementOf(string typeName) =>
-        typeName.EndsWith("[]", StringComparison.Ordinal) && !typeName.Contains(',') ? typeName[..^2] : null;
 
     // `$name` in an expression: the argument's syntax, used as it is. The argument is written in the document of the
     // include, so placeholders of the mixin never apply to it. `$field`/`$property` inside a loop is the name of its
@@ -532,7 +529,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     {
         "fieldType" => field?.TypeName,
         "propertyType" => field?.TypeName,
-        "elementType" => field is null ? null : ArrayElementOf(field.TypeName) ?? field.TypeName,
+        "elementType" => field is null ? null : NameText.ArrayElementType(field.TypeName) ?? field.TypeName,
         _ => null
     };
 
@@ -549,7 +546,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             return NewNode(TemplateGraph.SimpleTypeNameKind,
                 [new KeyValuePair<string, SyntaxValue>("Name", new PrimitiveValue(text))]);
 
-        if (ArrayElementOf(text) is { } element && IsPlainName(element))
+        if (NameText.ArrayElementType(text) is { } element && IsPlainName(element))
         {
             return new TemplateSyntax(TemplateGraph.ArrayTypeNameKind,
                 [new KeyValuePair<string, SyntaxValue>("Dimensions", new PrimitiveValue(1))],

@@ -31,6 +31,16 @@ public class NameTextTests
         Assert.Equal(expected, NameText.StripArity(name));
     }
 
+    [Theory]
+    [InlineData("i32[]", "i32")]
+    [InlineData("List<i32>[]", "List<i32>")]
+    [InlineData("(i32, string)[]", null)]
+    [InlineData("i32", null)]
+    public void ArrayElementType_ReturnsTheElementOnlyForASingleArrayType(string typeName, string? expected)
+    {
+        Assert.Equal(expected, NameText.ArrayElementType(typeName));
+    }
+
     [Fact]
     public void TryGetTypeArguments_RequiresAngleBracketsAroundTheArguments()
     {
