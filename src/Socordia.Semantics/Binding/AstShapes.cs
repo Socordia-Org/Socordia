@@ -37,15 +37,14 @@ internal static class AstShapes
     public static string? Join(string? left, string? right) =>
         left is null || right is null ? null : $"{left}.{right}";
 
-    public static string LastSegment(string name) => name[(name.LastIndexOf('.') + 1)..];
-
     public static string WithoutTypeArguments(string typeName)
     {
         var open = typeName.IndexOf('<');
         return open < 0 ? typeName : typeName[..open].TrimEnd();
     }
 
-    public static string SimpleTypeNameOf(string typeName) => LastSegment(WithoutTypeArguments(typeName));
+    public static string SimpleTypeNameOf(string typeName) =>
+        TypeNameSyntax.LastSegment(WithoutTypeArguments(typeName));
 
     // `unit mA` and `Lib.Box` both name the last part for the lookup, which is the type name itself.
     public static string? SimpleName(TypeName? type) => type switch

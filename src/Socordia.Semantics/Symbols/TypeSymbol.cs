@@ -1,3 +1,4 @@
+using Socordia.Semantics.Binding;
 using ClrType = System.Type;
 
 namespace Socordia.Semantics.Symbols;
@@ -32,8 +33,7 @@ public sealed class TypeSymbol : IEquatable<TypeSymbol>
 
             var open = Display.IndexOf('<');
             var withoutArguments = open < 0 ? Display : Display[..open];
-            var dot = withoutArguments.LastIndexOf('.');
-            return (dot < 0 ? withoutArguments : withoutArguments[(dot + 1)..]).Trim();
+            return TypeNameSyntax.LastSegment(withoutArguments).Trim();
         }
     }
 

@@ -49,4 +49,12 @@ public class TypeNameSyntaxTests
         Assert.Equal("Box", TypeNameSyntax.StripArity("Box`2"));
         Assert.Equal("Box", TypeNameSyntax.StripArity("Box"));
     }
+
+    [Fact]
+    public void LastSegment_ReadsTheNameWithoutItsQualifiers()
+    {
+        Assert.Equal("Box", TypeNameSyntax.LastSegment("Box"));
+        Assert.Equal("Box", TypeNameSyntax.LastSegment("Lib.Box"));
+        Assert.Equal("Box", TypeNameSyntax.LastSegment("A.B.Box"));
+    }
 }

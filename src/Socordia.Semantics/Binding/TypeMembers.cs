@@ -11,7 +11,7 @@ internal static class TypeMembers
         var simple = AstShapes.SimpleTypeNameOf(typeName);
         return units
             .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
-            .Where(implementation => AstShapes.LastSegment(implementation.Target.ToString()) == simple);
+            .Where(implementation => TypeNameSyntax.LastSegment(implementation.Target.ToString()) == simple);
     }
 
     public static IEnumerable<FunctionDefinition> FunctionsOf(Declaration type, IReadOnlyList<CompilationUnit> units, string typeName)

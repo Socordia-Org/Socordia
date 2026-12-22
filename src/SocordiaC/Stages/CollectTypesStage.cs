@@ -191,7 +191,7 @@ public class CollectTypesStage : IHandler<Driver, Driver>
                     };
 
                     if (target is { Length: > 0 })
-                        targets.Add(target[(target.LastIndexOf('.') + 1)..]);
+                        targets.Add(TypeNameSyntax.LastSegment(target));
                 }
             }
         }

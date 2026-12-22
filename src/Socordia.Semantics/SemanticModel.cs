@@ -157,7 +157,7 @@ public sealed class SemanticModel
         var simple = AstShapes.SimpleTypeNameOf(typeName);
         var found = _resolver.FindTypeInDocuments(typeName) ?? _resolver.FindTypeDeclaration(Unit, typeName);
         var inImplement = Matchings.OfType<ImplementationDeclaration>()
-            .Any(implementation => AstShapes.LastSegment(implementation.Target.ToString()) == simple);
+            .Any(implementation => TypeNameSyntax.LastSegment(implementation.Target.ToString()) == simple);
 
         var members = new List<MemberSymbol>();
         var implementations = TypeMembers.ImplementationsOf(_resolver.Units, typeName).ToList();
@@ -441,7 +441,7 @@ public sealed class SemanticModel
                     or UnionDeclaration or BitFieldDeclaration:
                     return _resolver.CreateSymbol(DeclarationNames.Of((Declaration)current) ?? "unknown", Unit);
                 case ImplementationDeclaration implementation:
-                    return _resolver.CreateSymbol(AstShapes.LastSegment(implementation.Target.ToString()), Unit);
+                    return _resolver.CreateSymbol(TypeNameSyntax.LastSegment(implementation.Target.ToString()), Unit);
             }
         }
 

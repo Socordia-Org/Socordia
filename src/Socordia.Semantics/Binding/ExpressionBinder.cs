@@ -177,7 +177,7 @@ internal sealed class ExpressionBinder
         {
             foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>())
             {
-                if (AstShapes.LastSegment(implementation.Target.ToString()) != typeName)
+                if (TypeNameSyntax.LastSegment(implementation.Target.ToString()) != typeName)
                     continue;
 
                 foreach (var member in implementation.Members.OfType<Declaration>())
@@ -415,7 +415,7 @@ internal sealed class ExpressionBinder
 
                 // Inside an implement block `self` is the type the block implements.
                 if (matchings[i] is ImplementationDeclaration implementation)
-                    return AstShapes.LastSegment(implementation.Target.ToString());
+                    return TypeNameSyntax.LastSegment(implementation.Target.ToString());
             }
 
             return null;

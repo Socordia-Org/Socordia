@@ -38,6 +38,8 @@ public static class TypeNameSyntax
     public static string DefinitionName(string name, int typeParameterCount) =>
         typeParameterCount == 0 ? name : $"{name}`{typeParameterCount}";
 
+    public static string LastSegment(string name) => name[(name.LastIndexOf('.') + 1)..];
+
     public static string StripArity(string name)
     {
         var tick = name.IndexOf('`');

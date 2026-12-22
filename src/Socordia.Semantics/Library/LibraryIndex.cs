@@ -1,6 +1,7 @@
 using System.Reflection;
 using Socordia.Core.CompilerService;
 using Socordia.Core.CompilerService.Templates;
+using Socordia.Semantics.Binding;
 using Socordia.Semantics.Types;
 using ClrType = System.Type;
 
@@ -388,7 +389,7 @@ public static class LibraryIndex
     {
         lock (IndexLock)
         {
-            var type = LibraryTypeNamed(LastSegment(typeName), projectAssemblies);
+            var type = LibraryTypeNamed(TypeNameSyntax.LastSegment(typeName), projectAssemblies);
             return type is null ? null : MembersOfType(type);
         }
     }
@@ -506,11 +507,5 @@ public static class LibraryIndex
 
             return NamespaceTypeNames.TryGetValue(@namespace, out var names) ? names.ToList() : [];
         }
-    }
-
-    private static string LastSegment(string qualified)
-    {
-        var dot = qualified.LastIndexOf('.');
-        return dot < 0 ? qualified : qualified[(dot + 1)..];
     }
 }

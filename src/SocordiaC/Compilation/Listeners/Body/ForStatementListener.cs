@@ -10,6 +10,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements.Loops;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.Compilation;
+using Socordia.Semantics.Binding;
 
 namespace SocordiaC.Compilation.Listeners.Body;
 
@@ -343,14 +344,8 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
     private static MethodDesc? InterfaceMethod(TypeDesc type, string name)
     {
         return Utils.InstanceMethods(type)
-                   .FirstOrDefault(m => LastNamePart(m.Name) == name && Utils.AcceptsArgumentCount(m, 0, 1))
+                   .FirstOrDefault(m => TypeNameSyntax.LastSegment(m.Name) == name && Utils.AcceptsArgumentCount(m, 0, 1))
                ?? type.Interfaces.Select(i => InterfaceMethod(i, name)).FirstOrDefault(m => m is not null);
-    }
-
-    private static string LastNamePart(string name)
-    {
-        var dot = name.LastIndexOf('.');
-        return dot < 0 ? name : name[(dot + 1)..];
     }
 
     // The parameterless GetEnumerator of a collection. An array has none of its own, so it uses IEnumerable<T> of its

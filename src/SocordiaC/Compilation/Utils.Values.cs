@@ -1560,14 +1560,8 @@ public partial class Utils
     private static MethodDesc? SpreadInterfaceMethod(TypeDesc type, string name)
     {
         return Utils.InstanceMethods(type)
-                   .FirstOrDefault(m => LastNamePart(m.Name) == name && Utils.AcceptsArgumentCount(m, 0, 1))
+                   .FirstOrDefault(m => TypeNameSyntax.LastSegment(m.Name) == name && Utils.AcceptsArgumentCount(m, 0, 1))
                ?? type.Interfaces.Select(i => SpreadInterfaceMethod(i, name)).FirstOrDefault(m => m is not null);
-    }
-
-    private static string LastNamePart(string name)
-    {
-        var dot = name.LastIndexOf('.');
-        return dot < 0 ? name : name[(dot + 1)..];
     }
 
     // `arr[i] = value` and `arr[i, j] = value` write one element, mirroring the read in CreateArrayAccess.
@@ -2184,12 +2178,7 @@ public partial class Utils
     }
 
     // The name of a type without its namespace, e.g. "Socordia.Base.M" -> "M".
-    private static string SimpleName(TypeSig type)
-    {
-        var full = type.ToString();
-        var dot = full.LastIndexOf('.');
-        return dot < 0 ? full : full[(dot + 1)..];
-    }
+    private static string SimpleName(TypeSig type) => TypeNameSyntax.LastSegment(type.ToString());
 
     // Breadth-first search over the rule edges. Returns the rule methods to call in order, or null when
     // the target is unreachable. Shortest path first, so the chain is the shortest one.

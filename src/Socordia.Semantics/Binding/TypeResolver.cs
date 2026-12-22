@@ -42,7 +42,7 @@ internal sealed class TypeResolver
     // The lookup of hover and resolution: any type declaration with that name, preferring the current document.
     public BoundNode? FindTypeDeclaration(CompilationUnit current, string typeName)
     {
-        var name = AstShapes.LastSegment(typeName);
+        var name = TypeNameSyntax.LastSegment(typeName);
         if (name.Length == 0)
             return null;
 
