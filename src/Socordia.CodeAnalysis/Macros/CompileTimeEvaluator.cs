@@ -106,13 +106,6 @@ public static class CompileTimeEvaluator
         return Normalize(actual) == Normalize(expected);
     }
 
-    private static readonly Dictionary<string, string> SocordiaNames = new()
-    {
-        ["Boolean"] = "bool", ["Byte"] = "u8", ["UInt16"] = "u16", ["UInt32"] = "u32", ["UInt64"] = "u64",
-        ["SByte"] = "i8", ["Int16"] = "i16", ["Int32"] = "i32", ["Int64"] = "i64", ["Single"] = "f32",
-        ["Double"] = "f64", ["Char"] = "char", ["String"] = "string", ["Object"] = "obj", ["Void"] = "none",
-    };
-
     // True when two type names, in Socordia or .NET spelling, name the same type.
     public static bool SameType(string a, string b)
     {
@@ -132,6 +125,6 @@ public static class CompileTimeEvaluator
             element = element["System.".Length..];
         }
 
-        return (SocordiaNames.TryGetValue(element, out var socordia) ? socordia : element) + suffix;
+        return (ClrTypeNames.TryGetSocordiaName(element, out var socordia) ? socordia : element) + suffix;
     }
 }

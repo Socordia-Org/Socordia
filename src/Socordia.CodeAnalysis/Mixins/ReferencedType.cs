@@ -71,23 +71,10 @@ public static class ReferencedType
         return new SimpleTypeName(SocordiaNameOf(type));
     }
 
-    private static string SocordiaNameOf(Type type) => type.FullName switch
-    {
-        "System.String" => "string",
-        "System.Boolean" => "bool",
-        "System.Int32" => "i32",
-        "System.Int64" => "i64",
-        "System.UInt32" => "u32",
-        "System.UInt64" => "u64",
-        "System.Int16" => "i16",
-        "System.UInt16" => "u16",
-        "System.SByte" => "i8",
-        "System.Byte" => "u8",
-        "System.Single" => "f32",
-        "System.Double" => "f64",
-        "System.Char" => "char",
-        _ => NameText.StripArity(type.Name)
-    };
+    private static string SocordiaNameOf(Type type) =>
+        type.FullName is { } fullName && ClrTypeNames.TryGetSocordiaName(fullName, out var name)
+            ? name
+            : NameText.StripArity(type.Name);
 
     // An assembly the process already has loaded, such as the runtime's core library, is taken from there. Loading it again
     // from its file fails, so the path is only used for assemblies that are not loaded yet.
