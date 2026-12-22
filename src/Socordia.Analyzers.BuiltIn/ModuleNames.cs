@@ -46,8 +46,8 @@ public static class ModuleNames
     public static Func<IEnumerable<string>, IEnumerable<string>> KnownNamespacesOf { get; set; } = _ => [];
 
     public static IEnumerable<string> NamespacesOf(CompilationUnit unit, IEnumerable<string> assemblies) =>
-        unit.Declarations.Children.OfType<ImportStatement>()
-            .SelectMany(statement => Expand(PathOf(statement.Expression), statement.Wildcard, assemblies))
+        ImportPathsOf(unit)
+            .SelectMany(import => Expand(import, import.Wildcard ? KnownNamespacesOf(assemblies) : []))
             .Concat(DefaultImports)
             .Append(ImplicitSystem)
             .Distinct(StringComparer.Ordinal);
@@ -130,17 +130,6 @@ public static class ModuleNames
             .Where(ns => ns.StartsWith(import.Path + ".", StringComparison.Ordinal));
 
         return [import.Path, .. below];
-    }
-
-    private static IEnumerable<string> Expand(string path, bool wildcard, IEnumerable<string> assemblies)
-    {
-        if (path.Length == 0)
-            return [];
-
-        if (!wildcard)
-            return [path];
-
-        return Expand((path, true), KnownNamespacesOf(assemblies));
     }
 
     public const string ImplicitSystem = "System";
