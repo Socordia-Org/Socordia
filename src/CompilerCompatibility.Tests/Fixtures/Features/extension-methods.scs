@@ -3,6 +3,26 @@
 // reaches it when the type has no member of that name.
 import System;
 
+using NamedCounter as Counter;
+
+class Counter
+{
+    let Value: i32;
+
+    func new(value: i32)
+    {
+        self.Value = value;
+    }
+}
+
+implement NamedCounter
+{
+    func Doubled() -> i32
+    {
+        return self.Value * 2;
+    }
+}
+
 implement System.String
 {
     func Shout() -> string
@@ -41,6 +61,12 @@ func swapped() -> i32
     let pair = (1, 20);
     let flipped = pair.Swap();
     return (flipped.Item1 * 100) + flipped.Item2;
+}
+
+func doubled() -> i32
+{
+    let counter = Counter::new(21);
+    return counter.Doubled();
 }
 
 func main() { }

@@ -598,6 +598,12 @@ public class ExtensionMethodTests
         Assert.Equal(2001, Call(Extensions.Value, "swapped"));
     }
 
+    [Fact]
+    public void Implement_OnATypeAlias_AddsTheMembers()
+    {
+        Assert.Equal(42, Call(Extensions.Value, "doubled"));
+    }
+
     // C# sees the holder as a static class of extension methods, with the receiver as the first parameter.
     [Fact]
     public void ExtensionMethods_AreMarkedLikeCSharpOnes()

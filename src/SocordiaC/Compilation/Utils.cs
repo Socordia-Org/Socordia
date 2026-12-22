@@ -1626,13 +1626,6 @@ public static partial class Utils
         return null;
     }
 
-    // The type a unit type name stands for: the canonical name a written composite already built (`Cm2`), a unit the
-    // prefix pass built from the written name (`KiloWatt` for `kW`), or the base unit a group name stands for.
-    private static TypeDef? FindUnitType(ModuleDef module, AstNode node, string name, string writtenName) =>
-        FindSimpleType(module, node, name)
-        ?? FindPrefixedUnit(node, writtenName, candidate => FindSimpleType(module, node, candidate))
-        ?? FindUnitGroup(module, node, writtenName);
-
     // A type of the module or of a reference, looked up the way a type name is looked up at this point: in the root
     // namespace, in the namespace of the document, anywhere in the module, then in the imported references.
     private static TypeDef? FindSimpleType(ModuleDef module, AstNode node, string name)
@@ -1658,114 +1651,6 @@ public static partial class Utils
         }
 
         return null;
-    }
-
-    public static TypeDesc? GetTypeFromNode(TypeName node, ModuleDef module, AstNode? context = null)
-    {
-        if (node is NoTypeName)
-        {
-            return null;
-        }
-
-        var lookup = context ?? node;
-
-        if (node is DisjunctionTypeName disjunction)
-        {
-            return DisjunctionTypes.GetOrCreate(disjunction, module,
-                member => GetTypeFromNode(member, module, context));
-        }
-
-        if (node is GenericTypeName generic)
-        {
-            var resolved = ResolveGenericType(generic, module, lookup, lookup,
-                argument => GetTypeFromNode(argument, module, context));
-            if (resolved is null && !generic.Errors.Any())
-            {
-                generic.AddError($"Type '{generic.QualifiedName}<{string.Join(", ", generic.GenericArguments)}>' not found");
-            }
-
-            return resolved;
-        }
-
-        if (node is ArrayTypeName array)
-        {
-            var elementType = GetTypeFromNode(array.ElementType, module, context);
-            if (elementType is null)
-            {
-                return null;
-            }
-
-            return array.Dimensions == 1
-                ? elementType.CreateArray()
-                : new MDArrayType(elementType, array.Dimensions,
-                    ImmutableArray<int>.Empty, ImmutableArray<int>.Empty, ImmutableArray<TypeModifier>.Empty);
-        }
-
-        if (node is PointerTypeName pointer)
-        {
-            var pointedType = GetTypeFromNode(pointer.Type, module, context);
-            if (pointedType is null)
-            {
-                return null;
-            }
-
-            return pointer.Kind switch
-            {
-                PointerKind.Transient => pointedType.CreatePointer(),
-                PointerKind.Reference => pointedType.CreateByref(),
-                _ => throw new InvalidOperationException("Invalid pointerkind")
-            };
-        }
-
-        if (node is SimpleTypeName id
-            && TypeDeducer.TryGetPrimitiveType(id.Name, module.Resolver, out var primitiveType))
-        {
-            return primitiveType;
-        }
-
-        if (node is SimpleTypeName declared)
-        {
-            // Units are created with ToPascalCase, so the name is looked up the same way.
-            if (FindSimpleType(module, lookup, declared.Name) is { } declaredType)
-            {
-                return declaredType;
-            }
-
-            // A unit group name is a type of its own: `let m: mass` is the base unit of the group.
-            if (FindUnitGroup(module, lookup, declared.Name) is { } group)
-            {
-                return group;
-            }
-        }
-
-        if (node is UnitTypeName unitTypeName)
-        {
-            // `unit cm*cm` is the composite type the collector declared as `Cm2`; `unit kW` is the prefixed type the
-            // prefix pass built as `KiloWatt`.
-            if (FindUnitType(module, unitTypeName, unitTypeName.Unit.Name, unitTypeName.WrittenUnit) is { } unitType)
-                return unitType;
-
-            // Without an error here a typo such as `unit kmm` would surface only as an IR verification failure.
-            if (!unitTypeName.Errors.Any())
-                unitTypeName.AddError($"Unit '{unitTypeName.WrittenUnit}' is not defined");
-            throw new Exception($"Unit '{unitTypeName.WrittenUnit}' is not defined");
-        }
-
-        if (node is QualifiedTypeName qname)
-        {
-            if (qname.Type is SimpleTypeName simple)
-            {
-                var type = module.FindType(qname.Namespace, simple.Name);
-                if (type != null)
-                {
-                    return type;
-                }
-
-                return module.Resolver.FindType(qname.ToString()) as TypeDef;
-            }
-        }
-
-        throw new Exception($"cannot get type {node} from node");
     }
 
     public static void CreateInstanceFields(TypeDef type, Declaration declaration)
