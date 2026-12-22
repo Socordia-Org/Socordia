@@ -217,5 +217,4 @@ public static class PortablePdbLocals
 
     private static bool SameType(TypeDesc left, TypeDesc right) =>
         string.Equals(left.ToString(), right.ToString(), StringComparison.Ordinal);
-
 }
