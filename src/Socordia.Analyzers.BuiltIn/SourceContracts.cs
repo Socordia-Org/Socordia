@@ -16,27 +16,12 @@ public static class SourceContracts
         return ResolveInternal(typeName, ordered, new HashSet<string>(StringComparer.Ordinal));
     }
 
-    public static string SimpleName(TypeName type) => type switch
-    {
-        GenericTypeName generic => generic.Name,
-        SimpleTypeName simple => simple.Name,
-        QualifiedTypeName qualified => SimpleName(qualified.Type),
-        _ => type.ToString() ?? string.Empty
-    };
+    public static string SimpleName(TypeName type) =>
+        TypeNameText.SimpleName(type) ?? type.ToString() ?? string.Empty;
 
-    public static IReadOnlyList<TypeName> GenericArguments(TypeName type) => type switch
-    {
-        GenericTypeName generic => generic.GenericArguments,
-        QualifiedTypeName qualified => GenericArguments(qualified.Type),
-        _ => []
-    };
+    public static IReadOnlyList<TypeName> GenericArguments(TypeName type) => TypeNameText.GenericArguments(type);
 
-    public static string? NamespaceOf(TypeName type) => type switch
-    {
-        QualifiedTypeName qualified when qualified.Namespace.Length > 0 => qualified.Namespace,
-        GenericTypeName generic when generic.Namespace.Length > 0 => generic.Namespace,
-        _ => null
-    };
+    public static string? NamespaceOf(TypeName type) => TypeNameText.NamespaceOf(type);
 
     private static List<CompilationUnit> OrderedUnits(CompilationUnit context, IReadOnlyList<CompilationUnit>? units)
     {

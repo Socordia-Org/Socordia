@@ -48,9 +48,7 @@ internal static class AstShapes
     {
         null or NoTypeName => null,
         UnitTypeName unit => unit.Unit.Name,
-        SimpleTypeName simple => simple.Name,
-        QualifiedTypeName qualified => qualified.Type.ToString(),
-        _ => type.ToString()
+        _ => Socordia.CodeAnalysis.AST.TypeNameText.SimpleName(type) ?? type.ToString()
     };
 
     // A no-type name stands for a binding without an explicit type, so it is shown as unknown rather than by its
