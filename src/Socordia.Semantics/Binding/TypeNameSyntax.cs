@@ -40,6 +40,15 @@ public static class TypeNameSyntax
 
     public static string LastSegment(string name) => name[(name.LastIndexOf('.') + 1)..];
 
+    public static (string Simple, string? Namespace) SplitQualifiedName(string qualifiedName)
+    {
+        var lastDot = qualifiedName.LastIndexOf('.');
+
+        return lastDot < 0
+            ? (qualifiedName, null)
+            : (qualifiedName[(lastDot + 1)..], qualifiedName[..lastDot]);
+    }
+
     public static string StripArity(string name)
     {
         var tick = name.IndexOf('`');

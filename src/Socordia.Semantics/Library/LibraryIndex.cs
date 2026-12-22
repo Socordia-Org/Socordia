@@ -291,7 +291,7 @@ public static class LibraryIndex
     // The type an instance or static library method returns, written the way Socordia writes it.
     public static string? MethodReturnType(string qualifiedTypeName, string methodName, bool isStatic)
     {
-        var (simple, @namespace) = SplitTypeName(qualifiedTypeName);
+        var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(qualifiedTypeName);
         var flags = BindingFlags.Public | (isStatic ? BindingFlags.Static : BindingFlags.Instance);
 
         var returnTypes = LibraryTypesNamed(simple, [])
@@ -309,7 +309,7 @@ public static class LibraryIndex
     // belongs to several members with different types.
     public static string? ValueType(string qualifiedTypeName, string memberName)
     {
-        var (simple, @namespace) = SplitTypeName(qualifiedTypeName);
+        var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(qualifiedTypeName);
         const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
         var types = LibraryTypesNamed(simple, [])
@@ -322,14 +322,6 @@ public static class LibraryIndex
             .ToList();
 
         return types.Count == 1 ? ToSocordiaTypeName(types[0]) : null;
-    }
-
-    private static (string Simple, string? Namespace) SplitTypeName(string qualifiedTypeName)
-    {
-        var lastDot = qualifiedTypeName.LastIndexOf('.');
-        var simple = lastDot < 0 ? qualifiedTypeName : qualifiedTypeName[(lastDot + 1)..];
-        var @namespace = lastDot < 0 ? null : qualifiedTypeName[..lastDot];
-        return (simple, @namespace);
     }
 
     // A library type written the way Socordia writes it; null for void, generic and array types.
@@ -407,7 +399,7 @@ public static class LibraryIndex
         {
             EnsureIndexed(projectAssemblies);
 
-            var (simple, @namespace) = SplitTypeName(qualifiedTypeName);
+            var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(qualifiedTypeName);
             var flags = BindingFlags.Public | (isStatic ? BindingFlags.Static : BindingFlags.Instance);
 
             if (!TypesByName.TryGetValue(ClrTypeName(simple), out var types))
@@ -448,7 +440,7 @@ public static class LibraryIndex
     // The constructors of a library type, for overload completion and signature help on `Type::new(...)`.
     public static IReadOnlyList<ConstructorInfo> ConstructorsOf(string typeName, IEnumerable<string> projectAssemblies)
     {
-        var (simple, @namespace) = SplitTypeName(typeName);
+        var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(typeName);
         var types = LibraryTypesNamed(simple, projectAssemblies);
         var type = @namespace is null
             ? LibraryTypeNamed(simple, projectAssemblies)

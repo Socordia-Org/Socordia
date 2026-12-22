@@ -57,4 +57,12 @@ public class TypeNameSyntaxTests
         Assert.Equal("Box", TypeNameSyntax.LastSegment("Lib.Box"));
         Assert.Equal("Box", TypeNameSyntax.LastSegment("A.B.Box"));
     }
+
+    [Fact]
+    public void SplitQualifiedName_ReadsTheNameAndNamespace()
+    {
+        Assert.Equal(("Box", null), TypeNameSyntax.SplitQualifiedName("Box"));
+        Assert.Equal(("Box", "Lib"), TypeNameSyntax.SplitQualifiedName("Lib.Box"));
+        Assert.Equal(("Box", "A.B"), TypeNameSyntax.SplitQualifiedName("A.B.Box"));
+    }
 }
