@@ -157,6 +157,46 @@ public class ArgumentBinderTests
     }
 
     [Fact]
+    public void TryBindNames_BindsNamesWithoutRequiredness()
+    {
+        var success = ArgumentBinder.TryBindNames(["left", "right"], [null, "right"],
+            out var binding, out var failures);
+
+        Assert.True(success);
+        Assert.Empty(failures);
+        Assert.Equal([0, 1], binding.ParameterOf);
+    }
+
+    [Fact]
+    public void TryBindNames_RejectsTooManyPositionalArguments()
+    {
+        var success = ArgumentBinder.TryBindNames(["only"], [null, null], out _, out var failures);
+
+        Assert.False(success);
+        Assert.Equal([ArgumentBindingFailureKind.TooManyArguments], failures.Select(failure => failure.Kind));
+    }
+
+    [Fact]
+    public void TryBindNames_RejectsPositionalAfterNamed()
+    {
+        var success = ArgumentBinder.TryBindNames(["left", "right"], ["right", null], out _, out var failures);
+
+        Assert.False(success);
+        Assert.Equal([ArgumentBindingFailureKind.PositionalAfterNamed], failures.Select(failure => failure.Kind));
+    }
+
+    [Fact]
+    public void TryBindNames_RejectsUnknownAndDuplicateNames()
+    {
+        var success = ArgumentBinder.TryBindNames(["left", "right"], ["left", "left", "missing"],
+            out _, out var failures);
+
+        Assert.False(success);
+        Assert.Equal([ArgumentBindingFailureKind.DuplicateParameter,
+            ArgumentBindingFailureKind.UnknownName], failures.Select(failure => failure.Kind));
+    }
+
+    [Fact]
     public void MissingRequired_ReportsTheParameterName()
     {
         var parameters = Parameters(

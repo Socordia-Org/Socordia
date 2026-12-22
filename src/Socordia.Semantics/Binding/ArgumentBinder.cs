@@ -30,6 +30,16 @@ public static class ArgumentBinder
         return sources.Count == 1 && acceptsParamsArray(sources[0]) ? sources[0] : -1;
     }
 
+    public static bool TryBindNames(IReadOnlyList<string> parameterNames, IReadOnlyList<string?> argumentNames,
+        out ArgumentBinding binding, out IReadOnlyList<ArgumentBindingFailure> failures)
+    {
+        var parameters = parameterNames
+            .Select(name => new ArgumentParameter(name, isRequired: false))
+            .ToArray();
+
+        return TryBind(argumentNames, parameters, hasParameterNames: true, out binding, out failures);
+    }
+
     public static bool TryBind(IReadOnlyList<string?> argumentNames, IReadOnlyList<ArgumentParameter> parameters,
         bool hasParameterNames, out ArgumentBinding binding, out IReadOnlyList<ArgumentBindingFailure> failures)
     {
