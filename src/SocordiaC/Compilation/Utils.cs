@@ -1381,7 +1381,7 @@ public static partial class Utils
 
     private static List<string>? _namespacesOfReferences;
     private static List<(string Group, string Namespace, string Name)>? _unitGroupsOfReferences;
-    private static readonly Dictionary<string, string[]> _wildcardNamespaces = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string[]> _expandedWildcardImports = new(StringComparer.Ordinal);
     private static readonly object ReferenceLock = new();
 
     // The driver sets the references for each compilation, so a list cached from an earlier one has to be dropped.
@@ -1390,7 +1390,7 @@ public static partial class Utils
         lock (ReferenceLock)
         {
             _namespacesOfReferences = null;
-            _wildcardNamespaces.Clear();
+            _expandedWildcardImports.Clear();
         }
     }
 
@@ -1473,17 +1473,15 @@ public static partial class Utils
         }
     }
 
-    // The namespaces below the given one, as the referenced assemblies declare them. `System.Text.*` names
-    // `System.Text` itself as well, so its own types need no second import.
-    private static string[] WildcardNamespaces(string path)
+    // `System.Text.*` names `System.Text` itself as well, so its own types need no second import.
+    private static string[] ExpandedWildcardImport(string path)
     {
         lock (ReferenceLock)
         {
-            if (_wildcardNamespaces.TryGetValue(path, out var known))
-                return known;
+            if (_expandedWildcardImports.TryGetValue(path, out var expanded))
+                return expanded;
 
-            return _wildcardNamespaces[path] = [.. NamespacesOfReferences()
-                .Where(ns => ns.StartsWith(path + ".", StringComparison.Ordinal))];
+            return _expandedWildcardImports[path] = [.. ModuleNames.Expand((path, true), NamespacesOfReferences())];
         }
     }
 
@@ -1495,10 +1493,10 @@ public static partial class Utils
 
         foreach (var import in ModuleNames.ImportPathsOf(node))
         {
-            namespaces.Add(import.Path);
-
             if (import.Wildcard)
-                namespaces.AddRange(WildcardNamespaces(import.Path));
+                namespaces.AddRange(ExpandedWildcardImport(import.Path));
+            else
+                namespaces.Add(import.Path);
         }
 
         return namespaces;

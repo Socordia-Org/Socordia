@@ -117,6 +117,21 @@ public static class ModuleNames
         return modules;
     }
 
+    // The namespaces an import stands for: its own path, and with a star every known namespace below it.
+    public static IEnumerable<string> Expand((string Path, bool Wildcard) import, IEnumerable<string> knownNamespaces)
+    {
+        if (import.Path.Length == 0)
+            return [];
+
+        if (!import.Wildcard)
+            return [import.Path];
+
+        var below = knownNamespaces
+            .Where(ns => ns.StartsWith(import.Path + ".", StringComparison.Ordinal));
+
+        return [import.Path, .. below];
+    }
+
     private static IEnumerable<string> Expand(string path, bool wildcard, IEnumerable<string> assemblies)
     {
         if (path.Length == 0)
@@ -125,10 +140,7 @@ public static class ModuleNames
         if (!wildcard)
             return [path];
 
-        var below = KnownNamespacesOf(assemblies)
-            .Where(ns => ns.StartsWith(path + ".", StringComparison.Ordinal));
-
-        return [path, .. below];
+        return Expand((path, true), KnownNamespacesOf(assemblies));
     }
 
     public const string ImplicitSystem = "System";
