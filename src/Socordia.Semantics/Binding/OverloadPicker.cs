@@ -17,4 +17,8 @@ public static class OverloadPicker
 
         return candidates[0];
     }
+
+    // Every candidate that matches as written, for callers that report two of them as ambiguous instead of picking one.
+    public static IReadOnlyList<T> ExactMatches<T>(IReadOnlyList<T> candidates, Func<T, bool> isExact) where T : class =>
+        [.. candidates.Where(isExact)];
 }

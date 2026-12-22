@@ -614,9 +614,8 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         }
 
         var argumentTypes = all.Select(a => a.ResultType).ToArray();
-        var exact = candidates.Where(m => m.ParamSig.Skip(0)
-            .Zip(argumentTypes, (parameter, argument) => parameter.Type == argument).All(same => same)).ToArray();
-        if (exact.Length > 1)
+        var exact = OverloadPicker.ExactMatches(candidates, method => IsExact(method, argumentTypes, 0));
+        if (exact.Count > 1)
         {
             node.AddError($"Ambiguous extension method '{node.Callee.Name}': {string.Join(" and ", exact.Select(m => $"{m.DeclaringType.Namespace}.{m.DeclaringType.Name}"))} both fit");
             return true;
@@ -692,10 +691,13 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
     // through a conversion. Without that, `writer.Write(value)` would reach `Write(double)` for an `i32` argument,
     // because an `i32` converts to a `double` as well and the first overload of the type would be taken.
     private static MethodDesc? PickBest(MethodDesc[] candidates, TypeDesc[] arguments, int receiverCount) =>
-        OverloadPicker.PickExactFirst(candidates, method => method.ParamSig
-            .Skip(receiverCount)
+        OverloadPicker.PickExactFirst(candidates, method => IsExact(method, arguments, receiverCount));
+
+    // A candidate whose parameters are the argument types as written, without a conversion between them.
+    private static bool IsExact(MethodDesc method, TypeDesc[] arguments, int receiverCount) =>
+        method.ParamSig.Skip(receiverCount)
             .Zip(arguments, (parameter, argument) => parameter.Type == argument)
-            .All(exact => exact));
+            .All(exact => exact);
 
     private bool CreateConstrainedStaticCall(BodyCompilation context, CallExpression node,
         GenericParamType parameter, Value[] args)

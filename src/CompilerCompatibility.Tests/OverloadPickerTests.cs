@@ -26,4 +26,18 @@ public class OverloadPickerTests
 
         Assert.Equal("first", picked);
     }
+
+    [Fact]
+    public void ExactMatches_ReturnEveryExactCandidate()
+    {
+        var exact = OverloadPicker.ExactMatches(["conversion", "exact", "other"], candidate => candidate != "conversion");
+
+        Assert.Equal(["exact", "other"], exact);
+    }
+
+    [Fact]
+    public void ExactMatches_WithoutExactCandidate_AreEmpty()
+    {
+        Assert.Empty(OverloadPicker.ExactMatches(["first", "second"], _ => false));
+    }
 }
