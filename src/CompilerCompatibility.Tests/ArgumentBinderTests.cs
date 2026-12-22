@@ -71,6 +71,45 @@ public class ArgumentBinderTests
     }
 
     [Fact]
+    public void ParamsElementSources_FindsTrailingParamsArguments()
+    {
+        var parameters = Parameters(
+            new ArgumentParameter("prefix", true),
+            new ArgumentParameter("values", false, isParams: true));
+
+        ArgumentBinder.TryBind([null, null, null], parameters, hasParameterNames: true,
+            out var binding, out _);
+
+        Assert.Equal([1, 2], ArgumentBinder.ParamsElementSources(binding));
+    }
+
+    [Fact]
+    public void SingleParamsArraySource_IsRecognizedWhenArrayAcceptsArgument()
+    {
+        var parameters = Parameters(
+            new ArgumentParameter("prefix", true),
+            new ArgumentParameter("values", false, isParams: true));
+
+        ArgumentBinder.TryBind([null, null], parameters, hasParameterNames: true,
+            out var binding, out _);
+
+        Assert.Equal(1, ArgumentBinder.SingleParamsArraySource(binding, source => source == 1));
+    }
+
+    [Fact]
+    public void SingleParamsArraySource_IsNotRecognizedForMultipleElements()
+    {
+        var parameters = Parameters(
+            new ArgumentParameter("prefix", true),
+            new ArgumentParameter("values", false, isParams: true));
+
+        ArgumentBinder.TryBind([null, null, null], parameters, hasParameterNames: true,
+            out var binding, out _);
+
+        Assert.Equal(-1, ArgumentBinder.SingleParamsArraySource(binding, _ => true));
+    }
+
+    [Fact]
     public void NamedParamsArgument_BindsTheWholeArray()
     {
         var parameters = Parameters(

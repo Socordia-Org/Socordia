@@ -11,6 +11,25 @@ public static class ArgumentBinder
     public static bool AcceptsArgumentCount(int requiredCount, int declaredCount, bool hasParams, int argumentCount) =>
         hasParams ? argumentCount >= requiredCount : argumentCount >= requiredCount && argumentCount <= declaredCount;
 
+    public static IReadOnlyList<int> ParamsElementSources(ArgumentBinding binding)
+    {
+        var sources = new List<int>();
+        for (var source = 0; source < binding.Kinds.Length; source++)
+        {
+            if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
+                sources.Add(source);
+        }
+
+        return sources;
+    }
+
+    // A single params element argument that already is the params array is the normal form, not one element of it.
+    public static int SingleParamsArraySource(ArgumentBinding binding, Func<int, bool> acceptsParamsArray)
+    {
+        var sources = ParamsElementSources(binding);
+        return sources.Count == 1 && acceptsParamsArray(sources[0]) ? sources[0] : -1;
+    }
+
     public static bool TryBind(IReadOnlyList<string?> argumentNames, IReadOnlyList<ArgumentParameter> parameters,
         bool hasParameterNames, out ArgumentBinding binding, out IReadOnlyList<ArgumentBindingFailure> failures)
     {

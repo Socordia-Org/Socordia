@@ -6,6 +6,7 @@ using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.Semantics.Binding;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using System.Collections.Immutable;
@@ -103,13 +104,7 @@ public static partial class Utils
     }
 
     // A type name read from an expression, for the places that need the name rather than the resolved type.
-    public static TypeName? TypeNameOf(AstNode node) => node switch
-    {
-        GenericTypeName generic => generic,
-        Identifier identifier => new SimpleTypeName(identifier.Name),
-        BinaryOperatorExpression { Operator: "." } qualified => new QualifiedTypeName(qualified),
-        _ => null
-    };
+    public static TypeName? TypeNameOf(AstNode node) => TypeNameSyntax.FromExpression(node);
 
     internal static TypeDesc? GetTypeFromNodeImpl(TypeName node, TypeDef containingType, AstNode? lookupNode = null,
         AstNode? reportNode = null, IReadOnlyList<GenericParamType>? methodParams = null)

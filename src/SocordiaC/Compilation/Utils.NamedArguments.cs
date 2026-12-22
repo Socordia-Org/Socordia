@@ -63,7 +63,6 @@ public partial class Utils
 
         var paramsIndex = ParamsParameter(method) is null ? -1 : method.ParamSig.Count - receiverCount - 1;
         var paramsParameterType = paramsIndex >= 0 ? method.ParamSig[receiverCount + paramsIndex].Type : null;
-        var elementSources = new List<int>();
 
         for (var source = 0; source < sourceValues.Count; source++)
         {
@@ -83,7 +82,6 @@ public partial class Utils
                     return false;
                 }
 
-                elementSources.Add(source);
                 continue;
             }
 
@@ -98,11 +96,11 @@ public partial class Utils
             }
         }
 
+        var elementSources = ArgumentBinder.ParamsElementSources(binding);
         if (elementSources.Count > 0 && paramsParameterType is not null)
         {
-            // A single extra argument that already is the array is the normal form, not one element of the array.
-            if (elementSources.Count == 1
-                && ImplicitTypeCastTable.CanAssignTo(sourceValues[elementSources[0]].ResultType, paramsParameterType))
+            if (ArgumentBinder.SingleParamsArraySource(binding, source =>
+                    ImplicitTypeCastTable.CanAssignTo(sourceValues[source].ResultType, paramsParameterType)) >= 0)
             {
                 return true;
             }
@@ -128,26 +126,10 @@ public partial class Utils
         var paramsIndex = ParamsParameter(method) is null ? -1 : declared - 1;
         var paramsType = paramsIndex >= 0 ? method.ParamSig[receiverCount + paramsIndex].Type : null;
 
-        var elementSources = new List<int>();
-        for (var source = 0; source < sourceValues.Count; source++)
-        {
-            if (binding.ParameterOf[source] < 0)
-            {
-                continue;
-            }
-
-            if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
-            {
-                elementSources.Add(source);
-            }
-        }
-
-        var normalFormSource = -1;
-        if (paramsIndex >= 0 && paramsType is ArrayType or MDArrayType && elementSources.Count == 1
-            && ImplicitTypeCastTable.CanAssignTo(sourceValues[elementSources[0]].ResultType, paramsType))
-        {
-            normalFormSource = elementSources[0];
-        }
+        var normalFormSource = paramsIndex >= 0 && paramsType is ArrayType or MDArrayType
+            ? ArgumentBinder.SingleParamsArraySource(binding, source =>
+                ImplicitTypeCastTable.CanAssignTo(sourceValues[source].ResultType, paramsType))
+            : -1;
 
         var paramsElements = new List<Value>();
         for (var source = 0; source < sourceValues.Count; source++)
