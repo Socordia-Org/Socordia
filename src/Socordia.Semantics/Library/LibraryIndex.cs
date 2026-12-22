@@ -402,7 +402,7 @@ public static class LibraryIndex
             var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(qualifiedTypeName);
             var flags = BindingFlags.Public | (isStatic ? BindingFlags.Static : BindingFlags.Instance);
 
-            if (!TypesByName.TryGetValue(ClrTypeName(simple), out var types))
+            if (!TypesByName.TryGetValue(IndexedTypeName(simple), out var types))
                 return [];
 
             return types

@@ -121,6 +121,15 @@ public class PrimitiveTypeNamesTests
         Assert.False(LibraryIndex.DeclaresType("NoSuchLibraryType", []));
     }
 
+    [Theory]
+    [InlineData("List`1", "Add")]
+    [InlineData("List", "Add")]
+    [InlineData("string", "ToUpper")]
+    public void LibraryMethodLookup_NormalizesTypeName(string typeName, string methodName)
+    {
+        Assert.NotEmpty(LibraryIndex.MethodsOf(typeName, methodName, isStatic: false));
+    }
+
     private sealed class CustomType;
 
     [Fact]
