@@ -220,7 +220,7 @@ public static partial class Utils
 
             // Type names are stored with their PascalCase form, the same way `FindSimpleType` looks them up. Units
             // and aliases are written lowercase, so a recursive alias such as `mass` -> `g` reaches `G`.
-            var lookupName = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(id.Name));
+            var lookupName = TypeNameSyntax.NormalizeName(id.Name);
             var type = containingType.Module.FindType(containingType.Namespace, lookupName)
                        ?? FindInModuleByName(containingType.Module, lookupName)
                        ?? FindInReferences(containingType.Module, lookupNode, lookupName);
@@ -352,7 +352,7 @@ public static partial class Utils
     private static TypeDesc? ResolveGenericType(GenericTypeName node, ModuleDef module, AstNode lookupNode,
         AstNode reportNode, Func<TypeName, TypeDesc?> resolveArgument)
     {
-        var name = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(node.Name));
+        var name = TypeNameSyntax.NormalizeName(node.Name);
         var definition = FindGenericTypeWithDefaults(module, lookupNode, node, name);
 
         if (definition is null)
@@ -556,13 +556,13 @@ public static partial class Utils
     public static IReadOnlyList<TypeDef> FindGenericTypeDefinitions(ModuleDef module, AstNode lookupNode,
         TypeName node, int? arity = null)
     {
-        var (ns, writtenName) = SplitTypeName(node);
+        var (ns, writtenName) = TypeNameSyntax.Split(node);
         if (writtenName.Length == 0)
         {
             return [];
         }
 
-        var name = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(writtenName));
+        var name = TypeNameSyntax.NormalizeName(writtenName);
         var definitions = new List<TypeDef>();
         var seen = new HashSet<TypeDef>(ReferenceEqualityComparer.Instance);
 
@@ -576,32 +576,6 @@ public static partial class Utils
         }
 
         return definitions;
-    }
-
-    private static (string Namespace, string Name) SplitTypeName(TypeName node) => node switch
-    {
-        GenericTypeName generic => (generic.Namespace, generic.Name),
-        QualifiedTypeName qualified when qualified.Type is SimpleTypeName simple => (qualified.Namespace, simple.Name),
-        SimpleTypeName simple => (string.Empty, simple.Name),
-        _ => (string.Empty, string.Empty)
-    };
-
-    public static bool TypeNameMatchesDefinition(TypeDef definition, TypeName node)
-    {
-        var (ns, writtenName) = SplitTypeName(node);
-        var name = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(writtenName));
-
-        return StripTypeArity(definition.Name) == name
-               && (ns.Length == 0 || definition.Namespace == ns);
-    }
-
-    public static string TypeDefinitionName(string name, int typeParameterCount) =>
-        typeParameterCount == 0 ? name : $"{name}`{typeParameterCount}";
-
-    public static string StripTypeArity(string name)
-    {
-        var tick = name.IndexOf('`');
-        return tick < 0 ? name : name[..tick];
     }
 
     public static GenericParamType[] CreateGenericParameters(IReadOnlyList<string> names,
@@ -1682,7 +1656,7 @@ public static partial class Utils
     // namespace, in the namespace of the document, anywhere in the module, then in the imported references.
     private static TypeDef? FindSimpleType(ModuleDef module, AstNode node, string name)
     {
-        name = ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(name));
+        name = TypeNameSyntax.NormalizeName(name);
 
         return module.FindType(RootNamespace, name)
                ?? FindInModuleNamespace(module, node, name)

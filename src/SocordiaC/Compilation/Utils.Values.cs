@@ -264,12 +264,13 @@ public partial class Utils
         var module = compilation.Driver.Compilation.Module;
 
         if (expected is TypeSpec expectedSpec && expectedSpec.Definition.GenericParams.Length > 0
-            && TypeNameMatchesDefinition(expectedSpec.Definition, name))
+            && TypeNameSyntax.MatchesDefinition(name, expectedSpec.Definition.Namespace, expectedSpec.Definition.Name))
         {
             return expectedSpec;
         }
 
-        var definitionArity = expected is TypeSpec spec && TypeNameMatchesDefinition(spec.Definition, name)
+        var definitionArity = expected is TypeSpec spec
+                              && TypeNameSyntax.MatchesDefinition(name, spec.Definition.Namespace, spec.Definition.Name)
             ? spec.Definition.GenericParams.Length
             : (int?)null;
 

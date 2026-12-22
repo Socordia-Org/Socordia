@@ -7,6 +7,7 @@ using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.Compilation;
+using Socordia.Semantics.Binding;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Listeners;
 
@@ -122,7 +123,7 @@ public class CollectTypesStage : IHandler<Driver, Driver>
                 continue;
             }
 
-            if (!written.Contains(Utils.StripTypeArity(type.Name)))
+            if (!written.Contains(TypeNameSyntax.StripArity(type.Name)))
             {
                 // A field the compiler created for an auto property does not make the type constructible with values.
                 if (CommonIR.NeedsFieldsConstructor(type))

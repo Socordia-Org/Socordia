@@ -11,6 +11,7 @@ using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Operators;
 using Socordia.Compilation;
+using Socordia.Semantics.Binding;
 using System.Collections.Immutable;
 using MethodBody = Cilica.IR.MethodBody;
 
@@ -300,7 +301,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         var module = context.Compilation.Module;
         var ns = context.GetNamespaceOf(node);
         var arity = target.GenericParams.Length;
-        var name = Utils.StripTypeArity(target.Name) + (arity == 0 ? "" : arity.ToString()) + "Extensions";
+        var name = TypeNameSyntax.StripArity(target.Name) + (arity == 0 ? "" : arity.ToString()) + "Extensions";
 
         var existing = module.TypeDefs.FirstOrDefault(type => type.Namespace == ns && type.Name == name);
         if (existing is not null)

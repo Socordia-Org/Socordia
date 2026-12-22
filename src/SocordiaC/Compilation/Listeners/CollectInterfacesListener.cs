@@ -3,6 +3,7 @@ using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.Compilation;
+using Socordia.Semantics.Binding;
 using System.Reflection;
 
 namespace SocordiaC.Compilation.Listeners;
@@ -14,7 +15,7 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
         var ns = context.GetNamespaceOf(node);
         var genericParameters = Utils.CreateGenericParameters(node.TypeParameters, node.GenericConstraints,
             variances: node.TypeParameterVariances);
-        var typeName = Utils.TypeDefinitionName(node.Name, genericParameters.Length);
+        var typeName = TypeNameSyntax.DefinitionName(node.Name, genericParameters.Length);
 
         // An interface has no base type and no `BeforeFieldInit`: both make the emitted type unloadable, so the
         // flags of a class are reduced to the ones an interface may carry.

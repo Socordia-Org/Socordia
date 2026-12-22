@@ -1,6 +1,7 @@
 using Cilica.AsmIO;
 using Cilica.IR;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.Semantics.Binding;
 using SocordiaC.Compilation.Listeners.Body;
 using System.Collections.Immutable;
 using System.Reflection;
@@ -21,7 +22,7 @@ public static class RuntimeAsync
         isGeneric = type.GenericParams.Count > 0;
 
         if (type.Namespace != "System.Threading.Tasks"
-            || Utils.StripTypeArity(type.Name) is not ("Task" or "ValueTask"))
+            || TypeNameSyntax.StripArity(type.Name) is not ("Task" or "ValueTask"))
         {
             return false;
         }
@@ -46,7 +47,7 @@ public static class RuntimeAsync
         isGeneric = type.GenericParams.Count > 0;
 
         if (type.Namespace != "System.Runtime.CompilerServices"
-            || Utils.StripTypeArity(type.Name) is not ("ConfiguredTaskAwaitable" or "ConfiguredValueTaskAwaitable"))
+            || TypeNameSyntax.StripArity(type.Name) is not ("ConfiguredTaskAwaitable" or "ConfiguredValueTaskAwaitable"))
         {
             return false;
         }
@@ -118,7 +119,7 @@ public static class RuntimeAsync
             if (!IsAwaitable(parameterType, out _, out var parameterIsGeneric)
                 || parameterIsGeneric != isGeneric
                 || parameterType.Namespace != awaitedType.Namespace
-                || Utils.StripTypeArity(parameterType.Name) != Utils.StripTypeArity(awaitedType.Name))
+                || TypeNameSyntax.StripArity(parameterType.Name) != TypeNameSyntax.StripArity(awaitedType.Name))
             {
                 continue;
             }
