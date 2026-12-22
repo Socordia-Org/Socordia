@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using Cilica.AsmIO;
+using Socordia.CodeAnalysis.AST;
 using Socordia.Semantics.Binding;
 using Socordia.Semantics.Symbols;
 using Socordia.Semantics.Types;
@@ -10,6 +12,13 @@ namespace Socordia.Semantics.Bridging;
 public static class TypeBridge
 {
     private const string AnnotationNamespace = "Socordia.Core.CompilerService";
+
+    // Cilica resolves these C# keyword aliases even though they are not Socordia primitive names.
+    private static readonly HashSet<string> PrimitiveAliases = new(StringComparer.Ordinal)
+    {
+        "bool", "byte", "sbyte", "short", "ushort", "int", "uint", "long", "ulong", "float", "double",
+        "char", "string", "object", "void", "decimal", "nint", "nuint", "dynamic"
+    };
 
     private static readonly Dictionary<PrimitiveTypeKind, PrimType> PrimTypes = new()
     {
@@ -83,6 +92,302 @@ public static class TypeBridge
         }
 
         return new TypeSymbol(type.Name, TypeSymbolKind.Unknown, type.Namespace);
+    }
+
+    // The compiler type a semantic symbol stands for. Names are looked up in the module's own declarations before
+    // the references, so a source type wins over a library type of the same name.
+    public static bool TryGetType(TypeSymbol symbol, ModuleDef module, out TypeDesc? type) =>
+        TryGetType(symbol, module, null, out type);
+
+    public static bool TryGetType(TypeSymbol symbol, ModuleDef module, IReadOnlyList<GenericParamType>? genericParams,
+        out TypeDesc? type)
+    {
+        type = null;
+        var display = symbol.Display.Trim();
+        if (display.Length == 0)
+            return false;
+
+        if (display[^1] == '*')
+        {
+            if (!TryGetType(new TypeSymbol(display[..^1].Trim()), module, genericParams, out var element) || element is null)
+                return false;
+
+            type = element.CreatePointer();
+            return true;
+        }
+
+        if (TrySplitArraySuffix(display, out var elementDisplay, out var rank))
+        {
+            if (!TryGetType(new TypeSymbol(elementDisplay), module, genericParams, out var element) || element is null)
+                return false;
+
+            type = rank == 1 ? element.CreateArray() : new MDArrayType(element, rank, [], [], []);
+            return true;
+        }
+
+        var arguments = new List<TypeSymbol>();
+        var baseDisplay = display;
+
+        if (symbol.TypeArguments.Count > 0)
+        {
+            arguments.AddRange(symbol.TypeArguments);
+            var open = baseDisplay.IndexOf('<');
+            if (open >= 0)
+                baseDisplay = baseDisplay[..open].Trim();
+        }
+        else if (NameText.TryGetTypeArguments(baseDisplay, out var parsedArguments))
+        {
+            baseDisplay = NameText.WithoutTypeArguments(baseDisplay).Trim();
+            if (parsedArguments.Any(argument => argument.Length == 0))
+                return false;
+
+            arguments.AddRange(parsedArguments.Select(argument => new TypeSymbol(argument)));
+        }
+
+        if (baseDisplay.StartsWith("unit ", StringComparison.Ordinal))
+            baseDisplay = baseDisplay["unit ".Length..].Trim();
+
+        if (baseDisplay.Length == 0)
+            return false;
+
+        if (TryGetPrimType(baseDisplay, out var primitive))
+        {
+            if (arguments.Count > 0)
+                return false;
+
+            type = primitive;
+            return true;
+        }
+
+        if (arguments.Count == 0 && TryGetRuntimePrimitive(baseDisplay, module.Resolver, out var runtime))
+        {
+            type = runtime;
+            return true;
+        }
+
+        if (arguments.Count == 0 && genericParams is not null)
+        {
+            var simpleName = TypeNameSyntax.LastSegment(baseDisplay);
+            foreach (var parameter in genericParams)
+            {
+                if (parameter.Name == baseDisplay || parameter.Name == simpleName)
+                {
+                    type = parameter;
+                    return true;
+                }
+            }
+        }
+
+        if (PrimitiveAliases.Contains(baseDisplay))
+            return false;
+
+        if (symbol.ClrType is { } clrType)
+            return TryGetImportedType(clrType, module, arguments, genericParams, out type);
+
+        var definition = FindSourceType(symbol, module, baseDisplay, arguments.Count);
+        if (definition is null)
+        {
+            var referenced = FindReferencedType(module.Resolver, symbol.Namespace, baseDisplay, arguments.Count);
+            return referenced is not null
+                && TryApplyArguments(referenced, arguments, module, genericParams, out type);
+        }
+
+        return TryApplyArguments(definition, arguments, module, genericParams, out type);
+    }
+
+    private static bool TrySplitArraySuffix(string display, out string element, out int rank)
+    {
+        element = "";
+        rank = 0;
+
+        if (display[^1] != ']')
+            return false;
+
+        var open = display.LastIndexOf('[');
+        if (open <= 0)
+            return false;
+
+        var content = display[(open + 1)..^1];
+        if (content.Any(character => character != ','))
+            return false;
+
+        element = display[..open].Trim();
+        rank = content.Length + 1;
+        return element.Length > 0;
+    }
+
+    private static bool TryGetRuntimePrimitive(string name, ModuleResolver resolver, out TypeDesc? type)
+    {
+        type = null;
+
+        if (!PrimitiveTypeNames.TryGetKind(name, out var kind)
+            || kind is not (PrimitiveTypeKind.F16 or PrimitiveTypeKind.Decimal)
+            || !PrimitiveTypeNames.TryGetClrType(name, out var clrType)
+            || clrType.FullName is not { } fullName)
+        {
+            return false;
+        }
+
+        type = resolver.FindType(fullName);
+        return type is not null;
+    }
+
+    private static bool TryGetImportedType(Type clrType, ModuleDef module, IReadOnlyList<TypeSymbol> arguments,
+        IReadOnlyList<GenericParamType>? genericParams, out TypeDesc? type)
+    {
+        TypeDesc? imported;
+        try
+        {
+            imported = module.Resolver.Import(clrType);
+        }
+        catch (Exception)
+        {
+            type = null;
+            return false;
+        }
+
+        if (imported is null)
+        {
+            type = null;
+            return false;
+        }
+
+        if (imported is TypeSpec || imported is not TypeDef definition)
+        {
+            type = imported;
+            return true;
+        }
+
+        return TryApplyArguments(definition, arguments, module, genericParams, out type);
+    }
+
+    private static bool TryApplyArguments(TypeDesc type, IReadOnlyList<TypeSymbol> arguments, ModuleDef module,
+        IReadOnlyList<GenericParamType>? genericParams, out TypeDesc? result)
+    {
+        result = null;
+        if (arguments.Count == 0)
+        {
+            result = type;
+            return true;
+        }
+
+        if (type is not TypeDef definition || definition.GenericParams.Length != arguments.Count)
+            return false;
+
+        var converted = new List<TypeDesc>(arguments.Count);
+        foreach (var argument in arguments)
+        {
+            if (!TryGetType(argument, module, genericParams, out var argumentType) || argumentType is null)
+                return false;
+
+            converted.Add(argumentType);
+        }
+
+        result = definition.GetSpec(ImmutableArray.CreateRange(converted));
+        return true;
+    }
+
+    private static TypeDef? FindSourceType(TypeSymbol symbol, ModuleDef module, string display, int argumentCount)
+    {
+        var (name, prefix) = NameText.SplitLastSegment(display);
+        var simple = TypeNameSyntax.StripArity(name);
+        if (simple.Length == 0)
+            return null;
+
+        var candidates = new List<string>();
+        if (argumentCount > 0)
+            candidates.Add($"{simple}`{argumentCount}");
+        if (!candidates.Contains(name))
+            candidates.Add(name);
+
+        var ns = symbol.Namespace;
+        foreach (var candidate in candidates)
+        {
+            if (prefix is not null && FindNestedType(module, ns, prefix, candidate) is { } nested)
+                return nested;
+
+            var lookupNamespace = ns ?? prefix;
+            if (!string.IsNullOrEmpty(lookupNamespace) && module.FindType(lookupNamespace, candidate) is { } local)
+                return local;
+        }
+
+        if (string.IsNullOrEmpty(ns) && prefix is null)
+        {
+            foreach (var candidate in candidates)
+            {
+                if (module.FindType(module.ModName, candidate) is { } inRoot)
+                    return inRoot;
+
+                if (module.FindType("", candidate) is { } inEmpty)
+                    return inEmpty;
+
+                if (module.TypeDefs.FirstOrDefault(candidateType => candidateType.Name == candidate) is { } anywhere)
+                    return anywhere;
+            }
+        }
+
+        if (argumentCount == 0 && module.TypeDefs.FirstOrDefault(candidateType =>
+                (ns is null || candidateType.Namespace == ns) && TypeNameSyntax.StripArity(candidateType.Name) == simple)
+            is { } generic)
+        {
+            return generic;
+        }
+
+        return null;
+    }
+
+    private static TypeDef? FindNestedType(ModuleDef module, string? @namespace, string prefix, string name)
+    {
+        var path = prefix.Split('.');
+        if (path.Length == 0)
+            return null;
+
+        var lookupNamespace = @namespace ?? module.ModName;
+        var declaring = module.FindType(lookupNamespace, path[0]) ?? module.FindType("", path[0]);
+        if (declaring is null)
+            return null;
+
+        foreach (var segment in path.Skip(1))
+        {
+            declaring = declaring.FindNestedType(segment);
+            if (declaring is null)
+                return null;
+        }
+
+        return declaring.FindNestedType(name);
+    }
+
+    private static TypeDesc? FindReferencedType(ModuleResolver resolver, string? @namespace, string display,
+        int argumentCount)
+    {
+        var (name, prefix) = NameText.SplitLastSegment(display);
+        var simple = TypeNameSyntax.StripArity(name);
+        if (simple.Length == 0)
+            return null;
+
+        var container = prefix is null ? @namespace : NameText.Qualify(@namespace, prefix);
+        var candidates = new List<string>();
+        if (argumentCount > 0)
+            candidates.Add($"{simple}`{argumentCount}");
+        if (!candidates.Contains(name))
+            candidates.Add(name);
+
+        foreach (var candidate in candidates)
+        {
+            if (resolver.FindType(NameText.Qualify(container, candidate)) is { } found)
+                return found;
+        }
+
+        if (argumentCount == 0)
+        {
+            for (var arity = 1; arity <= 8; arity++)
+            {
+                if (resolver.FindType(NameText.Qualify(container, $"{simple}`{arity}")) is { } generic)
+                    return generic;
+            }
+        }
+
+        return null;
     }
 
     private static TypeSymbol SymbolFor(string display, TypeDef definition, IReadOnlyList<TypeSymbol>? arguments = null) =>

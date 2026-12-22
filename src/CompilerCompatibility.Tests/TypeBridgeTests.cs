@@ -2,6 +2,7 @@ using System.Reflection;
 using Cilica.AsmIO;
 using Socordia.Semantics.Bridging;
 using Socordia.Semantics.Symbols;
+using Socordia.Semantics.Types;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -128,5 +129,145 @@ public class TypeBridgeTests
 
         Assert.Equal("T", symbol.Display);
         Assert.Equal(TypeSymbolKind.Unknown, symbol.Kind);
+    }
+
+    [Theory]
+    [InlineData("obj")]
+    [InlineData("none")]
+    [InlineData("bool")]
+    [InlineData("u8")]
+    [InlineData("u16")]
+    [InlineData("u32")]
+    [InlineData("u64")]
+    [InlineData("i8")]
+    [InlineData("i16")]
+    [InlineData("i32")]
+    [InlineData("i64")]
+    [InlineData("f32")]
+    [InlineData("f64")]
+    [InlineData("char")]
+    [InlineData("string")]
+    public void MapsEveryPrimitiveSymbolBackToItsPrimType(string name)
+    {
+        using var bridge = new BridgeModule();
+        Assert.True(TypeBridge.TryGetPrimType(name, out var expected));
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol(name, TypeSymbolKind.Primitive), bridge.Module, out var type));
+        Assert.Equal(expected, type);
+    }
+
+    [Theory]
+    [InlineData("f16")]
+    [InlineData("decimal")]
+    public void MapsRuntimePrimitiveSymbolsToTheirRuntimeTypes(string name)
+    {
+        using var bridge = new BridgeModule();
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol(name, TypeSymbolKind.Primitive), bridge.Module, out var type));
+        Assert.NotNull(type);
+        Assert.Equal(PrimitiveTypeNames.ClrTypeName(name), type!.Name);
+    }
+
+    [Fact]
+    public void RejectsUnknownSymbolsAndMalformedTypeArguments()
+    {
+        using var bridge = new BridgeModule();
+
+        Assert.False(TypeBridge.TryGetType(new TypeSymbol(""), bridge.Module, out _));
+        Assert.False(TypeBridge.TryGetType(new TypeSymbol("int"), bridge.Module, out _));
+        Assert.False(TypeBridge.TryGetType(new TypeSymbol("Missing"), bridge.Module, out _));
+        Assert.False(TypeBridge.TryGetType(new TypeSymbol("Missing[]"), bridge.Module, out _));
+        Assert.False(TypeBridge.TryGetType(new TypeSymbol("Box<Missing>", @namespace: "Domain"), bridge.Module, out _));
+    }
+
+    [Fact]
+    public void RoundTripsDeclaredTypesByNamespaceAndQualifiedName()
+    {
+        using var bridge = new BridgeModule();
+        var widget = bridge.Module.CreateType("Domain", "Widget", TypeAttributes.Public,
+            bridge.Resolver.Import(typeof(object)), []);
+
+        Assert.True(TypeBridge.TryGetType(TypeBridge.ToSymbol(widget), bridge.Module, out var bySymbol));
+        Assert.Same(widget, bySymbol);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("Domain.Widget"), bridge.Module, out var byQualifiedName));
+        Assert.Same(widget, byQualifiedName);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("Widget"), bridge.Module, out var bySimpleName));
+        Assert.Same(widget, bySimpleName);
+    }
+
+    [Fact]
+    public void RoundTripsGenericDefinitionsSpecificationsAndParameters()
+    {
+        using var bridge = new BridgeModule();
+        var parameter = new GenericParamType(0, false, "T", GenericParameterAttributes.None, []);
+        var box = bridge.Module.CreateType("Domain", "Box`1", TypeAttributes.Public,
+            bridge.Resolver.Import(typeof(object)), [parameter]);
+        var specification = box.GetSpec([PrimType.Int32]);
+
+        Assert.True(TypeBridge.TryGetType(TypeBridge.ToSymbol(box), bridge.Module, out var definition));
+        Assert.Same(box, definition);
+
+        Assert.True(TypeBridge.TryGetType(TypeBridge.ToSymbol(specification), bridge.Module, out var bySymbol));
+        var bySymbolSpec = Assert.IsType<TypeSpec>(bySymbol);
+        Assert.Same(box, bySymbolSpec.Definition);
+        Assert.Equal(PrimType.Int32, Assert.Single(bySymbolSpec.GenericParams));
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("Box<i32>", @namespace: "Domain"), bridge.Module, out var byText));
+        var byTextSpec = Assert.IsType<TypeSpec>(byText);
+        Assert.Same(box, byTextSpec.Definition);
+        Assert.Equal(PrimType.Int32, Assert.Single(byTextSpec.GenericParams));
+
+        Assert.True(TypeBridge.TryGetType(TypeBridge.ToSymbol(parameter), bridge.Module, new[] { parameter },
+            out var roundTripParameter));
+        Assert.Same(parameter, roundTripParameter);
+
+        Assert.False(TypeBridge.TryGetType(TypeBridge.ToSymbol(parameter), bridge.Module, out _));
+    }
+
+    [Fact]
+    public void ResolvesLibraryTypesByClrTypeAndByQualifiedName()
+    {
+        using var bridge = new BridgeModule();
+        var imported = bridge.Resolver.Import(typeof(List<int>));
+
+        var byClrType = new TypeSymbol("List<i32>", TypeSymbolKind.LibraryType, "System.Collections.Generic",
+            "System.Private.CoreLib", [new TypeSymbol("i32", TypeSymbolKind.Primitive)], typeof(List<int>));
+        Assert.True(TypeBridge.TryGetType(byClrType, bridge.Module, out var fromClr));
+        Assert.Equal(imported, fromClr);
+
+        Assert.True(TypeBridge.TryGetType(TypeBridge.ToSymbol(imported), bridge.Module, out var fromSymbol));
+        Assert.Equal(imported, fromSymbol);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("System.Collections.Generic.List<i32>"), bridge.Module,
+            out var fromName));
+        var fromNameSpec = Assert.IsType<TypeSpec>(fromName);
+        Assert.Equal("List`1", fromNameSpec.Definition.Name);
+        Assert.Equal(PrimType.Int32, Assert.Single(fromNameSpec.GenericParams));
+    }
+
+    [Fact]
+    public void RebuildsComposedTypesFromTheirDisplay()
+    {
+        using var bridge = new BridgeModule();
+        var box = bridge.Module.CreateType("Domain", "Box`1", TypeAttributes.Public,
+            bridge.Resolver.Import(typeof(object)),
+            [new GenericParamType(0, false, "T", GenericParameterAttributes.None, [])]);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("i32[]"), bridge.Module, out var array));
+        Assert.Equal(PrimType.Int32.CreateArray(), array);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("i32*"), bridge.Module, out var pointer));
+        Assert.Equal(PrimType.Int32.CreatePointer(), pointer);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("i32[,]"), bridge.Module, out var multiDimensional));
+        var mdArray = Assert.IsType<MDArrayType>(multiDimensional);
+        Assert.Equal(2, mdArray.Rank);
+        Assert.Equal(PrimType.Int32, mdArray.ElemType);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("Box<i32>[]"), bridge.Module, out var genericArray));
+        var arrayType = Assert.IsType<ArrayType>(genericArray);
+        Assert.IsType<TypeSpec>(arrayType.ElemType);
     }
 }
