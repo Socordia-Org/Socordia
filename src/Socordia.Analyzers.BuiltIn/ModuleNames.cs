@@ -1,6 +1,5 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
-using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
 
 namespace Socordia.LSP.Core;
@@ -123,13 +122,5 @@ public static class ModuleNames
     public const string ImplicitSystem = "System";
 
     // Flattens the chain of identifiers the parser builds for a dotted name such as `Socordia.Base.Units`.
-    public static string PathOf(AstNode node) => node switch
-    {
-        Identifier identifier => identifier.Name,
-        BinaryOperatorExpression { Operator: "." } binary => Join(PathOf(binary.Left), PathOf(binary.Right)),
-        _ => node.ToString() ?? string.Empty
-    };
-
-    private static string Join(string left, string right) =>
-        left.Length == 0 ? right : right.Length == 0 ? left : $"{left}.{right}";
+    public static string PathOf(AstNode node) => ModuleDeclaration.Canonicalize(node) ?? node.ToString() ?? string.Empty;
 }

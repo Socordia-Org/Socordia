@@ -11,9 +11,11 @@ public class ModuleDeclaration : Declaration
 
     public AstNode Name => Children[0];
 
-    public string? Canonicalize()
+    public string? Canonicalize() => Canonicalize(Name);
+
+    public static string? Canonicalize(AstNode node)
     {
-        var names = GetNames(Name);
+        var names = GetNames(node);
 
         if (!names.Any())
         {
@@ -24,7 +26,7 @@ public class ModuleDeclaration : Declaration
     }
 
     // A dotted name nests on either side depending on its length (a.b.c), so both sides are flattened.
-    private IEnumerable<string> GetNames(AstNode node)
+    private static IEnumerable<string> GetNames(AstNode node)
     {
         if (node is Identifier id)
         {
