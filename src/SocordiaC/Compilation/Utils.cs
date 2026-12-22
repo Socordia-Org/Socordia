@@ -17,19 +17,6 @@ namespace SocordiaC.Compilation;
 
 public static partial class Utils
 {
-    // The primitive type names of the language. `TypeDeducer` carries the same table for its own lookups, so the two
-    // cannot drift apart any more: `u8`, `u16`, `u32` and `u64` were missing here, and `i8` was mapped to `Byte`.
-    private static System.Collections.Immutable.ImmutableDictionary<string, PrimType> Primities => TypeDeducer.TypenameTable;
-
-    // Primitive names whose type is a struct of the runtime rather than a `PrimType`. `decimal` is written like the
-    // others (`let price: decimal = 1.5m;`), but `System.Decimal` carries its own arithmetic, so the compiler maps the
-    // name to the runtime type instead of inventing a `PrimType` the backend does not know.
-    public static readonly System.Collections.Immutable.ImmutableDictionary<string, string> RuntimePrimities =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["decimal"] = "System.Decimal"
-        }.ToImmutableDictionary();
-
     public static TypeDesc? GetTypeFromNode(TypeName node, TypeDef containingType) =>
         GetTypeFromNode(node, containingType, node);
 
@@ -84,7 +71,7 @@ public static partial class Utils
         }
 
         if (name is SimpleTypeName simple && name is not GenericTypeName
-            && TypeDeducer.TypenameTable.TryGetValue(simple.Name, out var primitive))
+            && TypeDeducer.TryGetPrimType(simple.Name, out var primitive))
         {
             return primitive;
         }
@@ -193,16 +180,9 @@ public static partial class Utils
                 return GetTypeFromNodeImpl(alias!, containingType, lookupNode, reportNode, methodParams);
             }
 
-            if (Primities.TryGetValue(id.Name, out var prim))
+            if (TypeDeducer.TryGetPrimitiveType(id.Name, containingType.Module.Resolver, out var primitiveType))
             {
-                return prim;
-            }
-
-            // A primitive the runtime declares as a struct has no `PrimType`: `decimal` is `System.Decimal`, and the
-            // language writes it like any other primitive name.
-            if (RuntimePrimities.TryGetValue(id.Name, out var runtimeName))
-            {
-                return containingType.Module.Resolver.FindType(runtimeName);
+                return primitiveType;
             }
 
             // A method's own type parameter is in scope in its signature and body. It shadows a type parameter with
@@ -484,7 +464,7 @@ public static partial class Utils
             }
         }
 
-        if (Primities.TryGetValue(text, out var primitive))
+        if (TypeDeducer.TryGetPrimType(text, out var primitive))
         {
             return primitive;
         }
@@ -1735,18 +1715,10 @@ public static partial class Utils
             };
         }
 
-        if (node is SimpleTypeName id)
+        if (node is SimpleTypeName id
+            && TypeDeducer.TryGetPrimitiveType(id.Name, module.Resolver, out var primitiveType))
         {
-            if (Primities.TryGetValue(id.Name, out var prim))
-            {
-                return prim;
-            }
-
-            // `decimal` is a primitive name whose type is a struct of the runtime.
-            if (RuntimePrimities.TryGetValue(id.Name, out var runtimeName))
-            {
-                return module.Resolver.FindType(runtimeName);
-            }
+            return primitiveType;
         }
 
         if (node is SimpleTypeName declared)

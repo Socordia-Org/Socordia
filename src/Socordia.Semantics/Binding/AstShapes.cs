@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.Semantics.Symbols;
+using Socordia.Semantics.Types;
 
 namespace Socordia.Semantics.Binding;
 
@@ -84,12 +85,7 @@ internal static class AstShapes
         _ => null
     };
 
-    public static bool IsPrimitiveTypeName(string name) => name switch
-    {
-        "bool" or "u8" or "i8" or "i16" or "u16" or "i32" or "u32" or "i64" or "u64" or "f16" or "f32" or "f64"
-            or "string" or "char" or "obj" or "none" => true,
-        _ => false
-    };
+    public static bool IsPrimitiveTypeName(string name) => PrimitiveTypeNames.IsPrimitive(name);
 
     // The type of a for-loop variable is the element type: an array's element type or the single type argument of a
     // generic sequence such as IAsyncEnumerable<T>, IEnumerable<T> or List<T>.

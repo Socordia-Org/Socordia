@@ -24,7 +24,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     protected override void ListenToNode(Driver context, ImplementationDeclaration node)
     {
         // A primitive such as `i32` is not a type definition, so its extension methods get a holder named after it.
-        if (node.Target is SimpleTypeName primitiveName && TypeDeducer.TypenameTable.TryGetValue(primitiveName.Name, out var primitive))
+        if (node.Target is SimpleTypeName primitiveName && TypeDeducer.TryGetPrimType(primitiveName.Name, out var primitive))
         {
             EmitPrimitiveExtensions(context, node, primitive, primitiveName.Name);
             return;

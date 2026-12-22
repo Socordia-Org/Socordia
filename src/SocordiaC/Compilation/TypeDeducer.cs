@@ -3,36 +3,108 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
-using System.Collections.Immutable;
+using Socordia.Semantics.Types;
 
 namespace SocordiaC.Compilation;
 
 public static class TypeDeducer
 {
-    public static readonly ImmutableDictionary<string, PrimType> TypenameTable = new Dictionary<string, PrimType>
+    public static bool TryGetPrimType(string name, out PrimType type)
     {
-        ["obj"] = PrimType.Object,
-        ["none"] = PrimType.Void,
-        ["bool"] = PrimType.Bool,
-        ["u8"] = PrimType.Byte,
-        ["u16"] = PrimType.UInt16,
-        ["u32"] = PrimType.UInt32,
-        ["u64"] = PrimType.UInt64,
-        ["i8"] = PrimType.SByte,
-        ["i16"] = PrimType.Int16,
-        ["i32"] = PrimType.Int32,
-        ["i64"] = PrimType.Int64,
-        ["f32"] = PrimType.Single,
-        ["f64"] = PrimType.Double,
-        ["char"] = PrimType.Char,
-        ["string"] = PrimType.String
-    }.ToImmutableDictionary();
+        if (!PrimitiveTypeNames.TryGetKind(name, out var kind))
+        {
+            type = default;
+            return false;
+        }
+
+        switch (kind)
+        {
+            case PrimitiveTypeKind.Object:
+                type = PrimType.Object;
+                return true;
+            case PrimitiveTypeKind.None:
+                type = PrimType.Void;
+                return true;
+            case PrimitiveTypeKind.Bool:
+                type = PrimType.Bool;
+                return true;
+            case PrimitiveTypeKind.U8:
+                type = PrimType.Byte;
+                return true;
+            case PrimitiveTypeKind.U16:
+                type = PrimType.UInt16;
+                return true;
+            case PrimitiveTypeKind.U32:
+                type = PrimType.UInt32;
+                return true;
+            case PrimitiveTypeKind.U64:
+                type = PrimType.UInt64;
+                return true;
+            case PrimitiveTypeKind.I8:
+                type = PrimType.SByte;
+                return true;
+            case PrimitiveTypeKind.I16:
+                type = PrimType.Int16;
+                return true;
+            case PrimitiveTypeKind.I32:
+                type = PrimType.Int32;
+                return true;
+            case PrimitiveTypeKind.I64:
+                type = PrimType.Int64;
+                return true;
+            case PrimitiveTypeKind.F32:
+                type = PrimType.Single;
+                return true;
+            case PrimitiveTypeKind.F64:
+                type = PrimType.Double;
+                return true;
+            case PrimitiveTypeKind.Char:
+                type = PrimType.Char;
+                return true;
+            case PrimitiveTypeKind.String:
+                type = PrimType.String;
+                return true;
+            default:
+                type = default;
+                return false;
+        }
+    }
+
+    public static bool TryGetRuntimePrimitiveTypeName(string name, out string typeName)
+    {
+        if (PrimitiveTypeNames.TryGetKind(name, out var kind) && kind == PrimitiveTypeKind.Decimal)
+        {
+            typeName = "System.Decimal";
+            return true;
+        }
+
+        typeName = "";
+        return false;
+    }
+
+    public static bool TryGetPrimitiveType(string name, ModuleResolver resolver, out TypeDesc? type)
+    {
+        if (TryGetPrimType(name, out var primitive))
+        {
+            type = primitive;
+            return true;
+        }
+
+        if (TryGetRuntimePrimitiveTypeName(name, out var runtimeName))
+        {
+            type = resolver.FindType(runtimeName);
+            return true;
+        }
+
+        type = null;
+        return false;
+    }
 
     public static TypeDesc? Deduce(AstNode node, ModuleResolver resolver)
     {
         if (node is SimpleTypeName simpleTypeName)
         {
-            if (TypenameTable.TryGetValue(simpleTypeName.Name, out var deduce))
+            if (TryGetPrimType(simpleTypeName.Name, out var deduce))
             {
                 return deduce;
             }
@@ -56,7 +128,8 @@ public static class TypeDeducer
         if (node is DefaultLiteral defaultLiteral)
         {
             // `default` without a type takes the type of the place it is stored in, which is not known here.
-            return defaultLiteral.Type is null ? null : TypenameTable[defaultLiteral.Type.ToString()];
+            return defaultLiteral.Type is null ? null
+                : TryGetPrimType(defaultLiteral.Type.ToString(), out var defaultType) ? defaultType : null;
         }
 
         node.AddError("Cannot deduce type");
