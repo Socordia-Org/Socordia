@@ -89,17 +89,5 @@ public class InterpolatedStringParsingTests
     }
 
     private static List<InterpolatedStringExpression> Interpolated(CompilationUnit unit) =>
-        Descendants(unit.Declarations).OfType<InterpolatedStringExpression>().ToList();
-
-    private static IEnumerable<AstNode> Descendants(AstNode node)
-    {
-        foreach (var child in node.Children)
-        {
-            yield return child;
-            foreach (var descendant in Descendants(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
+        AstTraversal.Descendants(unit.Declarations).OfType<InterpolatedStringExpression>().ToList();
 }

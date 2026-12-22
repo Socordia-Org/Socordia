@@ -12,10 +12,6 @@ namespace CompilerCompatibility.Tests;
 // Expanding an `includes` clause: the members of the mixin become members of the type, with `SELF` replaced.
 public class MixinTests
 {
-    // Every node below the given node, the node itself excluded.
-    private static IEnumerable<AstNode> Descendants(AstNode node) =>
-        node.Children.SelectMany(child => Descendants(child).Prepend(child));
-
     private static CompilationUnit Expand(string source)
     {
         var unit = CompilationUnit.FromText("mixins.scs", source);
@@ -162,7 +158,7 @@ public class MixinTests
         Assert.Equal("Scaled", function.Signature.Name.Name);
 
         // The argument stands where the placeholder was: `return value * 2;` holds the literal 2.
-        Assert.Contains(Descendants(function.Body!), node => node is LiteralNode { Value: 2 });
+        Assert.Contains(AstTraversal.Descendants(function.Body!), node => node is LiteralNode { Value: 2 });
     }
 
     // `implement Point includes Equality;` adds the mixin to a type declared elsewhere in the same compilation.
@@ -559,7 +555,7 @@ public class MixinTests
         var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
 
         // One statement per field: two assignments inside the body of `GetHashCode`, one naming X and one naming Y.
-        var body = Descendants(function.Body!).ToList();
+        var body = AstTraversal.Descendants(function.Body!).ToList();
         var assignments = body.OfType<BinaryOperatorExpression>().Where(expression => expression.Operator == "=").ToList();
         var identifiers = body.OfType<Identifier>().Select(identifier => identifier.Name).ToList();
 
@@ -598,7 +594,7 @@ public class MixinTests
         var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
 
         // `SELF::new(X, Y)`: one argument per field, in the order of the fields.
-        var call = Descendants(function.Body!).OfType<CallExpression>().Single(expression => expression.Callee.Name == "new");
+        var call = AstTraversal.Descendants(function.Body!).OfType<CallExpression>().Single(expression => expression.Callee.Name == "new");
         var names = call.Arguments.OfType<Identifier>().Select(identifier => identifier.Name).ToList();
 
         Assert.Equal(["X", "Y"], names);
@@ -954,7 +950,7 @@ public class MixinTests
         var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
         var function = Assert.IsType<FunctionDefinition>(point.Children.OfType<FunctionDefinition>()
             .Single(member => member.Signature.Name.Name == "Get"));
-        var identifier = Assert.Single(Descendants(function.Body!).OfType<Identifier>(),
+        var identifier = Assert.Single(AstTraversal.Descendants(function.Body!).OfType<Identifier>(),
             node => node.Name.StartsWith("temp", StringComparison.Ordinal));
         Assert.NotEqual("temp", identifier.Name);
     }

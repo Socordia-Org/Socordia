@@ -10,9 +10,6 @@ namespace CompilerCompatibility.Tests;
 // standing for the member of the repetition.
 public class PropertyLoopTests
 {
-    private static IEnumerable<AstNode> Descendants(AstNode node) =>
-        node.Children.SelectMany(child => Descendants(child).Prepend(child));
-
     private static CompilationUnit Expand(string source)
     {
         var unit = CompilationUnit.FromText("mixins.scs", source);
@@ -52,7 +49,7 @@ public class PropertyLoopTests
         var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
         var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
 
-        var body = Descendants(function.Body!).ToList();
+        var body = AstTraversal.Descendants(function.Body!).ToList();
         var assignments = body.OfType<BinaryOperatorExpression>().Where(expression => expression.Operator == "=").ToList();
         var identifiers = body.OfType<Identifier>().Select(identifier => identifier.Name).ToList();
 
@@ -89,7 +86,7 @@ public class PropertyLoopTests
         var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
         var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
 
-        var names = Descendants(function.Body!).OfType<Identifier>().Select(identifier => identifier.Name).ToList();
+        var names = AstTraversal.Descendants(function.Body!).OfType<Identifier>().Select(identifier => identifier.Name).ToList();
 
         Assert.Contains("X", names);
         Assert.Contains("Y", names);
@@ -157,7 +154,7 @@ public class PropertyLoopTests
             .SelectMany(implementation => implementation.Members.OfType<FunctionDefinition>())
             .Single(function => function.Signature.Name.Name == "Names")
             .Body is { } body
-            ? Descendants(body).OfType<Identifier>().Select(identifier => identifier.Name).ToList()
+            ? AstTraversal.Descendants(body).OfType<Identifier>().Select(identifier => identifier.Name).ToList()
             : [];
 
         Assert.Contains("Raw", names);
