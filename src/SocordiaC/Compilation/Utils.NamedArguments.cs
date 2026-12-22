@@ -77,7 +77,7 @@ public partial class Utils
 
             if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
             {
-                if (parameterType is not (ArrayType or MDArrayType))
+                if (!TryParamsElementType(parameterType, out _))
                 {
                     return false;
                 }
@@ -126,7 +126,7 @@ public partial class Utils
         var paramsIndex = ParamsParameter(method) is null ? -1 : declared - 1;
         var paramsType = paramsIndex >= 0 ? method.ParamSig[receiverCount + paramsIndex].Type : null;
 
-        var normalFormSource = paramsIndex >= 0 && paramsType is ArrayType or MDArrayType
+        var normalFormSource = paramsIndex >= 0 && paramsType is not null && TryParamsElementType(paramsType, out _)
             ? ArgumentBinder.SingleParamsArraySource(binding, source =>
                 ImplicitTypeCastTable.CanAssignTo(sourceValues[source].ResultType, paramsType))
             : -1;
