@@ -8,8 +8,11 @@ namespace Socordia.LSP.Core;
 // The dotted name of the module a document declares, and the modules it imports.
 public static class ModuleNames
 {
-    public static string? Of(CompilationUnit unit) =>
-        unit.Declarations.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
+    public static string? Of(CompilationUnit unit) => Of(unit.Declarations);
+
+    // The same for the declarations of a document, for a caller that reaches a node without its unit (the compiler).
+    public static string? Of(RootBlock declarations) =>
+        declarations.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
 
     // The modules of the base library, imported into every compilation, so their units, rules, macros, mixins and
     // extension methods are available without an import statement. They only take effect when the base library is

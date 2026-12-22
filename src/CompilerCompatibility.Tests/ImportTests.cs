@@ -70,6 +70,17 @@ public class ImportTests
         Assert.Equal(ModuleNames.ImportPathsOf(unit).ToList(), ModuleNames.ImportPathsOf(unit.Declarations).ToList());
     }
 
+    // The compiler reads the module of a document through the same rule as the language server, whether it holds the
+    // unit or only its declarations.
+    [Fact]
+    public void ModuleName_FollowsTheSharedModuleNameRule()
+    {
+        var unit = CompilationUnit.FromFile(Source("module Lib.Sub;\n\nfunc main() { }\n"));
+
+        Assert.Equal("Lib.Sub", ModuleNames.Of(unit));
+        Assert.Equal(ModuleNames.Of(unit), ModuleNames.Of(unit.Declarations));
+    }
+
     // Without the star only the namespace itself is imported, and nothing of `Lib.Sub.Deep` is visible.
     [Fact]
     public void PlainImport_DoesNotReachTheNamespacesBelow()

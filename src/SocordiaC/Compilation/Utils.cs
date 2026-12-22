@@ -1555,7 +1555,7 @@ public static partial class Utils
         for (var current = node; current is not null; current = current.HasParent ? current.Parent : null)
         {
             if (current is RootBlock root)
-                return root.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
+                return ModuleNames.Of(root);
         }
 
         return null;
