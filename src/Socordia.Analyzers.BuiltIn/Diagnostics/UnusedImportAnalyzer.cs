@@ -34,7 +34,7 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
             // A wildcard import is used as soon as a name of the document comes from the namespace itself or from one
             // below it, which the provider lookup knows.
             if (import.Wildcard
-                && used.Any(name => context.NamespacesOf(name).Any(ns => Covers(path, ns))))
+                && used.Any(name => context.NamespacesOf(name).Any(ns => ModuleNames.Covers((path, true), ns))))
                 continue;
 
             // The import names a module: it is used when a name from that module appears in the document, not only
@@ -49,10 +49,6 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
             context.Report(Descriptor, $"'{path}' is not used.", span, data: path);
         }
     }
-
-    // A wildcard import covers the namespace itself and the ones below it.
-    private static bool Covers(string path, string @namespace) =>
-        @namespace == path || @namespace.StartsWith(path + ".", StringComparison.Ordinal);
 
     // Names used outside import statements. The whole import expression is skipped, so a path segment is not
     // mistaken for a use of the module. Annotations are not children of their declaration, so their names are

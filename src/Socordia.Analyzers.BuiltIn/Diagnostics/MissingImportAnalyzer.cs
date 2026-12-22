@@ -35,7 +35,7 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
 
             // The name is already reachable through an import, so there is nothing to report.
             var providers = context.NamespacesOf(typeName.Name).ToList();
-            if (providers.Count == 0 || providers.Any(provider => imports.Any(import => Covers(import, provider))))
+            if (providers.Count == 0 || providers.Any(provider => imports.Any(import => ModuleNames.Covers(import, provider))))
                 continue;
 
             // Type names carry no span of their own, so the span of the statement that uses them is searched for the name.
@@ -48,12 +48,6 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
                 data: providers[0]);
         }
     }
-
-    // A wildcard import covers the namespace itself and the ones below it, a plain one only its own.
-    private static bool Covers((string Path, bool Wildcard) import, string @namespace) =>
-        import.Wildcard
-            ? @namespace == import.Path || @namespace.StartsWith(import.Path + ".", StringComparison.Ordinal)
-            : @namespace == import.Path;
 
     // The span of the nearest ancestor that has one, narrowed to the occurrence of the name inside that text.
     private static (int Start, int End)? SpanOf(AnalysisContext context, AstNode node)
