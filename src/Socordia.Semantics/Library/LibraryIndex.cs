@@ -107,7 +107,7 @@ public static class LibraryIndex
         {
             EnsureIndexed(projectAssemblies);
 
-            return TypeNamespaces.TryGetValue(typeName, out var found) ? found.ToList() : [];
+            return TypeNamespaces.TryGetValue(IndexedTypeName(typeName), out var found) ? found.ToList() : [];
         }
     }
 
@@ -247,7 +247,7 @@ public static class LibraryIndex
         {
             EnsureIndexed(projectAssemblies);
 
-            return TypesByName.ContainsKey(ClrTypeName(typeName));
+            return TypesByName.ContainsKey(IndexedTypeName(typeName));
         }
     }
 
@@ -258,7 +258,7 @@ public static class LibraryIndex
         {
             EnsureIndexed(projectAssemblies);
 
-            return TypesByName.TryGetValue(ClrTypeName(typeName), out var types) ? [.. types] : [];
+            return TypesByName.TryGetValue(IndexedTypeName(typeName), out var types) ? [.. types] : [];
         }
     }
 
@@ -270,7 +270,7 @@ public static class LibraryIndex
         {
             EnsureIndexed(projectAssemblies);
 
-            if (!TypesByName.TryGetValue(ClrTypeName(typeName), out var types) || types.Count == 0)
+            if (!TypesByName.TryGetValue(IndexedTypeName(typeName), out var types) || types.Count == 0)
                 return null;
 
             // Several libraries can declare a type with the same simple name, and an internal type of the runtime may be
@@ -282,6 +282,9 @@ public static class LibraryIndex
 
     // The CLR name a Socordia type name stands for: `string` is `String`, `i32` is `Int32`.
     public static string ClrTypeName(string typeName) => PrimitiveTypeNames.ClrTypeName(typeName);
+
+    // The index stores types by their CLR name without an arity suffix, so lookups normalize both spellings.
+    private static string IndexedTypeName(string typeName) => TypeNameSyntax.StripArity(ClrTypeName(typeName));
 
     // The type a static library function returns, written the way Socordia writes it, for `System.Console::ReadLine()`.
     // Overloads that return different types give no answer, because the call decides which one runs.

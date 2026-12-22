@@ -101,6 +101,26 @@ public class PrimitiveTypeNamesTests
         Assert.Null(LibraryIndex.ToSocordiaTypeName(typeof(void)));
     }
 
+    [Theory]
+    [InlineData("i32", "System")]
+    [InlineData("string", "System")]
+    [InlineData("List`1", "System.Collections.Generic")]
+    [InlineData("List", "System.Collections.Generic")]
+    public void LibraryLookup_NormalizesPrimitiveAndArityNames(string typeName, string expectedNamespace)
+    {
+        Assert.Contains(expectedNamespace, LibraryIndex.NamespacesDeclaring(typeName, []));
+        Assert.True(LibraryIndex.DeclaresType(typeName, []));
+        Assert.NotEmpty(LibraryIndex.LibraryTypesNamed(typeName, []));
+        Assert.NotNull(LibraryIndex.LibraryTypeNamed(typeName, []));
+    }
+
+    [Fact]
+    public void LibraryLookup_UnknownTypeNameHasNoNamespace()
+    {
+        Assert.Empty(LibraryIndex.NamespacesDeclaring("NoSuchLibraryType", []));
+        Assert.False(LibraryIndex.DeclaresType("NoSuchLibraryType", []));
+    }
+
     private sealed class CustomType;
 
     [Fact]
