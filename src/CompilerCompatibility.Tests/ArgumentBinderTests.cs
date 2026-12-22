@@ -211,4 +211,36 @@ public class ArgumentBinderTests
         Assert.Equal(ArgumentBindingFailureKind.MissingRequired, failure.Kind);
         Assert.Equal("left", failure.ParameterName);
     }
+
+    [Fact]
+    public void TryBindNames_WithShapes_CanAllowMissingRequiredForPartialCalls()
+    {
+        var parameters = Parameters(
+            new ArgumentParameter("left", true),
+            new ArgumentParameter("right", false));
+        string?[] argumentNames = ["right"];
+
+        Assert.False(ArgumentBinder.TryBindNames(parameters, argumentNames, allowMissingRequired: false,
+            out _, out var rejected));
+        Assert.Equal([ArgumentBindingFailureKind.MissingRequired], rejected.Select(failure => failure.Kind));
+
+        Assert.True(ArgumentBinder.TryBindNames(parameters, argumentNames, allowMissingRequired: true,
+            out var binding, out var failures));
+        Assert.Empty(failures);
+        Assert.Equal([1], binding.ParameterOf);
+    }
+
+    [Fact]
+    public void TryBindNames_WithShapes_StillRejectsOtherFailuresWhenMissingRequiredIsAllowed()
+    {
+        var parameters = Parameters(
+            new ArgumentParameter("left", true),
+            new ArgumentParameter("right", true));
+        string?[] argumentNames = ["missing"];
+
+        Assert.False(ArgumentBinder.TryBindNames(parameters, argumentNames, allowMissingRequired: true,
+            out _, out var failures));
+        Assert.Contains(failures, failure => failure.Kind == ArgumentBindingFailureKind.UnknownName);
+        Assert.Contains(failures, failure => failure.Kind == ArgumentBindingFailureKind.MissingRequired);
+    }
 }

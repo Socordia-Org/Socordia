@@ -40,6 +40,19 @@ public static class ArgumentBinder
         return TryBind(argumentNames, parameters, hasParameterNames: true, out binding, out failures);
     }
 
+    public static bool TryBindNames(IReadOnlyList<ArgumentParameter> parameters, IReadOnlyList<string?> argumentNames,
+        bool allowMissingRequired, out ArgumentBinding binding, out IReadOnlyList<ArgumentBindingFailure> failures)
+    {
+        if (TryBind(argumentNames, parameters, hasParameterNames: true, out binding, out failures))
+            return true;
+
+        if (!allowMissingRequired || failures.Any(failure => failure.Kind != ArgumentBindingFailureKind.MissingRequired))
+            return false;
+
+        failures = [];
+        return true;
+    }
+
     public static bool TryBind(IReadOnlyList<string?> argumentNames, IReadOnlyList<ArgumentParameter> parameters,
         bool hasParameterNames, out ArgumentBinding binding, out IReadOnlyList<ArgumentBindingFailure> failures)
     {
