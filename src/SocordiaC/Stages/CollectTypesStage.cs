@@ -178,7 +178,7 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         {
             foreach (var node in tree.Declarations.Children)
             {
-                foreach (var constructor in Descendants(node).OfType<ConstructorDefinition>())
+                foreach (var constructor in AstTraversal.Descendants(node).OfType<ConstructorDefinition>())
                 {
                     if (constructor.Span is null)
                         continue;
@@ -197,17 +197,6 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         }
 
         return targets;
-    }
-
-    private static IEnumerable<AstNode> Descendants(AstNode node)
-    {
-        foreach (var child in node.Children)
-        {
-            yield return child;
-
-            foreach (var descendant in Descendants(child))
-                yield return descendant;
-        }
     }
 
     // Calls the functions annotated `@ModuleInitializer` from the type initializer of `<Module>`, in the order they
