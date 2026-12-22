@@ -64,7 +64,7 @@ internal static class PlaceholderParserHelpers
             iterator.NextToken();
             iterator.NextToken();
 
-            if (iterator.IsMatch(TokenType.If) || iterator.IsMatch(TokenType.Identifier) && iterator.Current.Text == "when")
+            if (iterator.IsMatch(TokenType.If) || (iterator.IsMatch(TokenType.Identifier) && iterator.Current.Text == "when"))
                 iterator.NextToken();
 
             SkipConditionAndBlock(iterator);
