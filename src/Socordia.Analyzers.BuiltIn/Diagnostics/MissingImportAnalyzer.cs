@@ -1,6 +1,5 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
-using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Core;
@@ -21,12 +20,7 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
 
         // A wildcard import covers the namespaces below its path, so the namespace that provides the type may not be
         // spelled out itself.
-        var imports = context.Unit.Declarations.Children.OfType<ImportStatement>()
-            .Select(import => (Path: ModuleNames.PathOf(import.Expression), import.Wildcard))
-            .Where(import => import.Path.Length > 0)
-            .Concat(ModuleNames.DefaultImports.Select(module => (Path: module, Wildcard: false)))
-            .Append((ModuleNames.ImplicitSystem, false))
-            .ToList();
+        var imports = ModuleNames.AllImportPathsOf(context.Unit);
 
         foreach (var typeName in UsedSimpleTypeNames(context.Unit.Declarations))
         {

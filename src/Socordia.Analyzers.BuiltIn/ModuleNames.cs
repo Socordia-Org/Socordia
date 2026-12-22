@@ -35,12 +35,7 @@ public static class ModuleNames
     // The modules the document imports, in the order they are written and without duplicates. `System` and the
     // modules of the base library are imported implicitly, so their names are available without an import statement.
     public static IEnumerable<string> ImportsOf(CompilationUnit unit) =>
-        unit.Declarations.Children.OfType<ImportStatement>()
-            .Select(statement => PathOf(statement.Expression))
-            .Where(path => path.Length > 0)
-            .Concat(DefaultImports)
-            .Append(ImplicitSystem)
-            .Distinct(StringComparer.Ordinal);
+        AllImportPathsOf(unit).Select(import => import.Path).Distinct(StringComparer.Ordinal);
 
     // The namespaces the document can name a type or a function from. A wildcard import stands for the namespaces
     // below its path, which only the referenced libraries can tell.
@@ -54,6 +49,14 @@ public static class ModuleNames
             .Concat(DefaultImports)
             .Append(ImplicitSystem)
             .Distinct(StringComparer.Ordinal);
+
+    // The written imports with the star they may carry, plus the implicit System and default modules.
+    public static IReadOnlyList<(string Path, bool Wildcard)> AllImportPathsOf(CompilationUnit unit) =>
+    [
+        .. ImportPathsOf(unit),
+        .. DefaultImports.Select(module => (Path: module, Wildcard: false)),
+        (Path: ImplicitSystem, Wildcard: false)
+    ];
 
     // The imports of the document with the star they may carry.
     public static IReadOnlyList<(string Path, bool Wildcard)> ImportPathsOf(CompilationUnit unit) =>
