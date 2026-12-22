@@ -1,4 +1,5 @@
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.LSP.Core;
 using Xunit;
 
@@ -75,11 +76,16 @@ public class ImportTests
     [Fact]
     public void ModuleName_FollowsTheSharedModuleNameRule()
     {
-        var unit = CompilationUnit.FromFile(Source("module Lib.Sub;\n\nfunc main() { }\n"));
+        var unit = CompilationUnit.FromFile(Source("module Lib.Sub;\n\nfunc main() { let value = 1<cm>; }\n"));
+        var literal = Assert.Single(Descendants(unit.Declarations).OfType<UnitLiteral>());
 
         Assert.Equal("Lib.Sub", ModuleNames.Of(unit));
         Assert.Equal(ModuleNames.Of(unit), ModuleNames.Of(unit.Declarations));
+        Assert.Equal("Lib.Sub", ModuleNames.Of(literal));
     }
+
+    private static IEnumerable<AstNode> Descendants(AstNode node) =>
+        node.Children.SelectMany(child => Descendants(child).Prepend(child));
 
     // Without the star only the namespace itself is imported, and nothing of `Lib.Sub.Deep` is visible.
     [Fact]

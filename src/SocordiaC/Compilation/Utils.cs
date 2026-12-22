@@ -1511,7 +1511,7 @@ public static partial class Utils
     // Whether an extension method of this holder namespace is in scope at the node. As in C#, an extension is in scope
     // when its namespace is imported, or when it is the namespace the document itself declares.
     public static bool IsExtensionInScope(AstNode node, string holderNamespace) =>
-        holderNamespace == (ModuleNamespaceOf(node) ?? RootNamespace)
+        holderNamespace == (ModuleNames.Of(node) ?? RootNamespace)
         || ImportedNamespaces(node).Contains(holderNamespace, StringComparer.Ordinal)
         || ReferenceNamespaces.Contains(holderNamespace, StringComparer.Ordinal);
 
@@ -1535,7 +1535,7 @@ public static partial class Utils
     // The namespace the document of a node declares, or the root namespace when it declares none. A type a pass
     // creates for a name of the document belongs there, so every use of the name in the document finds it.
     public static string DocumentNamespaceOf(Driver driver, AstNode node) =>
-        ModuleNamespaceOf(node) ?? driver.Settings.RootNamespace;
+        ModuleNames.Of(node) ?? driver.Settings.RootNamespace;
 
     // A type of another namespace of the same compilation, such as an interface of the base library.
     private static TypeDef? FindInModuleByName(ModuleDef module, string name) =>
@@ -1544,21 +1544,9 @@ public static partial class Utils
     // A document that declares a module creates its types in the namespace of the module, not in the root namespace.
     private static TypeDef? FindInModuleNamespace(ModuleDef module, AstNode node, string name)
     {
-        var ns = ModuleNamespaceOf(node);
+        var ns = ModuleNames.Of(node);
 
         return ns is null ? null : module.FindType(ns, name);
-    }
-
-    // The namespace the document of a node declares, or null when it declares none.
-    private static string? ModuleNamespaceOf(AstNode node)
-    {
-        for (var current = node; current is not null; current = current.HasParent ? current.Parent : null)
-        {
-            if (current is RootBlock root)
-                return ModuleNames.Of(root);
-        }
-
-        return null;
     }
 
     public static TypeDef? FindInReferencesPublic(ModuleDef module, AstNode node, string name) =>

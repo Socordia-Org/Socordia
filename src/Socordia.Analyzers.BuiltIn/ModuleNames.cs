@@ -14,6 +14,18 @@ public static class ModuleNames
     public static string? Of(RootBlock declarations) =>
         declarations.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
 
+    // The module of a document a node belongs to, read from the root of its tree.
+    public static string? Of(AstNode node)
+    {
+        for (var current = node; current is not null; current = current.HasParent ? current.Parent : null)
+        {
+            if (current is RootBlock root)
+                return Of(root);
+        }
+
+        return null;
+    }
+
     // The modules of the base library, imported into every compilation, so their units, rules, macros, mixins and
     // extension methods are available without an import statement. They only take effect when the base library is
     // referenced.

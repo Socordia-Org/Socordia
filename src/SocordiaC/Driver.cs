@@ -7,6 +7,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.Macros;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Core;
 using SocordiaC.Compilation;
 using SocordiaC.Stages;
 using System.Reflection;
@@ -212,8 +213,7 @@ public class Driver
 
     public string GetNamespaceOf(AstNode node)
     {
-        return node.Parent.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize() ??
-               Settings.RootNamespace;
+        return ModuleNames.Of(node) ?? Settings.RootNamespace;
     }
 
     public async Task Compile()
