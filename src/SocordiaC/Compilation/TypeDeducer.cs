@@ -72,9 +72,10 @@ public static class TypeDeducer
 
     public static bool TryGetRuntimePrimitiveTypeName(string name, out string typeName)
     {
-        if (PrimitiveTypeNames.TryGetKind(name, out var kind) && kind == PrimitiveTypeKind.Decimal)
+        if (PrimitiveTypeNames.TryGetKind(name, out var kind) && kind == PrimitiveTypeKind.Decimal
+            && PrimitiveTypeNames.TryGetClrType(name, out var clr) && clr.FullName is { } fullName)
         {
-            typeName = "System.Decimal";
+            typeName = fullName;
             return true;
         }
 

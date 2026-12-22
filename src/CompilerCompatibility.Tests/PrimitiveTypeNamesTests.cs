@@ -68,6 +68,11 @@ public class PrimitiveTypeNamesTests
         Assert.Equal(clrType, resolved);
         Assert.Equal(clrName, PrimitiveTypeNames.ClrTypeName(name));
 
+        Assert.True(PrimitiveTypeNames.TryGetClrTypeByClrName(clrName, out var byShortName));
+        Assert.Equal(clrType, byShortName);
+        Assert.True(PrimitiveTypeNames.TryGetClrTypeByClrName(clrType.FullName!, out var byFullName));
+        Assert.Equal(clrType, byFullName);
+
         Assert.True(PrimitiveTypeNames.TryGetName(clrType, out var roundTrip));
         Assert.Equal(name, roundTrip);
         Assert.True(PrimitiveTypeNames.IsPrimitiveClrType(clrType));
@@ -78,6 +83,9 @@ public class PrimitiveTypeNamesTests
     public void KeepsUnknownClrNamesAndMapsPrimitiveValues()
     {
         Assert.False(PrimitiveTypeNames.TryGetClrType("Custom", out _));
+        Assert.False(PrimitiveTypeNames.TryGetClrTypeByClrName("Custom", out _));
+        Assert.False(PrimitiveTypeNames.TryGetClrTypeByClrName("System.Custom", out _));
+        Assert.False(PrimitiveTypeNames.TryGetClrTypeByClrName("IntPtr", out _));
         Assert.Equal("Custom", PrimitiveTypeNames.ClrTypeName("Custom"));
         Assert.False(PrimitiveTypeNames.IsPrimitiveClrType(typeof(CustomType)));
 

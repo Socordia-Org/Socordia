@@ -8,6 +8,7 @@ using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.Semantics.Binding;
+using Socordia.Semantics.Types;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
@@ -2504,26 +2505,15 @@ public partial class Utils
 
     public static TypeDesc? ImportRuntimeType(TypeDesc type, ModuleDef module)
     {
-        var clr = type.Name switch
-        {
-            "Bool" => typeof(bool),
-            "Char" => typeof(char),
-            "SByte" => typeof(sbyte),
-            "Byte" => typeof(byte),
-            "Int16" => typeof(short),
-            "UInt16" => typeof(ushort),
-            "Int32" => typeof(int),
-            "UInt32" => typeof(uint),
-            "Int64" => typeof(long),
-            "UInt64" => typeof(ulong),
-            "Single" => typeof(float),
-            "Double" => typeof(double),
-            "IntPtr" => typeof(IntPtr),
-            "UIntPtr" => typeof(UIntPtr),
-            "String" => typeof(string),
-            "Object" => typeof(object),
-            _ => null
-        };
+        var clr = PrimitiveTypeNames.TryGetClrTypeByClrName(type.Name, out var primitive)
+                  && primitive != typeof(void) && primitive != typeof(decimal) && primitive != typeof(Half)
+            ? primitive
+            : type.Name switch
+            {
+                "IntPtr" => typeof(IntPtr),
+                "UIntPtr" => typeof(UIntPtr),
+                _ => null
+            };
 
         return clr is null ? null : module.Resolver.Import(clr);
     }

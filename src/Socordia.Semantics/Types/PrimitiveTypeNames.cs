@@ -49,6 +49,8 @@ public static class PrimitiveTypeNames
     // Keyed by full name rather than Type identity so types from a MetadataLoadContext resolve as well.
     private static readonly Dictionary<string, string> NamesByClrTypeName = CreateNamesByClrTypeName();
 
+    private static readonly Dictionary<string, Type> ClrTypesByClrName = CreateClrTypesByClrName();
+
     private static Dictionary<string, string> CreateNamesByClrTypeName()
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -59,6 +61,19 @@ public static class PrimitiveTypeNames
         }
 
         return names;
+    }
+
+    private static Dictionary<string, Type> CreateClrTypesByClrName()
+    {
+        var types = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+        foreach (var type in ClrTypes.Values)
+        {
+            types[type.FullName!] = type;
+            types[type.Name] = type;
+        }
+
+        return types;
     }
 
     public static bool TryGetKind(string name, out PrimitiveTypeKind kind) => Names.TryGetValue(name, out kind);
@@ -76,6 +91,9 @@ public static class PrimitiveTypeNames
 
     public static string ClrTypeName(string name) =>
         TryGetClrType(name, out var type) ? type.Name : name;
+
+    public static bool TryGetClrTypeByClrName(string name, out Type type) =>
+        ClrTypesByClrName.TryGetValue(name, out type!);
 
     public static bool TryGetName(Type clrType, out string name) =>
         TryGetMappedName(clrType, out name);
