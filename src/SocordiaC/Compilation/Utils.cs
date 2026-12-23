@@ -502,17 +502,9 @@ public static partial class Utils
         FindGenericTypeDefinitions(module, node, node, arity).FirstOrDefault();
 
     private static TypeDef? FindGenericTypeDefinition(ModuleDef module, AstNode lookupNode, string @namespace,
-        string name)
-    {
-        if (@namespace.Length > 0)
-        {
-            return module.FindType(@namespace, name)
-                   ?? module.Resolver.FindType($"{@namespace}.{name}") as TypeDef;
-        }
-
-        return TypeLookup.FindSimple(module, RootNamespace, ModuleNames.Of(lookupNode), name,
+        string name) =>
+        TypeLookup.FindGeneric(module, @namespace, name, RootNamespace, ModuleNames.Of(lookupNode),
             VisibleNamespaces(lookupNode));
-    }
 
     // Generic definitions have the arity in their metadata name (`List`1`). When the source omits the type arguments,
     // the definition is found by trying the arities for the written name.

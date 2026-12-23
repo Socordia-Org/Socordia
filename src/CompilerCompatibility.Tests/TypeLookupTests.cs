@@ -25,6 +25,10 @@ public class TypeLookupTests
         public TypeDef Declare(string @namespace, string name) =>
             Module.CreateType(@namespace, name, TypeAttributes.Public, Resolver.Import(typeof(object)), []);
 
+        public TypeDef DeclareGeneric(string @namespace, string name) =>
+            Module.CreateType(@namespace, name, TypeAttributes.Public, Resolver.Import(typeof(object)),
+                [new GenericParamType(0, false, "T", GenericParameterAttributes.None, [])]);
+
         public void Dispose() => _resolver.Dispose();
     }
 
@@ -72,6 +76,30 @@ public class TypeLookupTests
         Assert.Same(inRoot, TypeLookup.FindSimple(lookup.Module, "Root", "Doc", "Widget", []));
         Assert.Same(inDocument, TypeLookup.FindSimple(lookup.Module, "Missing", "Doc", "Widget", []));
         Assert.Same(inRoot, TypeLookup.FindSimple(lookup.Module, "Missing", null, "Widget", []));
+    }
+
+    [Fact]
+    public void FindsAGenericDefinitionInItsNamespaceOrThroughTheSimpleNameFallback()
+    {
+        using var lookup = new LookupModule();
+        var box = lookup.DeclareGeneric("Domain", "Box`1");
+
+        Assert.Same(box, TypeLookup.FindGeneric(lookup.Module, "Domain", "Box`1", "", null, []));
+        Assert.Same(box, TypeLookup.FindGeneric(lookup.Module, "", "Box`1", "", null, []));
+        Assert.Same(box, TypeLookup.FindInNamespace(lookup.Module, "Domain", "Box`1"));
+        Assert.Null(TypeLookup.FindInNamespace(lookup.Module, "Other", "Box`1"));
+    }
+
+    [Fact]
+    public void FindsAGenericDefinitionOfAReferenceThroughTheResolver()
+    {
+        using var lookup = new LookupModule();
+        lookup.Resolver.Import(typeof(List<int>));
+        var list = lookup.Resolver.FindType("System.Collections.Generic.List`1");
+
+        Assert.Same(list, TypeLookup.FindInNamespace(lookup.Module, "System.Collections.Generic", "List`1"));
+        Assert.Same(list, TypeLookup.FindGeneric(lookup.Module, "System.Collections.Generic", "List`1", "", null, []));
+        Assert.Null(TypeLookup.FindGeneric(lookup.Module, "System.Collections.Generic", "List`2", "", null, []));
     }
 
     [Fact]

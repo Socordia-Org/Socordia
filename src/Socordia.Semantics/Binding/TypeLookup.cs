@@ -44,4 +44,17 @@ public static class TypeLookup
     // qualified name.
     public static TypeDesc? FindQualified(ModuleDef module, string @namespace, string name, string qualifiedName) =>
         module.FindType(@namespace, name) ?? module.Resolver.FindType(qualifiedName);
+
+    // A generic definition looked up by its metadata name (`Box`1`): a qualified name resolves in that namespace of
+    // the module or the references, a plain name uses the simple-name lookup rules at the point.
+    public static TypeDef? FindGeneric(ModuleDef module, string @namespace, string name, string rootNamespace,
+        string? documentNamespace, IEnumerable<string> visibleNamespaces) =>
+        @namespace.Length > 0
+            ? FindInNamespace(module, @namespace, name)
+            : FindSimple(module, rootNamespace, documentNamespace, name, visibleNamespaces);
+
+    // A type of the module in the requested namespace, or a referenced type under that namespace.
+    public static TypeDef? FindInNamespace(ModuleDef module, string @namespace, string name) =>
+        module.FindType(@namespace, name)
+        ?? module.Resolver.FindType($"{@namespace}.{name}") as TypeDef;
 }
