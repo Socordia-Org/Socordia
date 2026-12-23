@@ -451,9 +451,7 @@ public static partial class Utils
         var name = TypeNameSyntax.NormalizeName(text);
         var visible = lookupNode is null ? [] : VisibleNamespaces(lookupNode);
 
-        return TypeLookup.Find(module, @namespace, name, visible)
-               ?? module.FindType(@namespace, text)
-               ?? module.FindType(RootNamespace, text);
+        return TypeLookup.Find(module, @namespace, name, visible);
     }
 
     // Whether a type parameter of a generic method has a default, which the TypeParameterDefaultAttribute on the method
