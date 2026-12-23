@@ -36,7 +36,7 @@ public sealed class TypeSymbol : IEquatable<TypeSymbol>
         Units = units ?? [];
 
         if (members is null && DisjunctionTypeNames.TryParse(display, out var memberNames))
-            members = memberNames.Select(name => new TypeSymbol(name)).ToList();
+            members = memberNames.Select(name => new TypeSymbol(DisjunctionTypeNames.StripParentheses(name))).ToList();
 
         Members = members ?? [];
     }

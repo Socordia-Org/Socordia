@@ -339,6 +339,23 @@ public class TypeBridgeTests
     }
 
     [Fact]
+    public void ConvertsNestedAnonymousUnionsWithParenthesizedMembers()
+    {
+        using var bridge = new BridgeModule();
+        var inner = CreateAnonymousUnion(bridge, PrimType.Int32, PrimType.String);
+        var outer = CreateAnonymousUnion(bridge, inner, PrimType.Bool);
+
+        var symbol = TypeBridge.ToSymbol(outer);
+
+        Assert.Equal("bool | (i32 | string)", symbol.Display);
+        Assert.Equal(TypeSymbolKind.Disjunction, symbol.Kind);
+        Assert.Equal(new[] { "bool", "i32 | string" }, symbol.Members.Select(member => member.Display));
+        Assert.Equal(TypeSymbolKind.Disjunction, symbol.Members[1].Kind);
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("(i32 | string) | bool"), bridge.Module, out var fromWritten));
+        Assert.Same(outer, fromWritten);
+    }
+
+    [Fact]
     public void ResolvesDisjunctionSymbolsAndWrittenNamesToTheGeneratedUnion()
     {
         using var bridge = new BridgeModule();

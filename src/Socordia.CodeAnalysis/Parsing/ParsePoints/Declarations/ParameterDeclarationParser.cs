@@ -27,7 +27,7 @@ public sealed class ParameterDeclarationParser : IParsePoint
 
         iterator.Match(TokenType.Colon);
 
-        var type = TypeNameParser.Parse(parser);
+        var type = TypeNameParser.ParseUnion(parser);
 
         AstNode? defaultValue = null;
 
@@ -54,7 +54,7 @@ public sealed class ParameterDeclarationParser : IParsePoint
             iterator.Match(TokenType.Colon);
         }
 
-        var elementType = TypeNameParser.Parse(parser);
+        var elementType = TypeNameParser.ParseUnion(parser);
 
         return new ParameterDeclaration(new ArrayTypeName(elementType, 1), name, null, false, annotations, false,
             isMutable: false, isParams: true);

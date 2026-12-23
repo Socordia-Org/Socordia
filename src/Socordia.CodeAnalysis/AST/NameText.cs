@@ -58,11 +58,13 @@ public static class NameText
         return true;
     }
 
-    // Splits the text between the angle brackets at the commas that are not inside a nested `<...>`.
+    // Splits the text between the angle brackets at the commas that are not inside nested `<...>`, `(...)` or `[...]`.
     public static List<string> SplitTypeArguments(string text)
     {
         var arguments = new List<string>();
-        var depth = 0;
+        var angles = 0;
+        var parentheses = 0;
+        var brackets = 0;
         var start = 0;
 
         for (var index = 0; index < text.Length; index++)
@@ -70,12 +72,27 @@ public static class NameText
             switch (text[index])
             {
                 case '<':
-                    depth++;
+                    angles++;
                     break;
                 case '>':
-                    depth--;
+                    if (angles > 0)
+                        angles--;
                     break;
-                case ',' when depth == 0:
+                case '(':
+                    parentheses++;
+                    break;
+                case ')':
+                    if (parentheses > 0)
+                        parentheses--;
+                    break;
+                case '[':
+                    brackets++;
+                    break;
+                case ']':
+                    if (brackets > 0)
+                        brackets--;
+                    break;
+                case ',' when angles == 0 && parentheses == 0 && brackets == 0:
                     arguments.Add(text[start..index].Trim());
                     start = index + 1;
                     break;

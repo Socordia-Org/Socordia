@@ -16,4 +16,61 @@ func holdInVariable() -> string | i32
     return x;
 }
 
+func accept(value: string | i32) -> string | i32
+{
+    return value;
+}
+
+func passThroughParameter() -> string | i32
+{
+    return accept(7);
+}
+
+func firstParam(...values: string | i32) -> string | i32
+{
+    return values[0];
+}
+
+func passThroughParams() -> string | i32
+{
+    return firstParam(7, "x");
+}
+
+func genericIdentity<T>(value: T) -> T
+{
+    return value;
+}
+
+func passThroughGeneric() -> string | i32
+{
+    return genericIdentity<string | i32>(7);
+}
+
+func passThroughGenericTypeArgument() -> string | i32
+{
+    let values: System.Collections.Generic.List<string | i32> = System.Collections.Generic.List<string | i32>::new();
+    values.Add(7);
+    return values[0];
+}
+
+func nested() -> (string | i32) | bool
+{
+    return 7;
+}
+
+func nestedBool() -> (string | i32) | bool
+{
+    return true;
+}
+
+func acceptNested(value: (string | i32) | bool) -> (string | i32) | bool
+{
+    return value;
+}
+
+func passThroughNested() -> (string | i32) | bool
+{
+    return acceptNested(7);
+}
+
 func main() { }

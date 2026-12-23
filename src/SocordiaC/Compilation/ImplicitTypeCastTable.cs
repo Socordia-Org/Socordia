@@ -27,6 +27,12 @@ public static class ImplicitTypeCastTable
             return false;
         }
 
+        // A disjunction parameter accepts each member value, wrapping it with the matching union constructor.
+        if (target is TypeDef union && DisjunctionTypes.IsUnion(union) && DisjunctionTypes.Accepts(union, from))
+        {
+            return true;
+        }
+
         if (IsWidening(from, target))
         {
             // A widening the backend cannot emit is not offered at all: it would fail while emitting instead of being

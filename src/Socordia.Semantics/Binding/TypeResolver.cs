@@ -72,10 +72,13 @@ internal sealed class TypeResolver
 
     public TypeSymbol CreateSymbol(string display, CompilationUnit? current = null)
     {
-        if (DisjunctionTypeNames.TryParse(display, out var memberNames))
+        var disjunctionDisplay = DisjunctionTypeNames.StripParentheses(display);
+        if (DisjunctionTypeNames.TryParse(disjunctionDisplay, out var memberNames))
         {
-            var members = memberNames.Select(name => CreateSymbol(name, current)).ToList();
-            return new TypeSymbol(display, TypeSymbolKind.Disjunction, members: members);
+            var members = memberNames
+                .Select(name => CreateSymbol(DisjunctionTypeNames.StripParentheses(name), current))
+                .ToList();
+            return new TypeSymbol(disjunctionDisplay, TypeSymbolKind.Disjunction, members: members);
         }
 
         if (display.StartsWith("unit ", StringComparison.Ordinal))

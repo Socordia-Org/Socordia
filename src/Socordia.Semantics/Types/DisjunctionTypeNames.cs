@@ -16,13 +16,52 @@ public static class DisjunctionTypeNames
     public const string AnonymousPrefix = "Union$";
 
     /// <summary>
+    /// Removes parentheses that enclose the whole type text, keeping tuple parentheses such as <c>(i32, string)</c>.
+    /// </summary>
+    /// <param name="text">The type text to unwrap.</param>
+    public static string StripParentheses(string text)
+    {
+        var trimmed = text.Trim();
+        while (trimmed.Length >= 2 && trimmed[0] == '(' && trimmed[^1] == ')' && EnclosesWholeText(trimmed))
+        {
+            trimmed = trimmed[1..^1].Trim();
+        }
+
+        return trimmed;
+    }
+
+    private static bool EnclosesWholeText(string text)
+    {
+        var depth = 0;
+        for (var index = 0; index < text.Length; index++)
+        {
+            if (text[index] == '(')
+                depth++;
+            else if (text[index] == ')' && --depth == 0)
+                return index == text.Length - 1;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Reads the member type names from a written disjunction such as <c>string | i32</c>. A <c>|</c> inside generic
-    /// arguments or parentheses does not split the type.
+    /// arguments or parentheses does not split the type. Parentheses around the whole text, such as
+    /// <c>(string | i32)</c>, are grouping and are ignored; a nested member keeps its member text, for example
+    /// <c>(string | i32)</c> in <c>(string | i32) | bool</c>.
     /// </summary>
     /// <param name="text">The type text to inspect.</param>
     /// <param name="members">The member type names in written order when the text is a disjunction.</param>
     public static bool TryParse(string text, out IReadOnlyList<string> members)
     {
+        var stripped = StripParentheses(text);
+        if (stripped.Length == 0)
+        {
+            members = [];
+            return false;
+        }
+
+        text = stripped;
         var result = new List<string>();
         var start = 0;
         var angles = 0;

@@ -33,7 +33,10 @@ public static class DisjunctionTypes
                 return null;
             }
 
-            members.Add(type);
+            if (!members.Any(existing => existing == type))
+            {
+                members.Add(type);
+            }
         }
 
         var name = NameOf(members.Select(m => m.Name));
@@ -62,6 +65,26 @@ public static class DisjunctionTypes
         var reader = new IRBuilder(getter.Body.CreateBlock());
         reader.CreateReturn(reader.CreateFieldLoad(value, getter.Body.Args[0]));
         getter.ILBody = ILGenerator.GenerateCode(getter.Body);
+
+        // The content decides the text and the hash code, so both go to the value the union holds.
+        var toString = created.CreateMethod("ToString", new TypeSig(PrimType.String),
+            [new ParamDef(new TypeSig(created.CreateByref()), "this")],
+            MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual);
+        toString.Body = new MethodBody(toString);
+        var textBuilder = new IRBuilder(toString.Body.CreateBlock());
+        textBuilder.CreateReturn(textBuilder.CreateCallVirt(
+            objectType.FindMethod("ToString"), [textBuilder.CreateFieldLoad(value, toString.Body.Args[0])]));
+        toString.ILBody = ILGenerator.GenerateCode(toString.Body);
+
+        var getHashCode = created.CreateMethod("GetHashCode", new TypeSig(PrimType.Int32),
+            [new ParamDef(new TypeSig(created.CreateByref()), "this")],
+            MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual);
+        getHashCode.Body = new MethodBody(getHashCode);
+        var hashBuilder = new IRBuilder(getHashCode.Body.CreateBlock());
+        hashBuilder.CreateReturn(hashBuilder.CreateCallVirt(
+            objectType.FindMethod("GetHashCode"), [hashBuilder.CreateFieldLoad(value, getHashCode.Body.Args[0])]));
+        getHashCode.ILBody = ILGenerator.GenerateCode(getHashCode.Body);
+
         // One constructor per member: it takes the member and stores it in the value field, boxing a value type.
         foreach (var member in members)
         {
@@ -86,15 +109,28 @@ public static class DisjunctionTypes
         type.Namespace == DisjunctionTypeNames.AnonymousNamespace && DisjunctionTypeNames.IsAnonymousName(type.Name);
 
     // True when the value's type is one of the members the union was made from, which is a constructor of the union.
+    // A nested disjunction member can itself accept the value, so a member of a nested disjunction fits the outer one.
     public static bool Accepts(TypeDef union, TypeDesc from) =>
-        union.Methods.Any(method => method.IsConstructor && method.ParamSig.Count == 2 && method.ParamSig[1].Type == from);
+        union.Methods.Any(method => method.IsConstructor && method.ParamSig.Count == 2
+            && (method.ParamSig[1].Type == from
+                || (method.ParamSig[1].Type is TypeDef nested && IsUnion(nested) && Accepts(nested, from))));
 
-    // Calls the constructor that takes the value's type, so the value becomes the union.
+    // Calls the constructor that takes the value's type, so the value becomes the union. A nested disjunction is
+    // wrapped in its own union first, so the outer constructor receives the inner union.
     public static Value Wrap(TypeDef union, Value value, BodyCompilation compilation)
     {
-        var constructor = union.Methods.First(method => method.IsConstructor && method.ParamSig.Count == 2
-            && method.ParamSig[1].Type == value.ResultType);
+        var direct = union.Methods.FirstOrDefault(method => method.IsConstructor && method.ParamSig.Count == 2
+            && method.ParamSig[1].Type == value.ResultType)
+            ?? union.Methods.First(method => method.IsConstructor && method.ParamSig.Count == 2
+                && method.ParamSig[1].Type is TypeDef nested && IsUnion(nested)
+                && Accepts(nested, value.ResultType));
 
-        return compilation.Builder.CreateNewObj(constructor, [value]);
+        if (direct.ParamSig[1].Type != value.ResultType)
+        {
+            var inner = (TypeDef)direct.ParamSig[1].Type;
+            value = Wrap(inner, value, compilation);
+        }
+
+        return compilation.Builder.CreateNewObj(direct, [value]);
     }
 }

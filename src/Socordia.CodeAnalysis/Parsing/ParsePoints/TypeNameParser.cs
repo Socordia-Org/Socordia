@@ -24,7 +24,8 @@ public sealed class TypeNameParser
     }
 
     // A type that may be a disjunction: T1 | T2. Only the positions that take a type declaration use it, so a | in an
-    // expression is still the bitwise operator. A single type is returned as it is.
+    // expression is still the bitwise operator. A single type is returned as it is. Parentheses group a disjunction so
+    // it can itself be a member of another disjunction, for example `(string | i32) | bool`.
     public static TypeName ParseUnion(Parser parser)
     {
         var first = Parse(parser);
@@ -153,6 +154,7 @@ public sealed class TypeNameParser
         else if (iterator.IsMatch(TokenType.OpenParen))
         {
             typeNode = ParseTupleType(iterator, parser);
+            typeNode = ParsePostfix(parser, iterator, typeNode, allowGeneric: false);
         }
         else
         {
@@ -166,7 +168,7 @@ public sealed class TypeNameParser
         return typeNode;
     }
 
-    // (T1, T2): a tuple of at least two types, so (T) stays a parenthesised type and is not read as a tuple.
+    // (T1, T2): a tuple of at least two types. (T) groups a type, including a disjunction, and is not a tuple.
     private static TypeName ParseTupleType(TokenIterator iterator, Parser parser)
     {
         iterator.Match(TokenType.OpenParen);
@@ -174,11 +176,16 @@ public sealed class TypeNameParser
         var elements = new List<TypeName>();
         do
         {
-            elements.Add(Parse(parser));
+            elements.Add(ParseUnion(parser));
         }
         while (iterator.IsMatch(TokenType.Comma) && iterator.NextToken().Type != TokenType.CloseParen);
 
         iterator.Match(TokenType.CloseParen);
+
+        if (elements.Count == 1)
+        {
+            return elements[0];
+        }
 
         if (elements.Count < 2)
         {
@@ -210,7 +217,7 @@ public sealed class TypeNameParser
         while (!iterator.IsMatch(TokenType.GreaterThan) && !iterator.AtEnd)
         {
             var position = iterator.Position;
-            args.Add(Parse(parser));
+            args.Add(ParseUnion(parser));
 
             if (iterator.IsMatch(TokenType.Comma))
             {
@@ -234,7 +241,42 @@ public sealed class TypeNameParser
     }
 
     private static bool StartsType(TokenType type) =>
-        type is TokenType.Identifier or TokenType.None or TokenType.Dollar;
+        type is TokenType.Identifier or TokenType.None or TokenType.Dollar or TokenType.OpenParen;
+
+    // Postfix type constructors after a primary type. A parenthesized group can carry array and pointer suffixes too,
+    // for example `(string | i32)[]`.
+    private static TypeName ParsePostfix(Parser parser, TokenIterator iterator, TypeName typeNode, bool allowGeneric)
+    {
+        while (true)
+        {
+            if (iterator.IsMatch(TokenType.Star))
+            {
+                iterator.NextToken();
+                typeNode = new PointerTypeName(typeNode, PointerKind.Transient);
+            }
+            else if (iterator.IsMatch(TokenType.Ampersand))
+            {
+                iterator.NextToken();
+                typeNode = new PointerTypeName(typeNode, PointerKind.Reference);
+            }
+            else if (iterator.IsMatch(TokenType.OpenSquare)
+                     && iterator.Peek(1).Type is TokenType.CloseSquare or TokenType.Comma)
+            {
+                typeNode = ParseArrayType(iterator, typeNode);
+            }
+            else if (allowGeneric && iterator.IsMatch(TokenType.LessThan))
+            {
+                typeNode = ParseGenericType(iterator, parser, typeNode);
+                allowGeneric = false;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return typeNode;
+    }
 
     private static TypeName ParseGenericType(TokenIterator iterator, Parser parser, TypeName baseName)
     {

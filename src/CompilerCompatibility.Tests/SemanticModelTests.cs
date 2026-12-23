@@ -176,4 +176,24 @@ public class SemanticModelTests
         Assert.Equal(new[] { "string", "i32" }, info.Type!.Members.Select(member => member.Display));
         Assert.All(info.Type.Members, member => Assert.Equal(TypeSymbolKind.Primitive, member.Kind));
     }
+
+    [Fact]
+    public void GetTypeInfo_ReportsANestedDisjunctionWithItsInnerMembers()
+    {
+        const string text = """
+            func accept(value: (string | i32) | bool) -> (string | i32) | bool {
+                return value;
+            }
+            """;
+        var (unit, model) = Parse(text);
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+
+        var info = model.GetTypeInfo(function);
+
+        Assert.Equal("(string | i32) | bool", info.Type?.Display);
+        Assert.Equal(TypeSymbolKind.Disjunction, info.Type?.Kind);
+        Assert.Equal(new[] { "string | i32", "bool" }, info.Type!.Members.Select(member => member.Display));
+        Assert.Equal(TypeSymbolKind.Disjunction, info.Type.Members[0].Kind);
+        Assert.Equal(new[] { "string", "i32" }, info.Type.Members[0].Members.Select(member => member.Display));
+    }
 }

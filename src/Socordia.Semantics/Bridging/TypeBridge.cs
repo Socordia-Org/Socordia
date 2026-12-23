@@ -475,7 +475,10 @@ public static class TypeBridge
                 .Select(name => new TypeSymbol(name)));
         }
 
-        var display = string.Join(" | ", members.Select(member => member.Display));
+        var display = string.Join(" | ", members.Select(member =>
+            member.Kind == TypeSymbolKind.Disjunction || member.Members.Count > 0
+                ? $"({member.Display})"
+                : member.Display));
         return new TypeSymbol(display, TypeSymbolKind.Disjunction, definition.Namespace,
             definition.Module?.AsmName?.Name, members: members);
     }

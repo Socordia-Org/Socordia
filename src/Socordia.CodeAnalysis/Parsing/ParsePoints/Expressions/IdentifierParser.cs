@@ -134,7 +134,8 @@ public sealed class IdentifierParser : IParsePoint
                 }
             }
             else if (token.Type is not (TokenType.Identifier or TokenType.Dot or TokenType.Comma
-                         or TokenType.OpenSquare or TokenType.CloseSquare))
+                         or TokenType.OpenSquare or TokenType.CloseSquare or TokenType.OpenParen
+                         or TokenType.CloseParen or TokenType.Pipe))
             {
                 return false;
             }

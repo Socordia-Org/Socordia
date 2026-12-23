@@ -19,7 +19,29 @@ public class DisjunctionTypeName : TypeName
     public override string ToString()
     {
         var builder = new StringBuilder();
-        builder.Append(string.Join(" | ", Members));
+        var first = true;
+        foreach (var member in Members)
+        {
+            if (!first)
+            {
+                builder.Append(" | ");
+            }
+
+            // A nested disjunction keeps its grouping parentheses, so the written type round-trips through the display.
+            if (member is DisjunctionTypeName)
+            {
+                builder.Append('(');
+                builder.Append(member);
+                builder.Append(')');
+            }
+            else
+            {
+                builder.Append(member);
+            }
+
+            first = false;
+        }
+
         return builder.ToString();
     }
 }
