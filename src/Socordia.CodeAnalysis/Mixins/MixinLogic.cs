@@ -7,16 +7,17 @@ using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace Socordia.CodeAnalysis.Mixins;
 
-internal sealed record MixinLogicParameter(string Name, string Type);
+internal sealed record MixinLogicParameter(string Name, string Type, bool IsMutable = false);
 
 internal sealed record MixinLogicMember(string Name, string Type, string Kind, bool IsStatic, bool IsReadOnly,
-    IReadOnlyList<string> Attributes, IReadOnlyList<MixinLogicParameter> Parameters);
+    IReadOnlyList<string> Attributes, IReadOnlyList<MixinLogicParameter> Parameters, bool IsMutable = false);
 
 // Everything a compile-time construct can ask about the type a mixin is applied to.
 internal sealed class MixinLogicState
 {
     public string Target { get; init; } = "";
     public string Kind { get; init; } = "class";
+    public bool IsMutable { get; init; }
     public Dictionary<string, string> Arguments { get; init; } = new(StringComparer.Ordinal);
     public List<MixinLogicMember> Fields { get; init; } = [];
     public List<MixinLogicMember> Properties { get; init; } = [];
@@ -36,13 +37,14 @@ internal sealed class MixinLogicState
     public int GensymCounter { get; set; }
 
     public static MixinLogicState FromTarget(Declaration? declaration, string targetName, string kind,
-        IReadOnlyDictionary<string, string> arguments, IReadOnlyList<(string Name, string Type)>? fields,
-        IReadOnlyList<(string Name, string Type)>? properties)
+        IReadOnlyDictionary<string, string> arguments, IReadOnlyList<(string Name, string Type, bool IsMutable)>? fields,
+        IReadOnlyList<(string Name, string Type, bool IsMutable)>? properties)
     {
         var state = new MixinLogicState
         {
             Target = targetName,
             Kind = kind,
+            IsMutable = IsMutableTarget(declaration, kind),
             Arguments = new Dictionary<string, string>(arguments, StringComparer.Ordinal)
         };
 
@@ -74,17 +76,33 @@ internal sealed class MixinLogicState
         foreach (var field in fields ?? [])
         {
             if (state.Fields.All(member => member.Name != field.Name))
-                state.Fields.Add(new MixinLogicMember(field.Name, field.Type, "field", false, false, [], []));
+                state.Fields.Add(new MixinLogicMember(field.Name, field.Type, "field", false, !field.IsMutable, [], [],
+                    IsMutable: field.IsMutable));
         }
 
         foreach (var property in properties ?? [])
         {
             if (state.Properties.All(member => member.Name != property.Name))
-                state.Properties.Add(new MixinLogicMember(property.Name, property.Type, "property", false, false, [], []));
+                state.Properties.Add(new MixinLogicMember(property.Name, property.Type, "property", false,
+                    !property.IsMutable, [], [], IsMutable: property.IsMutable));
         }
 
         return state;
     }
+
+    private static bool IsMutableTarget(Declaration? declaration, string kind) => declaration switch
+    {
+        StructDeclaration structure => structure.HasModifier(Modifier.Mutable),
+        ClassDeclaration { FromReference: true } type => !type.FromReferenceValueType && !type.FromReferenceInterface,
+        ClassDeclaration => true,
+        _ => kind == "class"
+    };
+
+    private static bool IsMutableProperty(PropertyDeclaration property) =>
+        property.Setter is not null || property.Getter?.HasModifier(Modifier.Mutable) == true;
+
+    private static bool IsMutableIndexer(IndexerDeclaration indexer) =>
+        indexer.Setter is not null || indexer.Getter?.HasModifier(Modifier.Mutable) == true;
 
     private void AddClass(ClassDeclaration type)
     {
@@ -92,8 +110,8 @@ internal sealed class MixinLogicState
             Interfaces.Add(implementation.ToString());
 
         foreach (var parameter in type.PrimaryParameters)
-            Parameters.Add(new MixinLogicMember(parameter.Name, parameter.Type.ToString(), "parameter", false, false, [],
-                []));
+            Parameters.Add(new MixinLogicMember(parameter.Name, parameter.Type.ToString(), "parameter", false,
+                !parameter.IsMutable, [], [], IsMutable: parameter.IsMutable));
 
         AddMembers(type.Children);
     }
@@ -126,16 +144,18 @@ internal sealed class MixinLogicState
                 case VariableStatement field:
                     var fieldInfo = new MixinLogicMember(field.Name, field.Type?.ToString() ?? "", "field", false,
                         !field.IsMutable, field.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(),
-                        []);
+                        [], IsMutable: field.IsMutable);
                     Fields.Add(fieldInfo);
 
                     if (!field.IsMutable)
-                        Constants.Add(fieldInfo with { Kind = "constant", IsStatic = true, IsReadOnly = true });
+                        Constants.Add(fieldInfo with { Kind = "constant", IsStatic = true, IsReadOnly = true, IsMutable = false });
                     break;
                 case PropertyDeclaration property:
+                    var propertyMutable = IsMutableProperty(property);
                     Properties.Add(new MixinLogicMember(property.Name, property.Type?.ToString() ?? "", "property", false,
-                        property.Setter is null,
-                        property.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(), []));
+                        !propertyMutable,
+                        property.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(), [],
+                        IsMutable: propertyMutable));
                     break;
                 case FunctionDefinition function when function is ConstructorDefinition:
                     Constructors.Add(new MixinLogicMember(Target, "", "constructor", false, false,
@@ -146,15 +166,18 @@ internal sealed class MixinLogicState
                     Methods.Add(new MixinLogicMember(function.Signature.Name.Name,
                         function.Signature.ReturnType?.ToString() ?? "", "method", false, false,
                         function.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(),
-                        function.Signature.Parameters.Select(ToParameter).ToList()));
+                        function.Signature.Parameters.Select(ToParameter).ToList(),
+                        IsMutable: function.HasModifier(Modifier.Mutable)));
                     break;
                 case IndexerDeclaration indexer:
+                    var indexerMutable = IsMutableIndexer(indexer);
                     Indexers.Add(new MixinLogicMember("this",
                         indexer.Getter?.Signature.ReturnType?.ToString()
                         ?? indexer.Setter?.Signature.Parameters.FirstOrDefault()?.Type.ToString() ?? "", "indexer",
-                        false, indexer.Setter is null,
+                        false, !indexerMutable,
                         indexer.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(),
-                        (indexer.Getter ?? indexer.Setter)?.Signature.Parameters.Select(ToParameter).ToList() ?? []));
+                        (indexer.Getter ?? indexer.Setter)?.Signature.Parameters.Select(ToParameter).ToList() ?? [],
+                        IsMutable: indexerMutable));
                     break;
                 case ImplementationDeclaration implementation:
                     AddMembers(implementation.Members);
@@ -164,7 +187,7 @@ internal sealed class MixinLogicState
     }
 
     private static MixinLogicParameter ToParameter(ParameterDeclaration parameter) =>
-        new(parameter.Name, parameter.Type.ToString());
+        new(parameter.Name, parameter.Type.ToString(), parameter.IsMutable);
 }
 
 internal static class MixinLogic
@@ -359,8 +382,8 @@ internal static class MixinLogic
 
             if (kind == "methods" || kind == "constructors")
                 state.CurrentParameters = item.Parameters
-                    .Select(parameter => new MixinLogicMember(parameter.Name, parameter.Type, "parameter", false, false,
-                        [], []))
+                    .Select(parameter => new MixinLogicMember(parameter.Name, parameter.Type, "parameter", false,
+                        !parameter.IsMutable, [], [], IsMutable: parameter.IsMutable))
                     .ToList();
             if (kind == "fields")
                 state.Field = item;
@@ -409,6 +432,7 @@ internal static class MixinLogic
         state.Variables["last"] = (index == count - 1).ToString().ToLowerInvariant();
         state.Variables["isStatic"] = item.IsStatic.ToString().ToLowerInvariant();
         state.Variables["isReadOnly"] = item.IsReadOnly.ToString().ToLowerInvariant();
+        state.Variables["isMutable"] = item.IsMutable.ToString().ToLowerInvariant();
         state.Variables["attributes"] = string.Join(",", item.Attributes);
     }
 
@@ -914,6 +938,9 @@ internal static class MixinLogic
             if (_state.Variables.TryGetValue(key, out var variable))
                 return variable;
 
+            if (key == "isMutable")
+                return _state.IsMutable;
+
             if (_state.Arguments.TryGetValue(key, out var argument))
                 return argument;
 
@@ -936,6 +963,7 @@ internal static class MixinLogic
                 "hasAttribute" => HasAttribute(arguments),
                 "implements" => HasInterface(arguments),
                 "is" => string.Equals(ToText(arguments.FirstOrDefault()), _state.Kind, StringComparison.Ordinal),
+                "isMutable" => IsMutable(arguments),
                 "param" => HasParameter(arguments),
                 "fields" => _state.Fields.Count,
                 "properties" => _state.Properties.Count,
@@ -951,21 +979,35 @@ internal static class MixinLogic
         {
             var kind = ToText(arguments.ElementAtOrDefault(0));
             var name = ToText(arguments.ElementAtOrDefault(1));
-            var list = kind switch
-            {
-                "field" or "fields" => _state.Fields,
-                "property" or "properties" => _state.Properties,
-                "method" or "methods" => _state.Methods,
-                "constructor" or "constructors" => _state.Constructors,
-                "indexer" or "indexers" => _state.Indexers,
-                "parameter" or "parameters" => _state.CurrentParameters ?? _state.Parameters,
-                "attribute" or "attributes" => _state.Attributes,
-                "constant" or "constants" => _state.Constants,
-                _ => []
-            };
 
-            return list.Any(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+            return MembersOf(kind).Any(item => string.Equals(item.Name, name, StringComparison.Ordinal));
         }
+
+        private object IsMutable(List<object> arguments)
+        {
+            if (arguments.Count < 2)
+                return _state.IsMutable;
+
+            var kind = ToText(arguments[0]);
+            var name = ToText(arguments[1]);
+            var member = MembersOf(kind).FirstOrDefault(item =>
+                string.Equals(item.Name, name, StringComparison.Ordinal));
+
+            return member?.IsMutable ?? false;
+        }
+
+        private IReadOnlyList<MixinLogicMember> MembersOf(string kind) => kind switch
+        {
+            "field" or "fields" => _state.Fields,
+            "property" or "properties" => _state.Properties,
+            "method" or "methods" => _state.Methods,
+            "constructor" or "constructors" => _state.Constructors,
+            "indexer" or "indexers" => _state.Indexers,
+            "parameter" or "parameters" => _state.CurrentParameters ?? _state.Parameters,
+            "attribute" or "attributes" => _state.Attributes,
+            "constant" or "constants" => _state.Constants,
+            _ => []
+        };
 
         private object HasAttribute(List<object> arguments)
         {

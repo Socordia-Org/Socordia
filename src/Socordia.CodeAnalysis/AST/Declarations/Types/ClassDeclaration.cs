@@ -55,4 +55,8 @@ public class ClassDeclaration : Declaration
 
     // True for a type of a referenced assembly described from its metadata, rather than declared in the compilation.
     public bool FromReference { get; init; }
+
+    // Metadata facts of a referenced type, used when a mixin asks about the target at compile time.
+    public bool FromReferenceValueType { get; init; }
+    public bool FromReferenceInterface { get; init; }
 }

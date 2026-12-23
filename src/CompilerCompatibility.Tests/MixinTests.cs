@@ -1094,4 +1094,138 @@ public class MixinTests
         Assert.Contains("<summary>Generated for Point.</summary>",
             function.DocCommentOrDefault!.Document.DocumentElement!.InnerXml);
     }
+
+    [Fact]
+    public void Logic_IsMutable_MatchesTargetMutability()
+    {
+        var unit = Expand("""
+            mixin Tracked for class, struct
+            {
+                $if $isMutable() { let MutableTarget: bool; }
+                $else { let ImmutableTarget: bool; }
+            }
+
+            mut struct Counter includes Tracked
+            {
+                let mut N: i32;
+            }
+
+            struct Point includes Tracked
+            {
+                let X: i32;
+            }
+
+            class Holder includes Tracked
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var counter = Assert.Single(unit.Declarations.Children.OfType<StructDeclaration>(),
+            type => type.Name == "Counter");
+        var point = Assert.Single(unit.Declarations.Children.OfType<StructDeclaration>(),
+            type => type.Name == "Point");
+        var holder = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(),
+            type => type.Name == "Holder");
+
+        Assert.Contains(counter.Children.OfType<VariableStatement>(), field => field.Name == "MutableTarget");
+        Assert.DoesNotContain(counter.Children.OfType<VariableStatement>(), field => field.Name == "ImmutableTarget");
+
+        Assert.Contains(point.Children.OfType<VariableStatement>(), field => field.Name == "ImmutableTarget");
+        Assert.DoesNotContain(point.Children.OfType<VariableStatement>(), field => field.Name == "MutableTarget");
+
+        Assert.Contains(holder.Children.OfType<VariableStatement>(), field => field.Name == "MutableTarget");
+    }
+
+    [Fact]
+    public void Logic_IsMutable_MatchesMembers()
+    {
+        var unit = Expand("""
+            mixin Inspect for class, struct
+            {
+                $if $isMutable(field, Count) { let MutableField: bool; }
+                $if $isMutable(field, Id) { let ImmutableField: bool; }
+                $if $isMutable(field, Missing) { let MissingField: bool; }
+                $if $isMutable(property, Value) { let MutableProperty: bool; }
+                $if $isMutable(method, Bump) { let MutableMethod: bool; }
+                $fields(where: $isMutable) { let MutableLoop$name: bool; }
+                $methods(where: $isMutable) { let MutableMethodLoop$name: bool; }
+            }
+
+            mut struct Counter includes Inspect
+            {
+                let mut Count: i32;
+                let Id: i32;
+
+                prop Value: i32
+                {
+                    get { return Count; }
+                    set { Count = value; }
+                }
+
+                mut func Bump() { Count = Count + 1; }
+                func Read() -> i32 { return Count; }
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var counter = Assert.Single(unit.Declarations.Children.OfType<StructDeclaration>());
+        var names = counter.Children.OfType<VariableStatement>().Select(field => field.Name).ToList();
+
+        Assert.Contains("MutableField", names);
+        Assert.DoesNotContain("ImmutableField", names);
+        Assert.DoesNotContain("MissingField", names);
+        Assert.Contains("MutableProperty", names);
+        Assert.Contains("MutableMethod", names);
+        Assert.Contains("MutableLoopCount", names);
+        Assert.DoesNotContain("MutableLoopId", names);
+        Assert.Contains("MutableMethodLoopBump", names);
+        Assert.DoesNotContain("MutableMethodLoopRead", names);
+    }
+
+    [Fact]
+    public void Logic_IsMutable_RendersAsExpression()
+    {
+        var unit = Expand("""
+            mixin Probe for class, struct
+            {
+                implement SELF
+                {
+                    func HasMutableCount() -> bool
+                    {
+                        return $isMutable(field, Count);
+                    }
+                }
+            }
+
+            mut struct MutableCounter includes Probe
+            {
+                let mut Count: i32;
+            }
+
+            struct ImmutableCounter includes Probe
+            {
+                let Count: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var mutable = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>(),
+            implementation => implementation.Target.ToString() == "MutableCounter");
+        var immutable = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>(),
+            implementation => implementation.Target.ToString() == "ImmutableCounter");
+
+        var mutableFunction = mutable.Members.OfType<FunctionDefinition>().Single();
+        var immutableFunction = immutable.Members.OfType<FunctionDefinition>().Single();
+
+        var mutableLiteral = Assert.IsType<LiteralNode>(
+            Assert.Single(AstTraversal.Descendants(mutableFunction.Body!).OfType<LiteralNode>()));
+        var immutableLiteral = Assert.IsType<LiteralNode>(
+            Assert.Single(AstTraversal.Descendants(immutableFunction.Body!).OfType<LiteralNode>()));
+        Assert.Equal(true, mutableLiteral.Value);
+        Assert.Equal(false, immutableLiteral.Value);
+    }
 }

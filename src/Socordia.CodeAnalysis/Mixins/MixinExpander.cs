@@ -830,8 +830,9 @@ public sealed class MixinExpander(List<Message> messages)
 
         var logicState = MixinLogicState.FromTarget(target?.Declaration, targetName,
             target?.Kind ?? targetKind ?? "class", arguments,
-            fields?.Select(field => (Name: field.Name, Type: field.TypeName)).ToList(),
-            properties?.Select(property => (Name: property.Name, Type: property.TypeName)).ToList());
+            fields?.Select(field => (Name: field.Name, Type: field.TypeName, IsMutable: field.IsMutable)).ToList(),
+            properties?.Select(property => (Name: property.Name, Type: property.TypeName, IsMutable: property.IsMutable))
+                .ToList());
         logicState.OnError = message => messages.Add(Message.Error(message));
 
         // A member whose graph keeps every placeholder is built directly as syntax nodes. The others (a `$fields` or
@@ -1092,6 +1093,8 @@ public sealed class MixinExpander(List<Message> messages)
                         state.Variables["field"] = currentField.Name;
                         state.Variables["name"] = currentField.Name;
                         state.Variables["type"] = currentField.TypeName;
+                        state.Variables["isMutable"] = currentField.IsMutable.ToString().ToLowerInvariant();
+                        state.Variables["isReadOnly"] = (!currentField.IsMutable).ToString().ToLowerInvariant();
                     }
 
                     if (context.Property is { } currentProperty)
@@ -1099,6 +1102,8 @@ public sealed class MixinExpander(List<Message> messages)
                         state.Variables["property"] = currentProperty.Name;
                         state.Variables["name"] = currentProperty.Name;
                         state.Variables["type"] = currentProperty.TypeName;
+                        state.Variables["isMutable"] = currentProperty.IsMutable.ToString().ToLowerInvariant();
+                        state.Variables["isReadOnly"] = (!currentProperty.IsMutable).ToString().ToLowerInvariant();
                     }
 
                     text.Append(MixinLogic.Render(literal.Text, state, code =>
@@ -1260,14 +1265,16 @@ public sealed class MixinExpander(List<Message> messages)
     {
         ClassDeclaration declaration => FieldsOf(declaration),
         UnionDeclaration union => union.Children.OfType<VariableStatement>()
-            .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type)))
+            .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type),
+                field.IsMutable))
             .ToList(),
         _ => []
     };
 
     private static IReadOnlyList<MixinField> FieldsOf(ClassDeclaration type) =>
         type.Children.OfType<VariableStatement>()
-            .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type)))
+            .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type),
+                field.IsMutable))
             .ToList();
 
     // The properties of a type, which a mixin can read and write without knowing the type: the targets of `$properties`.
@@ -1275,7 +1282,8 @@ public sealed class MixinExpander(List<Message> messages)
     {
         ClassDeclaration declaration => PropertiesOf(declaration),
         UnionDeclaration union => union.Children.OfType<PropertyDeclaration>()
-            .Select(property => new MixinField(property.Name, property.Type is null ? "" : TypeText(property.Type)))
+            .Select(property => new MixinField(property.Name, property.Type is null ? "" : TypeText(property.Type),
+                IsMutableProperty(property)))
             .ToList(),
         _ => []
     };
@@ -1288,7 +1296,8 @@ public sealed class MixinExpander(List<Message> messages)
             properties = properties.Concat(blocks.SelectMany(block => block.Members.OfType<PropertyDeclaration>()));
 
         var described = properties
-            .Select(property => new MixinField(property.Name, property.Type is null ? "" : TypeText(property.Type)))
+            .Select(property => new MixinField(property.Name, property.Type is null ? "" : TypeText(property.Type),
+                IsMutableProperty(property)))
             .ToList();
 
         // A referenced type has no property declarations of its own: its public fields are the members a mixin reads as
@@ -1351,7 +1360,8 @@ public sealed class MixinExpander(List<Message> messages)
             foreach (var field in mixin.Declaration.Members.OfType<VariableStatement>())
             {
                 if (fields.All(existing => existing.Name != field.Name))
-                    fields.Add(new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type)));
+                    fields.Add(new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type),
+                        field.IsMutable));
             }
         }
 
@@ -1378,8 +1388,8 @@ public sealed class MixinExpander(List<Message> messages)
             {
                 if (properties.All(existing => existing.Name != property.Name))
                     properties.Add(property.Type is null
-                        ? new MixinField(property.Name, "")
-                        : new MixinField(property.Name, TypeText(property.Type)));
+                        ? new MixinField(property.Name, "", IsMutableProperty(property))
+                        : new MixinField(property.Name, TypeText(property.Type), IsMutableProperty(property)));
             }
         }
 
@@ -1400,7 +1410,10 @@ public sealed class MixinExpander(List<Message> messages)
         }
     }
 
-    private sealed record MixinField(string Name, string TypeName);
+    private static bool IsMutableProperty(PropertyDeclaration property) =>
+        property.Setter is not null || property.Getter?.HasModifier(Modifier.Mutable) == true;
+
+    private sealed record MixinField(string Name, string TypeName, bool IsMutable = false);
 
     private static string ReplaceTypeParameters(string text, IReadOnlyList<string> typeParameters,
         IReadOnlyDictionary<string, string> arguments)

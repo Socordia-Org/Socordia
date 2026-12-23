@@ -41,21 +41,32 @@ public static class ReferencedType
         foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
         {
             var fieldType = TypeNameOf(field.FieldType, written);
-            members.Add(new VariableStatement(field.Name, fieldType, new LiteralNode(null), isMutable: true));
+            members.Add(new VariableStatement(field.Name, fieldType, new LiteralNode(null),
+                isMutable: !field.IsInitOnly));
         }
 
         foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             members.Add(new PropertyDeclaration(property.Name,
-                Getter(property.Name, TypeNameOf(property.PropertyType, written)), null));
+                Getter(property.Name, TypeNameOf(property.PropertyType, written)),
+                property.SetMethod is null
+                    ? null
+                    : Accessor(property.Name, new SimpleTypeName("void"))));
         }
 
-        return new ClassDeclaration(NameText.StripArity(type.Name), null, [], members) { FromReference = true };
+        return new ClassDeclaration(NameText.StripArity(type.Name), null, [], members)
+        {
+            FromReference = true,
+            FromReferenceValueType = type.IsValueType,
+            FromReferenceInterface = type.IsInterface
+        };
     }
 
     // The getter a property is described by. Its signature carries the return type, which is where the type of a property
     // is read; the body is left out, since a mixin only reads and writes the property, it does not compile it.
-    private static FunctionDefinition Getter(string name, TypeName type)
+    private static FunctionDefinition Getter(string name, TypeName type) => Accessor(name, type);
+
+    private static FunctionDefinition Accessor(string name, TypeName type)
     {
         var signature = new Signature(new Identifier(name), type, [], []);
         return new FunctionDefinition(signature, isExpressionBody: false, body: null);

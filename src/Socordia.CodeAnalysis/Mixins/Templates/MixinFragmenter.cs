@@ -377,6 +377,20 @@ public static class MixinFragmenter
             return null;
         }
 
+        if (StartsAt(code, index, "$isMutable") && IdentifierEnd(code, index + "$isMutable".Length))
+        {
+            var end = index + "$isMutable".Length;
+
+            if (end < code.Length && code[end] == '(')
+            {
+                var close = MatchingParen(code, end);
+                if (close > end)
+                    return (code[index..(close + 1)], close + 1);
+            }
+
+            return (code[index..end], end);
+        }
+
         if (StartsAt(code, index, "$field|") || StartsAt(code, index, "$property|"))
         {
             var end = index + (code[index + 1] == 'f' ? "$field".Length : "$property".Length);
