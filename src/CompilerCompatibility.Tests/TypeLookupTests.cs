@@ -114,4 +114,17 @@ public class TypeLookupTests
             "System.Text.StringBuilder"));
         Assert.Null(TypeLookup.FindQualified(lookup.Module, "Lib", "Missing", "Lib.Missing"));
     }
+
+    [Fact]
+    public void ResolvesAFullyQualifiedNameInTheModuleFirstThenThroughTheResolver()
+    {
+        using var lookup = new LookupModule();
+        var box = lookup.Declare("Lib", "Box");
+        var builder = lookup.Resolver.Import(typeof(System.Text.StringBuilder));
+
+        Assert.Same(box, TypeLookup.FindQualifiedName(lookup.Module, "Lib.Box"));
+        Assert.Same(builder, TypeLookup.FindQualifiedName(lookup.Module, "System.Text.StringBuilder"));
+        Assert.Null(TypeLookup.FindQualifiedName(lookup.Module, "Box"));
+        Assert.Null(TypeLookup.FindQualifiedName(lookup.Module, "Lib.Missing"));
+    }
 }

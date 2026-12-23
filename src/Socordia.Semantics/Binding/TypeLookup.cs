@@ -1,4 +1,5 @@
 using Cilica.AsmIO;
+using Socordia.CodeAnalysis.AST;
 
 namespace Socordia.Semantics.Binding;
 
@@ -44,6 +45,17 @@ public static class TypeLookup
     // qualified name.
     public static TypeDesc? FindQualified(ModuleDef module, string @namespace, string name, string qualifiedName) =>
         module.FindType(@namespace, name) ?? module.Resolver.FindType(qualifiedName);
+
+    // A fully qualified metadata name (`System.Console`): a type of the written namespace in the module, or a
+    // referenced type found under the full name.
+    public static TypeDef? FindQualifiedName(ModuleDef module, string qualifiedName)
+    {
+        var (name, prefix) = NameText.SplitLastSegment(qualifiedName);
+        if (prefix is null || name.Length == 0)
+            return null;
+
+        return FindQualified(module, prefix, name, qualifiedName) as TypeDef;
+    }
 
     // A generic definition looked up by its metadata name (`Box`1`): a qualified name resolves in that namespace of
     // the module or the references, a plain name uses the simple-name lookup rules at the point.

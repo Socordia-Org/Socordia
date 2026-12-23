@@ -166,7 +166,7 @@ public partial class CallExpressionListener
         }
 
         if (PrintAliases.TryGetTarget(node.Callee.Name, out var aliasType, out var aliasTarget)
-            && module.Resolver.FindType(aliasType) is TypeDef console)
+            && TypeLookup.FindQualifiedName(module, aliasType) is { } console)
         {
             return FindExpectedNamedTypes(context, node, arguments,
                 console.Methods.Where(method => method.Name == aliasTarget && method.IsStatic), 0);
@@ -515,7 +515,7 @@ public partial class CallExpressionListener
         }
 
         if (PrintAliases.TryGetTarget(node.Callee.Name, out var aliasType, out var aliasTarget)
-            && module.Resolver.FindType(aliasType) is TypeDef console)
+            && TypeLookup.FindQualifiedName(module, aliasType) is { } console)
         {
             var consoleRaw = console.Methods
                 .Where(method => method.Name == aliasTarget && method.IsStatic)
