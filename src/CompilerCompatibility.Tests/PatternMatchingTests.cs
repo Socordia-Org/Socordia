@@ -593,6 +593,72 @@ public class PatternMatchingTests
     }
 
     [Fact]
+    public void IfStatement_IsRangePattern()
+    {
+        const string source = """
+            public func check(v: i32) -> i32 {
+                if (v is 1..5) {
+                    return 1;
+                }
+                return 0;
+            }
+            """;
+
+        Assert.Equal(0, Call(source, "check", 0));
+        Assert.Equal(1, Call(source, "check", 1));
+        Assert.Equal(1, Call(source, "check", 3));
+        Assert.Equal(1, Call(source, "check", 5));
+        Assert.Equal(0, Call(source, "check", 6));
+    }
+
+    [Fact]
+    public void IfStatement_IsEmptyPatternMatchesNullAndEmptyString()
+    {
+        const string source = """
+            public func check(s: string) -> i32 {
+                if (s is empty) {
+                    return 1;
+                }
+                return 0;
+            }
+            """;
+
+        Assert.Equal(1, Call(source, "check", ""));
+        Assert.Equal(0, Call(source, "check", "a"));
+        Assert.Equal(1, Call(source, "check", new object?[] { null }));
+    }
+
+    [Fact]
+    public void MatchExpression_EmptyPattern()
+    {
+        const string source = """
+            public func check(s: string) -> i32 {
+                return match s {
+                    empty => 1,
+                    _ => 0,
+                };
+            }
+            """;
+
+        Assert.Equal(1, Call(source, "check", ""));
+        Assert.Equal(1, Call(source, "check", new object?[] { null }));
+        Assert.Equal(0, Call(source, "check", "a"));
+    }
+
+    [Fact]
+    public void IfStatement_IsEmptyPatternOnNonStringIsReported()
+    {
+        AssertCompileFails("""
+            public func check(v: i32) -> i32 {
+                if (v is empty) {
+                    return 1;
+                }
+                return 0;
+            }
+            """, "empty pattern");
+    }
+
+    [Fact]
     public void IfStatement_IsTypePatternBinding()
     {
         const string source = """

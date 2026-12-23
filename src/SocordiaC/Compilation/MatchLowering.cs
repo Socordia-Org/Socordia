@@ -309,6 +309,9 @@ public static partial class Utils
             case RangePattern rangePattern:
                 LowerRangePattern(rangePattern, subject, pass, fail, compilation);
                 return;
+            case EmptyPattern emptyPattern:
+                LowerEmptyPattern(emptyPattern, subject, pass, fail, compilation);
+                return;
             case TuplePattern tuplePattern:
                 LowerTuplePattern(tuplePattern, subject, pass, fail, compilation);
                 return;
@@ -455,6 +458,22 @@ public static partial class Utils
 
         var condition = Emitted(compilation.Builder.CreateEq(LoadSubject(subject, compilation), constant), compilation);
         BranchOn(condition, pass, fail, compilation);
+    }
+
+    private static void LowerEmptyPattern(EmptyPattern pattern, MatchSubject subject, BasicBlock pass, BasicBlock fail,
+        BodyCompilation compilation)
+    {
+        if (subject.Type != PrimType.String)
+        {
+            pattern.AddError($"An empty pattern cannot match a value of type '{subject.Type.Name}'");
+            BranchTo(compilation, fail);
+            return;
+        }
+
+        var value = LoadSubject(subject, compilation);
+        var isNullOrEmpty = Emitted(TagChecks.CallStringIsNullOrEmpty(compilation.Builder, value, compilation),
+            compilation);
+        BranchOn(isNullOrEmpty, pass, fail, compilation);
     }
 
     private static void LowerRangePattern(RangePattern pattern, MatchSubject subject, BasicBlock pass, BasicBlock fail,

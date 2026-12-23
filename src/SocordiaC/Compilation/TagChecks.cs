@@ -439,7 +439,7 @@ public static class TagChecks
         return builder.CreateCall(method, value);
     }
 
-    private static Value CallStringIsNullOrEmpty(IRBuilder builder, Value value, BodyCompilation context)
+    internal static Value CallStringIsNullOrEmpty(IRBuilder builder, Value value, BodyCompilation context)
     {
         var method = context.Driver.Compilation.Module.Resolver.FindMethod("System.String::IsNullOrEmpty", [value]);
         return builder.CreateCall(method, value);

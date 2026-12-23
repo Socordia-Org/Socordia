@@ -1,6 +1,6 @@
 # Socordia – Roadmap
 
-Stand: 2026-12-20 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (6 offen), den Projektdateien der geklonten Repos und der SDK-Analyse.
+Stand: 2026-12-20 · Quelle: Issues von [Socordia-Org/Socordia](https://github.com/Socordia-Org/Socordia) (5 offen), den Projektdateien der geklonten Repos und der SDK-Analyse.
 
 Die übrigen Repos der Organisation (VSCode-Extension, learn, learn-solution, socordia-templates, socordia-org.github.io, Proposals) haben **keine offenen Issues**. Die Upgrades dieser Repos (Zielframework, NuGet-Pakete) sind abgeschlossen und in [implemented.md](./implemented.md) dokumentiert.
 
@@ -12,7 +12,6 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 ### 4.1 Sprachfeatures (Compiler)
 
-- [ ] #183 Is Pattern for ranges (Feature)
 - [ ] #218 working unit of measure types
   - Parse-Symbol pro Einheit erzeugen, die Einheiten über den vorhandenen Modul-Initializer registrieren und `Measurement::Parse` ergänzen.
   - Den früher beobachteten Backend-Fehler bei `11<kg>` (`Argument 0 must match the parameter type`) gezielt nachprüfen.
@@ -60,7 +59,7 @@ Sprachstufe: 2 (neue Muster-Syntax; Vollständigkeitsprüfung für `match`).
 Muster-Matching wie in C#, sowohl für Werte im Code als auch in Macros. In Makros wird direkt auf AST-Knoten gematcht, ohne dass die Knotenstruktur von Hand geprüft wird.
 
 Umgesetzt:
-- `match` mit Mustern (Konstante, Typ, Eigenschaft, Tupel, Bereich), einmal als Anweisung und einmal als Ausdruck wie die beiden C#-`switch`-Formen. Der Compiler prüft die Vollständigkeit (Exhaustiveness) für beide Formen.
+- `match` mit Mustern (Konstante, Typ, Eigenschaft, Tupel, Bereich, `empty`), einmal als Anweisung und einmal als Ausdruck wie die beiden C#-`switch`-Formen. Der Compiler prüft die Vollständigkeit (Exhaustiveness) für beide Formen.
 - is-Muster in Bedingungen, inklusive Bindung einer Variable (if (x is Call c)).
 - Muster auf AST-Knoten in Macros mit `match_node(node) { Pattern => ... }`. Die Muster verwenden die Typen von `AstNode` und deren Eigenschaften; gebundene Knoten werden im Template über `$name` eingesetzt.
 - Werkzeuge: Syntax-Highlighting für `is`, `and`, `or` und `=>`, Formatierung der Muster, semantische Tokens und Hover für Musterbindungen sowie Vervollständigung von Enum-Mitgliedern in Mustern.

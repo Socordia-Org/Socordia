@@ -91,6 +91,7 @@ Die Punkte aus den Roadmaps, die umgesetzt sind. Sie stehen hier, damit die Road
 ### Phase 4 – Offene Issues (Socordia-Org/Socordia)
 
 - [x] **Socordia-DU in .NET-11-Union-Form ausgegeben** (`sealed` Struct mit `UnionAttribute`, ein verschachteltes Struct pro Fall mit Feldern). Geprüft durch `CompilerCompatibility.Tests`. Siehe ADR 0001.
+- [x] **#183 Is Pattern for ranges:** `is 1..5` und `is 1..<5` funktionieren bereits über die Bereichsmuster. Neu ist das Muster `empty` für Zeichenketten (`if (s is empty)`, auch als `empty =>`-Arm in `match`), das `none` und `""` trifft und bei anderen Typen einen Compilerfehler meldet. Tests in `PatternMatchingTests`.
 
 ### Phase 5 – Compiler-Kompatibilitätstests (in Arbeit)
 

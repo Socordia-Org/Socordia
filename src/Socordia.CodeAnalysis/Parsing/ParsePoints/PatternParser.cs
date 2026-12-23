@@ -12,7 +12,12 @@ public static class PatternParser
         var start = iterator.Current;
         Pattern pattern;
 
-        if (allowBindingIdentifier && iterator.IsMatch(TokenType.Identifier)
+        if (IsEmptyPattern(iterator))
+        {
+            iterator.NextToken();
+            pattern = new EmptyPattern();
+        }
+        else if (allowBindingIdentifier && iterator.IsMatch(TokenType.Identifier)
             && IsBindingTerminator(iterator.Peek(1).Type))
         {
             pattern = ParseBinding(iterator);
@@ -60,6 +65,13 @@ public static class PatternParser
 
         return pattern;
     }
+
+    // `empty` is a contextual keyword. It stays an ordinary type name when it continues as one, so `empty x`,
+    // `empty(…)`, `empty.T` and `empty::member` keep their meaning.
+    private static bool IsEmptyPattern(TokenIterator iterator) =>
+        iterator.IsMatch(TokenType.Identifier) && iterator.Current.Text == "empty"
+        && iterator.Peek(1).Type is not (TokenType.Identifier or TokenType.Dot or TokenType.ColonColon
+            or TokenType.OpenParen or TokenType.LessThan);
 
     private static bool IsBindingTerminator(TokenType type) =>
         type is TokenType.Comma or TokenType.CloseParen or TokenType.CloseCurly;
