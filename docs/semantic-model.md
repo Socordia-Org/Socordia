@@ -11,11 +11,12 @@ the language server keeps editor state. The shared layer answers the language qu
 - `src/Socordia.Semantics/SemanticModel.cs`: the query surface (`GetSymbolInfo`, `ResolveName`, `GetTypeInfo`,
   `GetMembers`, `GetOverloads`, `GetMixins`, `GetUnits`, `Diagnostics` and the completion helpers).
 - `src/Socordia.Semantics/Symbols/` and `Types/`: immutable symbol and type shapes (`Symbol`, `TypeSymbol`,
-  `MemberResult`, `OverloadResult`, `BindingResult`) plus `PrimitiveTypeNames` and `DisjunctionTypeNames`.
+  `MemberResult`, `OverloadResult`, `BindingResult`) plus `PrimitiveTypeNames`, `DisjunctionTypeNames` and
+  `DisjunctionTypeRules` (anonymous-union detection and recursive member acceptance).
 - `src/Socordia.Semantics/Binding/`: resolution rules usable without a full semantic model: `TypeNameSyntax`,
   `TypeLookup`, `TypeNameBinder`/`TypeNameBinderContext`, `TypeParameterDefaults`, `UnitTypes`, `ArgumentBinder`,
-  `OverloadPicker`, `NameText`, `ScopeBuilder`, `ExpressionBinder`, `TypeResolver`, `TypeMembers` and
-  `ReceiverAccess`.
+  `OverloadPicker`, `NameText`, `ScopeBuilder`, `ExpressionBinder`, `TypeResolver`, `TypeMembers`,
+  `ReceiverAccess`, `ConversionRules` and `GenericInference`.
 - `src/Socordia.Semantics/Library/`: reflected library data and the language's `print`/`println` aliases.
 - `src/Socordia.Semantics/Bridging/TypeBridge.cs`: translation between semantic `TypeSymbol`s and Cilica
   `TypeDesc`/`TypeDef`s.
@@ -31,6 +32,12 @@ shared rules through adapters instead of the editor model:
   constraint checks).
 - `NamedArgumentBinder` adapts Cilica methods to `ArgumentBinder`; `CallExpressionListener` uses
   `OverloadPicker.PickExactFirst` and `TypeLookup` for overload selection and print alias targets.
+- `ImplicitTypeCastTable` forwards conversion and assignability questions to `ConversionRules`, including numeric
+  widening/promotion, boxing, variance and disjunction targets.
+- `DisjunctionTypes.IsUnion`/`Accepts` forward to `DisjunctionTypeRules`; union creation, wrapping and IR emission
+  remain in the compiler, and `ConversionRules` uses the same acceptance rule.
+- `ExtensionMethods`, `CallExpressionListener.TryUnify` and `Utils.Values.InferFromConstructor` use
+  `GenericInference` for receiver/operand specialization, method type-argument unification and constructor inference.
 - `EmitPrefixedUnitConversionsStage` and the unit stages use the shared unit and type lookup rules.
 
 New factual resolution rules (name normalization, lookup precedence, argument matching, overload choice, primitive

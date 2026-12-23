@@ -287,86 +287,9 @@ public partial class Utils
         return null;
     }
 
-    private static ImmutableArray<TypeDesc>? InferFromConstructor(TypeDef definition, Value[] args)
-    {
-        if (definition.GenericParams.Length == 0 || args.Length == 0)
-        {
-            return null;
-        }
-
-        foreach (var constructor in definition.Methods.Where(method =>
-                     method.IsConstructor && method.ParamSig.Count == args.Length + 1))
-        {
-            var inferred = new TypeDesc?[definition.GenericParams.Length];
-            var fits = true;
-
-            for (var index = 0; index < args.Length; index++)
-            {
-                if (!Unify(definition, constructor.ParamSig[index + 1].Type, args[index].ResultType, inferred))
-                {
-                    fits = false;
-                    break;
-                }
-            }
-
-            if (!fits || inferred.Any(argument => argument is null))
-            {
-                continue;
-            }
-
-            var result = ImmutableArray.CreateBuilder<TypeDesc>(inferred.Length);
-            foreach (var argument in inferred)
-            {
-                result.Add(argument!);
-            }
-
-            return result.ToImmutable();
-        }
-
-        return null;
-    }
-
-    private static bool Unify(TypeDef definition, TypeDesc pattern, TypeDesc actual, TypeDesc?[] inferred)
-    {
-        if (pattern is GenericParamType parameter && !parameter.IsMethodParam
-            && parameter.Index < definition.GenericParams.Length)
-        {
-            if (inferred[parameter.Index] is null)
-            {
-                inferred[parameter.Index] = actual;
-                return true;
-            }
-
-            return inferred[parameter.Index] == actual;
-        }
-
-        if (pattern is ArrayType patternArray && actual is ArrayType actualArray)
-        {
-            return Unify(definition, patternArray.ElemType, actualArray.ElemType, inferred);
-        }
-
-        if (pattern is ByrefType patternByref && actual is ByrefType actualByref)
-        {
-            return Unify(definition, patternByref.ElemType, actualByref.ElemType, inferred);
-        }
-
-        if (pattern is TypeSpec patternSpec && actual is TypeSpec actualSpec
-            && patternSpec.Definition == actualSpec.Definition
-            && patternSpec.GenericParams.Count == actualSpec.GenericParams.Count)
-        {
-            for (var index = 0; index < patternSpec.GenericParams.Count; index++)
-            {
-                if (!Unify(definition, patternSpec.GenericParams[index], actualSpec.GenericParams[index], inferred))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        return pattern == actual || ImplicitTypeCastTable.CanAssignTo(actual, pattern);
-    }
+    private static ImmutableArray<TypeDesc>? InferFromConstructor(TypeDef definition, Value[] args) =>
+        GenericInference.InferTypeArgumentsFromConstructor(definition,
+            [.. args.Select(argument => argument.ResultType)]);
 
     // Converts a value to the type the place expects: a widening number, a box into `obj`, a derived reference that
     // already fits. A value that needs no conversion is returned unchanged, so the caller keeps its own error for

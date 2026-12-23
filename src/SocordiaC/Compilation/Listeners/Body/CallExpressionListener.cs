@@ -1046,44 +1046,8 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
     }
 
     private static bool TryUnify(TypeDesc parameterType, TypeDesc argumentType, int methodParameterCount,
-        Dictionary<int, TypeDesc> inferred)
-    {
-        switch (parameterType)
-        {
-            case GenericParamType { IsMethodParam: true } parameter
-                when parameter.Index >= 0 && parameter.Index < methodParameterCount:
-                if (inferred.TryGetValue(parameter.Index, out var existing))
-                {
-                    return existing == argumentType;
-                }
-
-                inferred[parameter.Index] = argumentType;
-                return true;
-
-            case GenericParamType:
-                return true;
-
-            case TypeSpec parameterSpec when ExtensionMethods.ViewAs(argumentType, parameterSpec.Definition)
-                                                 is { } argumentSpec
-                                             && parameterSpec.GenericParams.Count == argumentSpec.GenericParams.Count:
-                for (var i = 0; i < parameterSpec.GenericParams.Count; i++)
-                {
-                    if (!TryUnify(parameterSpec.GenericParams[i], argumentSpec.GenericParams[i],
-                            methodParameterCount, inferred))
-                    {
-                        return false;
-                    }
-                }
-
-                return true;
-
-            case ArrayType parameterArray when argumentType is ArrayType argumentArray:
-                return TryUnify(parameterArray.ElemType, argumentArray.ElemType, methodParameterCount, inferred);
-
-            default:
-                return true;
-        }
-    }
+        Dictionary<int, TypeDesc> inferred) =>
+        GenericInference.TryUnify(parameterType, argumentType, methodParameterCount, inferred);
 
     protected override bool ShouldListenToChildren(BodyCompilation context, CallExpression node)
     {

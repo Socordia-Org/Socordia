@@ -105,15 +105,11 @@ public static class DisjunctionTypes
     }
 
     // True for a type this compiler created as a disjunction, so a value can be wrapped into it.
-    public static bool IsUnion(TypeDef type) =>
-        type.Namespace == DisjunctionTypeNames.AnonymousNamespace && DisjunctionTypeNames.IsAnonymousName(type.Name);
+    public static bool IsUnion(TypeDef type) => DisjunctionTypeRules.IsAnonymousUnion(type);
 
     // True when the value's type is one of the members the union was made from, which is a constructor of the union.
     // A nested disjunction member can itself accept the value, so a member of a nested disjunction fits the outer one.
-    public static bool Accepts(TypeDef union, TypeDesc from) =>
-        union.Methods.Any(method => method.IsConstructor && method.ParamSig.Count == 2
-            && (method.ParamSig[1].Type == from
-                || (method.ParamSig[1].Type is TypeDef nested && IsUnion(nested) && Accepts(nested, from))));
+    public static bool Accepts(TypeDef union, TypeDesc from) => DisjunctionTypeRules.Accepts(union, from);
 
     // Calls the constructor that takes the value's type, so the value becomes the union. A nested disjunction is
     // wrapped in its own union first, so the outer constructor receives the inner union.

@@ -1,6 +1,6 @@
 using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST;
-using System.Collections.Immutable;
+using Socordia.Semantics.Binding;
 using System.Reflection;
 
 namespace SocordiaC.Compilation;
@@ -166,164 +166,15 @@ public static class ExtensionMethods
         method.GetCustomAttribs(false).Any(attribute =>
             attribute.Constructor.DeclaringType is { Name: "ExtensionAttribute" });
 
-    // The method with its type parameters bound from the receiver alone, or null when the receiver does not fit the
-    // first parameter or leaves a type parameter open. Used where there are no other arguments to infer from.
-    public static MethodDesc? SpecializeFor(MethodDesc method, TypeDesc receiver)
-    {
-        if (method.ParamSig.Count == 0)
-        {
-            return null;
-        }
+    // The method with its type parameters bound from the receiver alone.
+    public static MethodDesc? SpecializeFor(MethodDesc method, TypeDesc receiver) =>
+        GenericInference.SpecializeForReceiver(method, receiver);
 
-        var generics = Utils.MethodTypeParameters(method);
-        var inferred = new Dictionary<int, TypeDesc>();
+    // The operator with its type parameters bound from all its operands.
+    public static MethodDesc? SpecializeForOperands(MethodDesc method, TypeDesc[] operands) =>
+        GenericInference.SpecializeForOperands(method, operands);
 
-        if (!Bind(method.ParamSig[0].Type, receiver, inferred))
-        {
-            return null;
-        }
-
-        if (generics.Count == 0)
-        {
-            return method;
-        }
-
-        if (inferred.Count != generics.Count)
-        {
-            return null;
-        }
-
-        var arguments = ImmutableArray.CreateBuilder<TypeDesc>(generics.Count);
-        for (var index = 0; index < generics.Count; index++)
-        {
-            if (!inferred.TryGetValue(index, out var argument))
-            {
-                return null;
-            }
-
-            arguments.Add(argument);
-        }
-
-        return method.GetSpec(arguments.ToImmutable());
-    }
-
-    // The operator with its type parameters bound from all its operands, or null when an operand does not fit or a type
-    // parameter stays open. Each operand must then equal its parameter exactly, as for a non-generic operator.
-    public static MethodDesc? SpecializeForOperands(MethodDesc method, TypeDesc[] operands)
-    {
-        if (method.ParamSig.Count != operands.Length)
-        {
-            return null;
-        }
-
-        var generics = Utils.MethodTypeParameters(method);
-        var inferred = new Dictionary<int, TypeDesc>();
-
-        for (var index = 0; index < operands.Length; index++)
-        {
-            if (!Bind(method.ParamSig[index].Type, operands[index], inferred))
-            {
-                return null;
-            }
-        }
-
-        MethodDesc specialized = method;
-
-        if (generics.Count > 0)
-        {
-            if (inferred.Count != generics.Count)
-            {
-                return null;
-            }
-
-            var arguments = ImmutableArray.CreateBuilder<TypeDesc>(generics.Count);
-            for (var index = 0; index < generics.Count; index++)
-            {
-                arguments.Add(inferred[index]);
-            }
-
-            specialized = method.GetSpec(arguments.ToImmutable());
-        }
-
-        // Binding may accept an implicit conversion; an operator is only used when each operand is its parameter type.
-        for (var index = 0; index < operands.Length; index++)
-        {
-            if (specialized.ParamSig[index].Type != operands[index])
-            {
-                return null;
-            }
-        }
-
-        return specialized;
-    }
-
-    // The generic type as the actual type sees it: itself, a base class or an implemented interface that is an
-    // instance of the definition. An array is a sequence of its element type, as `List<T>` is.
-    public static TypeSpec? ViewAs(TypeDesc actual, TypeDef definition)
-    {
-        if (actual is TypeSpec spec && ReferenceEquals(spec.Definition, definition))
-        {
-            return spec;
-        }
-
-        if (actual is ArrayType array)
-        {
-            return ImplicitTypeCastTable.IsArraySequence(definition)
-                ? definition.GetSpec([array.ElemType]) as TypeSpec
-                : null;
-        }
-
-        if (actual is not TypeDefOrSpec declared)
-        {
-            return null;
-        }
-
-        foreach (var item in declared.Interfaces)
-        {
-            if (ViewAs(item, definition) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return declared.BaseType is { } baseType ? ViewAs(baseType, definition) : null;
-    }
-
-    private static bool Bind(TypeDesc pattern, TypeDesc actual, Dictionary<int, TypeDesc> inferred)
-    {
-        switch (pattern)
-        {
-            case GenericParamType { IsMethodParam: true } parameter:
-                if (inferred.TryGetValue(parameter.Index, out var existing))
-                {
-                    return existing == actual;
-                }
-
-                inferred[parameter.Index] = actual;
-                return true;
-
-            case TypeSpec patternSpec:
-                if (ViewAs(actual, patternSpec.Definition) is not { } actualSpec
-                    || patternSpec.GenericParams.Count != actualSpec.GenericParams.Count)
-                {
-                    return false;
-                }
-
-                for (var index = 0; index < patternSpec.GenericParams.Count; index++)
-                {
-                    if (!Bind(patternSpec.GenericParams[index], actualSpec.GenericParams[index], inferred))
-                    {
-                        return false;
-                    }
-                }
-
-                return true;
-
-            case ArrayType patternArray:
-                return actual is ArrayType actualArray && Bind(patternArray.ElemType, actualArray.ElemType, inferred);
-
-            default:
-                return pattern == actual || ImplicitTypeCastTable.CanAssignTo(actual, pattern);
-        }
-    }
+    // The generic type as the actual type sees it through a base class or implemented interface.
+    public static TypeSpec? ViewAs(TypeDesc actual, TypeDef definition) =>
+        GenericInference.ViewAs(actual, definition);
 }
