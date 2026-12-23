@@ -1826,15 +1826,12 @@ public partial class Utils
         // its document, so the whole module is searched, as a type position does.
         var name = ParsingUtils.ToPascalCase(literal.Unit);
         var ns = compilation.Driver.GetNamespaceOf(literal);
-        var unit = module.FindType(ns, name)
-            ?? FindInModuleByName(module, name)
-            ?? FindInReferencesPublic(module, literal, name);
+        var unit = TypeLookup.Find(module, ns, name, VisibleNamespaces(literal));
 
         // A prefixed name has no declaration of its own: `kW` is the unit the prefix pass built as `KiloWatt`. The
         // written name is used, because the canonical name of `kW` and `MW` would both be `MW`.
-        unit ??= FindPrefixedUnit(literal, literal.WrittenUnit, candidate => module.FindType(ns, candidate)
-                                                                           ?? FindInModuleByName(module, candidate)
-                                                                           ?? FindInReferencesPublic(module, literal, candidate));
+        unit ??= FindPrefixedUnit(literal, literal.WrittenUnit,
+            candidate => TypeLookup.Find(module, ns, candidate, VisibleNamespaces(literal)));
         if (unit is null)
         {
             literal.AddError("Unit not found");

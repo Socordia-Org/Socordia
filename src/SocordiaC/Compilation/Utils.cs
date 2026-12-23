@@ -107,9 +107,8 @@ public static partial class Utils
             var unitType = GetTypeFromNodeImpl(unitTypeName.Unit, containingType, lookupNode, reportNode,
                 methodParams) as TypeDef
                            ?? FindPrefixedUnit(unitTypeName, unitTypeName.WrittenUnit,
-                               name => containingType.Module.FindType(containingType.Namespace, name)
-                                       ?? FindInModuleByName(containingType.Module, name)
-                                       ?? FindInReferences(containingType.Module, lookupNode, name))
+                               name => TypeLookup.Find(containingType.Module, containingType.Namespace, name,
+                                   VisibleNamespaces(lookupNode)))
                            ?? FindUnitGroup(containingType.Module, lookupNode, unitTypeName.WrittenUnit);
             if (unitType == null)
             {
@@ -192,9 +191,8 @@ public static partial class Utils
             // Type names are stored with their PascalCase form, the same way `FindSimpleType` looks them up. Units
             // and aliases are written lowercase, so a recursive alias such as `mass` -> `g` reaches `G`.
             var lookupName = TypeNameSyntax.NormalizeName(id.Name);
-            var type = containingType.Module.FindType(containingType.Namespace, lookupName)
-                       ?? FindInModuleByName(containingType.Module, lookupName)
-                       ?? FindInReferences(containingType.Module, lookupNode, lookupName);
+            var type = TypeLookup.Find(containingType.Module, containingType.Namespace, lookupName,
+                VisibleNamespaces(lookupNode));
             if (type != null)
             {
                 return type;
@@ -215,13 +213,8 @@ public static partial class Utils
         {
             if (qname.Type is SimpleTypeName simple)
             {
-                var type = containingType.Module.FindType(qname.Namespace, simple.Name);
-                if (type != null)
-                {
-                    return type;
-                }
-
-                return containingType.Module.Resolver.FindType(qname.ToString());
+                return TypeLookup.FindQualified(containingType.Module, qname.Namespace, simple.Name,
+                    qname.ToString());
             }
         }
         else if (node is DisjunctionTypeName disjunction)
@@ -517,10 +510,8 @@ public static partial class Utils
                    ?? module.Resolver.FindType($"{@namespace}.{name}") as TypeDef;
         }
 
-        return module.FindType(RootNamespace, name)
-               ?? FindInModuleNamespace(module, lookupNode, name)
-               ?? FindInModuleByName(module, name)
-               ?? FindInReferences(module, lookupNode, name);
+        return TypeLookup.FindSimple(module, RootNamespace, ModuleNames.Of(lookupNode), name,
+            VisibleNamespaces(lookupNode));
     }
 
     // Generic definitions have the arity in their metadata name (`List`1`). When the source omits the type arguments,
@@ -1520,20 +1511,8 @@ public static partial class Utils
     public static string DocumentNamespaceOf(Driver driver, AstNode node) =>
         ModuleNames.Of(node) ?? driver.Settings.RootNamespace;
 
-    // A type of another namespace of the same compilation, such as an interface of the base library.
-    private static TypeDef? FindInModuleByName(ModuleDef module, string name) =>
-        module.TypeDefs.FirstOrDefault(type => type.Name == name);
-
-    // A document that declares a module creates its types in the namespace of the module, not in the root namespace.
-    private static TypeDef? FindInModuleNamespace(ModuleDef module, AstNode node, string name)
-    {
-        var ns = ModuleNames.Of(node);
-
-        return ns is null ? null : module.FindType(ns, name);
-    }
-
     public static TypeDef? FindInReferencesPublic(ModuleDef module, AstNode node, string name) =>
-        FindInReferences(module, node, name);
+        TypeLookup.FindInReferences(module, VisibleNamespaces(node), name);
 
     // A name that carries a prefix: `kW` is the unit `KiloWatt` the prefix pass built. The caller looks the written
     // name up plainly first, so a declared unit always wins over the one the prefix builds.
@@ -1579,25 +1558,7 @@ public static partial class Utils
     {
         name = TypeNameSyntax.NormalizeName(name);
 
-        return module.FindType(RootNamespace, name)
-               ?? FindInModuleNamespace(module, node, name)
-               ?? FindInModuleByName(module, name)
-               ?? FindInReferences(module, node, name);
-    }
-
-    private static TypeDef? FindInReferences(ModuleDef module, AstNode node, string name)
-    {
-        foreach (var ns in VisibleNamespaces(node))
-        {
-            // FindType only searches the module being built; a referenced type is found through the resolver.
-            var type = module.Resolver.FindType($"{ns}.{name}");
-            if (type is TypeDef def)
-            {
-                return def;
-            }
-        }
-
-        return null;
+        return TypeLookup.FindSimple(module, RootNamespace, ModuleNames.Of(node), name, VisibleNamespaces(node));
     }
 
     public static void CreateInstanceFields(TypeDef type, Declaration declaration)
