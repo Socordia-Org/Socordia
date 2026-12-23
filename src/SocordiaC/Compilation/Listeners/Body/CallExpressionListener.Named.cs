@@ -157,9 +157,7 @@ public partial class CallExpressionListener
         }
 
         var module = context.Driver.Compilation.Module;
-        var referenced = Utils.VisibleNamespaces(node)
-            .Select(ns => module.Resolver.FindType($"{ns}.Globals"))
-            .OfType<TypeDef>()
+        var referenced = Utils.ReferencedGlobalsTypes(module, node)
             .SelectMany(type => type.Methods.Where(method => method.Name == node.Callee.Name && method.IsStatic));
         freeExpected = FindExpectedNamedTypes(context, node, arguments, referenced, 0);
         if (freeExpected is not null)
@@ -505,9 +503,7 @@ public partial class CallExpressionListener
         }
 
         var module = context.Driver.Compilation.Module;
-        var referencedRaw = Utils.VisibleNamespaces(node)
-            .Select(ns => module.Resolver.FindType($"{ns}.Globals"))
-            .OfType<TypeDef>()
+        var referencedRaw = Utils.ReferencedGlobalsTypes(module, node)
             .SelectMany(type => type.Methods.Where(method => method.Name == node.Callee.Name && method.IsStatic))
             .ToList();
         var referencedResolution = ResolveNamedCandidates(node, referencedRaw, arguments, sourceValues, context, 0);

@@ -179,9 +179,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         if (candidates.Count == 0)
         {
             var module = context.Driver.Compilation.Module;
-            candidates = [.. Utils.VisibleNamespaces(node)
-                .Select(ns => module.Resolver.FindType($"{ns}.Globals"))
-                .OfType<TypeDef>()
+            candidates = [.. Utils.ReferencedGlobalsTypes(module, node)
                 .SelectMany(type => type.Methods.Where(m => m.Name == node.Callee.Name && m.IsStatic
                                                              && Utils.AcceptsArgumentCount(m, count, 0)))];
         }
@@ -390,9 +388,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
     {
         var module = context.Driver.Compilation.Module;
 
-        return [.. Utils.VisibleNamespaces(node)
-            .Select(ns => module.Resolver.FindType($"{ns}.Globals"))
-            .OfType<TypeDef>()
+        return [.. Utils.ReferencedGlobalsTypes(module, node)
             .SelectMany(type => GetStaticMethodCandidates(node, args, type, context))];
     }
 

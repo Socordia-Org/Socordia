@@ -1505,6 +1505,19 @@ public static partial class Utils
     public static TypeDef? FindInReferencesPublic(ModuleDef module, AstNode node, string name) =>
         TypeLookup.FindInReferences(module, VisibleNamespaces(node), name);
 
+    // The `Globals` types of the referenced libraries in the namespaces a node can see. Their static functions are the
+    // free functions the libraries bring.
+    public static IEnumerable<TypeDef> ReferencedGlobalsTypes(ModuleDef module, AstNode node)
+    {
+        foreach (var ns in VisibleNamespaces(node))
+        {
+            if (TypeLookup.FindInReferences(module, [ns], "Globals") is TypeDef globals)
+            {
+                yield return globals;
+            }
+        }
+    }
+
     // A name that carries a prefix: `kW` is the unit `KiloWatt` the prefix pass built. The caller looks the written
     // name up plainly first, so a declared unit always wins over the one the prefix builds.
     private static TypeDef? FindPrefixedUnit(AstNode node, string unitName, Func<string, TypeDef?> findType)
