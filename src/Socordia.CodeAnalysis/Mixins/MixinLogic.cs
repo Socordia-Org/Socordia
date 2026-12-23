@@ -11,7 +11,7 @@ internal sealed record MixinLogicParameter(string Name, string Type, bool IsMuta
 
 internal sealed record MixinLogicMember(string Name, string Type, string Kind, bool IsStatic, bool IsReadOnly,
     IReadOnlyList<string> Attributes, IReadOnlyList<MixinLogicParameter> Parameters, bool IsMutable = false,
-    string? DefaultValue = null);
+    string? DefaultValue = null, string? Text = null, IReadOnlyList<string>? Arguments = null);
 
 // Everything a compile-time construct can ask about the type a mixin is applied to.
 internal sealed class MixinLogicState
@@ -55,7 +55,9 @@ internal sealed class MixinLogicState
         if (declaration is not null)
         {
             state.Attributes.AddRange(declaration.Attributes.Select(attribute => new MixinLogicMember(
-                attribute.SimpleName?.ToString() ?? attribute.Name.ToString(), "", "attribute", false, false, [], [])));
+                attribute.SimpleName?.ToString() ?? attribute.Name.ToString(), "", "attribute", false, false, [], [],
+                Text: MixinSourceText.AttributeText(attribute),
+                Arguments: MixinSourceText.AttributeArguments(attribute))));
 
             switch (declaration)
             {
@@ -485,6 +487,8 @@ internal static class MixinLogic
         state.Variables["isReadOnly"] = item.IsReadOnly.ToString().ToLowerInvariant();
         state.Variables["isMutable"] = item.IsMutable.ToString().ToLowerInvariant();
         state.Variables["attributes"] = string.Join(",", item.Attributes);
+        state.Variables["attributeText"] = item.Text ?? string.Empty;
+        state.Variables["arguments"] = string.Join(",", item.Arguments ?? []);
     }
 
     private static object EvaluateLoopExpression(string expression, MixinLogicMember item, string kind,
@@ -1080,10 +1084,15 @@ internal static class MixinLogic
         private object HasAttribute(List<object> arguments)
         {
             var name = ToText(arguments.FirstOrDefault());
+            var expected = arguments.Skip(1).Select(ToText).ToList();
+
             return _state.Attributes.Any(attribute =>
-                string.Equals(attribute.Name, name, StringComparison.Ordinal)
-                || string.Equals(attribute.Name, name + "Attribute", StringComparison.Ordinal)
-                || attribute.Name.EndsWith(name + "Attribute", StringComparison.Ordinal));
+                (string.Equals(attribute.Name, name, StringComparison.Ordinal)
+                 || string.Equals(attribute.Name, name + "Attribute", StringComparison.Ordinal)
+                 || attribute.Name.EndsWith(name + "Attribute", StringComparison.Ordinal))
+                && (expected.Count == 0
+                    || attribute.Arguments is { } values && values.Count == expected.Count
+                    && values.SequenceEqual(expected, StringComparer.Ordinal)));
         }
 
         private object HasInterface(List<object> arguments)

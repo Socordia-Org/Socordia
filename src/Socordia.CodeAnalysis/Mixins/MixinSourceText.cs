@@ -281,20 +281,49 @@ public static class MixinSourceText
         if (mixin.Span is not { } span || span.Start < 0 || span.End > text.Length)
             return null;
 
-        var attributes = string.Concat(mixin.Attributes.Select(attribute => AttributeText(attribute) + "\n"));
+        // Body attributes are already inside the declaration's span; only the attributes before the keyword are added.
+        var attributes = string.Concat(mixin.Attributes
+            .Where(attribute => attribute.Span is not { } attributeSpan || attributeSpan.End <= span.Start)
+            .Select(attribute => AttributeText(attribute, text) + "\n"));
         return attributes + text[span.Start..span.End];
     }
 
     public static bool TextPart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     // An attribute as it is written, with the `@` and its arguments. A string argument keeps its quotes.
-    public static string AttributeText(Attribute attribute)
+    public static string AttributeText(Attribute attribute, string? documentText = null)
     {
-        var arguments = attribute.Children
-            .OfType<AST.Literals.LiteralNode>()
-            .Select(literal => literal.Value is string text ? "\"" + text + "\"" : literal.Value?.ToString())
-            .ToList();
+        if (documentText is not null && attribute.Span is { } span
+            && span.Start >= 0 && span.End <= documentText.Length)
+            return documentText[span.Start..span.End].Trim();
+
+        var arguments = attribute.Children.Select(ArgumentText).ToList();
 
         return "@" + attribute.Name + (arguments.Count > 0 ? "(" + string.Join(", ", arguments) + ")" : string.Empty);
     }
+
+    // The literal values of an attribute's arguments, as compile-time logic compares them.
+    public static IReadOnlyList<string> AttributeArguments(Attribute attribute) =>
+        [.. attribute.Children.Select(argument => argument switch
+        {
+            AST.Literals.LiteralNode literal => LiteralText(literal.Value),
+            _ => argument.ToString() ?? string.Empty
+        })];
+
+    private static string ArgumentText(AstNode argument) =>
+        argument is AST.Literals.LiteralNode literal ? LiteralSource(literal.Value) : argument.ToString() ?? string.Empty;
+
+    private static string LiteralText(object? value) => value switch
+    {
+        null => "null",
+        bool flag => flag ? "true" : "false",
+        string text => text,
+        IFormattable formattable => formattable.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? string.Empty
+    };
+
+    private static string LiteralSource(object? value) => value is string text
+        ? "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n")
+              .Replace("\t", "\\t") + "\""
+        : LiteralText(value);
 }

@@ -5,6 +5,7 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Mixins;
+using Socordia.CodeAnalysis.Mixins.Templates;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -102,6 +103,150 @@ public class MixinTests
 
         var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
         Assert.Equal("Serializable", Assert.Single(point.Attributes).Name.ToString());
+    }
+
+    [Fact]
+    public void AttributeArguments_PlaceholdersAreRendered()
+    {
+        var unit = Expand("""
+            @Category($label, 3)
+            mixin Marked(label: expr)
+            {
+                implement SELF
+                {
+                    func Tag() -> i32
+                    {
+                        return 0;
+                    }
+                }
+            }
+
+            class Point includes Marked("core")
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var attribute = Assert.Single(point.Attributes);
+        Assert.Equal("Category", attribute.Name.ToString());
+        Assert.Equal(2, attribute.Children.Count);
+        Assert.Equal("core", Assert.IsType<LiteralNode>(attribute.Children[0]).Value);
+        Assert.Equal(3, Assert.IsType<LiteralNode>(attribute.Children[1]).Value);
+    }
+
+    [Fact]
+    public void AttributesWithArguments_AppearOnceWithTheirArguments()
+    {
+        var unit = Expand("""
+            @Leading("lead")
+            mixin Marked(label: expr)
+            {
+                @Body($label, true)
+
+                implement SELF
+                {
+                    func Tag() -> i32
+                    {
+                        return 0;
+                    }
+                }
+            }
+
+            class Point includes Marked("body")
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        Assert.Equal(["Body", "Leading"], point.Attributes.Select(attribute => attribute.Name.ToString()));
+
+        var leading = Assert.Single(point.Attributes, attribute => attribute.Name.ToString() == "Leading");
+        Assert.Equal("lead", Assert.IsType<LiteralNode>(Assert.Single(leading.Children)).Value);
+
+        var body = Assert.Single(point.Attributes, attribute => attribute.Name.ToString() == "Body");
+        Assert.Equal("body", Assert.IsType<LiteralNode>(body.Children[0]).Value);
+        Assert.Equal(true, Assert.IsType<LiteralNode>(body.Children[1]).Value);
+    }
+
+    [Fact]
+    public void Logic_Attributes_ExposeArgumentsAndSupportMatching()
+    {
+        var unit = Expand("""
+            mixin Rules for class
+            {
+                $if $hasAttribute(Category, "core", 3) { let HasCategory: bool; }
+                $if $hasAttribute(Category, "core", 4) { let WrongCategory: bool; }
+                $attributes(where: $arguments == "core,3") { let Iterated$index: bool; }
+                $attributes(where: $attributeText.Contains("core")) { let ContainsText$index: bool; }
+            }
+
+            @Category("core", 3)
+            class Point includes Rules
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = point.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("HasCategory", names);
+        Assert.DoesNotContain("WrongCategory", names);
+        Assert.Contains("Iterated0", names);
+        Assert.Contains("ContainsText0", names);
+    }
+
+    [Fact]
+    public void AttributeArguments_SurviveTheLibraryTemplate()
+    {
+        const string mixinSource = """
+            @Category($label, 3)
+            mixin Marked(label: expr)
+            {
+                implement SELF
+                {
+                    func Tag() -> i32
+                    {
+                        return 0;
+                    }
+                }
+            }
+            """;
+
+        var mixinUnit = CompilationUnit.FromText("mixins.scs", mixinSource);
+        Assert.Empty(mixinUnit.Messages);
+
+        var declaration = Assert.Single(mixinUnit.Declarations.Children.OfType<MixinDeclaration>());
+        var template = MixinTemplateModelBuilder.FromDeclaration(declaration, mixinSource);
+        Assert.Equal("@Category($label, 3)", Assert.Single(template.Attributes));
+
+        var unit = CompilationUnit.FromText("use.scs", """
+            class Point includes Marked("library")
+            {
+                let X: i32;
+            }
+            """);
+        Assert.Empty(unit.Messages);
+
+        var expander = new MixinExpander(unit.Messages);
+        expander.Collect(template);
+        expander.Expand(unit);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var attribute = Assert.Single(point.Attributes);
+        Assert.Equal("Category", attribute.Name.ToString());
+        Assert.Equal("library", Assert.IsType<LiteralNode>(attribute.Children[0]).Value);
+        Assert.Equal(3, Assert.IsType<LiteralNode>(attribute.Children[1]).Value);
     }
 
     [Fact]

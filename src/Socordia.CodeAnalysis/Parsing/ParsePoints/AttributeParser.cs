@@ -17,7 +17,10 @@ public sealed class AttributeParser
             args = Expression.ParseList(parser, TokenType.CloseParen);
         }
 
-        return new Attribute(name, args);
+        var attribute = new Attribute(name, args);
+        parser.RecordSpan(attribute, atToken);
+
+        return attribute;
     }
 
     public static bool TryParse(Parser parser, out List<Attribute> node)

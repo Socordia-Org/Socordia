@@ -258,7 +258,7 @@ public sealed class MixinExpander(List<Message> messages)
             if (type.Includes.Contains(reference))
                 _applications.Add(new MixinApplication(type.Declaration, reference, original));
 
-            type.Declaration.Attributes.AddRange(original.Attributes);
+            type.Declaration.Attributes.AddRange(mixins.Generated.Attributes);
 
             if (mixins.Generated.Implementations.Count > 0)
             {
@@ -426,7 +426,7 @@ public sealed class MixinExpander(List<Message> messages)
             if (target is not null && implementation.Includes.Contains(reference))
                 _applications.Add(new MixinApplication(target.Declaration, reference, original));
 
-            if (mixins.Generated.Implementations.Count > 0 || original.Attributes.Count > 0)
+            if (mixins.Generated.Implementations.Count > 0 || mixins.Generated.Attributes.Count > 0)
             {
                 if (target is null)
                 {
@@ -435,7 +435,7 @@ public sealed class MixinExpander(List<Message> messages)
                 }
                 else if (target.IsEnum)
                 {
-                    target.Declaration.Attributes.AddRange(original.Attributes);
+                    target.Declaration.Attributes.AddRange(mixins.Generated.Attributes);
 
                     if (mixins.Generated.Implementations.Count > 0)
                     {
@@ -445,7 +445,7 @@ public sealed class MixinExpander(List<Message> messages)
                 }
                 else if (target.IsUnion)
                 {
-                    target.Declaration.Attributes.AddRange(original.Attributes);
+                    target.Declaration.Attributes.AddRange(mixins.Generated.Attributes);
 
                     if (mixins.Generated.Implementations.Count > 0)
                     {
@@ -456,7 +456,7 @@ public sealed class MixinExpander(List<Message> messages)
                 else
                 {
                     var declaration = (ClassDeclaration)target.Declaration;
-                    declaration.Attributes.AddRange(original.Attributes);
+                    declaration.Attributes.AddRange(mixins.Generated.Attributes);
                     declaration.Implementations.AddRange(mixins.Generated.Implementations);
                 }
             }
@@ -1057,8 +1057,14 @@ public sealed class MixinExpander(List<Message> messages)
 
         text.AppendLine().AppendLine("{");
 
+        var context = new RenderContext(targetName, arguments, fields, properties, template.Rules, mixinName, null, null,
+            null, logicState, template.Parameters.Select(parameter => parameter.Name).ToList(), template.TypeParameters,
+            targetKind, targetInterfaces ?? []);
+        var parameterNames = template.Parameters.Select(parameter => parameter.Name).ToList();
+
         foreach (var attribute in template.Attributes)
-            text.Append("    ").AppendLine(attribute);
+            text.Append("    ").AppendLine(RenderBody(
+                MixinFragmenter.Fragmentize(attribute, parameterNames, typeParameters: template.TypeParameters), context));
 
         if (template.Implementations.Count > 0)
             text.Append("    implements ")
@@ -1066,10 +1072,6 @@ public sealed class MixinExpander(List<Message> messages)
                     ReplaceTypeParameters(implementation.Replace("SELF", targetName), template.TypeParameters,
                         arguments)))
                 .AppendLine(";");
-
-        var context = new RenderContext(targetName, arguments, fields, properties, template.Rules, mixinName, null, null,
-            null, logicState, template.Parameters.Select(parameter => parameter.Name).ToList(), template.TypeParameters,
-            targetKind, targetInterfaces ?? []);
 
         foreach (var member in members ?? template.Members)
             text.Append("    ").AppendLine(RenderBody(member.Body, context));
