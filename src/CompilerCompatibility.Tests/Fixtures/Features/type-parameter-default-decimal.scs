@@ -1,0 +1,8 @@
+class Box<K, V = decimal>
+{
+}
+
+func main() {
+    let shortened: Box<i32, decimal> = Box<i32>::new();
+    print("ok");
+}

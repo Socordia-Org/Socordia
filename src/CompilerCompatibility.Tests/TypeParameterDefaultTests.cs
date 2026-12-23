@@ -108,6 +108,15 @@ public class TypeParameterDefaultTests
     }
 
     [Fact]
+    public void DecimalTypeParameterDefault_FillsTheShortenedReference()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "type-parameter-default-decimal.scs");
+        var dll = CompilerRunner.Compile(source, null, null, "TypeParameterDefaultDecimalOut");
+
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
     public void FunctionTypeParameterWithoutDefault_LeftOut_NamesTheParameter()
     {
         var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "func-type-parameter-missing-required.scs");

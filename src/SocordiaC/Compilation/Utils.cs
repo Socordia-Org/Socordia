@@ -449,7 +449,7 @@ public static partial class Utils
             }
         }
 
-        if (TypeDeducer.TryGetPrimType(text, out var primitive))
+        if (TypeDeducer.TryGetPrimitiveType(text, module.Resolver, out var primitive))
         {
             return primitive;
         }
