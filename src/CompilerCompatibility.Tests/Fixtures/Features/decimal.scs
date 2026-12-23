@@ -47,4 +47,11 @@ func inferred() -> decimal
     return literal();
 }
 
+let globalLiteral: decimal = 1.5m;
+
+class DecimalHolder
+{
+    static let Value: decimal = 2.25m;
+}
+
 func main() { }

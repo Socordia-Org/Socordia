@@ -688,9 +688,16 @@ public partial class Utils
         return compilation.Builder.CreateDefaultOf(type);
     }
 
-    public static Value CreateLiteral(object literalValue)
+    public static Value CreateLiteral(object literalValue) =>
+        TryCreateLiteral(literalValue, out var value)
+            ? value!
+            : throw new NotImplementedException();
+
+    // A literal that is a compile-time constant on its own. A decimal is left out: it has no constant form in the
+    // runtime, so it is built from its digits while compiling the initializer that uses it.
+    public static bool TryCreateLiteral(object? literalValue, out Value? value)
     {
-        return literalValue switch
+        value = literalValue switch
         {
             bool b => ConstInt.Create(PrimType.Bool, b ? 1 : 0),
             // An integer constant keeps the type of its literal: a suffix such as `us` or `l` gives `u16` or `i64`, and
@@ -709,8 +716,10 @@ public partial class Utils
             // A char literal keeps its own type, so it is only assignable to `char`, not to a number.
             char c => ConstInt.Create(PrimType.Char, c),
             null => ConstNull.Create(),
-            _ => throw new NotImplementedException()
+            _ => null
         };
+
+        return value is not null;
     }
 
     public static Value CreateValue(AstNode valueNode, BodyCompilation compilation, bool shouldLoad = true,

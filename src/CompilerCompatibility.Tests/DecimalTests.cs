@@ -56,6 +56,23 @@ public class DecimalTests
     [Fact]
     public void DecimalLiteral_InALambdaWithoutTargetType() => Assert.Equal(1.5m, Call("inferred"));
 
+    // A global or static field initializer of a `decimal` literal is built in the type's static constructor, since the
+    // runtime has no constant form for it.
+    [Fact]
+    public void DecimalLiteral_InAGlobalAndAStaticField()
+    {
+        var assembly = Compiled.Value;
+        var global = CompilerRunner.ProgramGlobals(assembly)
+            .GetField("globalLiteral", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null);
+        var staticField = assembly.GetTypes().Single(type => type.Name == "DecimalHolder")
+            .GetField("Value", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null);
+
+        Assert.Equal(1.5m, global);
+        Assert.Equal(2.25m, staticField);
+    }
+
     // A number that its suffix cannot hold is reported instead of wrapping around.
     [Fact]
     public void SuffixedLiteral_OutOfRange_IsReported()

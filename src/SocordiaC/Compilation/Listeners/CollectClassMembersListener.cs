@@ -38,9 +38,9 @@ public class CollectClassMembersListener : Listener<Driver, AstNode, ClassDeclar
 
             var field = target.Fields.Single(f => f.Name == variable.Name);
 
-            if (variable.Initializer is LiteralNode literal)
+            if (variable.Initializer is LiteralNode literal && Utils.TryCreateLiteral(literal.Value, out var value))
             {
-                context.GlobalInitializers.Add((field, Utils.CreateLiteral(literal.Value)));
+                context.GlobalInitializers.Add((field, value!));
             }
             else
             {

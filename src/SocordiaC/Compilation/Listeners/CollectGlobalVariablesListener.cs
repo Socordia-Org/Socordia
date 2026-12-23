@@ -25,10 +25,9 @@ public class CollectGlobalVariablesListener : Listener<Driver, AstNode, Variable
 
         // Initialized static readonly fields only get their value from the type initializer (.cctor),
         // so the value is recorded here and stored there once all globals are known.
-        if (node.Initializer is LiteralNode literal)
+        if (node.Initializer is LiteralNode literal && Utils.TryCreateLiteral(literal.Value, out var value))
         {
-            var value = Utils.CreateLiteral(literal.Value);
-            context.GlobalInitializers.Add((field, value));
+            context.GlobalInitializers.Add((field, value!));
         }
         else if (node.Initializer is not EmptyNode)
         {
