@@ -1531,10 +1531,11 @@ public static partial class Utils
         }
 
         // A group of a referenced library, in a namespace the node can reach.
+        var visible = VisibleNamespaces(node);
         foreach (var (group, ns, name) in UnitGroupsOfReferences())
         {
-            if (group == groupName && VisibleNamespaces(node).Contains(ns)
-                && module.Resolver.FindType($"{ns}.{name}") is TypeDef type)
+            if (group == groupName && visible.Contains(ns)
+                && TypeLookup.FindInReferences(module, [ns], name) is TypeDef type && type.IsUnitType())
             {
                 return type;
             }

@@ -150,6 +150,26 @@ public class DefaultImportTests
         Assert.Equal(LibraryType("Px"), globals.GetMethod("scale")!.ReturnType);
     }
 
+    // A non-unit type of the program with the name of a referenced base unit does not hide the group name.
+    [Fact]
+    public void LocalTypeNamedLikeBaseUnit_DoesNotHideUnitGroup()
+    {
+        var program = Source("""
+            class Kg { }
+            func weigh(value: mass): mass { return value; }
+            func main() { }
+            """);
+
+        var dll = CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value);
+
+        var context = new System.Runtime.Loader.AssemblyLoadContext($"groups-local-{Guid.NewGuid():N}", isCollectible: true);
+        var library = context.LoadFromAssemblyPath(BaseLibrary.Value);
+        context.Resolving += (_, name) => name.Name == "Socordia.Base" ? library : null;
+        var globals = CompilerRunner.ProgramGlobals(context.LoadFromAssemblyPath(dll));
+
+        Assert.Equal(library.GetTypes().Single(type => type.Name == "Kg"), globals.GetMethod("weigh")!.ReturnType);
+    }
+
     // Without the default imports the library is out of reach, so its group names are not types either.
     [Fact]
     public void NoDefaultImports_HidesBaseUnitGroupNames()
