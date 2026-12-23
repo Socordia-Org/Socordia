@@ -5,6 +5,7 @@ using Cilica.IR.Utils;
 using Flo;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.Compilation;
+using Socordia.Semantics.Binding;
 using SocordiaC.Compilation;
 using System.Reflection;
 using MethodBody = Cilica.IR.MethodBody;
@@ -47,12 +48,9 @@ public class EmitPrefixedUnitConversionsStage : IHandler<Driver, Driver>
     // The unit the prefix is put on, `W` for `kW`. It is a declared unit of this module or one of a reference.
     private static TypeDef? FindUnit(Driver context, PrefixedUnit unit)
     {
-        var module = context.Compilation.Module;
         var name = ParsingUtils.ToPascalCase(unit.RestName);
 
-        return module.FindType(unit.Namespace, name)
-               ?? module.TypeDefs.FirstOrDefault(type => type.Name == name)
-               ?? Utils.FindInReferencesPublic(module, unit.Origin, name);
+        return TypeLookup.Find(context.Compilation.Module, unit.Namespace, name, Utils.VisibleNamespaces(unit.Origin));
     }
 
     private static void Emit(Driver context, TypeDef globals, TypeDef source, TypeDef target, string name, bool divide,
