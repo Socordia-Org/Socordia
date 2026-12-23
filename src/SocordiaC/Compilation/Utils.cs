@@ -1500,9 +1500,6 @@ public static partial class Utils
     public static string DocumentNamespaceOf(Driver driver, AstNode node) =>
         ModuleNames.Of(node) ?? driver.Settings.RootNamespace;
 
-    public static TypeDef? FindInReferencesPublic(ModuleDef module, AstNode node, string name) =>
-        TypeLookup.FindInReferences(module, VisibleNamespaces(node), name);
-
     // The `Globals` types of the referenced libraries in the given namespaces.
     public static IEnumerable<TypeDef> ReferencedGlobalsTypes(ModuleDef module, IEnumerable<string> namespaces)
     {

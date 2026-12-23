@@ -132,7 +132,8 @@ public class CollectUnitGroupsStage : IHandler<Driver, Driver>
             return true;
         }
 
-        var type = Utils.FindInReferencesPublic(context.Compilation.Module, node, ParsingUtils.ToPascalCase(rest));
+        var type = TypeLookup.FindInReferences(context.Compilation.Module, Utils.VisibleNamespaces(node),
+            ParsingUtils.ToPascalCase(rest));
 
         return type is not null && type.AcceptsUnitPrefixes();
     }
