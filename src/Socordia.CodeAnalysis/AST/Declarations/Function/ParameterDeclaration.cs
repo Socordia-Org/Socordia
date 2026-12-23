@@ -24,7 +24,7 @@ public class ParameterDeclaration : Declaration
 
     public bool IsOut => Properties.GetOrDefault<bool>(nameof(IsOut));
 
-    // Only a primary constructor reads this: the property a `mut` parameter generates is writable.
+    // A parameter is immutable unless it is marked `mut`; a primary constructor generates a writable property for it.
     public bool IsMutable => Properties.GetOrDefault<bool>(nameof(IsMutable));
 
     // A params parameter collects the extra arguments of a call: `...values: f32` is declared as `f32[]`.

@@ -33,7 +33,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             // used to produce for every target.
             EmitAssignment(context, new BinaryOperatorExpression("=", AstCloner.Clone(node.Left),
                 new BinaryOperatorExpression(node.Operator.Replace("=", ""), AstCloner.Clone(node.Left),
-                    AstCloner.Clone(node.Right))));
+                    AstCloner.Clone(node.Right))), node.Left);
             return;
         }
 
@@ -77,8 +77,10 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         }
     }
 
-    private void EmitAssignment(BodyCompilation context, BinaryOperatorExpression node)
+    // `errorNode` is the node in the tree that a diagnostic is attached to when `node` is a synthesized rewrite.
+    private void EmitAssignment(BodyCompilation context, BinaryOperatorExpression node, AstNode? errorNode = null)
     {
+        errorNode ??= node.Left;
         // `_ = value;` evaluates the value for its effects and drops the result. No variable is stored, so the value
         // is not reported as unused.
         if (node.Left is Identifier { Name: "_" })
@@ -146,7 +148,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (lvalue is VariableScopeItem { IsMutable: false } si)
         {
-            node.Left.AddError("Variable '" + si.Name + "' is not mutable");
+            errorNode.AddError("Variable '" + si.Name + "' is not mutable");
             return;
         }
 
@@ -164,7 +166,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         {
             if (!psi.IsMutable && !psi.IsOut)
             {
-                node.Left.AddError("Parameter '" + psi.Name + "' is not mutable");
+                errorNode.AddError("Parameter '" + psi.Name + "' is not mutable");
                 return;
             }
 

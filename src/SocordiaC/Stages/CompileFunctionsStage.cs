@@ -80,12 +80,13 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
 
                 // A struct that is passed by value has no storage of its own in the callee: the argument is the value
                 // itself, so a member write cannot reach it, and a member that takes a pointer (a property getter for
-                // instance) rejects it. The value is copied into a local at entry, which provides the pointer. An `out`
-                // parameter is a pointer already and keeps its argument.
+                // instance) rejects it. The value is copied into a local at entry, which provides the pointer. A
+                // `mut` parameter is copied for the same reason: its writes go to the local, while a plain parameter
+                // has no writable storage. An `out` parameter is a pointer already and keeps its argument.
                 if (node.Body is not null && !parameter.IsOut
-                    && arg.ResultType is TypeDefOrSpec { IsValueType: true } structType)
+                    && (isMutable || arg.ResultType is TypeDefOrSpec { IsValueType: true }))
                 {
-                    var slot = def.Body.CreateVar(structType, arg.Name);
+                    var slot = def.Body.CreateVar(arg.ResultType, arg.Name);
                     builder.CreateStore(slot, arg);
                     scope.Add(new VariableScopeItem { Name = arg.Name, Slot = slot, IsMutable = isMutable, Tags = tags });
                     continue;

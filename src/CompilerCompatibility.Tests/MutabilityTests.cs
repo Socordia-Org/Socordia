@@ -325,6 +325,62 @@ public class MutabilityTests
         Assert.Contains("Cannot modify a field of 'self' in a non-mutating member", error.Message);
     }
 
+    [Fact]
+    public void MutParameter_CanBeReassignedLikeMutableBinding()
+    {
+        var source = Source("""
+            func bump(mut value: i32) -> i32
+            {
+                value = value + 1;
+                return value;
+            }
+
+            func bumpWithCompoundOperator(mut value: i32) -> i32
+            {
+                value += 2;
+                return value;
+            }
+            """);
+        var compiled = Assembly.LoadFrom(CompilerRunner.CompileWith([source], "--output-type", "Library",
+            "--root-namespace", "MutabilityMutParameter"));
+        var globals = CompilerRunner.ProgramGlobals(compiled);
+
+        Assert.Equal(2, (int)globals.GetMethod("bump", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [1])!);
+        Assert.Equal(3, (int)globals.GetMethod("bumpWithCompoundOperator", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [1])!);
+    }
+
+    [Fact]
+    public void NonMutParameter_CannotBeReassigned()
+    {
+        var error = CompileError("""
+            func bump(value: i32) -> i32 { value = value + 1; return value; }
+            """);
+
+        Assert.Contains("Parameter 'value' is not mutable", error.Message);
+    }
+
+    [Fact]
+    public void NonMutParameter_CannotBeReassignedWithCompoundOperator()
+    {
+        var error = CompileError("""
+            func bump(value: i32) -> i32 { value += 1; return value; }
+            """);
+
+        Assert.Contains("Parameter 'value' is not mutable", error.Message);
+    }
+
+    [Fact]
+    public void NonMutStructParameter_CannotMutateMember()
+    {
+        var error = CompileError("""
+            func bump(value: Counter) { value.N = 1; }
+            """);
+
+        Assert.Contains("not mutable", error.Message);
+    }
+
     [Theory]
     [InlineData("""public struct S { let mut N: i32; }""", "'mut' can only be used on a field of a 'mut struct'")]
     [InlineData("""public struct S { } implement S { mut func Bump() { } }""", "'mut' can only be used on a member of a 'mut struct'")]
