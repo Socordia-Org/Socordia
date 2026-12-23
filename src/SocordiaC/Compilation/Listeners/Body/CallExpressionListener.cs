@@ -931,7 +931,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         // call is incomplete, and it is not specialized here.
         for (var index = resolved.Count; index < genericParameters.Count; index++)
         {
-            var defaultType = Utils.MethodTypeParameterDefault(method, index, resolved, containingType);
+            var defaultType = Utils.MethodTypeParameterDefault(method, index, resolved, containingType, node);
             if (defaultType is null)
             {
                 if (reportErrors)
@@ -1012,7 +1012,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
             }
 
             var defaultType = Utils.MethodTypeParameterDefault(method, index, resolved,
-                context.Builder.Method.Definition.DeclaringType);
+                context.Builder.Method.Definition.DeclaringType, node);
             if (defaultType is null)
             {
                 if (reportErrors)

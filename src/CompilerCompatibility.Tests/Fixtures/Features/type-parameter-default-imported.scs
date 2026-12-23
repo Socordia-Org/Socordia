@@ -1,0 +1,15 @@
+import System;
+
+class Box<K, V = DateTime>
+{
+}
+
+func stamp<T, U = DateTime>(value: T) -> string {
+    return "ok";
+}
+
+func main() {
+    let shortened: Box<i32, DateTime> = Box<i32>::new();
+    let text: string = stamp<i32>(3);
+    print(text);
+}

@@ -433,13 +433,13 @@ public static partial class Utils
         }
 
         return ResolveDefaultText(text, definition.GenericParams.Select(p => p.Name).ToList(), arguments, module,
-            definition.Namespace);
+            definition.Namespace, lookupNode);
     }
 
     // Resolves the default text of a type parameter. A default that names an earlier parameter takes that parameter's
     // argument. Only a plain name such as `string` is supported otherwise, since the metadata carries the name as text.
     private static TypeDesc? ResolveDefaultText(string text, IReadOnlyList<string> parameterNames,
-        IReadOnlyList<TypeDesc> arguments, ModuleDef module, string @namespace)
+        IReadOnlyList<TypeDesc> arguments, ModuleDef module, string @namespace, AstNode? lookupNode)
     {
         for (var earlier = 0; earlier < arguments.Count && earlier < parameterNames.Count; earlier++)
         {
@@ -454,7 +454,12 @@ public static partial class Utils
             return primitive;
         }
 
-        return module.FindType(@namespace, text) ?? module.FindType(RootNamespace, text);
+        var name = TypeNameSyntax.NormalizeName(text);
+        var visible = lookupNode is null ? [] : VisibleNamespaces(lookupNode);
+
+        return TypeLookup.Find(module, @namespace, name, visible)
+               ?? module.FindType(@namespace, text)
+               ?? module.FindType(RootNamespace, text);
     }
 
     // Whether a type parameter of a generic method has a default, which the TypeParameterDefaultAttribute on the method
@@ -476,7 +481,7 @@ public static partial class Utils
     // The default of a trailing type parameter of a generic method, or null when it has none. The default is read from
     // the TypeParameterDefaultAttribute on the method, and an earlier parameter in it takes its resolved argument.
     public static TypeDesc? MethodTypeParameterDefault(MethodDesc method, int index, IReadOnlyList<TypeDesc> arguments,
-        TypeDef containingType)
+        TypeDef containingType, AstNode? lookupNode = null)
     {
         var parameters = MethodTypeParameters(method);
         var parameterName = parameters[index].Name;
@@ -495,7 +500,7 @@ public static partial class Utils
         }
 
         return ResolveDefaultText(text, [.. parameters.Select(p => p.Name)], arguments, containingType.Module,
-            containingType.Namespace);
+            containingType.Namespace, lookupNode);
     }
 
     public static TypeDef? FindGenericDefinition(ModuleDef module, TypeName node, int arity) =>

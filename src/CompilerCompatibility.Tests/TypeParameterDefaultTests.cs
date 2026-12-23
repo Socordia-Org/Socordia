@@ -117,6 +117,16 @@ public class TypeParameterDefaultTests
     }
 
     [Fact]
+    public void ImportedTypeDefaults_ResolveThroughVisibleNamespaces()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
+            "type-parameter-default-imported.scs");
+        var dll = CompilerRunner.Compile(source, null, null, "TypeParameterDefaultImportedOut");
+
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
     public void FunctionTypeParameterWithoutDefault_LeftOut_NamesTheParameter()
     {
         var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "func-type-parameter-missing-required.scs");

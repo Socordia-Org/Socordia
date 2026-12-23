@@ -321,7 +321,7 @@ public partial class CallExpressionListener
             }
 
             var defaultType = Utils.MethodTypeParameterDefault(method, index, resolved,
-                context.Builder.Method.Definition.DeclaringType);
+                context.Builder.Method.Definition.DeclaringType, node);
             if (defaultType is null)
             {
                 return null;
