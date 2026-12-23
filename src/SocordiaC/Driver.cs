@@ -244,6 +244,7 @@ public class Driver
                 // attributes, which needs no body.
                 cfg.Add<ImplementInterfacesStage>();
                 cfg.Add<LanguageFeatureStage>();
+                cfg.Add<MutabilityValidationStage>();
                 cfg.Add<CompileFunctionsStage>();
                 cfg.Add<ValidateEntryPointStage>();
                 cfg.Add<ApplyRulesStage>();

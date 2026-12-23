@@ -1413,12 +1413,12 @@ public partial class Utils
             ? CreateSuperMemberAccess(member, elementMember, compilation)
             : CreateMemberAccess(member, CreateValue(member.Left, compilation), elementMember, compilation);
 
-        EmitArrayElementStore(element, memberValue, CreateValue(valueNode, compilation), compilation);
+        EmitArrayElementStore(element, memberValue, CreateValue(valueNode, compilation), compilation, member);
     }
 
     // The store into an already evaluated array or indexer receiver.
     public static void EmitArrayElementStore(IndexExpression index, Value array, Value value,
-        BodyCompilation compilation)
+        BodyCompilation compilation, AstNode? receiverNode = null)
     {
         var indices = index.Indices.Select(i => CreateValue(i, compilation)).ToList();
 
@@ -1443,6 +1443,12 @@ public partial class Utils
             if (indexer is null)
             {
                 index.AddError("Indexing requires an array or a type with an indexer");
+                return;
+            }
+
+            if (!Mutability.EnsureMutatingReceiver(receiverNode ?? index.Array, array.ResultType, indexer,
+                    compilation, index))
+            {
                 return;
             }
 
@@ -1578,6 +1584,11 @@ public partial class Utils
             && InstanceMethods(selfType).FirstOrDefault(m =>
                 m.Name == "get_" + id.Name && m.ParamSig.Count == 1 && !m.IsStatic) is { } getter)
         {
+            if (!Mutability.EnsureSelfMethod(getter, compilation, id))
+            {
+                return new Undef(PrimType.Void);
+            }
+
             return compilation.Builder.CreateCall(getter, compilation.SelfValue);
         }
 
@@ -2253,6 +2264,11 @@ public partial class Utils
 
         if (getter is not null)
         {
+            if (!Mutability.EnsureMutatingReceiver(binary.Left, type, getter, compilation, member))
+            {
+                return new Undef(PrimType.Void);
+            }
+
             var dispatched = type.IsInterface || getter.Attribs.HasFlag(MethodAttributes.Virtual);
             return dispatched
                 ? compilation.Builder.CreateCallVirt(getter, instance)

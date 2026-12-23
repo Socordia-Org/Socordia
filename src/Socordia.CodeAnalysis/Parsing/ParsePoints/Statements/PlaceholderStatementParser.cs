@@ -16,9 +16,7 @@ public sealed class PlaceholderStatementParser : IParsePoint
 
         // Compile-time constructs (`$if`, `$let`, `$init`, loops) are kept as one placeholder with their span, so the
         // expander can read the construct back from the document text.
-        if (PlaceholderParserHelpers.IsLogicKeyword(iterator.Current)
-            || iterator.Current.Text is "fields" or "properties" or "methods" or "parameters" or "constructors"
-                or "indexers" or "annotations" or "constants")
+        if (PlaceholderParserHelpers.IsLogicKeyword(iterator.Current))
             return PlaceholderParserHelpers.Parse(iterator, parser);
 
         iterator.Match(TokenType.Identifier);

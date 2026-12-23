@@ -298,7 +298,7 @@ public static class MixinTemplateModelBuilder
         body.Any(fragment => fragment switch
         {
             TemplateTypeCondition => true,
-            TemplateLiteral literal => IsRawLogic(literal.Text),
+            TemplateLiteral literal => IsTypeCondition(literal.Text),
             TemplateMemberLoop loop => HasTypeCondition(loop.Body),
             _ => false
         });
@@ -316,17 +316,11 @@ public static class MixinTemplateModelBuilder
     private static bool IsRuleDeclaration(string text) =>
         text.TrimStart().StartsWith("$rule(", StringComparison.Ordinal);
 
-    private static bool IsRawLogic(string text)
-    {
-        var trimmed = text.TrimStart();
+    private static bool IsRawLogic(string text) => text.TrimStart().StartsWith('$');
 
-        if (!trimmed.StartsWith('$'))
-            return false;
-
-        // Every compile-time marker is kept out of the syntax graph: the graph cannot represent raw logic, so the
-        // member has to take the text path where the expander evaluates it.
-        return trimmed.StartsWith('$');
-    }
+    // A `$if $type.StartsWith(...)` block is not read as a statement, so the tree of the member would lose it.
+    private static bool IsTypeCondition(string text) =>
+        text.TrimStart().StartsWith("$if $type", StringComparison.Ordinal);
 
     private static int CountLoops(IEnumerable<TemplateFragment> body) =>
         body.Sum(fragment => fragment switch

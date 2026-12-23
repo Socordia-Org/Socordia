@@ -363,50 +363,61 @@ prüfen die Diagnose und ihren Ort (einschließlich eines importierten Byref-lik
 dieselben Lebensdauerregeln auch auf enthaltene Werte anwenden. Allgemeine `ref`-Locals/-Rückgaben, `stackalloc`,
 `allows ref struct` und Bereichsindex-Syntax sind keine Voraussetzung für die erste Ausbaustufe.
 
-### 12.2 – `readonly struct` und `readonly`-Member (geplant)
+### 12.2 – Unveränderliche Structs und `mut`-Member (geplant)
 
-Sprachstufe: 2 (neue Modifizierer `readonly struct`, `readonly func`, `readonly get`).
+Sprachstufe: 2 (kein `readonly`-Schlüsselwort; `mut` als ausdrückliches Opt-out).
 
-Vorgeschlagene Syntax: `readonly struct` für einen unveränderlichen Struct-Wert, `readonly func` für eine
-nicht mutierende Instanzmethode eines Structs und `readonly get` für einen einzelnen Property- oder
-Indexer-Getter. Ein gewöhnlicher Struct kann so lesende und schreibende Member getrennt deklarieren.
+Standardmäßig ist alles unveränderlich: Ein gewöhnlicher `struct` ist ein unveränderlicher Struct-Wert,
+Instanzfelder sind schreibgeschützt und lesende Member dürfen `self` nicht verändern. Wer Mutabilität
+braucht, markiert die Deklaration mit dem bereits vorhandenen `mut` (wie bei `let mut` und
+`mut`-Primärkonstruktorparametern). Ein `readonly`-Schlüsselwort wird nicht eingeführt.
 
 ```sc
-readonly struct Point(x: i32, y: i32)
+struct Point(x: i32, y: i32)
 {
     func sum() -> i32 { return self.x + self.y; }
 }
 
-struct Counter
+mut struct Counter
 {
-    let Count: i32;
+    let mut Count: i32;
 
-    readonly func current() -> i32 { return self.Count; }
-    func increment() { self.Count = self.Count + 1; }
+    func current() -> i32 { return self.Count; }
+    mut func increment() { self.Count = self.Count + 1; }
 
     prop value: i32
     {
-        readonly get { return self.Count; }
+        get { return self.Count; }
         set { self.Count = value; }
     }
 }
 ```
 
-- **Readonly-Struct:** Instanzspeicher darf nur während der Konstruktion beschrieben werden. Keine
-  `mut`-Primärkonstruktorparameter oder Instanz-Setter; lesende Instanzmember sind implizit `readonly`.
-  Eine lokale Variable kann weiterhin einen neuen Struct-Wert bekommen, wenn ihre Bindung veränderlich ist.
-- **Readonly-Member:** `self` darf weder ersetzt noch direkt oder über verschachtelte Werttyp-Felder mutiert
-  werden. Schreibende Member-Aufrufe auf `self` und die Übergabe seines Speichers an einen `out`-Parameter
-  werden abgelehnt. Der Schutz gilt für den Struct-Speicher, nicht für Objekte hinter Referenzfeldern.
-- **Diagnosen:** Ungültigen Modifizierer an statischen Membern, Klassen-Membern, Konstruktoren oder Settern
-  am Schlüsselwort melden; Schreibzugriffe und Aufrufe nicht-readonly Member auf einem readonly Empfänger
-  am jeweiligen Ausdruck melden. Für Socordia-Code keine stillen defensiven Kopien erzeugen; eine beabsichtigte
-  Mutation kann auf einer expliziten lokalen Kopie stattfinden.
-- **Interop und Abnahme:** .NET-Readonly-Metadaten für Struct, Member und Instanzfelder korrekt konsumieren
-  und ausgeben (`IsReadOnlyAttribute`, `initonly` für Felder). C#↔Socordia-Tests und Fixtures prüfen Konstruktion,
-  Aufruf ohne defensive Kopie, einen Getter neben einem normalen Setter sowie die verbotenen Zugriffe.
-  Completion und Hervorhebung im LSP für `readonly struct`, `readonly func`, `readonly get` und `ref struct`
-  im jeweiligen Deklarationskontext ergänzen.
+- **Standard unveränderlich:** Ein `struct` ohne `mut` erlaubt Schreibzugriffe auf Instanzspeicher nur
+  während der Konstruktion. Er hat keine `let mut`-Felder, keine veränderlichen Primärkonstruktorparameter,
+  keine Setter und keine `mut`-Member. Ein Feld ohne `mut` ist auch in einem `mut struct` schreibgeschützt;
+  `let mut` am Feld ist das Opt-out. Diese Feldregel gilt für Structs und Klassen.
+- **`mut`-Opt-out:** `mut struct` erlaubt veränderlichen Instanzspeicher. `mut func` und `mut get` markieren
+  einen Member mit veränderlichem Empfänger und sind nur in einem `mut struct` zulässig; Setter sind nur
+  dort erlaubt. Alles innerhalb eines `mut struct` bleibt ohne `mut` unveränderlich.
+- **Empfängerregeln:** In nicht mutierenden Membern darf `self` weder ersetzt noch direkt oder über
+  verschachtelte Werttyp-Felder mutiert werden. Schreibzugriffe auf `self`, Aufrufe von `mut`-Membern auf
+  `self` und die Übergabe des Speichers an einen `out`-Parameter werden abgelehnt. Ein `mut`-Member verlangt
+  einen veränderlichen Empfänger; Aufrufe auf einer unveränderlichen Bindung, einem schreibgeschützten Feld,
+  einem temporären Wert oder einem unveränderlichen Struct-Wert werden am Aufrufausdruck abgelehnt. Der
+  Schutz gilt für den Struct-Speicher, nicht für Objekte hinter Referenzfeldern. Eine `let mut`-Bindung darf
+  weiterhin einen neuen Struct-Wert erhalten, auch wenn der Struct-Typ selbst nicht `mut` ist.
+- **Diagnosen:** `mut` an statischen Membern, Klassen-Membern, Konstruktoren oder Settern am Schlüsselwort
+  melden. `let mut`, veränderliche Primärkonstruktorparameter, `mut`-Member oder Setter in einem gewöhnlichen
+  `struct` an der jeweiligen Deklaration melden. Für Socordia-Code keine stillen defensiven Kopien erzeugen;
+  eine beabsichtigte Mutation kann auf einer expliziten lokalen Kopie stattfinden.
+- **Interop und Abnahme:** .NET-Readonly-Metadaten korrekt konsumieren und ausgeben: unveränderliche Structs
+  erhalten `IsReadOnlyAttribute` und `initonly`-Felder, `mut struct`, `let mut`-Felder und `mut`-Member
+  lassen die entsprechenden Readonly-Metadaten weg; importierte Structs mit Readonly-Metadaten gelten als
+  unveränderliche Empfänger. C#↔Socordia-Tests und Fixtures prüfen Konstruktion, Aufrufe ohne defensive Kopie, Mutation über
+  jedes `mut`-Opt-out, die Ablehnung eines `mut`-Members auf unveränderlichem Empfänger sowie die verbotenen
+  Zugriffe. Completion und Hervorhebung im LSP für `mut struct`, `mut func`, `mut get`, `mut`-Felder und
+  `ref struct` im jeweiligen Deklarationskontext ergänzen.
 
 ### 12.4 – LINQ-Abfrageausdrücke (geplant)
 
@@ -535,7 +546,7 @@ kann die beschriebene Berechnung stattfinden.
 
 ### 12.6 – Nominale Werttypen mit `newtype` (geplant)
 
-Sprachstufe: 3. Experimentell, bis die Darstellung mit `readonly struct` (12.2) abgestimmt ist.
+Sprachstufe: 3. Experimentell, bis die Darstellung mit unveränderlichen Structs (12.2) abgestimmt ist.
 
 ```sc
 public newtype CustomerId = i64;
@@ -552,7 +563,7 @@ ein Type Tag bezeichnet ein `newtype` einen fachlich anderen Typ, ohne eine Wert
 Der CLR-Standardwert bleibt zulässig; ein `newtype` garantiert beispielsweise nicht, dass eine ID von `0` verschieden ist.
 
 Zunächst konkrete normale Werttypen als Basis unterstützen und die .NET-Darstellung mit
-[`readonly struct`](#122--readonly-struct-und-readonly-member-geplant) abstimmen. Abnahme: Zwei IDs
+[unveränderliche Structs](#122--unveränderliche-structs-und-mut-member-geplant) abstimmen. Abnahme: Zwei IDs
 mit gleicher Basis sind auch für einen C#-Aufrufer unterschiedliche Typen und wählen verschiedene
 Überladungen; eine Verwechslung wird am Argument diagnostiziert.
 

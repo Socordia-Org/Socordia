@@ -400,13 +400,13 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                 if (property.Getter is not null)
                 {
                     CreateAccessor(target, property, property.Getter, "get_" + property.Name, propertyType,
-                        isGetter: true);
+                        isGetter: true, compilation);
                 }
 
                 if (property.Setter is not null)
                 {
                     CreateAccessor(target, property, property.Setter, "set_" + property.Name, propertyType,
-                        isGetter: false);
+                        isGetter: false, compilation);
                 }
             }
         }
@@ -419,7 +419,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     // created on the type and the accessor gets a body that reads or writes it, so an auto-property is compiled like
     // a property written out by hand.
     private static void CreateAccessor(TypeDef target, PropertyDeclaration property, FunctionDefinition function,
-        string name, TypeDesc propertyType, bool isGetter)
+        string name, TypeDesc propertyType, bool isGetter, Cilica.Compilation compilation)
     {
         var parameters = new List<ParamDef> { new(ReceiverOf(target), "self") };
 
@@ -437,12 +437,17 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         if (function.Body is null)
         {
-            var field = BackingFieldOf(target, property.Name, propertyType);
+            var field = BackingFieldOf(target, property.Name, propertyType, initOnly: isGetter && property.Setter is null);
             var access = new Identifier(field.Name);
 
             function.Children.Add(new Block([isGetter
                 ? new ReturnStatement(access)
                 : new BinaryOperatorExpression("=", access, new Identifier("value"))]));
+        }
+
+        if (isGetter && target.IsValueType && !target.HasIsReadOnlyAttribute() && !function.HasModifier(Modifier.Mutable))
+        {
+            method.AddIsReadOnlyAttribute(compilation);
         }
 
         Mappings.Functions.Add(function, method);
@@ -518,12 +523,15 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
     // The field behind an auto-property, named the way the runtime names one, so it cannot clash with a field the
     // type declares. It is private, because the property is how the value is read and written.
-    private static FieldDef BackingFieldOf(TypeDef target, string propertyName, TypeDesc propertyType)
+    private static FieldDef BackingFieldOf(TypeDef target, string propertyName, TypeDesc propertyType,
+        bool initOnly = false)
     {
         var name = "<" + propertyName + ">k__BackingField";
+        var attributes = System.Reflection.FieldAttributes.Private
+                         | (initOnly ? System.Reflection.FieldAttributes.InitOnly : 0);
 
         return target.Fields.FirstOrDefault(field => field.Name == name)
-               ?? target.CreateField(name, new TypeSig(propertyType), System.Reflection.FieldAttributes.Private);
+               ?? target.CreateField(name, new TypeSig(propertyType), attributes);
     }
 
     // A setter returns void and takes the index parameters followed by `value`.
@@ -683,6 +691,13 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         if (function is DestructorDefinition)
         {
             method.AddCompilerGeneratedAttribute(compilation);
+        }
+
+        if (!isStatic && !isOperator && function is not ConstructorDefinition and not DestructorDefinition
+            and not FinalizerDefinition && target.IsValueType && !target.HasIsReadOnlyAttribute()
+            && !function.HasModifier(Modifier.Mutable))
+        {
+            method.AddIsReadOnlyAttribute(compilation);
         }
 
         // An abstract or extern member is only a signature: Cilica writes no body for it. As for a free function, an

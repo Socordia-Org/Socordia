@@ -93,7 +93,7 @@ Die Liste stammt aus Probeläufen mit dem gebauten Compiler am 2026-12-18 (jewei
 
 ### 3.3 Kein Blocker, aber für idiomatischen Code gewünscht
 
-Alle als Proposal vorhanden (Status Draft), werden erst eingesetzt, wenn umgesetzt: `pipeline-operator`, `postfix-unpack-and-null-conditional`, `required-members`, `readonly-struct-and-members`, `yield-return-iterators` (35 Stellen; Umweg: Iterator-Mixin oder Listen), `span-and-readonly-span`, `spread-in-collection-literals`, `must-use-attribute`, `named-arguments` (Accepted), `newtype`, `static-abstract-interface-members`.
+Alle als Proposal vorhanden (Status Draft), werden erst eingesetzt, wenn umgesetzt: `pipeline-operator`, `postfix-unpack-and-null-conditional`, `required-members`, `immutable-structs-and-members`, `yield-return-iterators` (35 Stellen; Umweg: Iterator-Mixin oder Listen), `span-and-readonly-span`, `spread-in-collection-literals`, `must-use-attribute`, `named-arguments` (Accepted), `newtype`, `static-abstract-interface-members`.
 
 ### 3.4 Geprüft und funktioniert
 

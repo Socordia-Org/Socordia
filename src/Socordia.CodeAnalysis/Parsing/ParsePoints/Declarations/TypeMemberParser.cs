@@ -133,14 +133,23 @@ public sealed class TypeMemberParser : IParsePoint
 
         Block? getterBody = null;
         Block? setterBody = null;
+        var getterMutable = false;
+        var setterMutable = false;
 
         // An accessor without a body (`get;`) reads or writes a field the property owns.
         var getterWritten = false;
         var setterWritten = false;
 
-        while (iterator.IsMatch(TokenType.Get, TokenType.Set))
+        while (iterator.IsMatch(TokenType.Get, TokenType.Set, TokenType.Mutable))
         {
+            var isMutable = iterator.ConsumeIfMatch(TokenType.Mutable);
             var isGet = iterator.Current.Type == TokenType.Get;
+            if (!iterator.IsMatch(TokenType.Get, TokenType.Set))
+            {
+                parser.AddError("Expected get or set after mut");
+                break;
+            }
+
             iterator.NextToken();
 
             Block? block = null;
@@ -158,11 +167,13 @@ public sealed class TypeMemberParser : IParsePoint
             {
                 getterBody = block;
                 getterWritten = true;
+                getterMutable = isMutable;
             }
             else
             {
                 setterBody = block;
                 setterWritten = true;
+                setterMutable = isMutable;
             }
         }
 
@@ -181,13 +192,26 @@ public sealed class TypeMemberParser : IParsePoint
         if (getterWritten)
         {
             getter = new FunctionDefinition(signature, false, getterBody);
+            if (getterMutable)
+            {
+                getter.Modifiers = [Modifier.Mutable];
+            }
+
             setter = setterWritten
                 ? new FunctionDefinition(EmptySignature("set_" + name), false, setterBody)
                 : null;
+            if (setter is not null && setterMutable)
+            {
+                setter.Modifiers = [Modifier.Mutable];
+            }
         }
         else if (setterWritten)
         {
             setter = new FunctionDefinition(signature, false, setterBody);
+            if (setterMutable)
+            {
+                setter.Modifiers = [Modifier.Mutable];
+            }
         }
 
         return new PropertyDeclaration(name, getter, setter);
@@ -244,7 +268,9 @@ public sealed class TypeMemberParser : IParsePoint
 
         // An indexer is a `this` function whose body opens with accessors: `{ get ... }` or `{ set ... }`.
         if (signature.Name.Name == "this" && iterator.IsMatch(TokenType.OpenCurly)
-            && iterator.Peek(1).Type is TokenType.Get or TokenType.Set)
+            && (iterator.Peek(1).Type is TokenType.Get or TokenType.Set
+                || (iterator.Peek(1).Type == TokenType.Mutable
+                    && iterator.Peek(2).Type is TokenType.Get or TokenType.Set)))
         {
             return ParseIndexerAccessors(iterator, parser, signature);
         }
@@ -274,20 +300,31 @@ public sealed class TypeMemberParser : IParsePoint
 
         Block? getterBody = null;
         Block? setterBody = null;
+        var getterMutable = false;
+        var setterMutable = false;
 
-        while (iterator.IsMatch(TokenType.Get, TokenType.Set))
+        while (iterator.IsMatch(TokenType.Get, TokenType.Set, TokenType.Mutable))
         {
+            var isMutable = iterator.ConsumeIfMatch(TokenType.Mutable);
             var isGet = iterator.Current.Type == TokenType.Get;
+            if (!iterator.IsMatch(TokenType.Get, TokenType.Set))
+            {
+                parser.AddError("Expected get or set after mut");
+                break;
+            }
+
             iterator.NextToken();
 
             var block = Statement.ParseBlock(parser);
             if (isGet)
             {
                 getterBody = block;
+                getterMutable = isMutable;
             }
             else
             {
                 setterBody = block;
+                setterMutable = isMutable;
             }
         }
 
@@ -306,11 +343,24 @@ public sealed class TypeMemberParser : IParsePoint
         if (getterBody is not null)
         {
             getter = new FunctionDefinition(signature, false, getterBody);
+            if (getterMutable)
+            {
+                getter.Modifiers = [Modifier.Mutable];
+            }
+
             setter = setterBody is null ? null : new FunctionDefinition(EmptySignature("set_Item"), false, setterBody);
+            if (setter is not null && setterMutable)
+            {
+                setter.Modifiers = [Modifier.Mutable];
+            }
         }
         else if (setterBody is not null)
         {
             setter = new FunctionDefinition(signature, false, setterBody);
+            if (setterMutable)
+            {
+                setter.Modifiers = [Modifier.Mutable];
+            }
         }
 
         return new IndexerDeclaration(getter, setter, getter is not null);

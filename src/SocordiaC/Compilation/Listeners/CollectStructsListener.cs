@@ -1,6 +1,7 @@
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.Compilation;
 using Socordia.Semantics.Binding;
 using System.Reflection;
 
@@ -18,6 +19,11 @@ public class CollectStructsListener : Listener<Driver, AstNode, StructDeclaratio
             Utils.GetTypeModifiers(node) | TypeAttributes.Sealed | TypeAttributes.SequentialLayout,
             context.Compilation.Resolver.SysTypes.ValueType,
             genericParameters.Length == 0 ? null! : genericParameters);
+
+        if (!node.HasModifier(Modifier.Mutable))
+        {
+            type.AddIsReadOnlyAttribute(context.Compilation);
+        }
 
         Mappings.Types[node] = type;
 

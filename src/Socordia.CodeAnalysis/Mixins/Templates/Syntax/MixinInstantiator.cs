@@ -48,6 +48,11 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             || node.Kind == TemplateGraph.MemberLoopExpressionKind)
             return null;
 
+        // An empty node inside a member body stands for code the parser skipped, such as raw logic. The graph cannot
+        // build it, so the member takes the text path where the expander evaluates it.
+        if (node.Kind == TemplateGraph.EmptyNodeKind)
+            return null;
+
         if (node.Kind == TemplateGraph.RuleCodeKind)
             return ResolveRuleExpression(node, field, inProperty);
 

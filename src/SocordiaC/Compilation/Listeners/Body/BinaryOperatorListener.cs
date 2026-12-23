@@ -113,6 +113,11 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             && Utils.InstanceMethods(selfType).FirstOrDefault(m =>
                 m.Name == "set_" + bare.Name && m.ParamSig.Count == 2 && !m.IsStatic) is { } setter)
         {
+            if (!Mutability.EnsureSelfReceiver(context, node.Left))
+            {
+                return;
+            }
+
             var value = Utils.CreateValue(node.Right, context, expected: setter.ParamSig[1].Type);
             context.Builder.CreateCall(setter, context.SelfValue,
                 Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
@@ -124,6 +129,11 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (lvalue is FieldScopeItem field)
         {
+            if (!Mutability.EnsureFieldWritable(field.Field, field.Field.DeclaringType, null, context, node.Left))
+            {
+                return;
+            }
+
             var fieldValue = Utils.ConvertTo(rvalue, field.Field.Type, context);
             TagChecks.Validate(fieldValue, field.Tags, field.Field.Type, node.Right, context,
                 isParameter: false, field.Name, null);
@@ -152,6 +162,12 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (lvalue is ParameterScopeItem psi)
         {
+            if (!psi.IsMutable && !psi.IsOut)
+            {
+                node.Left.AddError("Parameter '" + psi.Name + "' is not mutable");
+                return;
+            }
+
             var parameterValue = Utils.ConvertTo(rvalue, psi.Arg.ResultType, context);
             TagChecks.Validate(parameterValue, psi.Tags, psi.Arg.ResultType, node.Right, context,
                 isParameter: false, psi.Name, null);
@@ -292,6 +308,12 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (item is ParameterScopeItem parameter)
         {
+            if (!parameter.IsOut && !parameter.IsMutable)
+            {
+                node.Left.AddError("Parameter '" + parameter.Name + "' is not mutable");
+                return;
+            }
+
             context.Builder.CreateStore(parameter.Arg, Utils.ConvertTo(result, parameter.Arg.ResultType, context));
         }
     }
@@ -318,6 +340,11 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         var field = Utils.FindFieldInHierarchy(type, name.Name);
         if (field is not null)
         {
+            if (!Mutability.EnsureFieldWritable(field, type, member.Left, context, member))
+            {
+                return;
+            }
+
             // The current value is read from the field itself, so the operator gets the value and not a pointer to it.
             var current = context.Builder.CreateFieldLoad(field, instance);
             var value = Utils.CreateValue(valueNode, context, expected: overload.ParamSig[1].Type);
@@ -338,6 +365,12 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (getter is not null && setter is not null)
         {
+            if (!Mutability.EnsureMutatingReceiver(member.Left, type, setter, context, member)
+                || !Mutability.EnsureMutatingReceiver(member.Left, type, getter, context, member))
+            {
+                return;
+            }
+
             var current = context.Builder.CreateCall(getter, instance);
             var value = Utils.CreateValue(valueNode, context, expected: overload.ParamSig[1].Type);
             var result = context.Builder.CreateCall(overload,
@@ -361,6 +394,11 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         // A handler that does not resolve to a value was already reported, so no call is emitted for it.
         if (handlerNode.HasErrors)
+        {
+            return;
+        }
+
+        if (!Mutability.EnsureMutatingReceiver(member.Left, instance.ResultType, null, context, member))
         {
             return;
         }
@@ -444,6 +482,12 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (field is not null)
         {
+            var receiver = member.Left is SuperExpression ? null : member.Left;
+            if (!Mutability.EnsureFieldWritable(field, type, receiver, context, member))
+            {
+                return;
+            }
+
             var value = Utils.CreateValue(valueNode, context, expected: field.Type);
             context.Builder.CreateFieldStore(field, instance, Utils.ConvertTo(value, field.Type, context));
             return;
@@ -455,8 +499,12 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
 
         if (setter is not null)
         {
-            var value = Utils.CreateValue(valueNode, context, expected: setter.ParamSig[1].Type);
-            context.Builder.CreateCall(setter, instance, Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
+            if (!Mutability.EnsureMutatingReceiver(member.Left, type, setter, context, member))
+            {
+                return;
+            }
+
+            var value = Utils.CreateValue(valueNode, context, expected: setter.ParamSig[1].Type);            context.Builder.CreateCall(setter, instance, Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
             return;
         }
 

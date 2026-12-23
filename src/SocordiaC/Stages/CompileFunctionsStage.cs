@@ -63,13 +63,20 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             {
                 var arg = def.Body.Args[i];
                 var param = def.Params[i];
-                var tags = i >= firstParameter && i - firstParameter < astParameters.Count
-                    ? TagChecks.TagsOf(astParameters[i - firstParameter].Type,
+                var astParameter = i >= firstParameter && i - firstParameter < astParameters.Count
+                    ? astParameters[i - firstParameter]
+                    : null;
+                var tags = astParameter is not null
+                    ? TagChecks.TagsOf(astParameter.Type,
                         arg.ResultType is ByrefType byrefType ? byrefType.ElemType : arg.ResultType,
                         def.Definition.DeclaringType)
                     : [];
+                var isMutable = astParameter?.IsMutable ?? false;
 
-                var parameter = new ParameterScopeItem { Name = arg.Name, Arg = arg, Parameter = param, Tags = tags };
+                var parameter = new ParameterScopeItem
+                {
+                    Name = arg.Name, Arg = arg, Parameter = param, Tags = tags, IsMutable = isMutable
+                };
 
                 // A struct that is passed by value has no storage of its own in the callee: the argument is the value
                 // itself, so a member write cannot reach it, and a member that takes a pointer (a property getter for
@@ -80,7 +87,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 {
                     var slot = def.Body.CreateVar(structType, arg.Name);
                     builder.CreateStore(slot, arg);
-                    scope.Add(new VariableScopeItem { Name = arg.Name, Slot = slot, IsMutable = true, Tags = tags });
+                    scope.Add(new VariableScopeItem { Name = arg.Name, Slot = slot, IsMutable = isMutable, Tags = tags });
                     continue;
                 }
 

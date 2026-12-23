@@ -13,5 +13,6 @@ public enum Modifier
     Virtual,
     Operator,
     Override,
-    Extern
+    Extern,
+    Mutable
 }

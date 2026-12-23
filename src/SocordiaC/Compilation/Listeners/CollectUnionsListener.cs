@@ -175,6 +175,7 @@ public class CollectUnionsListener : Listener<Driver, AstNode, UnionDeclaration>
                 Modifier.Static => TypeAttributes.Sealed | TypeAttributes.Abstract,
                 Modifier.Internal => TypeAttributes.NotPublic,
                 Modifier.Public => TypeAttributes.Public,
+                Modifier.Mutable => 0,
                 _ => throw new NotImplementedException()
             };
         }

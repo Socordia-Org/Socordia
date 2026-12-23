@@ -19,7 +19,8 @@ public sealed class ModifierParser
             { TokenType.Sealed, Modifier.Sealed },
             { TokenType.Virtual, Modifier.Virtual },
             { TokenType.Override, Modifier.Override },
-            { TokenType.Extern, Modifier.Extern }
+            { TokenType.Extern, Modifier.Extern },
+            { TokenType.Mutable, Modifier.Mutable }
         }.ToImmutableDictionary();
 
     public static bool TryParse(Parser parser, out List<Modifier> node)

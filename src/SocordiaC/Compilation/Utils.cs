@@ -1204,6 +1204,10 @@ public static partial class Utils
             {
                 attributes |= System.Reflection.FieldAttributes.Static;
             }
+            else if (!field.IsMutable)
+            {
+                attributes |= System.Reflection.FieldAttributes.InitOnly;
+            }
 
             var fieldType = GetFieldType(field, type);
             type.CreateField(field.Name, fieldType, attributes);
@@ -1237,6 +1241,7 @@ public static partial class Utils
                 Modifier.Public => TypeAttributes.Public,
                 // Validated on functions; on a type it is reported by the language feature stage.
                 Modifier.Async => 0,
+                Modifier.Mutable => 0,
                 _ => throw new NotImplementedException()
             };
         }
@@ -1272,7 +1277,7 @@ public static partial class Utils
 
     public static FieldAttributes GetFieldModifiers(ParameterDeclaration parameter)
     {
-        return FieldAttributes.Public | FieldAttributes.InitOnly;
+        return FieldAttributes.Public | (parameter.IsMutable ? 0 : FieldAttributes.InitOnly);
     }
 
     public static void EmitAnnotation(Annotation annotation, ModuleEntity entity, TypeDef containingType,

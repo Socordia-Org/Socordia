@@ -62,6 +62,21 @@ public static class Extensions
             );
     }
 
+    // Marks a struct type or an instance member as non-mutating receiver, as C# does for `readonly struct` and
+    // `readonly` members. The runtime's own marker is used, so a C# caller sees the same immutability.
+    public static void AddIsReadOnlyAttribute(this ModuleEntity entity, Cilica.Compilation compilation)
+    {
+        entity.GetCustomAttribs(false)
+            .Add(new CustomAttrib(
+                    compilation.Resolver.Import(typeof(IsReadOnlyAttribute))
+                        .FindMethod(".ctor")
+                )
+            );
+    }
+
+    public static bool HasIsReadOnlyAttribute(this ModuleEntity entity) =>
+        entity.GetCustomAttribs(false).Any(attribute => attribute.Type.Name == nameof(IsReadOnlyAttribute));
+
     // Marks a parameter as collecting the extra arguments of a call. The attribute is the runtime's own marker, so a
     // call from another compilation finds the parameter too.
     public static void AddParamArrayAttribute(this ParamDef parameter, Cilica.Compilation compilation)

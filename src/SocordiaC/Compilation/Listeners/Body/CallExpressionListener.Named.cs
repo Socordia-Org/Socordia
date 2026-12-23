@@ -675,6 +675,11 @@ public partial class CallExpressionListener
                 var chosen = PickNamedCandidate(instanceResolution.Bound, sourceValues);
                 ValidateNamedByref(arguments, sourceValues, chosen);
 
+                if (!Mutability.EnsureMutatingReceiver(access.Left, type, chosen.Method, context, node))
+                {
+                    return;
+                }
+
                 var receiver = instance;
                 if (type.IsValueType)
                 {

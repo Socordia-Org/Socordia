@@ -567,6 +567,11 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
 
         var target = PickBest(candidates, [.. args.Select(a => a.ResultType)], 1)!;
 
+        if (!Mutability.EnsureMutatingReceiver(access.Left, type, target, context, node))
+        {
+            return true;
+        }
+
         // A member of a struct receives a managed pointer to the value instead of the value. A variable provides that
         // pointer directly; everything else is a copy, so it is written into a local the call can take the pointer of.
         if (type.IsValueType)
