@@ -182,7 +182,7 @@ public static partial class Utils
                 return typeParameter;
             }
 
-            // Type names are stored with their PascalCase form, the same way `FindSimpleType` looks them up. Units
+            // Type names are stored with their PascalCase form, the same way the shared lookup normalizes them. Units
             // and aliases are written lowercase, so a recursive alias such as `mass` -> `g` reaches `G`.
             var lookupName = TypeNameSyntax.NormalizeName(id.Name);
             var type = TypeLookup.Find(containingType.Module, containingType.Namespace, lookupName,
@@ -1541,15 +1541,6 @@ public static partial class Utils
         }
 
         return null;
-    }
-
-    // A type of the module or of a reference, looked up the way a type name is looked up at this point: in the root
-    // namespace, in the namespace of the document, anywhere in the module, then in the imported references.
-    private static TypeDef? FindSimpleType(ModuleDef module, AstNode node, string name)
-    {
-        name = TypeNameSyntax.NormalizeName(name);
-
-        return TypeLookup.FindSimple(module, RootNamespace, ModuleNames.Of(node), name, VisibleNamespaces(node));
     }
 
     public static void CreateInstanceFields(TypeDef type, Declaration declaration)
