@@ -8,7 +8,7 @@ public sealed class ValidateEntryPointStage : IHandler<Driver, Driver>
 {
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
     {
-        if (!context.Settings.IsLibrary && context.Compilation.Module.EntryPoint is null)
+        if (!context.Settings.IsLibrary && !context.Settings.EmitIr && context.Compilation.Module.EntryPoint is null)
         {
             context.Messages.Add(Message.Error(
                 "Missing entry point: a project that is not a library must declare a free function 'main'."));

@@ -70,6 +70,11 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("emit-ref", HelpText = "Also write a reference assembly with the public API and no implementation.")]
     public bool EmitReference { get; set; }
 
+    // Prints the intermediate representation of every compiled method to standard output instead of writing an
+    // assembly, reference assembly or documentation.
+    [CommandLine.Option("emit-ir", HelpText = "Print the IR of every compiled method to standard output instead of writing output files.")]
+    public bool EmitIr { get; set; }
+
     // The referenced namespaces with the default imports added, unless they are turned off.
     public IEnumerable<string> EffectiveReferenceNamespaces()
     {

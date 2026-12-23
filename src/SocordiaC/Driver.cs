@@ -42,7 +42,7 @@ public class Driver
     // assembly, so the group name is usable as a type wherever the module is imported.
     public List<(string Name, string BaseUnit)> UnitGroups { get; } = [];
 
-    // The methods annotated `@ModuleInitializer`, in the order they are declared. The module's initializer calls
+    // The methods carrying `@ModuleInitializer`, in the order they are declared. The module's initializer calls
     // them in that order; a module without any gets no initializer at all.
     public List<MethodDef> ModuleInitializers { get; } = [];
 
@@ -255,8 +255,13 @@ public class Driver
                     _.Add<OptimizeStage>();
                 });
 
+                // Emitting IR prints the methods instead of writing files, so it skips the output stages.
+                cfg.When(_ => Settings.EmitIr, _ => {
+                    _.Add<EmitIrStage>();
+                });
+
                 // A check stops after validation: nothing is written, so no assembly, reference or documentation file.
-                cfg.When(_ => !Settings.CheckOnly, _ => {
+                cfg.When(_ => !Settings.CheckOnly && !Settings.EmitIr, _ => {
                     _.Add<SaveModuleStage>();
                     _.Add<ReferenceAssemblyStage>();
                     _.Add<DocumentationStage>();
