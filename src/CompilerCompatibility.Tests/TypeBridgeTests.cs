@@ -1,5 +1,6 @@
 using System.Reflection;
 using Cilica.AsmIO;
+using Socordia.Semantics.Binding;
 using Socordia.Semantics.Bridging;
 using Socordia.Semantics.Symbols;
 using Socordia.Semantics.Types;
@@ -245,6 +246,35 @@ public class TypeBridgeTests
         var fromNameSpec = Assert.IsType<TypeSpec>(fromName);
         Assert.Equal("List`1", fromNameSpec.Definition.Name);
         Assert.Equal(PrimType.Int32, Assert.Single(fromNameSpec.GenericParams));
+    }
+
+    [Fact]
+    public void ResolvesASimpleSymbolInTheModuleRootNamespaceBeforeOtherNamespaces()
+    {
+        using var bridge = new BridgeModule();
+        var inRoot = bridge.Module.CreateType(bridge.Module.ModName, "Widget", TypeAttributes.Public,
+            bridge.Resolver.Import(typeof(object)), []);
+        bridge.Module.CreateType("Domain", "Widget", TypeAttributes.Public,
+            bridge.Resolver.Import(typeof(object)), []);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("Widget"), bridge.Module, out var type));
+        Assert.Same(inRoot, type);
+        Assert.Same(inRoot, TypeLookup.FindSimple(bridge.Module, bridge.Module.ModName, null, "Widget", []));
+    }
+
+    [Fact]
+    public void ResolvesALibraryTypeOnlyThroughItsNamespaceLikeTheSharedLookup()
+    {
+        using var bridge = new BridgeModule();
+        var builder = bridge.Resolver.Import(typeof(System.Text.StringBuilder));
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("StringBuilder", @namespace: "System.Text"), bridge.Module,
+            out var found));
+        Assert.Same(builder, found);
+        Assert.Same(builder, TypeLookup.FindInReferences(bridge.Module, ["System.Text"], "StringBuilder"));
+
+        Assert.False(TypeBridge.TryGetType(new TypeSymbol("StringBuilder", @namespace: "Domain"), bridge.Module,
+            out _));
     }
 
     [Fact]

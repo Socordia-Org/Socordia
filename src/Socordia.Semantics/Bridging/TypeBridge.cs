@@ -187,7 +187,7 @@ public static class TypeBridge
         var definition = FindSourceType(symbol, module, baseDisplay, arguments.Count);
         if (definition is null)
         {
-            var referenced = FindReferencedType(module.Resolver, symbol.Namespace, baseDisplay, arguments.Count);
+            var referenced = FindReferencedType(module, symbol.Namespace, baseDisplay, arguments.Count);
             return referenced is not null
                 && TryApplyArguments(referenced, arguments, module, genericParams, out type);
         }
@@ -294,40 +294,27 @@ public static class TypeBridge
         if (simple.Length == 0)
             return null;
 
-        var candidates = new List<string>();
-        if (argumentCount > 0)
-            candidates.Add($"{simple}`{argumentCount}");
-        if (!candidates.Contains(name))
-            candidates.Add(name);
+        var candidates = CandidatesFor(name, simple, argumentCount);
 
-        var ns = symbol.Namespace;
         foreach (var candidate in candidates)
         {
-            if (prefix is not null && FindNestedType(module, ns, prefix, candidate) is { } nested)
+            if (prefix is not null && FindNestedType(module, symbol.Namespace, prefix, candidate) is { } nested)
                 return nested;
 
-            var lookupNamespace = ns ?? prefix;
+            var lookupNamespace = symbol.Namespace ?? prefix;
             if (!string.IsNullOrEmpty(lookupNamespace) && module.FindType(lookupNamespace, candidate) is { } local)
                 return local;
-        }
 
-        if (string.IsNullOrEmpty(ns) && prefix is null)
-        {
-            foreach (var candidate in candidates)
+            if (symbol.Namespace is null && prefix is null
+                && TypeLookup.FindSimple(module, module.ModName, null, candidate, []) is { } inModule)
             {
-                if (module.FindType(module.ModName, candidate) is { } inRoot)
-                    return inRoot;
-
-                if (module.FindType("", candidate) is { } inEmpty)
-                    return inEmpty;
-
-                if (module.TypeDefs.FirstOrDefault(candidateType => candidateType.Name == candidate) is { } anywhere)
-                    return anywhere;
+                return inModule;
             }
         }
 
         if (argumentCount == 0 && module.TypeDefs.FirstOrDefault(candidateType =>
-                (ns is null || candidateType.Namespace == ns) && TypeNameSyntax.StripArity(candidateType.Name) == simple)
+                (symbol.Namespace is null || candidateType.Namespace == symbol.Namespace)
+                && TypeNameSyntax.StripArity(candidateType.Name) == simple)
             is { } generic)
         {
             return generic;
@@ -357,7 +344,7 @@ public static class TypeBridge
         return declaring.FindNestedType(name);
     }
 
-    private static TypeDesc? FindReferencedType(ModuleResolver resolver, string? @namespace, string display,
+    private static TypeDesc? FindReferencedType(ModuleDef module, string? @namespace, string display,
         int argumentCount)
     {
         var (name, prefix) = NameText.SplitLastSegment(display);
@@ -366,15 +353,14 @@ public static class TypeBridge
             return null;
 
         var container = prefix is null ? @namespace : NameText.Qualify(@namespace, prefix);
-        var candidates = new List<string>();
-        if (argumentCount > 0)
-            candidates.Add($"{simple}`{argumentCount}");
-        if (!candidates.Contains(name))
-            candidates.Add(name);
+        var candidates = CandidatesFor(name, simple, argumentCount);
 
         foreach (var candidate in candidates)
         {
-            if (resolver.FindType(NameText.Qualify(container, candidate)) is { } found)
+            var found = string.IsNullOrEmpty(container)
+                ? module.Resolver.FindType(candidate)
+                : TypeLookup.FindInReferences(module, [container], candidate);
+            if (found is not null)
                 return found;
         }
 
@@ -382,12 +368,28 @@ public static class TypeBridge
         {
             for (var arity = 1; arity <= 8; arity++)
             {
-                if (resolver.FindType(NameText.Qualify(container, $"{simple}`{arity}")) is { } generic)
+                var genericName = $"{simple}`{arity}";
+                var generic = string.IsNullOrEmpty(container)
+                    ? module.Resolver.FindType(genericName)
+                    : TypeLookup.FindInReferences(module, [container], genericName);
+                if (generic is not null)
                     return generic;
             }
         }
 
         return null;
+    }
+
+    // The names a written type reference can stand for, most specific first: the arity the reference carries, then
+    // the written name itself.
+    private static List<string> CandidatesFor(string name, string simple, int argumentCount)
+    {
+        var candidates = new List<string>();
+        if (argumentCount > 0)
+            candidates.Add($"{simple}`{argumentCount}");
+        if (!candidates.Contains(name))
+            candidates.Add(name);
+        return candidates;
     }
 
     private static TypeSymbol SymbolFor(string display, TypeDef definition, IReadOnlyList<TypeSymbol>? arguments = null) =>
