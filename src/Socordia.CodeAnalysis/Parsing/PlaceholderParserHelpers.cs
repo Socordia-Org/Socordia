@@ -40,7 +40,7 @@ internal static class PlaceholderParserHelpers
                 break;
             default:
                 if (name is "fields" or "properties" or "methods" or "parameters" or "constructors" or "indexers"
-                    or "annotations" or "constants")
+                    or "attributes" or "constants")
                 {
                     SkipConditionAndBlock(iterator);
                 }

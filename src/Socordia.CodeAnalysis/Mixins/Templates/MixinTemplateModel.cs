@@ -10,12 +10,12 @@ public sealed record MixinTemplateModel(
     IReadOnlyList<MixinParameterTemplate> Parameters,
     IReadOnlyList<string> Requirements,
     IReadOnlyList<string> Implementations,
-    IReadOnlyList<string> Annotations,
+    IReadOnlyList<string> Attributes,
     IReadOnlyList<MixinMemberTemplate> Members,
     IReadOnlyList<MixinRuleTemplate> Rules,
     // The default of each type parameter, aligned with TypeParameters; null where none is written.
     IReadOnlyList<string?>? TypeParameterDefaults = null,
     // The `where` clauses of the type parameters, as `T : class, IMarker` each.
     IReadOnlyList<string>? GenericConstraints = null,
-    // The declaration as it was written, including its annotations, when the library kept it.
+    // The declaration as it was written, including its attributes, when the library kept it.
     string? Source = null);

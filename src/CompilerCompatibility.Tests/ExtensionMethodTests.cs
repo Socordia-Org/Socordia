@@ -619,43 +619,43 @@ public class ExtensionMethodTests
             attribute => attribute.AttributeType == typeof(System.Runtime.CompilerServices.ExtensionAttribute));
     }
 
-    // An attribute class of the same compilation is complete when an annotation reads it, even if it is declared after
-    // the annotated type, and an enum constant such as `AttributeTargets::Class` is written as its raw value.
-    private static readonly Lazy<Assembly> AnnotationClasses = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
-        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "annotation-classes.scs")],
-        "--root-namespace", "AnnotationClassesOut")));
+    // An attribute class of the same compilation is complete when an attribute reads it, even if it is declared after
+    // the type carrying the attribute, and an enum constant such as `AttributeTargets::Class` is written as its raw value.
+    private static readonly Lazy<Assembly> AttributeClasses = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "attribute-classes.scs")],
+        "--root-namespace", "AttributeClassesOut")));
 
     [Fact]
-    public void Annotation_OfAClassDeclaredLater_IsWritten()
+    public void Attribute_OfAClassDeclaredLater_IsWritten()
     {
-        var early = AnnotationClasses.Value.GetTypes().Single(type => type.Name == "Early");
+        var early = AttributeClasses.Value.GetTypes().Single(type => type.Name == "Early");
         var attribute = early.GetCustomAttributesData().Single(data => data.AttributeType.Name == "MarkedAttribute");
 
         Assert.Equal("first", attribute.ConstructorArguments[0].Value);
     }
 
     [Fact]
-    public void Annotation_WithTypeAlias_IsWritten()
+    public void Attribute_WithTypeAlias_IsWritten()
     {
-        var aliased = AnnotationClasses.Value.GetTypes().Single(type => type.Name == "Aliased");
+        var aliased = AttributeClasses.Value.GetTypes().Single(type => type.Name == "Aliased");
         var attribute = aliased.GetCustomAttributesData().Single(data => data.AttributeType.Name == "MarkedAttribute");
 
         Assert.Equal("aliased", attribute.ConstructorArguments[0].Value);
     }
 
     [Fact]
-    public void Annotation_WithAnEnumConstant_WritesTheRawValue()
+    public void Attribute_WithAnEnumConstant_WritesTheRawValue()
     {
-        var late = AnnotationClasses.Value.GetTypes().Single(type => type.Name == "Late");
+        var late = AttributeClasses.Value.GetTypes().Single(type => type.Name == "Late");
         var usage = late.GetCustomAttribute<AttributeUsageAttribute>()!;
 
         Assert.Equal(AttributeTargets.Class, usage.ValidOn);
     }
 
     [Fact]
-    public void Annotation_WithAnAliasedEnumConstant_WritesTheRawValue()
+    public void Attribute_WithAnAliasedEnumConstant_WritesTheRawValue()
     {
-        var aliased = AnnotationClasses.Value.GetTypes().Single(type => type.Name == "AliasedEnum");
+        var aliased = AttributeClasses.Value.GetTypes().Single(type => type.Name == "AliasedEnum");
         var usage = aliased.GetCustomAttribute<AttributeUsageAttribute>()!;
 
         Assert.Equal(AttributeTargets.Class, usage.ValidOn);

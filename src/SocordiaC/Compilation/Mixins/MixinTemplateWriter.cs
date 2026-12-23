@@ -165,8 +165,8 @@ public static class MixinTemplateWriter
         foreach (var implementation in model.Implementations)
             Text("Implements", implementation);
 
-        foreach (var annotation in model.Annotations)
-            Text("Annotation", annotation);
+        foreach (var attribute in model.Attributes)
+            Text("Attribute", attribute);
 
         foreach (var member in model.Members)
         {

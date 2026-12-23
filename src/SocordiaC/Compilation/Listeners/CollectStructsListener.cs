@@ -29,12 +29,12 @@ public class CollectStructsListener : Listener<Driver, AstNode, StructDeclaratio
 
         // A struct that is an interpolated-string handler is remembered by its name, so a call can find it while the
         // arguments are compiled, before the attribute is read back from the emitted type.
-        if (node.Annotations.Any(annotation => annotation.Is("InterpolatedStringHandler")))
+        if (node.Attributes.Any(attribute => attribute.Is("InterpolatedStringHandler")))
         {
             Mappings.InterpolatedStringHandlers.Add(type);
         }
 
-        Utils.EmitAnnotationsLater(node, type);
+        Utils.EmitAttributesLater(node, type);
         Utils.EmitTypeParameterDefaults(node, type, context.Compilation.Module);
     }
 }

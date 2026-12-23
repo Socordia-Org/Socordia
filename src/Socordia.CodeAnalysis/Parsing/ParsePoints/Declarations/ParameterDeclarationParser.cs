@@ -1,3 +1,4 @@
+using Attribute = Socordia.CodeAnalysis.AST.Attribute;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Mixins.Templates;
 using Socordia.CodeAnalysis.AST.Declarations;
@@ -11,11 +12,11 @@ public sealed class ParameterDeclarationParser : IParsePoint
 {
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
-        _ = AnnotationParser.TryParse(parser, out var annotations);
+        _ = AttributeParser.TryParse(parser, out var attributes);
 
         if (iterator.ConsumeIfMatch(TokenType.Ellipsis))
         {
-            return ParseParams(iterator, parser, annotations);
+            return ParseParams(iterator, parser, attributes);
         }
 
         var isOut = iterator.ConsumeIfMatch(TokenType.Out);
@@ -38,12 +39,12 @@ public sealed class ParameterDeclarationParser : IParsePoint
             defaultValue = Expression.Parse(parser);
         }
 
-        return new ParameterDeclaration(type, name.Text, defaultValue, assertNotNull, annotations, isOut, isMutable);
+        return new ParameterDeclaration(type, name.Text, defaultValue, assertNotNull, attributes, isOut, isMutable);
     }
 
     // `...values: f32` names the array the extra arguments are collected in; `...f32` leaves it without a name, for a
     // function that only carries the element type. The parameter is declared as `f32[]`, which is what the call packs.
-    private static AstNode ParseParams(TokenIterator iterator, Parser parser, List<Annotation> annotations)
+    private static AstNode ParseParams(TokenIterator iterator, Parser parser, List<Attribute> attributes)
     {
         var name = string.Empty;
 
@@ -56,7 +57,7 @@ public sealed class ParameterDeclarationParser : IParsePoint
 
         var elementType = TypeNameParser.ParseUnion(parser);
 
-        return new ParameterDeclaration(new ArrayTypeName(elementType, 1), name, null, false, annotations, false,
+        return new ParameterDeclaration(new ArrayTypeName(elementType, 1), name, null, false, attributes, false,
             isMutable: false, isParams: true);
     }
 

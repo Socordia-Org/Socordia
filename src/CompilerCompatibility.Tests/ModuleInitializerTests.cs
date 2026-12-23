@@ -12,7 +12,7 @@ public class ModuleInitializerTests
         CompilerRunner.ProgramGlobals(asm);
 
     // The CLI runs the type initializer of `<Module>` at or before the first access to any static member of the
-    // module, so both annotated functions run before `main` and in the order they are declared.
+    // module, so both functions carrying the attribute run before `main` and in the order they are declared.
     [Fact]
     public void Initializer_RunsBeforeMain_InDeclarationOrder()
     {

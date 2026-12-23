@@ -305,7 +305,7 @@ Ziel: Die Sprache soll die Fähigkeiten von .NET vollständig abdecken. Erweiter
 - Index vom Ende (`^1`) und Bereichszugriff auf Sequenzen; bestehende Range-Werte und `for`-Ranges unverändert lassen.
 - Generische Unions (`union Option<T>(...)`). Enums sind bewusst nicht generisch.
 - Default-Methoden in Interfaces.
-- Annotationen: Unterstützung für nichtliterale konstante Argumente erweitern (beispielsweise Enum-Werte).
+- Attributeen: Unterstützung für nichtliterale konstante Argumente erweitern (beispielsweise Enum-Werte).
 - Benannte Tuple-Elemente (`(x: 1, y: 2)`).
 
 ### 12.1 – `Span<T>` und `ReadOnlySpan<T>` (geplant)
@@ -585,10 +585,10 @@ _ = normalize_name(input);
 Ein Aufruf als eigenständige Anweisung ohne Verwendung seines Ergebnisses erzeugt eine Warnung.
 Zuweisung, Weitergabe und Rückgabe gelten als Verwendung; `_ = …` verwirft das Ergebnis bewusst
 und unterdrückt die Warnung, ohne die Auswertung zu überspringen. `_` bleibt ein normaler Name, wenn
-er an dieser Stelle bereits gebunden ist. Die Annotation ist zunächst nur auf aufrufbaren Membern
+er an dieser Stelle bereits gebunden ist. Die Attribute ist zunächst nur auf aufrufbaren Membern
 und freien Funktionen mit Rückgabewert zulässig, nicht auf `none`.
 
-Die Annotation als .NET-Metadatum ausgeben und auch über Assembly-Grenzen beachten. Die Warnung
+Die Attribute als .NET-Metadatum ausgeben und auch über Assembly-Grenzen beachten. Die Warnung
 erhält eine stabile ID und ist in Build und LSP gleich konfigurierbar. Abnahme: ignorierter Aufruf,
 explizites Verwerfen und Verwendung als Argument; Diagnose auch beim Aufruf einer referenzierten
 Socordia-Bibliothek.
@@ -702,7 +702,7 @@ Abhängigkeit: keine; nutzt Phase 17/19.
 
 ## Phase 28 – Source-Generatoren (geplant)
 
-Ziel: Compile-Zeit-Codeerzeugung aus Annotationen, unabhängig von Makros und Mixins.
+Ziel: Compile-Zeit-Codeerzeugung aus Attributeen, unabhängig von Makros und Mixins.
 
 - Generator-Vertrag analog zu `IDiagnosticAnalyzer` (Assembly mit `ISourceGenerator`); Laden über Projekt-Item/NuGet.
 - Ausführung in `Driver.Compile` vor `ValidationStage` (nach Mixin-Expansion und Lowering einplanen); generierte Dateien in `DebugLocations`/Diagnosen sichtbar machen.
@@ -780,7 +780,7 @@ implement struct Point
 }
 ```
 
-Die Form mit `class`/`struct` nach `implement` ist die geplante Syntax. Eine Annotation (`@ImplementClass`/`@ImplementStruct`) wird nicht gewählt: Sie würde eine Deklarationsart über Metadaten ausdrücken und den vollständigen Klassenkopf zusätzlich im `implement`-Parser nötig machen.
+Die Form mit `class`/`struct` nach `implement` ist die geplante Syntax. Eine Attribute (`@ImplementClass`/`@ImplementStruct`) wird nicht gewählt: Sie würde eine Deklarationsart über Metadaten ausdrücken und den vollständigen Klassenkopf zusätzlich im `implement`-Parser nötig machen.
 
 - **Kopf und Inhalt:** Der Kopf entspricht der normalen Deklaration, nur mit vorangestelltem `implement`: Typparameter, Primärkonstruktor, Basisklasse/Schnittstellen, `includes`, `where`-Constraints und alle normalen Klassen-/Struct-Member einschließlich Feldern. Modifikatoren stehen wie bei anderen Deklarationen vor `implement` (`public implement class Counter`).
 - **Gültigkeit:** Nur ein einzelner, lokaler, einfacher Typname mit `class` oder `struct`; keine Typ-Ranges, keine fremden oder qualifizierten Ziele. In Mixin-Rümpfen und für `implement SELF` ist die Deklaration verboten.

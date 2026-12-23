@@ -27,7 +27,7 @@ public static class MixinFragmenter
     private const string SelfMarker = "SELF";
 
     private static readonly string[] LoopNames =
-        ["fields", "properties", "methods", "parameters", "constructors", "indexers", "annotations", "constants"];
+        ["fields", "properties", "methods", "parameters", "constructors", "indexers", "attributes", "constants"];
 
     private static readonly string[] TransformNames =
         ["upper", "lower", "pascal", "camel", "snake", "prefix", "suffix", "concat", "length", "trim", "replace",

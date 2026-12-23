@@ -12,7 +12,7 @@ public sealed class MixinTemplate(
     MixinParameter[] parameters,
     string[] requirements,
     string[] implementations,
-    string[] annotations,
+    string[] attributes,
     MixinMember[] members,
     MixinRule[] rules)
 {
@@ -35,8 +35,8 @@ public sealed class MixinTemplate(
     // The interfaces the target gains by including the mixin.
     public string[] Implementations { get; } = implementations;
 
-    // The annotations the target gains, as written.
-    public string[] Annotations { get; } = annotations;
+    // The attributes the target gains, as written.
+    public string[] Attributes { get; } = attributes;
 
     // The members the target gains, in the order the mixin declares them.
     public MixinMember[] Members { get; } = members;
@@ -48,7 +48,7 @@ public sealed class MixinTemplate(
     // existed has none.
     public string[] GenericConstraints { get; init; } = [];
 
-    // The declaration as it was written, including the annotations that precede it. Null for a template written by a
+    // The declaration as it was written, including the attributes that precede it. Null for a template written by a
     // compiler that did not keep the source; ToSource then builds it from the fragments.
     public string? Source { get; init; }
 
@@ -83,8 +83,8 @@ public sealed class MixinTemplate(
 
         var typeParameters = TypeParameters.ToHashSet(StringComparer.Ordinal);
 
-        foreach (var annotation in Annotations)
-            text.Append("    ").AppendLine(annotation);
+        foreach (var attribute in Attributes)
+            text.Append("    ").AppendLine(attribute);
 
         if (Implementations.Length > 0)
             text.Append("    implements ").AppendJoin(", ", Implementations).AppendLine(";");

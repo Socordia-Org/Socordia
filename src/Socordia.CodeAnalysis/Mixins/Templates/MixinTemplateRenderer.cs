@@ -30,8 +30,8 @@ public static class MixinTemplateRenderer
 
         text.AppendLine().AppendLine("{");
 
-        foreach (var annotation in template.Annotations)
-            text.Append("    ").AppendLine(annotation);
+        foreach (var attribute in template.Attributes)
+            text.Append("    ").AppendLine(attribute);
 
         if (template.Implementations.Count > 0)
             text.Append("    implements ").AppendJoin(", ", template.Implementations).AppendLine(";");

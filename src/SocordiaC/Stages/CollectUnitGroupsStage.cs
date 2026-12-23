@@ -124,7 +124,7 @@ public class CollectUnitGroupsStage : IHandler<Driver, Driver>
     }
 
     // The unit the prefix is put on accepts prefixes when it is a member of a `prefixed` group of this compilation, or
-    // a unit of a referenced library whose type carries the annotation that library emitted.
+    // a unit of a referenced library whose type carries the attribute that library emitted.
     private static bool AcceptsPrefixes(Driver context, AstNode node, string rest)
     {
         if (context.PrefixedUnits.IsMember(rest))

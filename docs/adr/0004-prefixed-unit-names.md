@@ -41,7 +41,7 @@ ausgeschriebenen Namen (`milliwatt`, `millinewton`, `MW`) umgangen, was den eige
    in `EmitPrefixedUnitConversionsStage` nach dem Einsammeln der deklarierten Typen und vor jeder Body-Kompilierung.
    Damit hängt kein Ergebnis von der Reihenfolge der Body-Kompilierung ab.
 10. **Die Präfix-Erlaubnis reist ins Assembly.** `CollectUnitsListener` versieht jede Unit einer `prefixed`-Gruppe mit
-    `@Prefixed`. Ein Consumer, der die Bibliothek referenziert, liest die Annotation und baut seine Präfix-Units
+    `@Prefixed`. Ein Consumer, der die Bibliothek referenziert, liest die Attribute und baut seine Präfix-Units
     (`kW`, `nW`, …) selbst; die Regeln verbinden die lokale Unit mit der Unit der Bibliothek, weil die Regelsuche seit
     dieser Änderung die `Globals` aller Namensräume und der Referenzen als einen Graphen durchsucht.
 

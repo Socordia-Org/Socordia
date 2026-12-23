@@ -5,36 +5,36 @@ using Socordia.CodeAnalysis.Parsing;
 namespace Socordia.Semantics.Binding;
 
 /// <summary>
-/// Reads the unit annotations the compiler writes onto unit types, shared so the binder and the diagnostics agree on
+/// Reads the unit attributes the compiler writes onto unit types, shared so the binder and the diagnostics agree on
 /// which types are units, which accept prefixes and which stand for a unit group.
 /// </summary>
 public static class UnitTypes
 {
-    private const string AnnotationNamespace = "Socordia.Core.CompilerService";
+    private const string AttributeNamespace = "Socordia.Core.CompilerService";
 
     /// <summary>
-    /// Whether the type is declared as a unit, by carrying the measure annotation.
+    /// Whether the type is declared as a unit, by carrying the measure attribute.
     /// </summary>
     /// <param name="type">The type to test.</param>
     public static bool IsUnitType(TypeDef type) =>
-        type.GetCustomAttribs().Any(a => a.Type is { Namespace: AnnotationNamespace, Name: "MeasureAttribute" });
+        type.GetCustomAttribs().Any(a => a.Type is { Namespace: AttributeNamespace, Name: "MeasureAttribute" });
 
     /// <summary>
     /// Whether a prefix may be written on this unit: its group is <c>prefixed</c>, which the listener emits as an
-    /// annotation, so the answer also holds for a unit of a referenced library.
+    /// attribute, so the answer also holds for a unit of a referenced library.
     /// </summary>
     /// <param name="type">The type to test.</param>
     public static bool AcceptsUnitPrefixes(TypeDef type) =>
-        type.GetCustomAttribs().Any(a => a.Type is { Namespace: AnnotationNamespace, Name: "PrefixedAttribute" });
+        type.GetCustomAttribs().Any(a => a.Type is { Namespace: AttributeNamespace, Name: "PrefixedAttribute" });
 
     /// <summary>
-    /// Whether the type is the base unit of the unit group with the given name. The name travels as an annotation, so
+    /// Whether the type is the base unit of the unit group with the given name. The name travels as an attribute, so
     /// the group name is a type name in any module that imports the one that declared it.
     /// </summary>
     /// <param name="type">The type to test.</param>
     /// <param name="groupName">The group name as written in source.</param>
     public static bool StandsForUnitGroup(TypeDef type, string groupName) =>
-        type.GetCustomAttribs().Any(a => a.Type is { Namespace: AnnotationNamespace, Name: "UnitGroupAttribute" }
+        type.GetCustomAttribs().Any(a => a.Type is { Namespace: AttributeNamespace, Name: "UnitGroupAttribute" }
                                           && a.Args is [string name] && name == groupName);
 
     /// <summary>

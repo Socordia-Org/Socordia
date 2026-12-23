@@ -18,7 +18,7 @@ public class CollectClassesListener : Listener<Driver, AstNode, ClassDeclaration
 
         Mappings.Types[node] = type;
 
-        Utils.EmitAnnotationsLater(node, type);
+        Utils.EmitAttributesLater(node, type);
         Utils.EmitTypeParameterDefaults(node, type, context.Compilation.Module);
     }
 }

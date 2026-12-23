@@ -142,13 +142,13 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             }
         }
 
-        // The annotations are written once the constructors exist, because an annotation calls one of them.
-        foreach (var emit in Utils.DeferredAnnotations)
+        // The attributes are written once the constructors exist, because an attribute calls one of them.
+        foreach (var emit in Utils.DeferredAttributes)
         {
             emit();
         }
 
-        Utils.DeferredAnnotations.Clear();
+        Utils.DeferredAttributes.Clear();
 
         return await next.Invoke(context);
     }
@@ -199,7 +199,7 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         return targets;
     }
 
-    // Calls the functions annotated `@ModuleInitializer` from the type initializer of `<Module>`, in the order they
+    // Calls the functions carrying `@ModuleInitializer` from the type initializer of `<Module>`, in the order they
     // are declared. The module initializer is the CLI's own construct: the runtime runs `<Module>..cctor` at or before
     // the first access to any static field or method of the module, and no other code of the module runs before it.
     private static void EmitModuleInitializer(Driver context)

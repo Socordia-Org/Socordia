@@ -3,12 +3,12 @@ using Socordia.CodeAnalysis.AST.Declarations;
 
 namespace Socordia.CodeAnalysis.Validation;
 
-// Removes the findings a `@SuppressMessage` annotation covers. The build and the editor both call it, so a suppressed
+// Removes the findings a `@SuppressMessage` attribute covers. The build and the editor both call it, so a suppressed
 // finding is hidden in both.
 public static class SuppressionFilter
 {
-    // The findings that no annotation suppresses. Each finding is checked against the innermost declaration around its
-    // span, so a suppression on a class does not reach a member written with its own annotation.
+    // The findings that no attribute suppresses. Each finding is checked against the innermost declaration around its
+    // span, so a suppression on a class does not reach a member written with its own attribute.
     public static bool IsSuppressed(IEnumerable<Declaration> declarations, string descriptorId, (int Start, int End) span)
     {
         var innermost = Innermost(declarations, span);

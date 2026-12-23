@@ -1,3 +1,4 @@
+using Attribute = Socordia.CodeAnalysis.AST.Attribute;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
@@ -16,8 +17,8 @@ public sealed class MacroInfo
         ValueParameters = declaration.Signature.Parameters.Where(p => !IsBlockParameter(p)).ToList();
         BlockParameter = declaration.Signature.Parameters.FirstOrDefault(IsBlockParameter)?.Name;
         Quote = declaration.Body.Children.OfType<QuasiQuote>().FirstOrDefault();
-        IsTyped = Annotations(declaration, "Typed").Any();
-        BuiltIns = Annotations(declaration, "BuiltIn")
+        IsTyped = Attributes(declaration, "Typed").Any();
+        BuiltIns = Attributes(declaration, "BuiltIn")
             .SelectMany(a => a.Children.OfType<LiteralNode>())
             .Select(l => l.Value as string)
             .OfType<string>()
@@ -66,9 +67,9 @@ public sealed class MacroInfo
 
     // An attribute is written by its short name (`@Typed`), with the `Attribute` suffix, or by its full name in the
     // runtime's CompilerService namespace.
-    private static IEnumerable<Annotation> Annotations(MacroDeclaration declaration, string name)
+    private static IEnumerable<Attribute> Attributes(MacroDeclaration declaration, string name)
     {
-        return declaration.Annotations.Where(a =>
+        return declaration.Attributes.Where(a =>
             (a.Name is SimpleTypeName simple && (simple.Name == name || simple.Name == name + "Attribute"))
             || a.Name.ToString() == $"Socordia.Core.CompilerService.{name}Attribute");
     }

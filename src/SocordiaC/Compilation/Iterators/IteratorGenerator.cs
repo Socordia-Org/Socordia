@@ -161,7 +161,7 @@ public static class IteratorGenerator
 
         var astParameters = node.Signature.Parameters.ToList();
         var cancellationParamIndex = astParameters.FindIndex(
-            parameter => parameter.Annotations.Any(annotation => annotation.Is("EnumeratorCancellation")));
+            parameter => parameter.Attributes.Any(attribute => attribute.Is("EnumeratorCancellation")));
         var paramFields = new List<FieldDesc>();
         var paramTypes = new List<TypeDesc>();
         var argOffset = def.IsStatic ? 0 : 1;

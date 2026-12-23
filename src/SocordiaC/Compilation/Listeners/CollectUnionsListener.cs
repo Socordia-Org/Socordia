@@ -79,7 +79,7 @@ public class CollectUnionsListener : Listener<Driver, AstNode, UnionDeclaration>
         Generate(getHashCode, builder => builder.CreateReturn(builder.CreateCallVirt(
             objectType.FindMethod("GetHashCode"), [builder.CreateFieldLoad(value, getHashCode.Body.Args[0])])));
 
-        Utils.EmitAnnotationsLater(node, type);
+        Utils.EmitAttributesLater(node, type);
     }
 
     // `Args` holds the declared parameters, so a method that reads its own fields takes `this` like a constructor.
@@ -118,7 +118,7 @@ public class CollectUnionsListener : Listener<Driver, AstNode, UnionDeclaration>
 
         CommonIR.GenerateEmptyCtor(type);
 
-        Utils.EmitAnnotationsLater(node, type);
+        Utils.EmitAttributesLater(node, type);
     }
 
     // The field offset is the initializer of a memory-union field: `let value: u32 = 0;`. A missing initializer means

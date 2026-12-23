@@ -2,7 +2,7 @@
 
 Stand: 2026-12-18 · Grundlage: Quelltext von `Socordia/src` (441 `.cs`-Dateien ohne Tests), Proposals-Repo und Probeläufe mit dem gebauten `SocordiaC` (net11.0, Debug).
 
-Ziel: Der Compiler und seine Bibliotheken werden **Projekt für Projekt** in Socordia neu geschrieben, mit den Konstrukten, die Socordia selbst anbietet (Unions, Mixins, Makros, Annotations, `let`/`mut`, `implement`-Blöcke, `none`, Lambdas, String-Interpolation), und nicht als Zeile-für-Zeile-Übersetzung von C#. Am Ende baut der Socordia-Compiler sich selbst.
+Ziel: Der Compiler und seine Bibliotheken werden **Projekt für Projekt** in Socordia neu geschrieben, mit den Konstrukten, die Socordia selbst anbietet (Unions, Mixins, Makros, Attributes, `let`/`mut`, `implement`-Blöcke, `none`, Lambdas, String-Interpolation), und nicht als Zeile-für-Zeile-Übersetzung von C#. Am Ende baut der Socordia-Compiler sich selbst.
 
 ## 1. Ausgangslage
 
@@ -55,7 +55,7 @@ Jede Welle folgt diesen Regeln, damit der Code nicht nur „C# in anderer Syntax
 - **Geschlossene Mengen als `union`** (Tokenarten, Operatoren, Diagnosearten) und `match` statt `is`-Ketten, sobald `match` umgesetzt ist (Proposal `pattern-matching`).
 - **Boilerplate über Mixins:** `record` und handgeschriebene `Equals`, `GetHashCode`, `ToString`, `Clone` werden zu `includes Equality, Hashing, ToString, Copy, Deconstruct`.
 - **Wiederholung über Makros:** `#assert`, `#unless`, `#guard`, `defer`, `memoize`, `unroll` aus `Socordia.Base/Macros/System.scs`; eigene Makros für wiederkehrende Listener-Muster in `SocordiaC`.
-- **Metadaten über Annotations:** `[Keyword("func")]` an `TokenType` wird zu `@Keyword("func")`; Attribute heißen in Socordia durchgehend Annotation.
+- **Metadaten über Attributes:** `[Keyword("func")]` an `TokenType` wird zu `@Keyword("func")`; Attribute heißen in Socordia durchgehend Attribute.
 - **Primary Constructor, `let` und `let mut`:** unveränderlich als Standard, `mut` nur wo nötig.
 - **`none` statt `null`**, `Result<T>` aus `Socordia.Runtime` und der `?`-Unpack (Entwurf) statt Ausnahmen für erwartbare Fehler.
 - **`implement`-Blöcke** statt `partial`-Klassen (5 Stellen) und für Erweiterungsmethoden (14 Stellen), sobald der Mechanismus feststeht (Open Question).
@@ -131,8 +131,8 @@ Zu jeder Funktion: Proposal anlegen oder aktualisieren (`planned/` → `1.0/` be
 
 ### Welle 3 – `Socordia.Runtime` (534 Zeilen)
 
-- `Result<T>`, `Sealed<T>`, `EventHandlers`, `MixinKinds` und rund zehn Annotation-Klassen. Der Runtime-Verweis ist auch in `Socordia.Base.scsproj` über einen festen `HintPath` verdrahtet; die Umstellung muss das berücksichtigen.
-- Idiome: `Result<T>` als Union `Ok(value)` / `Err(error)` mit Mixin `Equality`; Annotation-Klassen als `@AttributeUsage`-Typen.
+- `Result<T>`, `Sealed<T>`, `EventHandlers`, `MixinKinds` und rund zehn Attribute-Klassen. Der Runtime-Verweis ist auch in `Socordia.Base.scsproj` über einen festen `HintPath` verdrahtet; die Umstellung muss das berücksichtigen.
+- Idiome: `Result<T>` als Union `Ok(value)` / `Err(error)` mit Mixin `Equality`; Attribute-Klassen als `@AttributeUsage`-Typen.
 - Voraussetzung: G9, G10.
 - Abnahme: `Socordia.Base` baut gegen die Socordia-Runtime; Mixin-, Unit- und Makro-Tests laufen unverändert.
 
@@ -140,7 +140,7 @@ Zu jeder Funktion: Proposal anlegen oder aktualisieren (`planned/` → `1.0/` be
 
 Jeder Schritt ist ein eigener Commit und ein eigener Differenztest.
 
-1. **Kern:** `Core/` (`BaseLexer`, `ErrorID`, `Levenshtein`), `Token`, `TokenType` (als Union plus `@Keyword`-Annotation), `Message`, `MessageSeverity`.
+1. **Kern:** `Core/` (`BaseLexer`, `ErrorID`, `Levenshtein`), `Token`, `TokenType` (als Union plus `@Keyword`-Attribute), `Message`, `MessageSeverity`.
 2. **Lexer** (`Lexer`, `NumberLiterals`, `TokenIterator`, `UnitPrefixes`): Differenztest über Tokenströme aller Fixtures.
 3. **Parser** (`Parser`, `Parser.Expressions`, `Parser.ParsePoints`, `InterpolatedStringParser`): Differenztest über serialisierte ASTs.
 4. **AST** (97 Dateien): Die Klassenhierarchie auf `MrKWatkins.Ast.AstNode<T>` bleibt als Klassen erhalten (Vererbung ist hier das richtige Mittel); Gleichheit, Kopie und `ToString` über Mixins; Typnamen (`SimpleTypeName`, `GenericTypeName`, …) werden eine Union mit `match`.

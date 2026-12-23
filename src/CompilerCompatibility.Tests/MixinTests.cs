@@ -58,7 +58,7 @@ public class MixinTests
     }
 
     [Fact]
-    public void InterfacesAndAnnotations_AreAddedToTheType()
+    public void InterfacesAndAttributes_AreAddedToTheType()
     {
         var unit = Expand("""
             mixin Equality for class
@@ -85,7 +85,7 @@ public class MixinTests
     }
 
     [Fact]
-    public void AnnotationOfTheMixin_IsAddedToTheType()
+    public void AttributeOfTheMixin_IsAddedToTheType()
     {
         var unit = Expand("""
             @Serializable
@@ -101,7 +101,7 @@ public class MixinTests
             """);
 
         var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
-        Assert.Equal("Serializable", Assert.Single(point.Annotations).Name.ToString());
+        Assert.Equal("Serializable", Assert.Single(point.Attributes).Name.ToString());
     }
 
     [Fact]

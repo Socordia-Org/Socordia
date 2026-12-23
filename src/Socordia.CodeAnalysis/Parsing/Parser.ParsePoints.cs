@@ -100,7 +100,7 @@ public sealed partial class Parser
         while (Iterator.Current.Type != terminator && !Iterator.AtEnd)
         {
             _ = DocCommentParser.TryParse(this, out var docComment);
-            _ = AnnotationParser.TryParse(this, out var annotations);
+            _ = AttributeParser.TryParse(this, out var attributes);
             _ = ModifierParser.TryParse(this, out var modifiers);
 
             var node = (Declaration?)InvokeParsePoint(parsePoints);
@@ -111,7 +111,7 @@ public sealed partial class Parser
                 continue;
             }
 
-            node.Annotations.AddRange(annotations);
+            node.Attributes.AddRange(attributes);
             node.DocComment = docComment;
             node.Modifiers = modifiers;
             declarations.Add(node);

@@ -1,3 +1,4 @@
+using Attribute = Socordia.CodeAnalysis.AST.Attribute;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Mixins.Templates;
 
@@ -274,26 +275,26 @@ public static class MixinSourceText
         return separator;
     }
 
-    // The declaration as written, with the annotations that precede it: they are what the target gains as well.
+    // The declaration as written, with the attributes that precede it: they are what the target gains as well.
     public static string? DeclarationSource(AST.Declarations.MixinDeclaration mixin, string text)
     {
         if (mixin.Span is not { } span || span.Start < 0 || span.End > text.Length)
             return null;
 
-        var annotations = string.Concat(mixin.Annotations.Select(annotation => AnnotationText(annotation) + "\n"));
-        return annotations + text[span.Start..span.End];
+        var attributes = string.Concat(mixin.Attributes.Select(attribute => AttributeText(attribute) + "\n"));
+        return attributes + text[span.Start..span.End];
     }
 
     public static bool TextPart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
-    // An annotation as it is written, with the `@` and its arguments. A string argument keeps its quotes.
-    public static string AnnotationText(Annotation annotation)
+    // An attribute as it is written, with the `@` and its arguments. A string argument keeps its quotes.
+    public static string AttributeText(Attribute attribute)
     {
-        var arguments = annotation.Children
+        var arguments = attribute.Children
             .OfType<AST.Literals.LiteralNode>()
             .Select(literal => literal.Value is string text ? "\"" + text + "\"" : literal.Value?.ToString())
             .ToList();
 
-        return "@" + annotation.Name + (arguments.Count > 0 ? "(" + string.Join(", ", arguments) + ")" : string.Empty);
+        return "@" + attribute.Name + (arguments.Count > 0 ? "(" + string.Join(", ", arguments) + ")" : string.Empty);
     }
 }

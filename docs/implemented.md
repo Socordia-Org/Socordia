@@ -369,8 +369,8 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
   und `implement`-Blöcke sind unter [Phase 4](#phase-4--umgesetzte-sprachkonstrukte-aus-roadmapmd) dokumentiert.
 - Die bestehende Operatorüberladung emittiert und verwendet `op_*`-Methoden (`OperatorOverloadingTests`).
   Range-Werte und Range-Schleifen sind unter #203 dokumentiert; ein Bereichszugriff auf Sequenzen ist davon getrennt.
-- `Utils.EmitAnnotation` schreibt unterstützte Literalargumente in die Assembly-Metadaten. Die MSTest-Discovery
-  liest Annotationen aus der Socordia-Assembly (`MSTestIntegrationTests`); nichtliterale konstante Argumente bleiben offen.
+- `Utils.EmitAttribute` schreibt unterstützte Literalargumente in die Assembly-Metadaten. Die MSTest-Discovery
+  liest Attributeen aus der Socordia-Assembly (`MSTestIntegrationTests`); nichtliterale konstante Argumente bleiben offen.
 
 ## Mixins – Phase 13 (aus [ROADMAP.md](./ROADMAP.md))
 
@@ -383,11 +383,11 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
 
 - [x] **Schritt 2 – Expansion**
   - `Mixins/MixinExpander.cs` (Sammeln, Auflösen, Argumente binden, `SELF` ersetzen, neu parsen) und `Stages/MixinExpansionStage.cs`, in `Driver.cs` **vor** `MacroExpansionStage` registriert – so können die generierten Mitglieder selbst Makros nutzen.
-  - `implement SELF { … }` wird zu `implement <Ziel> { … }`, `implements`-Namen werden an die Schnittstellenliste des Ziels gehängt, Annotationen an das Ziel.
+  - `implement SELF { … }` wird zu `implement <Ziel> { … }`, `implements`-Namen werden an die Schnittstellenliste des Ziels gehängt, Attributeen an das Ziel.
   - Nach der Expansion sind die erzeugten Mitglieder gewöhnliche Deklarationen; `ValidationStage`, `CollectTypesStage`, `ImplementInterfacesStage` und der Emitter bleiben unverändert.
   - Reihenfolge: Mixins werden in Deklarationsreihenfolge angewandt, verschachtelte `includes` zuerst, Zyklen sind ein Fehler.
   - Konflikte: ein selbst deklariertes Mitglied gewinnt gegen ein generiertes; zwei Mixins mit derselben Signatur sind ein Fehler.
-  - Abnahme: `class Point includes Equality` enthält nach der Expansion einen `implement Point`-Block mit den Mitgliedern; `MixinTests` prüft Mitglieder, Schnittstellen, Annotationen, Felder, Argumente und die beiden Fehlerfälle. Die Prüfung in den Metadaten der Ausgabe folgt, sobald Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
+  - Abnahme: `class Point includes Equality` enthält nach der Expansion einen `implement Point`-Block mit den Mitgliedern; `MixinTests` prüft Mitglieder, Schnittstellen, Attributeen, Felder, Argumente und die beiden Fehlerfälle. Die Prüfung in den Metadaten der Ausgabe folgt, sobald Klassen Ausgabe erzeugen (siehe „Bekannte Fehler“).
   - Offen aus diesem Schritt: nichts mehr. Das Entfernen der Mixin-Deklarationen aus dem Baum beim Editor (`MixinExpander.Expand(unit, keepDeclarations: true)`) ist umgesetzt, ebenso der `$`-Platzhalter in Namens- und Typposition und `implement … includes …` (siehe unten).
 
 - [x] **Schritt 3 – Diagnosen und `requires`**
@@ -546,7 +546,7 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 
 - [x] **`Serialize` schreibt Typname und Feldnamen.** `Serialize.scs` erzeugt `Serialize() -> string` und baut den Text mit `"SELF(" + $fields(' + ", " + ') { "$field=" + $field } + ")"`. Der Feldname steht in einem String-Literal, das der Expander textuell füllt, sodass `Point` mit `X` und `Y` zu `Point(X=1, Y=2)` wird und `Named` mit `Id` und `Title` zu `Named(Id=7, Title=abc)` — der Text trägt damit mehr Information als `ToString`, das nur die Werte schreibt. Ein Feld muss Text werden können; das leistet `+` mit einem String über die `ToString` seines Laufzeittyps.
 - [x] **Offen: `ignore_fields: bool`.** Die Skizze in `learn/mixins.md` sah einen Parameter vor, der statt der Felder die Properties serialisiert. Dafür fehlt ein `$properties`-Platzhalter im Expander; der Parameter ist deshalb nicht deklariert, statt still ignoriert zu werden. Der Punkt steht in der Roadmap.
-- [x] **Doku richtiggestellt.** `learn/mixins.md` führte `Serialize` noch als geplant und zeigte als Beispiel für `implements`/Annotationen eine leere `Serialize`-Skizze mit `return "";`. Das Beispiel ist jetzt der echte Aufbau eines Mixins mit Annotation und `implements` (gegen den Compiler geprüft: das Attribut landet am Zieltyp, `SerializableAttribute` in den Metadaten), und das Argument-Beispiel nennt mit `Tolerance(3)` ein Mixin, das es gibt.
+- [x] **Doku richtiggestellt.** `learn/mixins.md` führte `Serialize` noch als geplant und zeigte als Beispiel für `implements`/Attributeen eine leere `Serialize`-Skizze mit `return "";`. Das Beispiel ist jetzt der echte Aufbau eines Mixins mit Attribute und `implements` (gegen den Compiler geprüft: das Attribut landet am Zieltyp, `SerializableAttribute` in den Metadaten), und das Argument-Beispiel nennt mit `Tolerance(3)` ein Mixin, das es gibt.
 - Tests: `StandardMixinTests.Serialize_WritesTheFieldNames` prüft Klasse und Struct (`Record(Id=7, Title=abc)`, `Vec2(X=1, Y=2)`).
 ## `Deserialize` und zwei stille Fehler im Mixin-Expander
 
@@ -635,7 +635,7 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   Assembly-Grenze; `FeatureTests.DefaultArgument_IsAppliedAtTheCallSite` und
   `FeatureTests.RequiredParameter_ThatIsMissing_IsRejected` innerhalb einer Kompilation. Suiten 333 + 147 + 30 grün.
 
-## Modul-Initializer per Annotation (#219, aus [ROADMAP.md](./ROADMAP.md))
+## Modul-Initializer per Attribute (#219, aus [ROADMAP.md](./ROADMAP.md))
 
 - **Auslöser:** `@ModuleInitializer` über einer freien Funktion. Der Compiler sammelt die Funktionen und ruft sie aus
   dem Typinitialisierer des Modultyps `<Module>` auf, in der Reihenfolge der Deklaration. Die Laufzeit führt ihn
@@ -647,14 +647,14 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   (`Private, Static, SpecialName, RTSpecialName`), keine Klasse `<Module>` mit eigenem statischen Konstruktor, und
   die Aufrufe stehen in Quelltextreihenfolge.
 - **Prüfungen** in `CollectFunctionsListener.RegisterModuleInitializer`: freie Funktion, keine Parameter, kein
-  Rückgabewert (`: none` oder ohne Rückgabetyp), kein `extern`. Eine Annotation an einer anderen Deklaration (Klasse,
+  Rückgabewert (`: none` oder ohne Rückgabetyp), kein `extern`. Eine Attribute an einer anderen Deklaration (Klasse,
   Struktur, Mixin …) meldet `` `@ModuleInitializer` belongs on a free function. `` statt still ignoriert zu werden.
 - **Zwei Fehler, die den Weg dahin blockierten:**
-  - `Utils.EmitAnnotation` las `annotation.Name.Children.Last`. Ein einfacher Name (`@Serializable`) hält seinen Text
-    aber in einer Property und hat keine Kinder — jede einfache Annotation brach mit „Compilation failed: Children is
-    empty" ab. Jetzt wird der letzte Namensbestandteil über `Annotation.LastNameSegment` bestimmt, und
-    `Annotation.SimpleName`/`Annotation.Is(name)` liefern die Prüfung für Compiler und LSP aus einer Stelle.
-  - Fehler an `Annotation`-Knoten erreichten die Meldungsliste nie: Annotationen hängen in den `Properties` ihrer
+  - `Utils.EmitAttribute` las `attribute.Name.Children.Last`. Ein einfacher Name (`@Serializable`) hält seinen Text
+    aber in einer Property und hat keine Kinder — jede einfache Attribute brach mit „Compilation failed: Children is
+    empty" ab. Jetzt wird der letzte Namensbestandteil über `Attribute.LastNameSegment` bestimmt, und
+    `Attribute.SimpleName`/`Attribute.Is(name)` liefern die Prüfung für Compiler und LSP aus einer Stelle.
+  - Fehler an `Attribute`-Knoten erreichten die Meldungsliste nie: Attributeen hängen in den `Properties` ihrer
     Deklaration, nicht in `Children`, und `PrintErrorsStage` sammelt nur `ThisAndDescendentsWithErrors`. Gemeldet wird
     deshalb an der Deklaration.
 - **Cilica:** Der Typ `<Module>` existiert in jedem Modul bereits (der Writer verlangt ihn: `FindType(null,
@@ -663,7 +663,7 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 - **LSP:** Der Missing-Doc-Comment-Analyzer (SOC007) übergeht eine Funktion mit `@ModuleInitializer`; sie wird von der
   Laufzeit aufgerufen und ist kein Teil der Schnittstelle des Moduls.
 - **Grenzen:** Ein Mitglied eines Typs geht nicht — solche Funktionen kompilieren derzeit ohnehin nicht
-  (`parameterCount`). Ein falsch geschriebener Annotationsname endet weiterhin in „Compilation failed: cannot get type
+  (`parameterCount`). Ein falsch geschriebener Attributesname endet weiterhin in „Compilation failed: cannot get type
   … from node": `Utils.GetTypeFromNode` wirft, statt `null` zu liefern (vorbestehend).
 - **Tests:** `ModuleInitializerTests` (3) — der Initializer läuft vor `main` und in Deklarationsreihenfolge (Ende-zu-Ende
   über eine geladene Assembly), ein Parameter und ein Rückgabewert werden abgelehnt; `MissingDocCommentTests.
@@ -797,7 +797,7 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   Bibliothek referenziert — nicht mehr nur in dem Dokument, das die Gruppe deklariert.
 - **Umsetzung:** `CollectUnitsListener` schreibt `@UnitGroup("<name>")` auf die Basiseinheit jeder Gruppe
   (`Socordia.Runtime/CompilerService/UnitGroupAttribute.cs`, neu). `Utils.FindUnitGroup` fällt bei einem Namen, der
-  weder Typ noch Präfix-Unit ist, auf diese Annotation zurück: erst die Typen der eigenen Kompilation, dann die der
+  weder Typ noch Präfix-Unit ist, auf diese Attribute zurück: erst die Typen der eigenen Kompilation, dann die der
   Referenzen, gefiltert auf die sichtbaren Namensräume (`VisibleNamespaces`). `Utils.UnitGroupsOfReferences` liest die
   Referenz-Gruppen einmal pro Kompilation; `Utils.ForgetUnitGroups` verwirft sie in `Driver.Create`.
 - **Vor-Durchgang:** `CollectPrefixedUnitsStage` heißt jetzt `CollectUnitGroupsStage` und merkt sich jede Gruppe mit
@@ -1116,9 +1116,9 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   `MSTest.TestAdapter` und `MSTest.TestFramework`; die Masken `@TestClass`, `@TestMethod` (und `@DataTestMethod`)
   werden über `import Microsoft.VisualStudio.TestTools.UnitTesting;` als CLR-Attribute emittiert. Entdeckung und
   Ausführung laufen über MSTest/VSTest (`dotnet test`), Assertions kommen aus `Microsoft.VisualStudio.TestTools.UnitTesting.Assert`.
-- **Compiler:** `CollectImplementationsListener.CreateMethod` emittiert jetzt Annotationen von Klassen- und
-  `implement`-Methoden (`@TestMethod` ging vorher verloren). `Utils.EmitAnnotation` löst Attributtypen mit dem
-  Deklarationsknoten statt dem Annotationsknoten auf, sodass `import` im Dokument greift; es wählt den passenden
+- **Compiler:** `CollectImplementationsListener.CreateMethod` emittiert jetzt Attributeen von Klassen- und
+  `implement`-Methoden (`@TestMethod` ging vorher verloren). `Utils.EmitAttribute` löst Attributtypen mit dem
+  Deklarationsknoten statt dem Attributesknoten auf, sodass `import` im Dokument greift; es wählt den passenden
   Konstruktor, übernimmt Konstanten-Argumente und füllt weggelassene optionale Konstruktorparameter aus ihren
   Defaults (nötig für MSTests `TestMethodAttribute(string callerFilePath = "", int callerLineNumber = -1)`).
   `Utils.Values` erkennt optionale Parameter an `Optional`/`HasDefault` (auch bei Default `null`) und liest Defaults
@@ -1333,7 +1333,7 @@ Abhängigkeit: keine.
   absoluter `--output-path`, `--root-namespace`, `--target-framework`, `--version`, `--olevel`, Debug-Flags,
   Nicht-Framework-Referenzen sowie direkte und paketierte Analyzer (`analyzers/socordia/`). Framework-Referenzen
   werden wie im `SocordiaBuildTask` übersprungen, weil der Compiler sie über seine Trusted Search Paths auflöst und
-  geladene Referenz-Assemblies sonst primitive Typen in Annotationen verdecken. `CompileDesignTime` hängt nicht mehr
+  geladene Referenz-Assemblies sonst primitive Typen in Attributeen verdecken. `CompileDesignTime` hängt nicht mehr
   vom `Compile`-Ziel ab und startet daher keinen Build. Test:
   `CompilerCompatibility.Tests.DesignTimeBuildTests.CompileDesignTime_ReturnsCompilerArgumentsWithoutCompiling`
   (Restore, `dotnet msbuild -t:CompileDesignTime`, Prüfung der Argumente und dass keine Ausgabe erzeugt wird).
@@ -1375,7 +1375,7 @@ ext funktionieren über den echten Adapter mit netcoredbg.
 untimeconfig.json.
 ## Phase 18 – Diagnose-Unterdrückung in der Sprache (aus ROADMAP.md)
 
-Umgesetzt als @SuppressMessage("Kategorie", "ID", Justification = "...") statt @Supress("SOC900"). Die Annotation
+Umgesetzt als @SuppressMessage("Kategorie", "ID", Justification = "...") statt @Supress("SOC900"). Die Attribute
 unterdrückt einen Befund nur innerhalb der annotierten Deklaration, nur für die genannte ID, und nur mit nichtleerer
 Begründung. Build und LSP nutzen denselben Filter SuppressionFilter (AnalyzerRunner, AnalysisRunner).
 
@@ -1601,7 +1601,7 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
   - Umsetzung: Der Parser nimmt eine Signatur mit `;` als freie Funktion an (`FunctionDefinitionParser`). `CollectFunctionsListener` meldet einen Rumpf auf einer `extern`-Funktion als Fehler („An extern function cannot have a body.“) und eine fehlende Rumpf-Angabe auf einer normalen Funktion als „Function body is missing“. Der Modifier `Extern` hat im Modifier-Switch einen eigenen Fall, damit er nicht mehr mit `NotImplementedException` abbricht.
   - Member: `CollectImplementationsListener.CreateMethod` gibt einer `extern`-Methode keinen IL-Körper und meldet denselben Fehler bei einem Rumpf.
   - `CompileFunctionsStage` überspringt Methoden ohne IR-Körper. Vorher lief die Stufe nach dem gemeldeten Fehler in eine `NullReferenceException`.
-  - Grenze: Eine `extern`-Funktion ohne Rumpf wird korrekt emittiert, zur Laufzeit fehlt aber die native Zuordnung. Der Aufruf scheitert mit `BadImageFormatException`, wie bei C# ohne `DllImport`. Eine Zuordnung über eine Annotation (`DllImport`-Art) gibt es noch nicht.
+  - Grenze: Eine `extern`-Funktion ohne Rumpf wird korrekt emittiert, zur Laufzeit fehlt aber die native Zuordnung. Der Aufruf scheitert mit `BadImageFormatException`, wie bei C# ohne `DllImport`. Eine Zuordnung über eine Attribute (`DllImport`-Art) gibt es noch nicht.
   - Belege: Fixture `extern-function.scs`; Fehlerfälle geprüft für freie Funktion, Member und `implement`-Block mit Rumpf sowie für eine normale Funktion ohne Rumpf.
 
 ## Ternary `c ? a : b` (aus Bootstrap-Plan G19)
@@ -1611,10 +1611,10 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
   - Ohne Zieltyp ist der Typ der `whenTrue`-Seite maßgeblich. Der Probe-Block bekommt einen Terminator, damit der IR-Verifier ihn akzeptiert.
   - Belege: Fixture `ternary.scs` (u. a. verschachtelt und mit Vergleich als Bedingung); Fixture-Suite grün.
 
-## Annotation-Klassen (aus Bootstrap-Plan G9)
+## Attribute-Klassen (aus Bootstrap-Plan G9)
 
-- [x] **Annotation mit eigener Klasse (G9):** `@MyAttr("x")` mit einer eigenen Klasse aus derselben Compilation funktioniert auch dann, wenn die Klasse weiter unten steht. Annotationen werden nach den Konstruktoren geschrieben. `@AttributeUsage(AttributeTargets::Class)` schreibt den Rohwert des Enum-Members.
-  - Belege: Fixture `annotation-classes.scs`, Tests `Annotation_OfAClassDeclaredLater_IsWritten` und `Annotation_WithAnEnumConstant_WritesTheRawValue`.
+- [x] **Attribute mit eigener Klasse (G9):** `@MyAttr("x")` mit einer eigenen Klasse aus derselben Compilation funktioniert auch dann, wenn die Klasse weiter unten steht. Attributeen werden nach den Konstruktoren geschrieben. `@AttributeUsage(AttributeTargets::Class)` schreibt den Rohwert des Enum-Members.
+  - Belege: Fixture `attribute-classes.scs`, Tests `Attribute_OfAClassDeclaredLater_IsWritten` und `Attribute_WithAnEnumConstant_WritesTheRawValue`.
 
 ## Statische Felder (aus Bootstrap-Plan G16)
 

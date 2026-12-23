@@ -4,7 +4,7 @@ using Socordia.CodeAnalysis.AST.TypeNames;
 namespace Socordia.CodeAnalysis.AST.Declarations;
 
 // `mixin Equality for class, struct requires IComparable { ... }`. The body holds the declarations a type gains by
-// including the mixin: members in an `implement SELF` block, interfaces, and annotations for the target.
+// including the mixin: members in an `implement SELF` block, interfaces, and attributes for the target.
 public class MixinDeclaration : Declaration
 {
     public MixinDeclaration(Signature signature, List<string> targetKinds, List<TypeName> requirements,

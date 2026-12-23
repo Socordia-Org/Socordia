@@ -214,13 +214,13 @@ public sealed class LanguageFeatureStage : IHandler<Driver, Driver>
         var parameters = function.Signature.Parameters.ToList();
         for (var index = 0; index < parameters.Count; index++)
         {
-            var annotation = parameters[index].Annotations.FirstOrDefault(a => a.Is("EnumeratorCancellation"));
-            if (annotation is null)
+            var attribute = parameters[index].Attributes.FirstOrDefault(a => a.Is("EnumeratorCancellation"));
+            if (attribute is null)
             {
                 continue;
             }
 
-            if (annotation.Children.Count != 0)
+            if (attribute.Children.Count != 0)
             {
                 function.AddError("@EnumeratorCancellation takes no arguments");
             }

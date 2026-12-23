@@ -42,7 +42,7 @@ public sealed class MacroExpansionStage : IHandler<Driver, Driver>
         return await next.Invoke(context);
     }
 
-    // The source text of each macro declaration in a unit, with its annotations, which precede the declaration's span.
+    // The source text of each macro declaration in a unit, with its attributes, which precede the declaration's span.
     private static IEnumerable<string> MacroSources(Socordia.CodeAnalysis.AST.CompilationUnit tree)
     {
         var text = tree.Document.Text.ToString();
@@ -53,17 +53,17 @@ public sealed class MacroExpansionStage : IHandler<Driver, Driver>
                 continue;
             }
 
-            var annotations = string.Concat(macro.Annotations.Select(a => AnnotationSource(a) + Environment.NewLine));
-            yield return annotations + text[span.Start..span.End];
+            var attributes = string.Concat(macro.Attributes.Select(a => AttributeSource(a) + Environment.NewLine));
+            yield return attributes + text[span.Start..span.End];
         }
     }
 
-    private static string AnnotationSource(Socordia.CodeAnalysis.AST.Annotation annotation)
+    private static string AttributeSource(Socordia.CodeAnalysis.AST.Attribute attribute)
     {
-        var arguments = annotation.Children
+        var arguments = attribute.Children
             .OfType<Socordia.CodeAnalysis.AST.Literals.LiteralNode>()
             .Select(l => l.Value is string s ? $"\"{s}\"" : l.Value?.ToString())
             .ToList();
-        return "@" + annotation.Name + (arguments.Count > 0 ? "(" + string.Join(", ", arguments) + ")" : string.Empty);
+        return "@" + attribute.Name + (arguments.Count > 0 ? "(" + string.Join(", ", arguments) + ")" : string.Empty);
     }
 }

@@ -33,7 +33,7 @@ public class ImplementationTests : ParserTestBase
     }
 
     [TestMethod]
-    public void Impl_Function_With_Annotations_Should_Pass()
+    public void Impl_Function_With_Attributes_Should_Pass()
     {
         var src = "implement u8 { @Log func something() {  } }";
         var result = ParseAndGetNodes(src);

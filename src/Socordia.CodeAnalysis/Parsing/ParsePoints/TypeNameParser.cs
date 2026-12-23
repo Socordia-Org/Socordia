@@ -6,9 +6,9 @@ public sealed class TypeNameParser
 {
     public static TypeName Parse(Parser parser) => Parse(parser, allowTags: true);
 
-    // An annotation name is never a tagged type: `@Foo value` names the annotation `Foo` and the parameter `value`,
+    // An attribute name is never a tagged type: `@Foo value` names the attribute `Foo` and the parameter `value`,
     // not a tag `Foo` on the type `value`.
-    public static TypeName ParseAnnotationName(Parser parser) => Parse(parser, allowTags: false);
+    public static TypeName ParseAttributeName(Parser parser) => Parse(parser, allowTags: false);
 
     private static TypeName Parse(Parser parser, bool allowTags)
     {

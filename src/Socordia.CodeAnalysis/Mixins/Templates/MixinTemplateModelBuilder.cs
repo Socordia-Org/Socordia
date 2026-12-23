@@ -26,7 +26,7 @@ public static class MixinTemplateModelBuilder
             [.. mixin.Requirements.Select(requirement => requirement.ToString())
                 .Concat(mixin.MemberRequirements.Select(requirement => requirement.Text))],
             [.. mixin.Implementations.Select(implementation => implementation.ToString())],
-            [.. mixin.Annotations.Select(MixinSourceText.AnnotationText)],
+            [.. mixin.Attributes.Select(MixinSourceText.AttributeText)],
             [.. MembersOf(mixin, documentText, names, typeParameters)],
             [.. MixinSourceText.RulesOf(SourceOf(mixin, documentText))
                 .Select(rule => new MixinRuleTemplate(rule.Side, rule.Types,

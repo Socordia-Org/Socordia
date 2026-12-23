@@ -15,7 +15,7 @@ public class CollectUnitsListener : Listener<Driver, AstNode, UnitDeclaration>
         // A declared unit and a unit the prefix build synthesized are the same kind of type.
         var type = UnitTypeFactory.Create(context, ns, ParsingUtils.ToPascalCase(node.Name), node.Name, node.Type);
 
-        // A unit of a `prefixed` group accepts a prefix in front of its name. The annotation travels into the assembly,
+        // A unit of a `prefixed` group accepts a prefix in front of its name. The attribute travels into the assembly,
         // so a program that references the library resolves its own `kW` from this `W`.
         if (context.PrefixedUnits.IsMember(node.Name))
         {
@@ -28,6 +28,6 @@ public class CollectUnitsListener : Listener<Driver, AstNode, UnitDeclaration>
             type.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<UnitGroupAttribute>(groupName));
         }
 
-        Utils.EmitAnnotationsLater(node, type);
+        Utils.EmitAttributesLater(node, type);
     }
 }

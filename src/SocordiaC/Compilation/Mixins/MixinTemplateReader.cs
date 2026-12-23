@@ -90,7 +90,7 @@ public static class MixinTemplateReader
                 Fragments(parameter.DefaultValue)))],
             template.Requirements,
             template.Implementations,
-            template.Annotations,
+            template.Attributes,
             [.. template.Members.Select(member => new MixinMemberTemplate(member.Kind.ToString(),
                 Fragments(member.Body), GraphOf(member.Graph)))],
             [.. template.Rules.Select(rule => new MixinRuleTemplate(rule.Side, rule.Types, Fragments(rule.Code),

@@ -1,3 +1,4 @@
+using Attribute = Socordia.CodeAnalysis.AST.Attribute;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
@@ -6,7 +7,7 @@ using Socordia.CodeAnalysis.Core;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
-// `mixin Name(parameters) for class, struct requires IComparable { annotations, implements, implement SELF, members }`.
+// `mixin Name(parameters) for class, struct requires IComparable { attributes, implements, implement SELF, members }`.
 public sealed class MixinDeclarationParser : IParsePoint
 {
     public static AstNode Parse(TokenIterator iterator, Parser parser)
@@ -47,7 +48,7 @@ public sealed class MixinDeclarationParser : IParsePoint
         var members = new List<AstNode>();
 
         // `requires` is written in the header or as the first line of the body; both end up in the same list.
-        var annotations = ParseBody(parser, requirements, memberRequirements, implementations, members);
+        var attributes = ParseBody(parser, requirements, memberRequirements, implementations, members);
 
         var signature = new Signature(new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) },
             new SimpleTypeName("none"), parameters, []);
@@ -55,20 +56,20 @@ public sealed class MixinDeclarationParser : IParsePoint
         var mixin = new MixinDeclaration(signature, targetKinds, requirements, implementations, members,
             typeParameters, typeParameterDefaults, includes, genericConstraints, typeParameterVariances,
             memberRequirements);
-        mixin.Annotations.AddRange(annotations);
+        mixin.Attributes.AddRange(attributes);
 
         return mixin;
     }
 
-    // The body holds the annotations for the target, the interfaces the target gains, and the declarations to
-    // generate. An annotation that starts the body belongs to the target; later ones belong to the member below it.
-    private static List<Annotation> ParseBody(Parser parser, List<TypeName> requirements,
+    // The body holds the attributes for the target, the interfaces the target gains, and the declarations to
+    // generate. An attribute that starts the body belongs to the target; later ones belong to the member below it.
+    private static List<Attribute> ParseBody(Parser parser, List<TypeName> requirements,
         List<MixinRequirement> memberRequirements, List<TypeName> implementations, List<AstNode> members)
     {
         parser.Iterator.Match(TokenType.OpenCurly);
 
-        var annotations = new List<Annotation>();
-        _ = AnnotationParser.TryParse(parser, out annotations);
+        var attributes = new List<Attribute>();
+        _ = AttributeParser.TryParse(parser, out attributes);
 
         while (!parser.Iterator.IsMatch(TokenType.CloseCurly) && !parser.Iterator.IsMatch(TokenType.EOF))
         {
@@ -103,7 +104,7 @@ public sealed class MixinDeclarationParser : IParsePoint
 
         parser.Iterator.Match(TokenType.CloseCurly);
 
-        return annotations;
+        return attributes;
     }
 
     // `requires IComparable, IDisposable;` names interfaces; `requires func Clone() -> Self;` and

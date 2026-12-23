@@ -35,7 +35,7 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
 
             // A module initializer is called by the runtime and never by the code around it, so it is no part of the
             // module's interface.
-            if (function.Annotations.Any(annotation => annotation.Is("ModuleInitializer")))
+            if (function.Attributes.Any(attribute => attribute.Is("ModuleInitializer")))
                 continue;
 
             // The entry point is exempt: a main function does not need a doc comment.

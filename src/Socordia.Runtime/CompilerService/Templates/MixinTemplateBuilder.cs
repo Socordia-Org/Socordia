@@ -13,7 +13,7 @@ public sealed class MixinTemplateBuilder
     private readonly List<MixinParameter> _parameters = [];
     private readonly List<string> _requirements = [];
     private readonly List<string> _implementations = [];
-    private readonly List<string> _annotations = [];
+    private readonly List<string> _attributes = [];
     private readonly List<MixinMember> _members = [];
     private readonly List<MixinRule> _rules = [];
 
@@ -33,7 +33,7 @@ public sealed class MixinTemplateBuilder
 
     public void Name(string name) => _name = name;
 
-    // The declaration as it was written, including its annotations, so tools show the original source and can map
+    // The declaration as it was written, including its attributes, so tools show the original source and can map
     // generated members back to its spans.
     public void Source(string source) => _source = source;
 
@@ -58,7 +58,7 @@ public sealed class MixinTemplateBuilder
 
     public void Implements(string name) => _implementations.Add(name);
 
-    public void Annotation(string text) => _annotations.Add(text);
+    public void Attribute(string text) => _attributes.Add(text);
 
     // Starts the next member; one that is still open is finished first. `kind` is a value of `MixinMemberKind`, written
     // as a plain number.
@@ -170,7 +170,7 @@ public sealed class MixinTemplateBuilder
         FinishMember();
 
         return new MixinTemplate(_name, [.. _typeParameters], _kinds, [.. _parameters], [.. _requirements],
-            [.. _implementations], [.. _annotations], [.. _members], [.. _rules])
+            [.. _implementations], [.. _attributes], [.. _members], [.. _rules])
         {
             TypeParameterDefaults = [.. _typeParameters.Select(name =>
                 _typeParameterDefaults.TryGetValue(name, out var type) ? type : null)],

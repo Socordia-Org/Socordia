@@ -10,7 +10,7 @@ namespace Socordia.CodeAnalysis.Mixins;
 internal sealed record MixinLogicParameter(string Name, string Type);
 
 internal sealed record MixinLogicMember(string Name, string Type, string Kind, bool IsStatic, bool IsReadOnly,
-    IReadOnlyList<string> Annotations, IReadOnlyList<MixinLogicParameter> Parameters);
+    IReadOnlyList<string> Attributes, IReadOnlyList<MixinLogicParameter> Parameters);
 
 // Everything a compile-time construct can ask about the type a mixin is applied to.
 internal sealed class MixinLogicState
@@ -24,7 +24,7 @@ internal sealed class MixinLogicState
     public List<MixinLogicMember> Constructors { get; init; } = [];
     public List<MixinLogicMember> Indexers { get; init; } = [];
     public List<MixinLogicMember> Parameters { get; init; } = [];
-    public List<MixinLogicMember> Annotations { get; init; } = [];
+    public List<MixinLogicMember> Attributes { get; init; } = [];
     public List<MixinLogicMember> Constants { get; init; } = [];
     public HashSet<string> Interfaces { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> Variables { get; } = new(StringComparer.Ordinal);
@@ -48,8 +48,8 @@ internal sealed class MixinLogicState
 
         if (declaration is not null)
         {
-            state.Annotations.AddRange(declaration.Annotations.Select(annotation => new MixinLogicMember(
-                annotation.SimpleName?.ToString() ?? annotation.Name.ToString(), "", "annotation", false, false, [], [])));
+            state.Attributes.AddRange(declaration.Attributes.Select(attribute => new MixinLogicMember(
+                attribute.SimpleName?.ToString() ?? attribute.Name.ToString(), "", "attribute", false, false, [], [])));
 
             switch (declaration)
             {
@@ -125,7 +125,7 @@ internal sealed class MixinLogicState
             {
                 case VariableStatement field:
                     var fieldInfo = new MixinLogicMember(field.Name, field.Type?.ToString() ?? "", "field", false,
-                        !field.IsMutable, field.Annotations.Select(annotation => annotation.SimpleName ?? "").ToList(),
+                        !field.IsMutable, field.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(),
                         []);
                     Fields.Add(fieldInfo);
 
@@ -135,17 +135,17 @@ internal sealed class MixinLogicState
                 case PropertyDeclaration property:
                     Properties.Add(new MixinLogicMember(property.Name, property.Type?.ToString() ?? "", "property", false,
                         property.Setter is null,
-                        property.Annotations.Select(annotation => annotation.SimpleName ?? "").ToList(), []));
+                        property.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(), []));
                     break;
                 case FunctionDefinition function when function is ConstructorDefinition:
                     Constructors.Add(new MixinLogicMember(Target, "", "constructor", false, false,
-                        function.Annotations.Select(annotation => annotation.SimpleName ?? "").ToList(),
+                        function.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(),
                         function.Signature.Parameters.Select(ToParameter).ToList()));
                     break;
                 case FunctionDefinition function:
                     Methods.Add(new MixinLogicMember(function.Signature.Name.Name,
                         function.Signature.ReturnType?.ToString() ?? "", "method", false, false,
-                        function.Annotations.Select(annotation => annotation.SimpleName ?? "").ToList(),
+                        function.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(),
                         function.Signature.Parameters.Select(ToParameter).ToList()));
                     break;
                 case IndexerDeclaration indexer:
@@ -153,7 +153,7 @@ internal sealed class MixinLogicState
                         indexer.Getter?.Signature.ReturnType?.ToString()
                         ?? indexer.Setter?.Signature.Parameters.FirstOrDefault()?.Type.ToString() ?? "", "indexer",
                         false, indexer.Setter is null,
-                        indexer.Annotations.Select(annotation => annotation.SimpleName ?? "").ToList(),
+                        indexer.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(),
                         (indexer.Getter ?? indexer.Setter)?.Signature.Parameters.Select(ToParameter).ToList() ?? []));
                     break;
                 case ImplementationDeclaration implementation:
@@ -170,7 +170,7 @@ internal sealed class MixinLogicState
 internal static class MixinLogic
 {
     private static readonly string[] LoopKinds =
-        ["fields", "properties", "methods", "parameters", "constructors", "indexers", "annotations", "constants"];
+        ["fields", "properties", "methods", "parameters", "constructors", "indexers", "attributes", "constants"];
 
     private static readonly string[] Transforms =
         ["upper", "lower", "pascal", "camel", "snake", "prefix", "suffix", "concat", "length", "trim", "replace",
@@ -330,7 +330,7 @@ internal static class MixinLogic
             "parameters" => state.CurrentParameters ?? state.Parameters,
             "constructors" => state.Constructors,
             "indexers" => state.Indexers,
-            "annotations" => state.Annotations,
+            "attributes" => state.Attributes,
             "constants" => state.Constants,
             _ => []
         };
@@ -393,7 +393,7 @@ internal static class MixinLogic
             "parameters" => "parameter",
             "constructors" => "constructor",
             "indexers" => "indexer",
-            "annotations" => "annotation",
+            "attributes" => "attribute",
             "constants" => "constant",
             _ => "item"
         };
@@ -409,7 +409,7 @@ internal static class MixinLogic
         state.Variables["last"] = (index == count - 1).ToString().ToLowerInvariant();
         state.Variables["isStatic"] = item.IsStatic.ToString().ToLowerInvariant();
         state.Variables["isReadOnly"] = item.IsReadOnly.ToString().ToLowerInvariant();
-        state.Variables["annotations"] = string.Join(",", item.Annotations);
+        state.Variables["attributes"] = string.Join(",", item.Attributes);
     }
 
     private static object EvaluateLoopExpression(string expression, MixinLogicMember item, string kind,
@@ -933,7 +933,7 @@ internal static class MixinLogic
             return key switch
             {
                 "has" => Has(arguments),
-                "hasAnnotation" => HasAnnotation(arguments),
+                "hasAttribute" => HasAttribute(arguments),
                 "implements" => HasInterface(arguments),
                 "is" => string.Equals(ToText(arguments.FirstOrDefault()), _state.Kind, StringComparison.Ordinal),
                 "param" => HasParameter(arguments),
@@ -941,7 +941,7 @@ internal static class MixinLogic
                 "properties" => _state.Properties.Count,
                 "methods" => _state.Methods.Count,
                 "constructors" => _state.Constructors.Count,
-                "annotations" => _state.Annotations.Count,
+                "attributes" => _state.Attributes.Count,
                 "constants" => _state.Constants.Count,
                 _ => throw new FormatException($"Unknown compile-time function '{name}'.")
             };
@@ -959,7 +959,7 @@ internal static class MixinLogic
                 "constructor" or "constructors" => _state.Constructors,
                 "indexer" or "indexers" => _state.Indexers,
                 "parameter" or "parameters" => _state.CurrentParameters ?? _state.Parameters,
-                "annotation" or "annotations" => _state.Annotations,
+                "attribute" or "attributes" => _state.Attributes,
                 "constant" or "constants" => _state.Constants,
                 _ => []
             };
@@ -967,13 +967,13 @@ internal static class MixinLogic
             return list.Any(item => string.Equals(item.Name, name, StringComparison.Ordinal));
         }
 
-        private object HasAnnotation(List<object> arguments)
+        private object HasAttribute(List<object> arguments)
         {
             var name = ToText(arguments.FirstOrDefault());
-            return _state.Annotations.Any(annotation =>
-                string.Equals(annotation.Name, name, StringComparison.Ordinal)
-                || string.Equals(annotation.Name, name + "Attribute", StringComparison.Ordinal)
-                || annotation.Name.EndsWith(name + "Attribute", StringComparison.Ordinal));
+            return _state.Attributes.Any(attribute =>
+                string.Equals(attribute.Name, name, StringComparison.Ordinal)
+                || string.Equals(attribute.Name, name + "Attribute", StringComparison.Ordinal)
+                || attribute.Name.EndsWith(name + "Attribute", StringComparison.Ordinal));
         }
 
         private object HasInterface(List<object> arguments)

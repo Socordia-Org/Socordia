@@ -7,7 +7,7 @@ using SocordiaC.Compilation.Scoping;
 namespace SocordiaC.Compilation.Listeners;
 
 // A unit group names a type that stands for its base unit, so `let m: mass` resolves to `kg`. This alias belongs to the
-// document that declares the group; the base unit also carries the group name as an annotation, so the name is usable
+// document that declares the group; the base unit also carries the group name as an attribute, so the name is usable
 // in a module that imports this one (see `Utils.FindUnitGroup`).
 public class UnitGroupAliasListener : Listener<Driver, AstNode, UnitGroupDeclaration>
 {

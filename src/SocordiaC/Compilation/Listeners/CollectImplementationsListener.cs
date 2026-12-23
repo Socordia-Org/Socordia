@@ -247,7 +247,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                 ExtensionMethods.Register(method);
             }
 
-            Utils.EmitAnnotations(function, method);
+            Utils.EmitAttributes(function, method);
 
             if (generics.Length > 0)
             {
@@ -608,8 +608,8 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             }
 
             // The marker is what a call reads to fill the omitted argument; see CollectFunctionsListener.
-            if (param.Annotations.FirstOrDefault(annotation => annotation.Is("CallerArgumentExpression"))
-                is { Children.Count: > 0 } callerAnnotation && callerAnnotation.Children[0] is LiteralNode { Value: string argumentName })
+            if (param.Attributes.FirstOrDefault(attribute => attribute.Is("CallerArgumentExpression"))
+                is { Children.Count: > 0 } callerAttribute && callerAttribute.Children[0] is LiteralNode { Value: string argumentName })
             {
                 paramDef.AddCallerArgumentExpressionAttribute(argumentName, compilation);
             }
@@ -715,9 +715,9 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         Mappings.Functions.Add(function, method);
 
-        // An annotation on a member method, such as `@TestMethod` of MSTest or `@TestInitialize`, has to reach the
-        // emitted method. A free function gets its annotations from CollectFunctionsListener.
-        Utils.EmitAnnotations(function, method);
+        // An attribute on a member method, such as `@TestMethod` of MSTest or `@TestInitialize`, has to reach the
+        // emitted method. A free function gets its attributes from CollectFunctionsListener.
+        Utils.EmitAttributes(function, method);
 
         if (genericParams.Length > 0)
         {

@@ -13,7 +13,7 @@ public class AstNode : PropertyNode<AstNode>
     // Character offsets of the node's first and last token in its document, or null for synthesized nodes.
     public (int Start, int End)? Span { get; set; }
 
-    // The text the node was written as, set for the arguments of a call so a caller-info annotation can read it.
+    // The text the node was written as, set for the arguments of a call so a caller-info attribute can read it.
     public string? SourceText { get; set; }
 
     // Writes a property by its key, for code that builds a node from a description instead of a constructor, such as

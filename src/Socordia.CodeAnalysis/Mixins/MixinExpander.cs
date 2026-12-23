@@ -70,7 +70,7 @@ public sealed class MixinExpander(List<Message> messages)
     public IEnumerable<string> ReferenceAssemblies { get; init; } = [];
 
     // The type declarations of the compilation, so `implement Point includes Equality` can check which kind of type
-    // Point is and can reach it for the interfaces and annotations of a mixin.
+    // Point is and can reach it for the interfaces and attributes of a mixin.
     private readonly Dictionary<string, ClassDeclaration> _types = new(StringComparer.Ordinal);
 
     // The enum declarations of the compilation, which mixins can target as well. Enums are not classes in the AST,
@@ -258,7 +258,7 @@ public sealed class MixinExpander(List<Message> messages)
             if (type.Includes.Contains(reference))
                 _applications.Add(new MixinApplication(type.Declaration, reference, original));
 
-            type.Declaration.Annotations.AddRange(original.Annotations);
+            type.Declaration.Attributes.AddRange(original.Attributes);
 
             if (mixins.Generated.Implementations.Count > 0)
             {
@@ -357,7 +357,7 @@ public sealed class MixinExpander(List<Message> messages)
     }
 
     // `implement Point includes Equality;` adds the mixin to a type that is declared elsewhere. Its members join this
-    // block; interfaces and annotations need the declaration of the type.
+    // block; interfaces and attributes need the declaration of the type.
     private void ExpandImplementation(ImplementationDeclaration implementation, string documentText, TextFile document)
     {
         if (implementation.Includes.Count == 0)
@@ -426,16 +426,16 @@ public sealed class MixinExpander(List<Message> messages)
             if (target is not null && implementation.Includes.Contains(reference))
                 _applications.Add(new MixinApplication(target.Declaration, reference, original));
 
-            if (mixins.Generated.Implementations.Count > 0 || original.Annotations.Count > 0)
+            if (mixins.Generated.Implementations.Count > 0 || original.Attributes.Count > 0)
             {
                 if (target is null)
                 {
-                    messages.Add(Message.Error($"Mixin '{original.Name}' adds interfaces or annotations, which need "
+                    messages.Add(Message.Error($"Mixin '{original.Name}' adds interfaces or attributes, which need "
                                                + $"the declaration of '{targetName}'."));
                 }
                 else if (target.IsEnum)
                 {
-                    target.Declaration.Annotations.AddRange(original.Annotations);
+                    target.Declaration.Attributes.AddRange(original.Attributes);
 
                     if (mixins.Generated.Implementations.Count > 0)
                     {
@@ -445,7 +445,7 @@ public sealed class MixinExpander(List<Message> messages)
                 }
                 else if (target.IsUnion)
                 {
-                    target.Declaration.Annotations.AddRange(original.Annotations);
+                    target.Declaration.Attributes.AddRange(original.Attributes);
 
                     if (mixins.Generated.Implementations.Count > 0)
                     {
@@ -456,7 +456,7 @@ public sealed class MixinExpander(List<Message> messages)
                 else
                 {
                     var declaration = (ClassDeclaration)target.Declaration;
-                    declaration.Annotations.AddRange(original.Annotations);
+                    declaration.Attributes.AddRange(original.Attributes);
                     declaration.Implementations.AddRange(mixins.Generated.Implementations);
                 }
             }
@@ -1032,8 +1032,8 @@ public sealed class MixinExpander(List<Message> messages)
 
         text.AppendLine().AppendLine("{");
 
-        foreach (var annotation in template.Annotations)
-            text.Append("    ").AppendLine(annotation);
+        foreach (var attribute in template.Attributes)
+            text.Append("    ").AppendLine(attribute);
 
         if (template.Implementations.Count > 0)
             text.Append("    implements ")

@@ -101,9 +101,9 @@ public class MixinParsingTests
         Assert.Equal("SELF", implementation.Target.ToString());
     }
 
-    // An annotation that starts the body belongs to the type that includes the mixin, not to a member.
+    // An attribute that starts the body belongs to the type that includes the mixin, not to a member.
     [Fact]
-    public void Mixin_KeepsAnnotationForTheTarget()
+    public void Mixin_KeepsAttributeForTheTarget()
     {
         var mixin = Parse<MixinDeclaration>("""
             mixin Serializable
@@ -120,7 +120,7 @@ public class MixinParsingTests
             }
             """);
 
-        Assert.Equal("Serializable", Assert.Single(mixin.Annotations).Name.ToString());
+        Assert.Equal("Serializable", Assert.Single(mixin.Attributes).Name.ToString());
     }
 
     [Fact]

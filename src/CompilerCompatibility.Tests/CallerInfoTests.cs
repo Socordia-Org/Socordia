@@ -41,7 +41,7 @@ public class CallerInfoTests
         }
     }
 
-    // A name that matches no parameter of the signature is reported at the annotation.
+    // A name that matches no parameter of the signature is reported at the attribute.
     [Fact]
     public void UnknownParameterNameIsRejected()
     {

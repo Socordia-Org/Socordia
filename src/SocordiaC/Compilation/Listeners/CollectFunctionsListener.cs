@@ -80,9 +80,9 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
 
         Mappings.Functions.Add(node, method);
 
-        Utils.EmitAnnotations(node, method, isModuleInitializerTarget: true);
+        Utils.EmitAttributes(node, method, isModuleInitializerTarget: true);
 
-        if (node.Annotations.Any(Utils.IsModuleInitializer))
+        if (node.Attributes.Any(Utils.IsModuleInitializer))
         {
             RegisterModuleInitializer(context, node, method);
         }
@@ -166,7 +166,7 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
                 paramDef.AddCallerArgumentNameAttribute(nameOf, context.KnownAttributes);
             }
 
-            if (param.Annotations.Any(annotation => annotation.Is("EnumeratorCancellation")))
+            if (param.Attributes.Any(attribute => attribute.Is("EnumeratorCancellation")))
             {
                 paramDef.AddEnumeratorCancellationAttribute(context.Compilation);
             }
@@ -177,12 +177,12 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
         return result;
     }
 
-    // The parameter a caller-info annotation names, when the annotation is on the parameter and is a string literal.
-    private static string? CallerArgumentNameOf(ParameterDeclaration param, string annotationName)
+    // The parameter a caller-info attribute names, when the attribute is on the parameter and is a string literal.
+    private static string? CallerArgumentNameOf(ParameterDeclaration param, string attributeName)
     {
-        var annotation = param.Annotations.FirstOrDefault(annotation => annotation.Is(annotationName));
+        var attribute = param.Attributes.FirstOrDefault(attribute => attribute.Is(attributeName));
 
-        return annotation is { Children.Count: 1 } && annotation.Children[0] is LiteralNode { Value: string argumentName }
+        return attribute is { Children.Count: 1 } && attribute.Children[0] is LiteralNode { Value: string argumentName }
             ? argumentName
             : null;
     }
@@ -191,18 +191,18 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
     // The parameter they mark has to be an optional string, because an omitted value is what the call fills in; a name
     // that matches no parameter is an error.
     private static void ValidateCallerArgumentMarker(FunctionDefinition function, ParameterDeclaration param,
-        string annotationName)
+        string attributeName)
     {
-        // Errors go on the function: an annotation keeps its messages in its properties, so they would not reach the list.
-        var annotation = param.Annotations.FirstOrDefault(annotation => annotation.Is(annotationName));
-        if (annotation is null)
+        // Errors go on the function: an attribute keeps its messages in its properties, so they would not reach the list.
+        var attribute = param.Attributes.FirstOrDefault(attribute => attribute.Is(attributeName));
+        if (attribute is null)
         {
             return;
         }
 
-        var label = $"@{annotationName}";
+        var label = $"@{attributeName}";
 
-        if (annotation.Children.Count != 1 || annotation.Children[0] is not LiteralNode { Value: string argumentName })
+        if (attribute.Children.Count != 1 || attribute.Children[0] is not LiteralNode { Value: string argumentName })
         {
             function.AddError($"{label} takes the name of a parameter as a string literal.");
             return;

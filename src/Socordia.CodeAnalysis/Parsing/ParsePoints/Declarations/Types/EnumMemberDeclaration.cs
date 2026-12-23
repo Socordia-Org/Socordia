@@ -7,7 +7,7 @@ public class EnumMemberDeclarationParser : IParsePoint
 {
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
-        _ = AnnotationParser.TryParse(parser, out var annotations);
+        _ = AttributeParser.TryParse(parser, out var attributes);
 
         var memberName = parser.ParseIdentifier();
         AstNode value = new EmptyNode();
@@ -18,6 +18,6 @@ public class EnumMemberDeclarationParser : IParsePoint
         }
 
         return new EnumMemberDeclaration(memberName, value)
-            .WithAnnotations(annotations);
+            .WithAttributes(attributes);
     }
 }

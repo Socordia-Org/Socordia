@@ -2,7 +2,7 @@
 
 public class Declaration : AstNode
 {
-    public List<Annotation> Annotations => Properties.GetOrAdd<List<Annotation>>(nameof(Annotations), _ => []);
+    public List<Attribute> Attributes => Properties.GetOrAdd<List<Attribute>>(nameof(Attributes), _ => []);
 
     public DocComment? DocComment {
         get => Properties.GetOrThrow<DocComment>(nameof(DocComment));
@@ -26,9 +26,9 @@ public class Declaration : AstNode
     // string). Validation that looks at every declared name uses this instead of naming each declaration kind.
     public string? PropertyName => Properties.GetOrDefault<string>("Name");
 
-    public AstNode WithAnnotations(List<Annotation> annotations)
+    public AstNode WithAttributes(List<Attribute> attributes)
     {
-        Annotations.AddRange(annotations);
+        Attributes.AddRange(attributes);
         return this;
     }
 }

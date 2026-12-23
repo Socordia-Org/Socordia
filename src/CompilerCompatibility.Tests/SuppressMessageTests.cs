@@ -1,3 +1,4 @@
+using Attribute = Socordia.CodeAnalysis.AST.Attribute;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
@@ -11,18 +12,18 @@ namespace CompilerCompatibility.Tests;
 // `@SuppressMessage(category, id, Justification = "...")` hides a finding of that id inside the declaration it is written on.
 public class SuppressMessageTests
 {
-    // A declaration whose span is the given range, carrying a SuppressMessage annotation with the given id and reason.
+    // A declaration whose span is the given range, carrying a SuppressMessage attribute with the given id and reason.
     private static ClassDeclaration Declared((int Start, int End) span, string id, string? justification)
     {
         var declaration = new ClassDeclaration("Legacy", null, [], []);
         declaration.Span = span;
-        declaration.Annotations.Add(Annotation(id, justification));
+        declaration.Attributes.Add(Attribute(id, justification));
         return declaration;
     }
 
     // `@SuppressMessage("SOC", id, Justification = "...")`: two positional strings and a named argument, which the parser
     // reads as an assignment.
-    private static Annotation Annotation(string id, string? justification)
+    private static Attribute Attribute(string id, string? justification)
     {
         var children = new List<AstNode> { new LiteralNode("SOC"), new LiteralNode(id) };
         if (justification is not null)
@@ -30,7 +31,7 @@ public class SuppressMessageTests
             children.Add(new BinaryOperatorExpression("=", new Identifier("Justification"), new LiteralNode(justification)));
         }
 
-        return new Annotation(new SimpleTypeName("SuppressMessage"), children);
+        return new Attribute(new SimpleTypeName("SuppressMessage"), children);
     }
 
     [Fact]
@@ -66,7 +67,7 @@ public class SuppressMessageTests
         Assert.False(SuppressionFilter.IsSuppressed([declaration], "SOC021", (10, 20)));
     }
 
-    // Without the named justification the annotation gives no reason, so it does not suppress either.
+    // Without the named justification the attribute gives no reason, so it does not suppress either.
     [Fact]
     public void MissingJustification_DoesNotSuppress()
     {

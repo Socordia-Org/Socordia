@@ -45,7 +45,7 @@ public static class AnalyzerRunner
 
                 foreach (var finding in context.Findings)
                 {
-                    // A finding covered by a SuppressMessage annotation is not reported, in the build as in the editor.
+                    // A finding covered by a SuppressMessage attribute is not reported, in the build as in the editor.
                     if (SuppressionFilter.IsSuppressed(unit.Declarations.Children.OfType<Declaration>(),
                             finding.Descriptor.Id, finding.Span))
                         continue;

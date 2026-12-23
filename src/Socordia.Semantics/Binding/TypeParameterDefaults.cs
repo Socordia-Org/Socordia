@@ -8,7 +8,7 @@ namespace Socordia.Semantics.Binding;
 /// </summary>
 public static class TypeParameterDefaults
 {
-    private const string AnnotationNamespace = "Socordia.Core.CompilerService";
+    private const string AttributeNamespace = "Socordia.Core.CompilerService";
     private const string AttributeName = "TypeParameterDefaultAttribute";
 
     /// <summary>
@@ -29,7 +29,7 @@ public static class TypeParameterDefaults
         var parameter = definition.GenericParams[index].Name;
 
         return definition.GetCustomAttribs()
-            .Where(a => a.Type is { Namespace: AnnotationNamespace, Name: AttributeName }
+            .Where(a => a.Type is { Namespace: AttributeNamespace, Name: AttributeName }
                         && a.Args is [string name, string text] && name == parameter)
             .Select(a => (string)a.Args[1]!)
             .FirstOrDefault();
@@ -52,7 +52,7 @@ public static class TypeParameterDefaults
     public static string? MethodAttributeText(MethodDesc method, string parameterName) =>
         method is MethodDef definition
             ? definition.GetCustomAttribs()
-                .Where(a => a.Type is { Namespace: AnnotationNamespace, Name: AttributeName }
+                .Where(a => a.Type is { Namespace: AttributeNamespace, Name: AttributeName }
                             && a.Args is [string name, string text] && name == parameterName)
                 .Select(a => (string)a.Args[1]!)
                 .FirstOrDefault()

@@ -6,7 +6,7 @@ using Socordia.LSP.Configuration;
 namespace Socordia.LSP.Analysis;
 
 // SOC025: a type that no document of the project uses. It needs the semantic model, since the uses of a type can be in
-// other documents, so it is silent when the host does not provide one. Public types and types with annotations are
+// other documents, so it is silent when the host does not provide one. Public types and types with attributes are
 // left alone, because a library or a framework may use them from outside the project.
 public sealed class UnusedTypeAnalyzer : IDiagnosticAnalyzer
 {
@@ -24,7 +24,7 @@ public sealed class UnusedTypeAnalyzer : IDiagnosticAnalyzer
         {
             var name = type.Name;
             if (type.Span is not { } span || name.StartsWith('_') || type.HasModifier(Modifier.Public)
-                || type.Annotations.Count > 0)
+                || type.Attributes.Count > 0)
             {
                 continue;
             }

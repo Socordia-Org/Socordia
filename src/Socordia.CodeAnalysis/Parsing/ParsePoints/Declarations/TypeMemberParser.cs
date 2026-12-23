@@ -15,7 +15,7 @@ public sealed class TypeMemberParser : IParsePoint
 
         // A doc comment may stand in front of a member, as it does in front of a top-level declaration.
         _ = DocCommentParser.TryParse(parser, out var docComment);
-        _ = AnnotationParser.TryParse(parser, out var annotations);
+        _ = AttributeParser.TryParse(parser, out var attributes);
         _ = ModifierParser.TryParse(parser, out var modifiers);
 
         AstNode declaration;
@@ -67,7 +67,7 @@ public sealed class TypeMemberParser : IParsePoint
 
         if (declaration is Declaration member)
         {
-            member.Annotations.AddRange(annotations);
+            member.Attributes.AddRange(attributes);
             member.Modifiers = modifiers;
             member.DocComment = docComment;
         }

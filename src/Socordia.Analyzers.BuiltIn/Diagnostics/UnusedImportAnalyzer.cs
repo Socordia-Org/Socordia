@@ -51,7 +51,7 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
     }
 
     // Names used outside import statements. The whole import expression is skipped, so a path segment is not
-    // mistaken for a use of the module. Annotations are not children of their declaration, so their names are
+    // mistaken for a use of the module. Attributes are not children of their declaration, so their names are
     // collected explicitly.
     private static HashSet<string> UsedNames(AstNode root)
     {
@@ -66,11 +66,11 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
 
             if (node is Declaration declaration)
             {
-                foreach (var annotation in declaration.Annotations)
+                foreach (var attribute in declaration.Attributes)
                 {
-                    AddName(annotation.Name);
+                    AddName(attribute.Name);
 
-                    foreach (var child in annotation.Children)
+                    foreach (var child in attribute.Children)
                         Collect(child);
                 }
             }

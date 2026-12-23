@@ -13,7 +13,7 @@ namespace Socordia.Semantics.Bridging;
 /// </summary>
 public static class TypeBridge
 {
-    private const string AnnotationNamespace = "Socordia.Core.CompilerService";
+    private const string AttributeNamespace = "Socordia.Core.CompilerService";
 
     // Cilica resolves these C# keyword aliases even though they are not Socordia primitive names.
     private static readonly HashSet<string> PrimitiveAliases = new(StringComparer.Ordinal)
@@ -495,10 +495,10 @@ public static class TypeBridge
     {
         var attributes = definition.GetCustomAttribs(false);
 
-        if (attributes.Any(attribute => attribute.Type is { Namespace: AnnotationNamespace, Name: "MeasureAttribute" }))
+        if (attributes.Any(attribute => attribute.Type is { Namespace: AttributeNamespace, Name: "MeasureAttribute" }))
             return TypeSymbolKind.Unit;
 
-        if (attributes.Any(attribute => attribute.Type is { Namespace: AnnotationNamespace, Name: "MixinAttribute" }))
+        if (attributes.Any(attribute => attribute.Type is { Namespace: AttributeNamespace, Name: "MixinAttribute" }))
             return TypeSymbolKind.Mixin;
 
         if (attributes.Any(attribute => attribute.Type is { Name: "UnionAttribute" }))

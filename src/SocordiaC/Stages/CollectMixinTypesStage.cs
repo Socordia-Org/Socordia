@@ -49,7 +49,7 @@ public sealed class CollectMixinTypesStage : IHandler<Driver, Driver>
         type.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<MixinAttribute>(
             MixinTemplateWriter.KindsOf(mixin)));
 
-        Utils.EmitAnnotations(mixin, type);
+        Utils.EmitAttributes(mixin, type);
 
         MixinTemplateWriter.Emit(context, type, mixin, documentText);
     }

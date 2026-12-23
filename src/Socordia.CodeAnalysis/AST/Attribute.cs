@@ -2,9 +2,9 @@
 
 namespace Socordia.CodeAnalysis.AST;
 
-public class Annotation : AstNode
+public class Attribute : AstNode
 {
-    public Annotation(TypeName name, IEnumerable<AstNode> args)
+    public Attribute(TypeName name, IEnumerable<AstNode> args)
     {
         Properties.Set(nameof(Name), name);
         Children.Add(args);
@@ -16,7 +16,7 @@ public class Annotation : AstNode
     public string? SimpleName =>
         Name is QualifiedTypeName { Children.Count: > 0 } qualified ? qualified.Type.ToString() : Name.ToString();
 
-    // Whether the annotation names that attribute. A declaration writes the short form (`@Serializable`), while the
+    // Whether the attribute names that attribute. A declaration writes the short form (`@Serializable`), while the
     // attribute in the metadata carries the suffix (`SerializableAttribute`); both name the same attribute.
     public bool Is(string attributeName) =>
         string.Equals(SimpleName, attributeName, StringComparison.Ordinal)

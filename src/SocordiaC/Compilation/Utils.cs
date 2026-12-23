@@ -1,3 +1,4 @@
+using Attribute = Socordia.CodeAnalysis.AST.Attribute;
 using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
@@ -1029,7 +1030,7 @@ public static partial class Utils
     }
 
     // The unit groups the referenced assemblies declare, read once per compilation: the group name and the type its base
-    // unit stands for. The registration is the annotation that `CollectUnitsListener` writes onto that unit.
+    // unit stands for. The registration is the attribute that `CollectUnitsListener` writes onto that unit.
     private static List<(string Group, string Namespace, string Name)> UnitGroupsOfReferences()
     {
         lock (ReferenceLock)
@@ -1266,11 +1267,11 @@ public static partial class Utils
 
     public static bool IsUnitType(this TypeDef type) => UnitTypes.IsUnitType(type);
 
-    // Whether a prefix may be put on this unit: its group is `prefixed`, which the listener emits as an annotation, so
+    // Whether a prefix may be put on this unit: its group is `prefixed`, which the listener emits as an attribute, so
     // the answer also holds for a unit of a referenced library.
     public static bool AcceptsUnitPrefixes(this TypeDef type) => UnitTypes.AcceptsUnitPrefixes(type);
 
-    // Whether the type is the base unit of a unit group with this name. The name travels as an annotation, so the group
+    // Whether the type is the base unit of a unit group with this name. The name travels as an attribute, so the group
     // name is a type name in any module that imports the one that declared it.
     public static bool StandsForUnitGroup(this TypeDef type, string groupName) =>
         UnitTypes.StandsForUnitGroup(type, groupName);
@@ -1280,18 +1281,18 @@ public static partial class Utils
         return FieldAttributes.Public | (parameter.IsMutable ? 0 : FieldAttributes.InitOnly);
     }
 
-    public static void EmitAnnotation(Annotation annotation, ModuleEntity entity, TypeDef containingType,
+    public static void EmitAttribute(Attribute attribute, ModuleEntity entity, TypeDef containingType,
         AstNode reportTo)
     {
         AppendAttributeToName();
 
         // The declaration is the lookup context, so an import in its document makes the attribute's namespace visible.
-        var type = TryGetTypeFromNode(annotation.Name, containingType, reportTo);
+        var type = TryGetTypeFromNode(attribute.Name, containingType, reportTo);
         if (type == null)
         {
-            // The annotation is held in the declaration's properties, not among its children, so an error on the
-            // annotation itself would never reach the message list: it goes on the declaration.
-            reportTo.AddError($"Attribute type '{annotation.Name}' not found");
+            // The attribute is held in the declaration's properties, not among its children, so an error on the
+            // attribute itself would never reach the message list: it goes on the declaration.
+            reportTo.AddError($"Attribute type '{attribute.Name}' not found");
             return;
         }
 
@@ -1299,7 +1300,7 @@ public static partial class Utils
         // property of that name after the constructor has run, as C# does for attribute properties.
         List<object?> arguments = [];
         List<CustomAttribProp> properties = [];
-        foreach (var child in annotation.Children)
+        foreach (var child in attribute.Children)
         {
             if (child is LiteralNode literal)
             {
@@ -1326,7 +1327,7 @@ public static partial class Utils
                 var propertyType = setter is null || setter.ParamSig.Count == 0 ? null : setter.ParamSig[^1].Type;
                 if (propertyType is null)
                 {
-                    reportTo.AddError($"Attribute '{annotation.Name}' has no property '{propertyName}'");
+                    reportTo.AddError($"Attribute '{attribute.Name}' has no property '{propertyName}'");
                     return;
                 }
 
@@ -1340,7 +1341,7 @@ public static partial class Utils
                 continue;
             }
 
-            reportTo.AddError("Annotation arguments must be constants.");
+            reportTo.AddError("Attribute arguments must be constants.");
             return;
         }
 
@@ -1353,17 +1354,17 @@ public static partial class Utils
 
         if (constructor is null)
         {
-            reportTo.AddError($"No constructor of '{type.Name}' matches the annotation arguments");
+            reportTo.AddError($"No constructor of '{type.Name}' matches the attribute arguments");
             return;
         }
 
-        // A parameter the annotation leaves out takes its default, so `@TestMethod` works although the constructor of
+        // A parameter the attribute leaves out takes its default, so `@TestMethod` works although the constructor of
         // MSTest's attribute declares its caller info as optional parameters.
         for (var index = arguments.Count; index + ConstructorReceiver < constructor.ParamSig.Count; index++)
         {
             if (!TryGetDefaultValue(constructor, index + ConstructorReceiver, out var fallback))
             {
-                reportTo.AddError($"No constructor of '{type.Name}' matches the annotation arguments");
+                reportTo.AddError($"No constructor of '{type.Name}' matches the attribute arguments");
                 return;
             }
 
@@ -1383,20 +1384,20 @@ public static partial class Utils
 
         void AppendAttributeToName()
         {
-            if (LastNameSegment(annotation) is SimpleTypeName simple && !simple.Name.EndsWith("Attribute"))
+            if (LastNameSegment(attribute) is SimpleTypeName simple && !simple.Name.EndsWith("Attribute"))
             {
                 simple.Name += "Attribute";
             }
         }
     }
 
-    // Reads `Enum::Member` in an annotation argument as the raw value of the member, boxed in the enum's underlying type.
+    // Reads `Enum::Member` in an attribute argument as the raw value of the member, boxed in the enum's underlying type.
     private static bool TryGetEnumConstant(BinaryOperatorExpression reference, TypeDef containingType, AstNode reportTo,
         out object? value)
     {
         value = null;
 
-        // The name is looked up from the declaration, whose imports and aliases apply to the annotation.
+        // The name is looked up from the declaration, whose imports and aliases apply to the attribute.
         var enumType = TypeNameOf(reference.Left) is { } enumName
             ? TryGetTypeFromNode(enumName, containingType, reportTo)
             : null;
@@ -1405,7 +1406,7 @@ public static partial class Utils
             || reference.Right is not Identifier member
             || enumDef.Fields.SingleOrDefault(field => field.Name == member.Name) is not { HasDefaultValue: true } literal)
         {
-            reportTo.AddError("Annotation arguments must be constants.");
+            reportTo.AddError("Attribute arguments must be constants.");
             return false;
         }
 
@@ -1457,57 +1458,57 @@ public static partial class Utils
         }
     }
 
-    // The annotations of a type are emitted once every type and member exists, so an attribute class declared further
-    // down the file, or in the same file after the annotated type, is already complete when it is read.
-    public static readonly List<Action> DeferredAnnotations = [];
+    // The attributes of a type are emitted once every type and member exists, so an attribute class declared further
+    // down the file, or in the same file after the type carrying the attribute, is already complete when it is read.
+    public static readonly List<Action> DeferredAttributes = [];
 
-    public static void EmitAnnotationsLater(Declaration declaration, ModuleEntity entity) =>
-        DeferredAnnotations.Add(() => EmitAnnotations(declaration, entity));
+    public static void EmitAttributesLater(Declaration declaration, ModuleEntity entity) =>
+        DeferredAttributes.Add(() => EmitAttributes(declaration, entity));
 
-    public static void EmitAnnotations(Declaration declaration, ModuleEntity entity, bool isModuleInitializerTarget = false)
+    public static void EmitAttributes(Declaration declaration, ModuleEntity entity, bool isModuleInitializerTarget = false)
     {
         var containingType = entity switch
         {
             TypeDef type => type,
             MethodDef method => method.DeclaringType,
-            _ => throw new InvalidOperationException($"Annotations cannot be emitted on {entity.GetType().Name}")
+            _ => throw new InvalidOperationException($"Attributes cannot be emitted on {entity.GetType().Name}")
         };
 
-        foreach (var annotation in declaration.Annotations)
+        foreach (var attribute in declaration.Attributes)
         {
             // `@ModuleInitializer` names an attribute of the runtime, which the compilation's scope does not hold, so
             // the emitter would fail to resolve it by name. CollectFunctionsListener attaches it instead, and reports
             // it anywhere else, where nothing would call the declaration.
-            if (IsModuleInitializer(annotation))
+            if (IsModuleInitializer(attribute))
             {
                 if (isModuleInitializerTarget)
                 {
                     continue;
                 }
 
-                // The annotation is held in the declaration's properties, not among its children, so an error on the
-                // annotation itself would never reach the message list: it goes on the declaration.
+                // The attribute is held in the declaration's properties, not among its children, so an error on the
+                // attribute itself would never reach the message list: it goes on the declaration.
                 declaration.AddError("`@ModuleInitializer` belongs on a free function.");
                 continue;
             }
 
-            EmitAnnotation(annotation, entity, containingType, declaration);
+            EmitAttribute(attribute, entity, containingType, declaration);
         }
     }
 
-    // Whether the annotation is `@ModuleInitializer`, with or without the `Attribute` suffix and namespace.
-    public static bool IsModuleInitializer(Annotation annotation)
+    // Whether the attribute is `@ModuleInitializer`, with or without the `Attribute` suffix and namespace.
+    public static bool IsModuleInitializer(Attribute attribute)
     {
-        return annotation.Is("ModuleInitializer");
+        return attribute.Is("ModuleInitializer");
     }
 
-    // The last segment of an annotation's name: a simple name holds its text in a property, a qualified name keeps
+    // The last segment of an attribute's name: a simple name holds its text in a property, a qualified name keeps
     // its segments as children, and there the last one is the attribute's own name.
-    private static AstNode LastNameSegment(Annotation annotation)
+    private static AstNode LastNameSegment(Attribute attribute)
     {
-        return annotation.Name is QualifiedTypeName { Children.Count: > 0 } qualified
+        return attribute.Name is QualifiedTypeName { Children.Count: > 0 } qualified
             ? qualified.Children.Last!
-            : annotation.Name;
+            : attribute.Name;
     }
 
     public static string GenerateIdentifier()

@@ -132,7 +132,7 @@ public static class InterpolatedStringLowering
         }
     }
 
-    // True when the type carries the `InterpolatedStringHandler` attribute, which a struct gets from the annotation.
+    // True when the type carries the `InterpolatedStringHandler` attribute, which a struct gets from the attribute.
     public static bool IsInterpolatedStringHandler(TypeDefOrSpec type)
     {
         return type.Definition is TypeDef definition && Mappings.InterpolatedStringHandlers.Contains(definition);
