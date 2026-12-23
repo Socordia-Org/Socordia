@@ -970,6 +970,35 @@ public static partial class Utils
     public static IEnumerable<MethodDesc> InstanceMethods(TypeDesc type) =>
         TypeHierarchy.InstanceMethods(type);
 
+    // The static methods a type offers: its own, plus the static members of this compilation's `implement` blocks for
+    // a foreign type or enum. Without a node, as in a scope-independent lookup, the member's scope is not checked.
+    public static IEnumerable<MethodDesc> StaticMethods(TypeDesc type, AstNode? at = null)
+    {
+        if (type is TypeDefOrSpec declared)
+        {
+            foreach (var method in declared.Methods)
+            {
+                if (method.IsStatic)
+                {
+                    yield return method;
+                }
+            }
+        }
+
+        foreach (var method in ExtensionMethods.StaticMembersFor(type, at))
+        {
+            yield return method;
+        }
+    }
+
+    public static MethodDesc? FindStaticGetter(TypeDesc type, string propertyName, AstNode? at = null) =>
+        StaticMethods(type, at).FirstOrDefault(method =>
+            method.Name == "get_" + propertyName && method.ParamSig.Count == 0);
+
+    public static MethodDesc? FindStaticSetter(TypeDesc type, string propertyName, AstNode? at = null) =>
+        StaticMethods(type, at).FirstOrDefault(method =>
+            method.Name == "set_" + propertyName && method.ParamSig.Count == 1);
+
     // A field declared on the type or inherited from a base class.
     public static FieldDesc? FindFieldInHierarchy(TypeDesc type, string name) =>
         TypeHierarchy.FindField(type, name);

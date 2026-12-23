@@ -1610,6 +1610,13 @@ public partial class Utils
             return compilation.Builder.CreateCall(getter, compilation.SelfValue);
         }
 
+        // A static property of the containing type is read through its getter without a receiver.
+        if (compilation.ContainingType is { } containing
+            && FindStaticGetter(containing, id.Name, id) is { } staticGetter)
+        {
+            return compilation.Builder.CreateCall(staticGetter, []);
+        }
+
         id.AddError(id.Name + " not found");
         return new Undef(PrimType.Void);
     }
@@ -1732,10 +1739,18 @@ public partial class Utils
             }
 
             // A static field of the type is read without a receiver, as a static field of the current scope is.
-            if (binary.Right is Identifier staticName && ResolveTypeName(binary.Left, compilation) is TypeDef staticOwner
-                && staticOwner.Fields.SingleOrDefault(f => f.IsStatic && f.Name == staticName.Name) is { } staticField)
+            if (binary.Right is Identifier staticName
+                && ResolveTypeName(binary.Left, compilation) is TypeDefOrSpec staticOwner)
             {
-                return compilation.Builder.CreateFieldLoad(staticField, null!);
+                if (staticOwner.Fields.FirstOrDefault(f => f.IsStatic && f.Name == staticName.Name) is { } staticField)
+                {
+                    return compilation.Builder.CreateFieldLoad(staticField, null!);
+                }
+
+                if (FindStaticGetter(staticOwner, staticName.Name, binary) is { } staticGetter)
+                {
+                    return compilation.Builder.CreateCall(staticGetter, []);
+                }
             }
 
             return CreateValue(binary.Right, compilation, expected: expected);

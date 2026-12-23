@@ -48,6 +48,34 @@ public class ExtensionMethodTests
             [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-enum-mixin.scs")],
             "--root-namespace", "ExtensionEnumMixinOut")));
 
+    // Static members of a foreign `implement` block are static members of its holder, without a receiver.
+    [Fact]
+    public void ForeignStaticMembers_AreStaticWithoutReceiver()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures",
+            "Features", "static-extension.scs")));
+        var holder = assembly.GetTypes().Single(type => type.Name == "StringBuilderExtensions");
+
+        var getter = holder.GetMethod("get_Label", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(getter);
+        Assert.Empty(getter!.GetParameters());
+        Assert.False(getter.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute)));
+
+        var joined = holder.GetMethod("Joined", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(joined);
+        Assert.Equal([typeof(string), typeof(string)], joined!.GetParameters().Select(p => p.ParameterType));
+        Assert.False(joined.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute)));
+
+        var suffix = holder.GetMethod("get_InstanceSuffix", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static);
+        Assert.NotNull(suffix);
+        Assert.Equal(typeof(System.Text.StringBuilder), suffix!.GetParameters().Single().ParameterType);
+        Assert.True(suffix.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute)));
+
+        Assert.Equal("label", Call(assembly, "label"));
+        Assert.Equal("ab", Call(assembly, "join"));
+    }
+
     // An enum cannot have methods in the runtime, so what an `implement` block adds to it, its own or a foreign one,
     // is a static holder class with extension methods that the call syntax reaches like members.
     [Fact]

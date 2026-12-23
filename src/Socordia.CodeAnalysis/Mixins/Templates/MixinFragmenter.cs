@@ -29,6 +29,8 @@ public static class MixinFragmenter
     private static readonly string[] LoopNames =
         ["fields", "properties", "methods", "parameters", "constructors", "indexers", "attributes", "constants"];
 
+    private static readonly string[] IsMutableOrStaticKeywords = ["$isMutable", "$isStatic"];
+
     private static readonly string[] TransformNames =
         ["upper", "lower", "pascal", "camel", "snake", "prefix", "suffix", "concat", "length", "trim", "replace",
             "gensym"];
@@ -377,9 +379,12 @@ public static class MixinFragmenter
             return null;
         }
 
-        if (StartsAt(code, index, "$isMutable") && IdentifierEnd(code, index + "$isMutable".Length))
+        foreach (var keyword in IsMutableOrStaticKeywords)
         {
-            var end = index + "$isMutable".Length;
+            if (!StartsAt(code, index, keyword) || !IdentifierEnd(code, index + keyword.Length))
+                continue;
+
+            var end = index + keyword.Length;
 
             if (end < code.Length && code[end] == '(')
             {

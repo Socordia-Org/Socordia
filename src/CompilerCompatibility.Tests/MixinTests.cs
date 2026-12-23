@@ -1228,4 +1228,204 @@ public class MixinTests
         Assert.Equal(true, mutableLiteral.Value);
         Assert.Equal(false, immutableLiteral.Value);
     }
+
+    [Fact]
+    public void Logic_IsStatic_MatchesTargetStaticness()
+    {
+        var unit = Expand("""
+            mixin Probe for class, struct
+            {
+                $if $isStatic() { let StaticTarget: bool; }
+                $else { let InstanceTarget: bool; }
+            }
+
+            static class Registry includes Probe
+            {
+                static let Offset: i32 = 1;
+            }
+
+            class Holder includes Probe
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var registry = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(),
+            type => type.Name == "Registry");
+        var holder = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(),
+            type => type.Name == "Holder");
+
+        Assert.Contains(registry.Children.OfType<VariableStatement>(), field => field.Name == "StaticTarget");
+        Assert.DoesNotContain(registry.Children.OfType<VariableStatement>(), field => field.Name == "InstanceTarget");
+        Assert.Contains(holder.Children.OfType<VariableStatement>(), field => field.Name == "InstanceTarget");
+        Assert.DoesNotContain(holder.Children.OfType<VariableStatement>(), field => field.Name == "StaticTarget");
+    }
+
+    // Static members of a mixin become static members of the type, not extension methods.
+    [Fact]
+    public void StaticMembers_BecomeStaticMembersOfTheType()
+    {
+        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
+            "static-mixins.scs"));
+        var assembly = Assembly.LoadFrom(dll);
+        var holder = assembly.GetTypes().Single(type => type.Name == "Holder");
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+
+        var getter = holder.GetMethod("get_Count", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(getter);
+        Assert.Empty(getter!.GetParameters());
+
+        var setter = holder.GetMethod("set_Count", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(setter);
+        Assert.Equal(typeof(int), setter!.GetParameters().Single().ParameterType);
+
+        var doubled = holder.GetMethod("Doubled", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(doubled);
+        Assert.False(doubled!.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute)));
+
+        globals.GetMethod("setCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, [4]);
+        Assert.Equal(4, (int)globals.GetMethod("getCount", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static)!.Invoke(null, null)!);
+        Assert.Equal(8, (int)globals.GetMethod("doubled", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static)!.Invoke(null, null)!);
+
+        var instance = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(holder);
+        holder.GetMethod("WriteCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(instance, [11]);
+        Assert.Equal(11, (int)holder.GetMethod("ReadCount", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Instance)!.Invoke(instance, null)!);
+    }
+
+    [Fact]
+    public void Logic_IsStatic_MatchesMembers()
+    {
+        var unit = Expand("""
+            mixin Inspect for class, struct
+            {
+                $if $isStatic(field, Offset) { let StaticField: bool; }
+                $if $isStatic(field, Count) { let InstanceField: bool; }
+                $if $isStatic(field, Missing) { let MissingField: bool; }
+                $if $isStatic(property, Version) { let StaticProperty: bool; }
+                $if $isStatic(method, Prefix) { let StaticMethod: bool; }
+                $fields(where: $isStatic) { let StaticLoop$name: bool; }
+                $properties(where: $isStatic) { let StaticPropertyLoop$name: bool; }
+                $methods(where: $isStatic) { let StaticMethodLoop$name: bool; }
+                $constants(where: $isStatic) { let StaticConstantLoop$name: bool; }
+            }
+
+            struct Counter includes Inspect
+            {
+                static let Offset: i32 = 100;
+                let Count: i32;
+                static prop Version: i32 { get { return 1; } }
+                static func Prefix() -> i32 { return 1; }
+                func Read() -> i32 { return Count; }
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var counter = Assert.Single(unit.Declarations.Children.OfType<StructDeclaration>());
+        var names = counter.Children.OfType<VariableStatement>().Select(field => field.Name).ToList();
+
+        Assert.Contains("StaticField", names);
+        Assert.DoesNotContain("InstanceField", names);
+        Assert.DoesNotContain("MissingField", names);
+        Assert.Contains("StaticProperty", names);
+        Assert.Contains("StaticMethod", names);
+        Assert.Contains("StaticLoopOffset", names);
+        Assert.DoesNotContain("StaticLoopCount", names);
+        Assert.Contains("StaticPropertyLoopVersion", names);
+        Assert.Contains("StaticMethodLoopPrefix", names);
+        Assert.DoesNotContain("StaticMethodLoopRead", names);
+        Assert.Contains("StaticConstantLoopOffset", names);
+        Assert.DoesNotContain("StaticConstantLoopCount", names);
+    }
+
+    [Fact]
+    public void Logic_IsStatic_RendersAsExpression()
+    {
+        var unit = Expand("""
+            mixin Probe for class, struct
+            {
+                implement SELF
+                {
+                    func HasStaticOffset() -> bool
+                    {
+                        return $isStatic(field, Offset);
+                    }
+                }
+            }
+
+            struct StaticCounter includes Probe
+            {
+                static let Offset: i32 = 1;
+                let Count: i32;
+            }
+
+            struct PlainCounter includes Probe
+            {
+                let Count: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var staticCounter = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>(),
+            implementation => implementation.Target.ToString() == "StaticCounter");
+        var plainCounter = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>(),
+            implementation => implementation.Target.ToString() == "PlainCounter");
+
+        var staticFunction = staticCounter.Members.OfType<FunctionDefinition>().Single();
+        var plainFunction = plainCounter.Members.OfType<FunctionDefinition>().Single();
+
+        var staticLiteral = Assert.IsType<LiteralNode>(
+            Assert.Single(AstTraversal.Descendants(staticFunction.Body!).OfType<LiteralNode>()));
+        var plainLiteral = Assert.IsType<LiteralNode>(
+            Assert.Single(AstTraversal.Descendants(plainFunction.Body!).OfType<LiteralNode>()));
+        Assert.Equal(true, staticLiteral.Value);
+        Assert.Equal(false, plainLiteral.Value);
+    }
+
+    [Fact]
+    public void Logic_IsStatic_AsLoopVariableInBody()
+    {
+        var unit = Expand("""
+            mixin Mark for class, struct
+            {
+                $fields {
+                    $if $isStatic { let Static$name: bool; }
+                    $else { let Instance$name: bool; }
+                }
+                $properties {
+                    $if $isStatic { let StaticProp$name: bool; }
+                    $else { let InstanceProp$name: bool; }
+                }
+            }
+
+            struct Mixed includes Mark
+            {
+                static let Offset: i32 = 1;
+                let Count: i32;
+                static prop Version: i32 { get { return 1; } }
+                prop Value: i32 { get { return Count; } }
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var mixed = Assert.Single(unit.Declarations.Children.OfType<StructDeclaration>());
+        var names = mixed.Children.OfType<VariableStatement>().Select(field => field.Name).ToList();
+
+        Assert.Contains("StaticOffset", names);
+        Assert.DoesNotContain("InstanceOffset", names);
+        Assert.Contains("InstanceCount", names);
+        Assert.DoesNotContain("StaticCount", names);
+        Assert.Contains("StaticPropVersion", names);
+        Assert.DoesNotContain("InstancePropVersion", names);
+        Assert.Contains("InstancePropValue", names);
+        Assert.DoesNotContain("StaticPropValue", names);
+    }
 }

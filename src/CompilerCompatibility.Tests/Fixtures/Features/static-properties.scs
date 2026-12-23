@@ -1,0 +1,55 @@
+// A static property belongs to the type: it is read and written through the type or directly by name.
+
+public class Counter
+{
+    static prop Value: i32
+    {
+        get;
+        set;
+    }
+
+    static prop Version: i32
+    {
+        get
+        {
+            return Value + 1;
+        }
+    }
+
+    func ReadBare() -> i32
+    {
+        return Value;
+    }
+
+    func WriteBare(value: i32)
+    {
+        Value = value;
+    }
+
+    static func BumpBare()
+    {
+        Value += 2;
+    }
+}
+
+func readValue() -> i32
+{
+    return Counter::Value;
+}
+
+func writeValue(value: i32)
+{
+    Counter::Value = value;
+}
+
+func bumpValue()
+{
+    Counter::Value += 3;
+}
+
+func readVersion() -> i32
+{
+    return Counter::Version;
+}
+
+func main() { }

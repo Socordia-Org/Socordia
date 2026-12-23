@@ -787,6 +787,31 @@ Die Form mit `class`/`struct` nach `implement` ist die geplante Syntax. Eine Att
 
 Abhängigkeit: keine neuen Laufzeittypen; baut auf den vorhandenen Klassen-/Struct-Parsern und Implement-Block-Tests auf.
 
+## Phase 40 – Mixin-Templates ausbauen (geplant)
+
+Ziel: Die restlichen Punkte der aufgelösten Mixin-Roadmap (Phasen 2–4) umsetzen, in der dort empfohlenen Reihenfolge. Grundlage sind die vorhandenen Member-Loops, `$init`, `$doc` und `$rule`/`$code`; die bereits umgesetzten Teile stehen in [implemented.md](./implemented.md#mixins--phase-13-aus-roadmapmd), der aktuelle Stand und die Grenzen in [mixins.md](../../learn/src/mixins.md). Offene Fragen des angenommenen Proposals stehen in [mixin-templates.md](../../Proposals/1.0/mixin-templates.md), Abschnitt Open Questions.
+
+**Phase 2 – Codegenerierung**
+
+- [ ] **Generierte Factories:** Ein Mixin erzeugt eine Factory-Methode, die eine Instanz des Ziels aufbaut. `$init` deckt bisher nur Konstruktoren ab.
+- [ ] **Field-Defaults und Primary-Constructor-Synthese:** `$init` initialisiert die Felder des Ziels nicht automatisch (siehe `mixins.md`, `$init`). Geplant: Feld-Defaults und die Parameter eines Primärkonstruktors im generierten Konstruktor zuweisen.
+- [x] **Statische Member-Loops:** `$isStatic` ist als Loop-Wert vorhanden, meldet aber immer `false`: `MixinLogic.AddMembers` führt Felder, Properties, Methoden, Konstruktoren und Indexer fest als Instanz-Member; unveränderliche Instanzfelder landen stattdessen als statische Konstanten in `$constants`. Geplant: statische Member korrekt erfassen und Loops auf sie eingrenzen.
+- [x] **Statische Methoden und Properties:** Statische Member, die ein Mixin erzeugt, werden als statisch deklariert und emittiert. `CollectImplementationsListener.CreateAccessor` erzeugt statische Property-Accessoren ohne Empfänger; statische Property-Zugriffe (`Typ::Prop` lesen und schreiben, auch verbunden und als bloßer Name) sind in `Utils.Values` und `BinaryOperatorListener` vorhanden; statische Member auf fremden Typen werden als statische Holder-Member ohne Empfänger emittiert.
+- [ ] **Attribute mit Parametern:** Attribute mit Argumenten aus Mixin-Parametern oder Platzhaltern erzeugen und im Template einer Bibliothek erhalten. Sprachseitig sind Attribute mit Literal-Argumenten vorhanden; nichtliterale konstante Argumente plant Phase 12. Im Mixin-Template schreibt `MixinSourceText.AttributeText` nur Literal-Argumente, und `$attributes` sowie `$hasAttribute` werten nur den Namen aus.
+
+**Phase 3 – Powertools**
+
+- [ ] **`$quote`/`$splice` und AST-Makros in Mixin-Bodies:** Generierten Code aus AST-Fragmenten statt aus Quelltext-Platzhaltern zusammensetzen. Heute bestehen nur Text-Platzhalter und `$gensym` (siehe `mixins.md`, Limits). Bezug: [mixin-object-graph.md](../../Proposals/planned/mixin-object-graph.md) (Entwurf zum Template-Objektgraphen).
+- [ ] **Hygiene jenseits von `$gensym`:** Generierte lokale Namen und Parameter kollisionsfrei machen, ohne dass der Mixin-Autor jedes `$gensym` von Hand setzt.
+
+**Phase 4 – Tooling**
+
+- [ ] **Test-/Template-Debugging:** Ein Mittel, um die Expansion eines Mixins nachzuvollziehen (Rule-Auswahl, Loops, Platzhalter). Ein Template-Debugger existiert noch nicht (`mixins.md`, Limits); er baut auf Rule-Auswahl, Member-Loops und Expansion auf.
+
+Abhängigkeiten: Die statischen Loops und statischen Member (Phase 2) bauen auf den vorhandenen Member-Loops und der Template-Expansion auf; Template-Debugging (Phase 4) baut auf Rule-Auswahl, Member-Loops und Expansion auf; `$quote`/`$splice` (Phase 3) ist unabhängig und kann später priorisiert werden. Empfohlene Reihenfolge: Phase 2, dann Phase 3, dann Phase 4.
+
+Nicht eingeplant: Mixin-Komposition/Overrides, konditionale Includes und Modifier/Sichtbarkeit (nicht ausgewählt) sowie Mixins auf Records. Records als Deklaration plant Phase 12; record-spezifisches Mixin-Verhalten ist laut `mixins.md` (Limits) nicht geplant, und der Standardmixin `Record` deckt Typen ab, die ihn einbinden.
+
 ## Bekannte Fehler (Compiler)
 
 Behobene Fehler stehen mit ihrer Begründung in [implemented.md](./implemented.md#compiler-fehler-behoben-aus-roadmapmd).

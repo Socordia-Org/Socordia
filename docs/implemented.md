@@ -1622,6 +1622,13 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **Statische Felder (G16):** `static let Names: string[] = [...]` wird im statischen Konstruktor des Typs gesetzt, und der Zugriff `T::Names` liest das statische Feld ohne Instanz.
   - Belege: Fixture `static-field.scs`, Test `StaticField_IsReadThroughItsType`.
 
+## Statische Methoden und Properties (Phase 40)
+
+- [x] **Statische Member aus Mixins und `implement`:** Ein `static` Member in einem Mixin wird als statisches Member des Ziels emittiert. Statische Properties bekommen statische Zugriffsaccessoren (`get_`/`set_` ohne Empfänger) und ein statisches Backing-Feld; gelesen und geschrieben werden sie über `Typ::Prop` sowie innerhalb des Typs als bloßer Name, auch mit zusammengesetzter Zuweisung (`+=`).
+  - Fremde `implement`-Blöcke legen statische Member im Holder ab: statische Methoden und Property-Zugriffe haben keinen Empfänger und keine `ExtensionAttribute`-Markierung, während Instanz-Extension-Methoden ihren Empfänger behalten. Fremde Properties brauchen Accessor-Rümpfe, weil das Ziel keine Backing-Felder aufnehmen kann.
+  - Umsetzung: `CollectImplementationsListener` emittiert statische Member und Accessoren, `ExtensionMethods` führt sie in `OwnStaticMembers`, `Utils.FindStaticGetter`/`FindStaticSetter` und `BinaryOperatorListener` bedienen die statischen Zugriffe.
+  - Belege: Fixtures `static-properties.scs`, `static-mixins.scs`, `static-extension.scs`; Tests `PropertyTests.StaticProperty_*`, `MixinTests.StaticMembers_BecomeStaticMembersOfTheType`, `ExtensionMethodTests.ForeignStaticMembers_AreStaticWithoutReceiver`.
+
 ## Extension-Methoden auf Fremdtypen (aus Bootstrap-Plan G6 und G15)
 
 - [x] **`implement` auf einem Typ einer anderen Assembly erzeugt Extension-Methoden:** Der Block schreibt statische Methoden in eine Holder-Klasse der eigenen Assembly (`StringExtensions`, `ValueTuple2Extensions`), die wie in C# mit `ExtensionAttribute` markiert ist. Der Empfänger ist der erste Parameter, `self` ist ein gewöhnlicher Parameter.
@@ -1784,3 +1791,9 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **Analyse:** `UnusedMixinRuleAnalyzer` liest die Regeln und `$code`-Seiten einer Mixin-Quelle. Eine Regel, deren Seite in keiner `$code(side, …)`-Anfrage derselben Mixins vorkommt, wird gemeldet; `$code` in Regelrümpfen zählt, Vorkommen in Kommentaren und Strings nicht.
 - [x] **Diagnose:** `SOC042` mit Titel `Unused mixin rule`, Schweregrad Warning und Kategorie Usage; die Meldung lautet `Rule for side '<side>' is never used: no $code in mixin '<mixin>' asks for '<side>'.` und umfasst den gesamten `$rule(…) { … }`-Block.
 - Belege: Umsetzung in `UnusedMixinRuleAnalyzer`; Tests `UnusedMixinRuleTests`; Dokumentation in `learn/src/mixins.md` und `learn/src/diagnostics.md`; Proposal `1.0/mixin-templates.md`.
+
+## Statische Member-Loops (aus [ROADMAP.md](./ROADMAP.md))
+
+- [x] **Statische Member:** `MixinLogic` erfasst `static` an Feldern, Properties, Methoden und Indexern des Ziels und setzt `IsStatic` des Ziels für `static class`; `MixinLogicState.FromTarget` übernimmt die Staticness der geplanten Felder und Properties, `MixinExpander` reicht sie durch. Die Kopie eines unveränderlichen Feldes in `$constants` erbt seine tatsächliche Staticness statt fest `true`.
+- [x] **Auswertung:** `$isStatic()` prüft die Staticness des Zieltyps, `$isStatic(kind, Name)` die eines Members, und `$isStatic` steht als Loop-Wert bzw. `where:`-Filter in allen Member-Loops bereit. `MixinFragmenter` erkennt `$isStatic` wie `$isMutable` als Raw-Logic-Ausdruck. `MixinLogic.Render` unterscheidet `$const` jetzt per Identifier-Grenze von `$constants`, sodass `$constants(where: …)` nicht mehr als Variable gelesen wird.
+- Belege: Umsetzung in `MixinLogic`, `MixinExpander` und `MixinFragmenter`; Tests `MixinTests` (`Logic_IsStatic_MatchesTargetStaticness`, `Logic_IsStatic_MatchesMembers`, `Logic_IsStatic_RendersAsExpression`, `Logic_IsStatic_AsLoopVariableInBody`); Dokumentation in `learn/src/mixins.md`.

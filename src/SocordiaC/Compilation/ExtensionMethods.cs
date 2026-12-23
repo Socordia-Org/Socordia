@@ -12,6 +12,7 @@ public static class ExtensionMethods
 {
     private static readonly List<MethodDef> Own = [];
     private static readonly List<MethodDef> OwnOperators = [];
+    private static readonly List<(TypeDesc Target, MethodDef Method)> OwnStaticMembers = [];
     private static readonly List<ModuleDef> References = [];
     private static Dictionary<string, List<MethodDef>>? _referenced;
     private static Dictionary<string, List<MethodDef>>? _referencedOperators;
@@ -20,6 +21,7 @@ public static class ExtensionMethods
     {
         Own.Clear();
         OwnOperators.Clear();
+        OwnStaticMembers.Clear();
         References.Clear();
         References.AddRange(references);
         _referenced = null;
@@ -30,6 +32,39 @@ public static class ExtensionMethods
 
     // An operator written in an `implement` block of a foreign type is a static special-name method of the holder class.
     public static void RegisterOperator(MethodDef method) => OwnOperators.Add(method);
+
+    // A static member written in an `implement` block belongs to the target type, although the runtime method lives
+    // in the holder class. It takes no receiver and is not an extension method.
+    public static void RegisterStatic(TypeDesc target, MethodDef method) =>
+        OwnStaticMembers.Add((target, method));
+
+    public static IEnumerable<MethodDef> StaticMembersFor(TypeDesc target, AstNode? at = null)
+    {
+        foreach (var (memberTarget, method) in OwnStaticMembers)
+        {
+            if (!TargetsMatch(memberTarget, target))
+            {
+                continue;
+            }
+
+            if (at is not null && !Utils.IsExtensionInScope(at, method.DeclaringType.Namespace))
+            {
+                continue;
+            }
+
+            yield return method;
+        }
+    }
+
+    private static bool TargetsMatch(TypeDesc left, TypeDesc right)
+    {
+        if (left is TypeDefOrSpec leftDeclared && right is TypeDefOrSpec rightDeclared)
+        {
+            return ReferenceEquals(leftDeclared.Definition, rightDeclared.Definition);
+        }
+
+        return left == right;
+    }
 
     // The operator methods with the given CIL name that no type declares itself: the ones this compilation adds to a
     // foreign type, and the ones the holder classes of the references declare.

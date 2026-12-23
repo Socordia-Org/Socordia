@@ -1,0 +1,37 @@
+// Static members of an `implement` block on a foreign type are static members of its extension holder.
+
+implement System.Text.StringBuilder
+{
+    static prop Label: string
+    {
+        get
+        {
+            return "label";
+        }
+    }
+
+    static func Joined(left: string, right: string) -> string
+    {
+        return left + right;
+    }
+
+    prop InstanceSuffix: i32
+    {
+        get
+        {
+            return 7;
+        }
+    }
+}
+
+func join() -> string
+{
+    return System.Text.StringBuilder::Joined("a", "b");
+}
+
+func label() -> string
+{
+    return System.Text.StringBuilder::Label;
+}
+
+func main() { }

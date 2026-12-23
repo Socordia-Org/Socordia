@@ -168,6 +168,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
             // An operator is static and takes its operands as parameters, so it has no receiver of its own.
             var isOperator = function.HasModifier(Modifier.Operator);
+            var isStaticMember = !isOperator && function.HasModifier(Modifier.Static);
             var name = function.Signature.Name.Name;
             string? cilName = null;
             var parameters = new List<ParamDef>();
@@ -176,7 +177,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             {
                 OperatorNames.TryGetCilName(name, out cilName);
             }
-            else
+            else if (!isStaticMember)
             {
                 var selfType = receiver is TypeDef definition
                     ? SelfTypeOf(definition, targetArguments, generics, holder, node)
@@ -229,7 +230,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             var method = holder.CreateMethod(name, returnType, [.. parameters], methodAttributes,
                 generics.Length == 0 ? null! : generics);
 
-            if (!isOperator)
+            if (!isOperator && !isStaticMember)
             {
                 method.AddExtensionAttribute(context.Compilation);
             }
@@ -241,6 +242,10 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             if (isOperator)
             {
                 ExtensionMethods.RegisterOperator(method);
+            }
+            else if (isStaticMember)
+            {
+                ExtensionMethods.RegisterStatic(receiver, method);
             }
             else
             {
@@ -271,13 +276,17 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             ? SelfTypeOf(definition, targetArguments, generics, holder, property)
             : receiver;
         var propertyType = Utils.GetTypeFromNode(property.Type, holder, property.Type, generics);
+        var isStaticMember = property.HasModifier(Modifier.Static);
 
         foreach (var (accessor, isGetter) in new[] { (property.Getter, true), (property.Setter, false) })
         {
             if (accessor is null)
                 continue;
 
-            var parameters = new List<ParamDef> { new(new TypeSig(selfType), "self") };
+            var parameters = new List<ParamDef>();
+
+            if (!isStaticMember)
+                parameters.Add(new ParamDef(new TypeSig(selfType), "self"));
 
             if (!isGetter)
                 parameters.Add(new ParamDef(new TypeSig(propertyType), "value"));
@@ -287,11 +296,15 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                 System.Reflection.MethodAttributes.Public | System.Reflection.MethodAttributes.Static
                 | System.Reflection.MethodAttributes.HideBySig,
                 generics.Length == 0 ? null! : generics);
-            method.AddExtensionAttribute(context.Compilation);
+            if (!isStaticMember)
+                method.AddExtensionAttribute(context.Compilation);
             method.Body = new MethodBody(method);
 
             Mappings.Functions.Add(accessor, method);
-            ExtensionMethods.Register(method);
+            if (isStaticMember)
+                ExtensionMethods.RegisterStatic(receiver, method);
+            else
+                ExtensionMethods.Register(method);
         }
     }
 
@@ -421,7 +434,14 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     private static void CreateAccessor(TypeDef target, PropertyDeclaration property, FunctionDefinition function,
         string name, TypeDesc propertyType, bool isGetter, Cilica.Compilation compilation)
     {
-        var parameters = new List<ParamDef> { new(ReceiverOf(target), "self") };
+        // A static property is shared by the type, so its accessors and backing field are static and take no receiver.
+        var isStatic = property.HasModifier(Modifier.Static);
+        var parameters = new List<ParamDef>();
+
+        if (!isStatic)
+        {
+            parameters.Add(new ParamDef(ReceiverOf(target), "self"));
+        }
 
         if (!isGetter)
         {
@@ -432,12 +452,18 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                          | System.Reflection.MethodAttributes.HideBySig
                          | System.Reflection.MethodAttributes.SpecialName;
 
+        if (isStatic)
+        {
+            attributes |= System.Reflection.MethodAttributes.Static;
+        }
+
         var method = target.CreateMethod(name, isGetter ? propertyType : PrimType.Void, [.. parameters], attributes);
         method.Body = new MethodBody(method);
 
         if (function.Body is null)
         {
-            var field = BackingFieldOf(target, property.Name, propertyType, initOnly: isGetter && property.Setter is null);
+            var field = BackingFieldOf(target, property.Name, propertyType,
+                initOnly: isGetter && property.Setter is null, isStatic: isStatic);
             var access = new Identifier(field.Name);
 
             function.Children.Add(new Block([isGetter
@@ -445,7 +471,8 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                 : new BinaryOperatorExpression("=", access, new Identifier("value"))]));
         }
 
-        if (isGetter && target.IsValueType && !target.HasIsReadOnlyAttribute() && !function.HasModifier(Modifier.Mutable))
+        if (isGetter && !isStatic && target.IsValueType && !target.HasIsReadOnlyAttribute()
+            && !function.HasModifier(Modifier.Mutable))
         {
             method.AddIsReadOnlyAttribute(compilation);
         }
@@ -524,11 +551,12 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     // The field behind an auto-property, named the way the runtime names one, so it cannot clash with a field the
     // type declares. It is private, because the property is how the value is read and written.
     private static FieldDef BackingFieldOf(TypeDef target, string propertyName, TypeDesc propertyType,
-        bool initOnly = false)
+        bool initOnly = false, bool isStatic = false)
     {
         var name = "<" + propertyName + ">k__BackingField";
         var attributes = System.Reflection.FieldAttributes.Private
-                         | (initOnly ? System.Reflection.FieldAttributes.InitOnly : 0);
+                         | (initOnly ? System.Reflection.FieldAttributes.InitOnly : 0)
+                         | (isStatic ? System.Reflection.FieldAttributes.Static : 0);
 
         return target.Fields.FirstOrDefault(field => field.Name == name)
                ?? target.CreateField(name, new TypeSig(propertyType), attributes);

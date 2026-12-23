@@ -830,8 +830,11 @@ public sealed class MixinExpander(List<Message> messages)
 
         var logicState = MixinLogicState.FromTarget(target?.Declaration, targetName,
             target?.Kind ?? targetKind ?? "class", arguments,
-            fields?.Select(field => (Name: field.Name, Type: field.TypeName, IsMutable: field.IsMutable)).ToList(),
-            properties?.Select(property => (Name: property.Name, Type: property.TypeName, IsMutable: property.IsMutable))
+            fields?.Select(field => (Name: field.Name, Type: field.TypeName, IsMutable: field.IsMutable,
+                    IsStatic: field.IsStatic))
+                .ToList(),
+            properties?.Select(property => (Name: property.Name, Type: property.TypeName, IsMutable: property.IsMutable,
+                    IsStatic: property.IsStatic))
                 .ToList());
         logicState.OnError = message => messages.Add(Message.Error(message));
 
@@ -1095,6 +1098,7 @@ public sealed class MixinExpander(List<Message> messages)
                         state.Variables["type"] = currentField.TypeName;
                         state.Variables["isMutable"] = currentField.IsMutable.ToString().ToLowerInvariant();
                         state.Variables["isReadOnly"] = (!currentField.IsMutable).ToString().ToLowerInvariant();
+                        state.Variables["isStatic"] = currentField.IsStatic.ToString().ToLowerInvariant();
                     }
 
                     if (context.Property is { } currentProperty)
@@ -1104,6 +1108,7 @@ public sealed class MixinExpander(List<Message> messages)
                         state.Variables["type"] = currentProperty.TypeName;
                         state.Variables["isMutable"] = currentProperty.IsMutable.ToString().ToLowerInvariant();
                         state.Variables["isReadOnly"] = (!currentProperty.IsMutable).ToString().ToLowerInvariant();
+                        state.Variables["isStatic"] = currentProperty.IsStatic.ToString().ToLowerInvariant();
                     }
 
                     text.Append(MixinLogic.Render(literal.Text, state, code =>
@@ -1266,7 +1271,7 @@ public sealed class MixinExpander(List<Message> messages)
         ClassDeclaration declaration => FieldsOf(declaration),
         UnionDeclaration union => union.Children.OfType<VariableStatement>()
             .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type),
-                field.IsMutable))
+                field.IsMutable, field.HasModifier(Modifier.Static)))
             .ToList(),
         _ => []
     };
@@ -1274,7 +1279,7 @@ public sealed class MixinExpander(List<Message> messages)
     private static IReadOnlyList<MixinField> FieldsOf(ClassDeclaration type) =>
         type.Children.OfType<VariableStatement>()
             .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type),
-                field.IsMutable))
+                field.IsMutable, field.HasModifier(Modifier.Static)))
             .ToList();
 
     // The properties of a type, which a mixin can read and write without knowing the type: the targets of `$properties`.
@@ -1283,7 +1288,7 @@ public sealed class MixinExpander(List<Message> messages)
         ClassDeclaration declaration => PropertiesOf(declaration),
         UnionDeclaration union => union.Children.OfType<PropertyDeclaration>()
             .Select(property => new MixinField(property.Name, property.Type is null ? "" : TypeText(property.Type),
-                IsMutableProperty(property)))
+                IsMutableProperty(property), property.HasModifier(Modifier.Static)))
             .ToList(),
         _ => []
     };
@@ -1297,7 +1302,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         var described = properties
             .Select(property => new MixinField(property.Name, property.Type is null ? "" : TypeText(property.Type),
-                IsMutableProperty(property)))
+                IsMutableProperty(property), property.HasModifier(Modifier.Static)))
             .ToList();
 
         // A referenced type has no property declarations of its own: its public fields are the members a mixin reads as
@@ -1361,7 +1366,7 @@ public sealed class MixinExpander(List<Message> messages)
             {
                 if (fields.All(existing => existing.Name != field.Name))
                     fields.Add(new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type),
-                        field.IsMutable));
+                        field.IsMutable, field.HasModifier(Modifier.Static)));
             }
         }
 
@@ -1388,8 +1393,10 @@ public sealed class MixinExpander(List<Message> messages)
             {
                 if (properties.All(existing => existing.Name != property.Name))
                     properties.Add(property.Type is null
-                        ? new MixinField(property.Name, "", IsMutableProperty(property))
-                        : new MixinField(property.Name, TypeText(property.Type), IsMutableProperty(property)));
+                        ? new MixinField(property.Name, "", IsMutableProperty(property),
+                            property.HasModifier(Modifier.Static))
+                        : new MixinField(property.Name, TypeText(property.Type), IsMutableProperty(property),
+                            property.HasModifier(Modifier.Static)));
             }
         }
 
@@ -1413,7 +1420,7 @@ public sealed class MixinExpander(List<Message> messages)
     private static bool IsMutableProperty(PropertyDeclaration property) =>
         property.Setter is not null || property.Getter?.HasModifier(Modifier.Mutable) == true;
 
-    private sealed record MixinField(string Name, string TypeName, bool IsMutable = false);
+    private sealed record MixinField(string Name, string TypeName, bool IsMutable = false, bool IsStatic = false);
 
     private static string ReplaceTypeParameters(string text, IReadOnlyList<string> typeParameters,
         IReadOnlyDictionary<string, string> arguments)

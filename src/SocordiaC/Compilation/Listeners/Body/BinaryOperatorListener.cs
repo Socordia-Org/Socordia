@@ -40,12 +40,21 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         // `instance.Member op= value` is left unrewritten by the lowerer. An event is subscribed through its accessors;
         // any other member is read, combined with the value and stored back, as `instance.Member = instance.Member op value`.
         // `Type::Event += handler` subscribes to a static event, through its static accessor, which takes no instance.
-        if (IsCompoundOperator(node.Operator) && node.Left is BinaryOperatorExpression { Operator: "::" } staticMember
-            && StaticEventOf(context, staticMember) is { } staticEvent)
+        if (IsCompoundOperator(node.Operator) && node.Left is BinaryOperatorExpression { Operator: "::" } staticMember)
         {
-            var accessor = node.Operator == "+=" ? staticEvent.Adder : staticEvent.Remover;
-            var handler = Utils.CreateValue(node.Right, context, expected: staticEvent.Type);
-            context.Builder.CreateCall(accessor, Utils.ConvertTo(handler, staticEvent.Type, context));
+            if (StaticEventOf(context, staticMember) is { } staticEvent)
+            {
+                var accessor = node.Operator == "+=" ? staticEvent.Adder : staticEvent.Remover;
+                var handler = Utils.CreateValue(node.Right, context, expected: staticEvent.Type);
+                context.Builder.CreateCall(accessor, Utils.ConvertTo(handler, staticEvent.Type, context));
+                return;
+            }
+
+            // A static field or property is read, combined with the value and stored back.
+            var combined = new BinaryOperatorExpression(node.Operator.Replace("=", ""),
+                AstCloner.Clone(staticMember), AstCloner.Clone(node.Right));
+            EmitAssignment(context, new BinaryOperatorExpression("=", AstCloner.Clone(staticMember), combined),
+                staticMember);
             return;
         }
 
@@ -108,22 +117,39 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             return;
         }
 
-        // A bare property name of `self` is stored through its setter, because a property has no field to write.
-        if (node.Left is Identifier bare && !context.Scope.TryGet<ScopeItem>(bare.Name, out _)
-            && context.CanUseSelf
-            && context.ContainingType is { } selfType
-            && Utils.InstanceMethods(selfType).FirstOrDefault(m =>
-                m.Name == "set_" + bare.Name && m.ParamSig.Count == 2 && !m.IsStatic) is { } setter)
+        if (node.Left is BinaryOperatorExpression { Operator: "::" } staticMember)
         {
-            if (!Mutability.EnsureSelfReceiver(context, node.Left))
+            EmitStaticMemberStore(context, staticMember, node.Right);
+            return;
+        }
+
+        // A bare property name of `self` is stored through its setter, because a property has no field to write.
+        if (node.Left is Identifier bare && !context.Scope.TryGet<ScopeItem>(bare.Name, out _))
+        {
+            if (context.CanUseSelf
+                && context.ContainingType is { } selfType
+                && Utils.InstanceMethods(selfType).FirstOrDefault(m =>
+                    m.Name == "set_" + bare.Name && m.ParamSig.Count == 2 && !m.IsStatic) is { } setter)
             {
+                if (!Mutability.EnsureSelfReceiver(context, node.Left))
+                {
+                    return;
+                }
+
+                var value = Utils.CreateValue(node.Right, context, expected: setter.ParamSig[1].Type);
+                context.Builder.CreateCall(setter, context.SelfValue,
+                    Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
                 return;
             }
 
-            var value = Utils.CreateValue(node.Right, context, expected: setter.ParamSig[1].Type);
-            context.Builder.CreateCall(setter, context.SelfValue,
-                Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
-            return;
+            if (context.ContainingType is { } containing
+                && Utils.FindStaticSetter(containing, bare.Name, node) is { } staticSetter)
+            {
+                var value = Utils.CreateValue(node.Right, context, expected: staticSetter.ParamSig[0].Type);
+                context.Builder.CreateCall(staticSetter,
+                    Utils.ConvertTo(value, staticSetter.ParamSig[0].Type, context));
+                return;
+            }
         }
 
         var lvalue = context.Scope.GetFromNode(node.Left) as ScopeItem;
@@ -208,6 +234,47 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
         return typeDef.Events.FirstOrDefault(evt => evt.Name == name.Name && evt.Adder.IsStatic);
     }
 
+    // Resolves a static field or property on the type on the left of `::` and stores the value into it.
+    private static void EmitStaticMemberStore(BodyCompilation context, BinaryOperatorExpression member, AstNode valueNode)
+    {
+        if (member.Right is not Identifier name)
+        {
+            member.AddError("Expected a member name after '::'");
+            return;
+        }
+
+        if (Utils.ResolveTypeName(member.Left, context) is not TypeDefOrSpec type)
+        {
+            if (!member.Left.Errors.Any())
+            {
+                member.Left.AddError($"'{member.Left}' is not a type");
+            }
+
+            return;
+        }
+
+        if (type.Fields.FirstOrDefault(field => field.IsStatic && field.Name == name.Name) is { } staticField)
+        {
+            if (!Mutability.EnsureFieldWritable(staticField, type, null, context, member))
+            {
+                return;
+            }
+
+            var fieldValue = Utils.CreateValue(valueNode, context, expected: staticField.Type);
+            context.Builder.CreateFieldStore(staticField, null!, Utils.ConvertTo(fieldValue, staticField.Type, context));
+            return;
+        }
+
+        if (Utils.FindStaticSetter(type, name.Name, member) is { } setter)
+        {
+            var value = Utils.CreateValue(valueNode, context, expected: setter.ParamSig[0].Type);
+            context.Builder.CreateCall(setter, Utils.ConvertTo(value, setter.ParamSig[0].Type, context));
+            return;
+        }
+
+        member.AddError($"Type '{type.Name}' has no static field or property '{name.Name}'");
+    }
+
     // The operators that may have a compound overload: the ones the lowerer would otherwise shorten.
     private static bool IsCompoundOperator(string op) => op is "+=" or "-=" or "*=" or "/=";
 
@@ -256,7 +323,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
     {
         var cilName = CompoundCilName(node.Operator);
 
-        if (context.Scope.GetFromNode(node.Left) is not ScopeItem item)
+        if (node.Left is not Identifier identifier || !context.Scope.TryGet<ScopeItem>(identifier.Name, out var item))
         {
             return null;
         }

@@ -153,10 +153,12 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
                     return null;
                 }
 
-                // A primitive such as `string` has no member list of its own; only a type definition does.
+                // A primitive such as `string` has no member list of its own; its statics can only be extension methods.
                 IEnumerable<MethodDesc> members = type is GenericParamType parameter
                     ? ConstraintStaticMethods(parameter, node.Callee.Name)
-                    : type is TypeDefOrSpec declared ? TypeMethods(declared) : [];
+                    : type is TypeDefOrSpec declared
+                        ? TypeMethods(declared).Concat(ExtensionMethods.StaticMembersFor(type, node))
+                        : ExtensionMethods.StaticMembersFor(type, node);
 
                 if (node.Callee.Name == "new")
                 {
@@ -801,7 +803,8 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         BodyCompilation context)
     {
         // A primitive has no member list; its statics can only be extension methods.
-        var members = type is TypeDefOrSpec declared ? TypeMethods(declared) : [];
+        IEnumerable<MethodDesc> members = type is TypeDefOrSpec declared ? TypeMethods(declared) : [];
+        members = members.Concat(ExtensionMethods.StaticMembersFor(type, node));
 
         return ApplicableCandidates(node, members
             .Where(m => m.Name == node.Callee.Name && m.IsStatic), args, context, 0);

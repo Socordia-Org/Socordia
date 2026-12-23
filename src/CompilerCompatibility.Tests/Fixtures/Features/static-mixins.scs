@@ -1,0 +1,49 @@
+// A mixin can add static properties and functions to the types it is included by.
+
+mixin SharedCounter for class
+{
+    implement SELF
+    {
+        static prop Count: i32
+        {
+            get;
+            set;
+        }
+
+        static func Doubled() -> i32
+        {
+            return Count * 2;
+        }
+
+        func ReadCount() -> i32
+        {
+            return Count;
+        }
+
+        func WriteCount(value: i32)
+        {
+            Count = value;
+        }
+    }
+}
+
+public class Holder includes SharedCounter
+{
+}
+
+func setCount(value: i32)
+{
+    Holder::Count = value;
+}
+
+func getCount() -> i32
+{
+    return Holder::Count;
+}
+
+func doubled() -> i32
+{
+    return Holder::Doubled();
+}
+
+func main() { }

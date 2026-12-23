@@ -16,6 +16,16 @@ public class PropertyTests
             CompilerRunner.ProgramGlobals(assembly));
     }
 
+    private static (Type Counter, Type Globals) CompileStatic()
+    {
+        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
+            "static-properties.scs"));
+        var assembly = Assembly.LoadFrom(dll);
+
+        return (assembly.GetTypes().Single(type => type.Name == "Counter"),
+            CompilerRunner.ProgramGlobals(assembly));
+    }
+
     private static object New(Type type, params object[] arguments) =>
         type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
             .Single(ctor => ctor.GetParameters().Length == arguments.Length)
@@ -24,6 +34,62 @@ public class PropertyTests
     private static int Call(Type globals, string name, params object[] arguments) =>
         (int)globals.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, arguments)!;
+
+    // A static property is emitted as static accessors with a static backing field.
+    [Fact]
+    public void StaticProperty_EmitsStaticAccessors()
+    {
+        var (counter, _) = CompileStatic();
+
+        var getter = counter.GetMethod("get_Value", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(getter);
+        Assert.Equal(typeof(int), getter!.ReturnType);
+        Assert.Empty(getter.GetParameters());
+
+        var setter = counter.GetMethod("set_Value", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(setter);
+        Assert.Equal(typeof(void), setter!.ReturnType);
+        Assert.Equal(typeof(int), setter.GetParameters().Single().ParameterType);
+
+        var backing = counter.GetField("<Value>k__BackingField",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(backing);
+        Assert.True(backing!.IsStatic);
+    }
+
+    // `Counter::Value` reads and writes the static property through the type, including compound assignment.
+    [Fact]
+    public void StaticProperty_IsReadAndWrittenThroughTheType()
+    {
+        var (_, globals) = CompileStatic();
+
+        globals.GetMethod("writeValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, [10]);
+        Assert.Equal(10, Call(globals, "readValue"));
+
+        globals.GetMethod("bumpValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, null);
+        Assert.Equal(13, Call(globals, "readValue"));
+        Assert.Equal(14, Call(globals, "readVersion"));
+    }
+
+    // An instance body reads and writes a static property by its bare name.
+    [Fact]
+    public void StaticProperty_IsReachedByBareName()
+    {
+        var (counter, globals) = CompileStatic();
+        var instance = New(counter);
+
+        counter.GetMethod("WriteBare", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(instance, [20]);
+        Assert.Equal(20,
+            (int)counter.GetMethod("ReadBare", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(instance, null)!);
+
+        counter.GetMethod("BumpBare", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, null);
+        Assert.Equal(22, Call(globals, "readValue"));
+    }
 
     // The property has the accessor it declares and the type of the property.
     [Fact]
