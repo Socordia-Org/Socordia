@@ -1015,6 +1015,7 @@ public sealed class MixinExpander(List<Message> messages)
             TemplateMemberLoop loop when loop.Kind == kind => true,
             TemplateMemberLoop loop => BodyNeedsLoop(loop.Body, kind, rawKeyword),
             TemplateTypeCondition condition => BodyNeedsLoop(condition.Body, kind, rawKeyword),
+            TemplateQuoteBinding quote => BodyNeedsLoop(quote.Body, kind, rawKeyword),
             TemplateLiteral literal => literal.Text.Contains(rawKeyword, StringComparison.Ordinal),
             _ => false
         });
@@ -1059,7 +1060,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         var context = new RenderContext(targetName, arguments, fields, properties, template.Rules, mixinName, null, null,
             null, logicState, template.Parameters.Select(parameter => parameter.Name).ToList(), template.TypeParameters,
-            targetKind, targetInterfaces ?? []);
+            targetKind, targetInterfaces ?? [], new Dictionary<string, IReadOnlyList<TemplateFragment>>(StringComparer.Ordinal));
         var parameterNames = template.Parameters.Select(parameter => parameter.Name).ToList();
 
         foreach (var attribute in template.Attributes)
@@ -1089,37 +1090,34 @@ public sealed class MixinExpander(List<Message> messages)
         {
             switch (fragment)
             {
-                case TemplateLiteral literal when literal.Text.TrimStart().StartsWith('$'):
+                case TemplateLiteral literal when literal.Text.TrimStart().StartsWith('$')
+                                                       || context.SpliceDepth > 0 && literal.Text.Contains('$'):
                     var state = context.State;
-                    var savedVariables = new Dictionary<string, string>(state.Variables, StringComparer.Ordinal);
+                    var savedVariables = ApplyContextVariables(context);
 
-                    if (context.Field is { } currentField)
+                    if (literal.Text.TrimStart().StartsWith('$'))
                     {
-                        state.Variables["field"] = currentField.Name;
-                        state.Variables["name"] = currentField.Name;
-                        state.Variables["type"] = currentField.TypeName;
-                        state.Variables["isMutable"] = currentField.IsMutable.ToString().ToLowerInvariant();
-                        state.Variables["isReadOnly"] = (!currentField.IsMutable).ToString().ToLowerInvariant();
-                        state.Variables["isStatic"] = currentField.IsStatic.ToString().ToLowerInvariant();
+                        text.Append(MixinLogic.Render(literal.Text, state, code =>
+                        {
+                            var loopParameters = context.Parameters.Concat(state.Variables.Keys)
+                                .Distinct(StringComparer.Ordinal).ToList();
+                            return RenderBody(MixinFragmenter.Fragmentize(code, loopParameters,
+                                typeParameters: context.TypeParameters), context);
+                        }));
                     }
-
-                    if (context.Property is { } currentProperty)
+                    else
                     {
-                        state.Variables["property"] = currentProperty.Name;
-                        state.Variables["name"] = currentProperty.Name;
-                        state.Variables["type"] = currentProperty.TypeName;
-                        state.Variables["isMutable"] = currentProperty.IsMutable.ToString().ToLowerInvariant();
-                        state.Variables["isReadOnly"] = (!currentProperty.IsMutable).ToString().ToLowerInvariant();
-                        state.Variables["isStatic"] = currentProperty.IsStatic.ToString().ToLowerInvariant();
-                    }
-
-                    text.Append(MixinLogic.Render(literal.Text, state, code =>
-                    {
-                        var loopParameters = context.Parameters.Concat(state.Variables.Keys)
+                        var quotedParameters = context.Parameters.Concat(state.Variables.Keys)
                             .Distinct(StringComparer.Ordinal).ToList();
-                        return RenderBody(MixinFragmenter.Fragmentize(code, loopParameters,
-                            typeParameters: context.TypeParameters), context);
-                    }));
+                        var quoted = MixinFragmenter.Fragmentize(literal.Text, quotedParameters,
+                            typeParameters: context.TypeParameters);
+
+                        if (quoted.Count == 1 && quoted[0] is TemplateLiteral unchanged
+                                               && unchanged.Text == literal.Text)
+                            text.Append(literal.Text);
+                        else
+                            text.Append(RenderBody(quoted, context));
+                    }
 
                     state.Variables.Clear();
                     foreach (var pair in savedVariables)
@@ -1127,6 +1125,22 @@ public sealed class MixinExpander(List<Message> messages)
                     break;
                 case TemplateLiteral literal:
                     text.Append(literal.Text);
+                    break;
+                case TemplateQuoteBinding quote:
+                    context.Quotes![quote.Name] = quote.Body;
+                    break;
+                case TemplateSplice splice when context.Quotes!.TryGetValue(splice.Name, out var quoted):
+                    if (context.SpliceDepth >= 64)
+                    {
+                        messages.Add(Message.Error($"Mixin '{context.MixinName}' splices '{splice.Name}' recursively."));
+                        break;
+                    }
+
+                    text.Append(RenderBody(quoted, context with { SpliceDepth = context.SpliceDepth + 1 }));
+                    break;
+                case TemplateSplice splice:
+                    messages.Add(Message.Error($"Mixin '{context.MixinName}' has no quoted fragment named "
+                                               + $"'{splice.Name}' to splice."));
                     break;
                 case TemplateSelf:
                     text.Append(context.Target);
@@ -1210,6 +1224,34 @@ public sealed class MixinExpander(List<Message> messages)
         return text.ToString();
     }
 
+    private static Dictionary<string, string> ApplyContextVariables(RenderContext context)
+    {
+        var state = context.State;
+        var savedVariables = new Dictionary<string, string>(state.Variables, StringComparer.Ordinal);
+
+        if (context.Field is { } currentField)
+        {
+            state.Variables["field"] = currentField.Name;
+            state.Variables["name"] = currentField.Name;
+            state.Variables["type"] = currentField.TypeName;
+            state.Variables["isMutable"] = currentField.IsMutable.ToString().ToLowerInvariant();
+            state.Variables["isReadOnly"] = (!currentField.IsMutable).ToString().ToLowerInvariant();
+            state.Variables["isStatic"] = currentField.IsStatic.ToString().ToLowerInvariant();
+        }
+
+        if (context.Property is { } currentProperty)
+        {
+            state.Variables["property"] = currentProperty.Name;
+            state.Variables["name"] = currentProperty.Name;
+            state.Variables["type"] = currentProperty.TypeName;
+            state.Variables["isMutable"] = currentProperty.IsMutable.ToString().ToLowerInvariant();
+            state.Variables["isReadOnly"] = (!currentProperty.IsMutable).ToString().ToLowerInvariant();
+            state.Variables["isStatic"] = currentProperty.IsStatic.ToString().ToLowerInvariant();
+        }
+
+        return savedVariables;
+    }
+
     // The code of the rule that fits the declared type of the member. A rule of an array member repeats per element, so
     // a `$code` inside it applies to the element type.
     private string RenderRule(TemplateRuleCode code, RenderContext context)
@@ -1265,7 +1307,9 @@ public sealed class MixinExpander(List<Message> messages)
         IReadOnlyCollection<string> Parameters,
         IReadOnlyCollection<string> TypeParameters,
         string? TargetKind = null,
-        IReadOnlyCollection<string>? TargetInterfaces = null);
+        IReadOnlyCollection<string>? TargetInterfaces = null,
+        Dictionary<string, IReadOnlyList<TemplateFragment>>? Quotes = null,
+        int SpliceDepth = 0);
 
     // The fields of a type, which a mixin can compare or hash without knowing the type: the targets of `$fields`.
     private static IReadOnlyList<MixinField> FieldsOf(MixinTarget type, string? documentText = null) =>

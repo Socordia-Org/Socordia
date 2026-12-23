@@ -1749,4 +1749,98 @@ public class MixinTests
         Assert.Contains("InstancePropValue", names);
         Assert.DoesNotContain("StaticPropValue", names);
     }
+
+    [Fact]
+    public void Quote_Splice_GeneratesMembers()
+    {
+        var unit = Expand("""
+            mixin Quoted for class
+            {
+                $const body = $quote { let Added: i32; };
+                $splice($body)
+            }
+
+            class Point includes Quoted
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        Assert.Contains(point.Children.OfType<VariableStatement>(), member => member.Name == "Added");
+    }
+
+    [Fact]
+    public void Quote_Splice_ResolvesPlaceholdersAndLoopsInTheCurrentContext()
+    {
+        var unit = Expand("""
+            mixin QuotedLoop for class
+            {
+                $let body = $quote { let Extra$name: i32; };
+                $fields { $splice($body) }
+            }
+
+            class Point includes QuotedLoop
+            {
+                let X: i32;
+                let Y: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = point.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("ExtraX", names);
+        Assert.Contains("ExtraY", names);
+    }
+
+    [Fact]
+    public void Quote_Splice_CanBeUsedRepeatedly()
+    {
+        var unit = Expand("""
+            mixin Repeated for class
+            {
+                $let body = $quote { func Get$name() -> i32 { return 1; } };
+                $fields { $splice($body) }
+            }
+
+            class Point includes Repeated
+            {
+                let A: i32;
+                let B: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = point.Children.OfType<FunctionDefinition>()
+            .Concat(unit.Declarations.Children.OfType<ImplementationDeclaration>()
+                .SelectMany(implementation => implementation.Members).OfType<FunctionDefinition>())
+            .Select(function => function.Signature.Name.Name)
+            .ToList();
+        Assert.True(names.Contains("GetA") && names.Contains("GetB") && names.Count == 2,
+            "Names: " + string.Join(",", names));
+    }
+
+    [Fact]
+    public void Quote_Splice_UnknownName_ReportsAnError()
+    {
+        var unit = Expand("""
+            mixin Unknown for class
+            {
+                $splice($missing)
+            }
+
+            class Point includes Unknown
+            {
+            }
+            """);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains(
+            "Mixin 'Unknown' has no quoted fragment named 'missing' to splice."));
+    }
 }

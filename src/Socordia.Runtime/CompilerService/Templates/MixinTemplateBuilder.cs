@@ -102,6 +102,14 @@ public sealed class MixinTemplateBuilder
         _scopes.Push(new Scope(true, side, SplitTypes(types), [], MixinMemberKind.Other));
     }
 
+    // `$let name = $quote { … };` or `$const name = $quote { … };`: the fragments that follow are the quoted body until
+    // `End()`. `isConst` is an `int`, so the compiler writes it as a plain number.
+    public void Quote(string name, int isConst) =>
+        _scopes.Push(new Scope(false, name, [], [], MixinMemberKind.Other, IsQuote: true, IsConst: isConst != 0));
+
+    // `$splice(name)`.
+    public void Splice(string name) => Body().Add(new Splice(name));
+
     public void End()
     {
         if (_scopes.Count == 0)
@@ -114,6 +122,10 @@ public sealed class MixinTemplateBuilder
             // The graph of the rule is written before `End()` and belongs to the rule, not to the member.
             _rules.Add(new MixinRule(scope.Side, scope.Types, [.. scope.Body], _graph));
             _graph = null;
+        }
+        else if (scope.IsQuote)
+        {
+            Body().Add(new QuoteBinding(scope.Side, scope.IsConst, [.. scope.Body]));
         }
         else
         {
@@ -207,7 +219,8 @@ public sealed class MixinTemplateBuilder
 
     // An open `$fields`/`$properties` block or rule: `Side` is the separator of a loop, or the side of a rule, and
     // `Kind` is the member kind of a loop.
-    private sealed record Scope(bool IsRule, string Side, string[] Types, List<Fragment> Body, MixinMemberKind Kind);
+    private sealed record Scope(bool IsRule, string Side, string[] Types, List<Fragment> Body, MixinMemberKind Kind,
+        bool IsQuote = false, bool IsConst = false);
 
     // An open node or list of the graph. `Kind` is the kind of a node, or the element type of a list.
     private sealed class GraphFrame(string key, string kind, bool isList)

@@ -218,6 +218,10 @@ public static class MixinTemplateModelBuilder
         if (ContainsDoc(body))
             return null;
 
+        // A quote binding and a splice are compile-time syntax the parser does not read as members.
+        if (ContainsQuoteOrSplice(body))
+            return null;
+
         TemplateSyntax graph;
 
         try
@@ -309,6 +313,15 @@ public static class MixinTemplateModelBuilder
             TemplateLiteral literal => literal.Text.TrimStart().StartsWith("///", StringComparison.Ordinal),
             TemplateMemberLoop loop => ContainsDoc(loop.Body),
             TemplateTypeCondition condition => ContainsDoc(condition.Body),
+            _ => false
+        });
+
+    private static bool ContainsQuoteOrSplice(IEnumerable<TemplateFragment> body) =>
+        body.Any(fragment => fragment switch
+        {
+            TemplateQuoteBinding or TemplateSplice => true,
+            TemplateMemberLoop loop => ContainsQuoteOrSplice(loop.Body),
+            TemplateTypeCondition condition => ContainsQuoteOrSplice(condition.Body),
             _ => false
         });
 

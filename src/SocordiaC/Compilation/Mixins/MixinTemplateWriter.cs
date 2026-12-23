@@ -88,6 +88,14 @@ public static class MixinTemplateWriter
                     case TemplateValue:
                         Call("Value");
                         break;
+                    case TemplateQuoteBinding quote:
+                        Call("Quote", ConstString.Create(quote.Name), ConstInt.CreateI(quote.IsConst ? 1 : 0));
+                        Body(quote.Body);
+                        Call("End");
+                        break;
+                    case TemplateSplice splice:
+                        Text("Splice", splice.Name);
+                        break;
                 }
             }
         }

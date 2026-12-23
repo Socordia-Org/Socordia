@@ -129,6 +129,9 @@ public sealed class MixinTemplate(
             ElementType => "$elementType",
             RuleCode code => "$code(" + code.Side + ", " + code.Expression + ")",
             Value => "$value",
+            QuoteBinding quote => (quote.IsConst ? "$const " : "$let ") + quote.Name + " = $quote { "
+                                  + Render(quote.Body, typeParameters) + " };",
+            Splice splice => "$splice($" + splice.Name + ")",
             _ => string.Empty
         }));
 }

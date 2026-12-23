@@ -1815,3 +1815,13 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **Bibliothekstemplate:** `MixinTemplateModelBuilder` und `MixinSourceText.AttributeText` erhalten den rohen Attributquelltext mit Platzhaltern; das Template einer Bibliothek speichert ihn unverändert und wendet ihn beim Konsumenten genauso an wie ein lokales Mixin.
 - [x] **Logik:** `$attributes` liefert im Attribut-Loop `$attributeText` und die kanonischen Argumentwerte als `$arguments`; `$hasAttribute(Name, Argumente…)` verlangt exakt die angegebenen Argumentwerte in Reihenfolge, während `$hasAttribute(Name)` weiterhin nur den Namen prüft.
 - Belege: Umsetzung in `MixinSourceText` (`AttributeText`, `AttributeArguments`, `DeclarationSource`), `AttributeParser`, `MixinTemplateModelBuilder`, `MixinExpander` und `MixinLogic`; Tests `MixinTests` (`AttributeArguments_PlaceholdersAreRendered`, `AttributesWithArguments_AppearOnceWithTheirArguments`, `AttributeArguments_SurviveTheLibraryTemplate`, `Logic_Attributes_ExposeArgumentsAndSupportMatching`); Dokumentation in `learn/src/mixins.md` und `Proposals/1.0/mixin-templates.md`.
+
+## Quote und Splice (Phase 40)
+
+- [x] **`$quote`/`$splice`:** Ein Mixin-Rumpf kann einen Baustein mit `$let name = $quote { … };` (oder `$const`) einmal festlegen und mit `$splice($name)` an beliebiger Stelle einsetzen, auch mehrfach und innerhalb von `$fields`-Loops. Platzhalter des Splice-Orts (`$name`, `$field`) werden in diesem Kontext aufgelöst. Ein unbekannter Name meldet `Mixin '…' has no quoted fragment named '…' to splice.`, und zu tiefe Rekursion wird gemeldet.
+- Belege: Umsetzung in `MixinFragmenter` (`QuoteBindingAt`, `SpliceAt`), `MixinExpander` (`RenderBody`, `ApplyContextVariables`), `MixinTemplateModelBuilder` (Graph-Pfad für Quote/Splice abgeschaltet), `MixinTemplateRenderer`, `MixinTemplateBuilder`/`MixinTemplate` (Runtime), `MixinTemplateWriter`/`MixinTemplateReader`; Tests `MixinTests` (`Quote_Splice_*`); Dokumentation in `learn/src/mixins.md`. Noch offen: Graph-Fallback-, Runtime-Roundtrip- und `$const`-Tests sowie Proposal `1.0/mixin-templates.md`.
+
+## Standardmixin `CopyFrom` (Phase 40)
+
+- [x] **`CopyFrom(other)`:** `Socordia.Base/Mixins/CopyFrom.scs` setzt jedes Feld des Empfängers auf das Feld von `other`; der Empfänger bleibt dieselbe Instanz, `other` bleibt unverändert. Die Feldzuweisung ist als `$quote` definiert und wird im `$fields`-Loop von `CopyFrom` gesplicet. Felder müssen `mut` sein.
+- Belege: Mixin `Socordia.Base/Mixins/CopyFrom.scs`; Fixture `Fixtures/Mixins/copy-from.scs`; Tests `CopyFromMixinTests` (`CopyFrom_SetsTheFieldsOfTheReceiver`, `CopyFrom_LeavesTheOtherValueUnchanged`); Dokumentation in `learn/src/mixins.md`.

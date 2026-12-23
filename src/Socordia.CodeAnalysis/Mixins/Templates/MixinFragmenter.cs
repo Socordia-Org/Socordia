@@ -100,6 +100,14 @@ public static class MixinFragmenter
         // `__$field` names a parameter after a field.
         var partOfName = index > 0 && MixinSourceText.TextPart(code[index - 1]);
 
+        // A `$quote` binding and a `$splice` are structured fragments, so the quoted code keeps its placeholders and
+        // loops instead of becoming text a later stage would have to read again.
+        if (!partOfName && QuoteBindingAt(code, index, parameters, inRule, typeParameters) is { } quote)
+            return (quote.Fragment, quote.End);
+
+        if (!partOfName && SpliceAt(code, index) is { } splice)
+            return (new TemplateSplice(splice.Name), splice.End);
+
         // Compile-time logic is kept as one raw literal; the expander evaluates it with the target's metadata.
         if (!partOfName && RawLogicAt(code, index) is { } raw)
             return (new TemplateLiteral(raw.Text), raw.End);
@@ -299,6 +307,136 @@ public static class MixinFragmenter
         return (new TemplateTypeCondition(prefix, body), close + 1);
     }
 
+    // `$let name = $quote { … };` or `$const name = $quote { … };`, read as one binding. Returns null when the text is
+    // not that form, so the construct falls back to raw logic.
+    private static (TemplateFragment Fragment, int End)? QuoteBindingAt(string code, int index,
+        IReadOnlyCollection<string> parameters, bool inRule, IReadOnlyCollection<string>? typeParameters)
+    {
+        var isConst = StartsAt(code, index, "$const") && IdentifierEnd(code, index + "$const".Length);
+
+        if (!isConst && !(StartsAt(code, index, "$let") && IdentifierEnd(code, index + "$let".Length)))
+            return null;
+
+        var cursor = index + (isConst ? "$const".Length : "$let".Length);
+        cursor = SkipWhitespace(code, cursor);
+
+        if (cursor < code.Length && code[cursor] == '$')
+            cursor++;
+
+        var nameStart = cursor;
+
+        while (cursor < code.Length && MixinSourceText.TextPart(code[cursor]))
+            cursor++;
+
+        if (cursor == nameStart)
+            return null;
+
+        var name = code[nameStart..cursor];
+        cursor = SkipWhitespace(code, cursor);
+
+        if (cursor >= code.Length || code[cursor] != '=')
+            return null;
+
+        cursor = SkipWhitespace(code, cursor + 1);
+
+        if (!StartsAt(code, cursor, "$quote") || !IdentifierEnd(code, cursor + "$quote".Length))
+            return null;
+
+        cursor = SkipWhitespace(code, cursor + "$quote".Length);
+
+        if (cursor >= code.Length || code[cursor] != '{')
+            return null;
+
+        var close = MixinSourceText.MatchingBrace(code, cursor);
+        if (close < 0)
+            return null;
+
+        var end = SkipWhitespace(code, close + 1);
+        if (end >= code.Length || code[end] != ';')
+            return null;
+
+        var body = Fragmentize(code[(cursor + 1)..close], parameters, inRule, typeParameters);
+
+        return (new TemplateQuoteBinding(name, isConst, body), end + 1);
+    }
+
+    // `$splice(name)` or `$splice($name)`: returns the name of the binding and the position after the closing
+    // parenthesis.
+    private static (string Name, int End)? SpliceAt(string code, int index)
+    {
+        if (!StartsAt(code, index, "$splice") || !IdentifierEnd(code, index + "$splice".Length))
+            return null;
+
+        var cursor = SkipWhitespace(code, index + "$splice".Length);
+
+        if (cursor >= code.Length || code[cursor] != '(')
+            return null;
+
+        cursor = SkipWhitespace(code, cursor + 1);
+
+        if (cursor < code.Length && code[cursor] == '$')
+            cursor++;
+
+        var nameStart = cursor;
+
+        while (cursor < code.Length && MixinSourceText.TextPart(code[cursor]))
+            cursor++;
+
+        if (cursor == nameStart)
+            return null;
+
+        var name = code[nameStart..cursor];
+        cursor = SkipWhitespace(code, cursor);
+
+        if (cursor >= code.Length || code[cursor] != ')')
+            return null;
+
+        return (name, cursor + 1);
+    }
+
+    private static int SkipWhitespace(string code, int index)
+    {
+        while (index < code.Length && char.IsWhiteSpace(code[index]))
+            index++;
+
+        return index;
+    }
+
+    // The position after the semicolon that ends the statement at `start`, skipping semicolons inside strings and
+    // nested blocks. Returns -1 when the statement does not end.
+    private static int StatementEnd(string code, int start)
+    {
+        var depth = 0;
+
+        for (var index = start; index < code.Length; index++)
+        {
+            if (code[index] is '"' or '\'')
+            {
+                var quote = code[index];
+
+                for (index++; index < code.Length && code[index] != quote; index++)
+                {
+                    if (code[index] == '\\')
+                        index++;
+                }
+
+                if (index >= code.Length)
+                    return -1;
+
+                continue;
+            }
+
+            if (code[index] is '(' or '[' or '{')
+                depth++;
+            else if (code[index] is ')' or ']' or '}')
+                depth = Math.Max(0, depth - 1);
+            else if (code[index] == ';' && depth == 0)
+                return index + 1;
+        }
+
+        return -1;
+    }
+
     private static (string Text, int End)? RawLogicAt(string code, int index)
     {
         if (code[index] != '$')
@@ -311,8 +449,8 @@ public static class MixinFragmenter
 
             if (keyword is "let" or "const")
             {
-                var semicolon = code.IndexOf(';', index);
-                return semicolon > index ? (code[index..(semicolon + 1)], semicolon + 1) : null;
+                var statementEnd = StatementEnd(code, index);
+                return statementEnd > index ? (code[index..statementEnd], statementEnd) : null;
             }
 
             var open = code.IndexOf('{', index);

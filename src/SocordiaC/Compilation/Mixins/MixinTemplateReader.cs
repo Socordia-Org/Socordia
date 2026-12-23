@@ -151,6 +151,9 @@ public static class MixinTemplateReader
         Socordia.Core.CompilerService.Templates.ElementType => new TemplateElementType(),
         Socordia.Core.CompilerService.Templates.RuleCode code => new TemplateRuleCode(code.Side, code.Expression),
         Socordia.Core.CompilerService.Templates.Value => new TemplateValue(),
+        Socordia.Core.CompilerService.Templates.QuoteBinding quote =>
+            new TemplateQuoteBinding(quote.Name, quote.IsConst, Fragments(quote.Body)),
+        Socordia.Core.CompilerService.Templates.Splice splice => new TemplateSplice(splice.Name),
         _ => new TemplateLiteral(string.Empty)
     };
 

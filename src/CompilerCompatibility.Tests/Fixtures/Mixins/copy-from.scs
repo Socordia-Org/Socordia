@@ -1,0 +1,7 @@
+// `includes CopyFrom` overwrites the fields of the receiver with the fields of another value.
+
+public class Point includes CopyFrom
+{
+    let mut X: i32;
+    let mut Y: i32;
+}

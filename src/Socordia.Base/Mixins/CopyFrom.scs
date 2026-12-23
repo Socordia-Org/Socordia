@@ -1,0 +1,25 @@
+module Socordia.Base.Mixins;
+
+// `includes CopyFrom` adds `CopyFrom(other)`, which sets every field of the receiver to the field of `other`. The
+// receiver stays the same instance and takes the new values, as `Arithmetic` does; `other` is not changed.
+//
+//   class Point includes CopyFrom {
+//       let X: i32;
+//       let Y: i32;
+//   }
+//
+//   point.CopyFrom(Point::new(3, 4));
+//
+// The assignment of one field is written once as a quoted fragment, and `CopyFrom` splices it for each field.
+public mixin CopyFrom for class, struct
+{
+    $let assignField = $quote { self.$field = other.$field; };
+
+    implement SELF
+    {
+        mut func CopyFrom(other: SELF) -> none
+        {
+            $fields { $splice($assignField) }
+        }
+    }
+}

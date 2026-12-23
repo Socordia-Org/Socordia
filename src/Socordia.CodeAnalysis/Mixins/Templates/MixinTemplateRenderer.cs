@@ -60,6 +60,9 @@ public static class MixinTemplateRenderer
             TemplateElementType => "$elementType",
             TemplateRuleCode code => "$code(" + code.Side + ", " + code.Expression + ")",
             TemplateValue => "$value",
+            TemplateQuoteBinding quote => (quote.IsConst ? "$const " : "$let ") + quote.Name + " = $quote { "
+                                          + Render(quote.Body, typeParameters) + " };",
+            TemplateSplice splice => "$splice($" + splice.Name + ")",
             _ => string.Empty
         }));
 
