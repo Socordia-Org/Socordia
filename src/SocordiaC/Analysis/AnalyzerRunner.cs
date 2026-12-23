@@ -82,9 +82,12 @@ public static class AnalyzerRunner
     }
 
     // The built-in rules, which the editor runs too. Rules that need a namespace lookup the compiler does not have are
-    // left out here, so a build never reports a library type as missing an import.
+    // left out here, so a build never reports a library type as missing an import. Exhaustiveness is enforced by the
+    // compiler's own check, so the editor rule is left out to avoid reporting the same match twice.
     private static IEnumerable<IDiagnosticAnalyzer> BuiltInAnalyzers() =>
-        Socordia.LSP.Analysis.BuiltIn.All.Where(analyzer => analyzer is not Socordia.LSP.Analysis.MissingImportAnalyzer);
+        Socordia.LSP.Analysis.BuiltIn.All.Where(analyzer =>
+            analyzer is not Socordia.LSP.Analysis.MissingImportAnalyzer
+            and not Socordia.LSP.Analysis.ExhaustivenessAnalyzer);
 
     private static List<IDiagnosticAnalyzer> Load(IEnumerable<string> assemblyPaths)
     {

@@ -43,5 +43,6 @@ public static class BuiltIn
         new MixinOperatorOnFieldAnalyzer(),
         new UnusedMixinRuleAnalyzer(),
         new PreferCancellationTokenOverloadAnalyzer(),
+        new ExhaustivenessAnalyzer(),
     ];
 }

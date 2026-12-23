@@ -9,9 +9,19 @@ namespace SocordiaC.Compilation.Listeners.Body;
 
 public class IfStatementListener : Listener<BodyCompilation, AstNode, IfStatement>
 {
+    // The condition and the true branch share a scope, so a pattern binding in the condition is visible in the branch
+    // and gone after the if. The else branch and the code after the if use the outer scope.
     protected override void ListenToNode(BodyCompilation context, IfStatement node)
     {
-        var cond = Utils.CreateValue(node.Condition, context);
+        var ifScope = context.Scope.CreateChildScope();
+        var conditionContext = context with
+        {
+            Scope = ifScope,
+            AllowPatternBindings = true
+        };
+        var thenContext = conditionContext with { AllowPatternBindings = false };
+
+        var cond = Utils.CreateValue(node.Condition, conditionContext);
         cond.EnsureType<bool>(node.Condition);
 
         // A condition known at compile time keeps only the branch that runs. The other branch is never compiled.
@@ -21,7 +31,7 @@ public class IfStatementListener : Listener<BodyCompilation, AstNode, IfStatemen
             var taken = known.Value != 0 ? node.Body : node.ElseBlock;
             if (taken.HasChildren)
             {
-                BodyCompilation.ListenWithLocation(context, taken);
+                BodyCompilation.ListenWithLocation(known.Value != 0 ? thenContext : context, taken);
             }
 
             return;
@@ -47,7 +57,7 @@ public class IfStatementListener : Listener<BodyCompilation, AstNode, IfStatemen
         entry.SetBranch(new BranchInst(cond, thenBlock, elseBlock ?? afterBlock));
 
         context.Builder.SetPosition(thenBlock);
-        BodyCompilation.ListenWithLocation(context, node.Body);
+        BodyCompilation.ListenWithLocation(thenContext, node.Body);
 
         // A branch that already ended its block must not get a second branch. A nested if leaves the builder in the
         // block that follows it, so the check is on the block the builder is in, not on the one it started in.

@@ -184,7 +184,7 @@ public sealed class SemanticModel
     public TypeSymbol? GetReceiverType(string receiver, int? offset = null)
     {
         _cancellation.ThrowIfCancellationRequested();
-        return _resolver.CreateSymbolOrNull(_binder.ReceiverTypeText(receiver, Matchings, offset ?? Offset), Unit);
+        return _resolver.CreateSymbolOrNull(_binder.ReceiverTypeText(Unit, receiver, Matchings, offset ?? Offset), Unit);
     }
 
     /// <summary>

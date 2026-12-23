@@ -163,6 +163,20 @@ public static class Expression
                 continue;
             }
 
+            // The right side of `is` is a pattern, not an expression.
+            if (operatorToken.Type == TokenType.Is)
+            {
+                var pattern = PatternParser.Parse(parser.Iterator, parser);
+
+                if (left is not null)
+                {
+                    left = new IsPatternExpression(left, pattern);
+                    left.Span = (startToken.Start, parser.Iterator.Prev.End);
+                }
+
+                continue;
+            }
+
             var right = Parse(parser, parsePoints, precedence);
 
             // Incomplete input such as `a +` or `A::` has no right operand; keep what was parsed so far.

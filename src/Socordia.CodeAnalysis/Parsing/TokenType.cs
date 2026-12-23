@@ -151,6 +151,9 @@ public enum TokenType
     [Lexeme("as")] [BinaryOperatorInfo(BinaryOpPrecedences.Casting)]
     As,
 
+    [Lexeme("is")] [BinaryOperatorInfo(BinaryOpPrecedences.Casting)]
+    Is,
+
     [Keyword("true")] TrueLiteral,
 
     [Keyword("false")] FalseLiteral,

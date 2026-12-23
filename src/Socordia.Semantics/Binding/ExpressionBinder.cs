@@ -2,6 +2,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Patterns;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.Statements.Loops;
 using Socordia.CodeAnalysis.AST.TypeNames;
@@ -212,6 +213,18 @@ internal sealed class ExpressionBinder
                     return "unit " + unitLiteral.Unit;
                 case CastExpression cast:
                     return AstShapes.TypeDisplay(cast.Type);
+                case IsPatternExpression:
+                    return "bool";
+                case MatchExpression matchExpression:
+                    foreach (var arm in matchExpression.Arms)
+                    {
+                        if (TypeOf(arm.Body, unit, visiting) is { } armType)
+                            return armType;
+                    }
+
+                    return null;
+                case TupleLiteral tuple:
+                    return TupleTypeOf(tuple, unit, visiting);
                 case Identifier identifier:
                     return ResolveIdentifier(identifier, unit) is { } symbol
                         ? DeclaredTypeOf(symbol, symbol.Unit, visiting)
@@ -317,8 +330,19 @@ internal sealed class ExpressionBinder
         }
     }
 
+    private string? TupleTypeOf(TupleLiteral tuple, CompilationUnit unit, HashSet<AstNode> visiting)
+    {
+        var elementTypes = tuple.Elements.Select(element => TypeOf(element, unit, visiting)).ToList();
+        return elementTypes.Any(type => type is null)
+            ? null
+            : $"({string.Join(", ", elementTypes)})";
+    }
+
     private string? DeclaredTypeOfIdentifier(Identifier identifier, CompilationUnit unit, HashSet<AstNode> visiting)
     {
+        if (PatternScopes.DeclaringPatternOf(identifier) is { } declaringPattern)
+            return PatternBindingType(identifier, declaringPattern, unit, visiting);
+
         switch (identifier.Parent)
         {
             case ForStatement loop when ReferenceEquals(loop.VarExpr, identifier):
@@ -329,6 +353,106 @@ internal sealed class ExpressionBinder
             default:
                 return null;
         }
+    }
+
+    private string? PatternBindingType(Identifier target, Pattern declaringPattern, CompilationUnit unit,
+        HashSet<AstNode> visiting)
+    {
+        var root = PatternScopes.RootPatternOf(declaringPattern);
+        var subject = PatternScopes.SubjectOf(root);
+        var subjectType = subject is null ? null : TypeOf(subject, unit, visiting);
+        return PatternBindingType(target, root, subjectType, unit, visiting);
+    }
+
+    private string? PatternBindingType(Identifier target, Pattern pattern, string? subjectType, CompilationUnit unit,
+        HashSet<AstNode> visiting)
+    {
+        switch (pattern)
+        {
+            case TypePattern typePattern when typePattern.Binding is { } binding && ReferenceEquals(binding, target):
+                return AstShapes.TypeDisplay(typePattern.Type) ?? subjectType;
+            case BindingPattern bindingPattern when ReferenceEquals(bindingPattern.Name, target):
+                return subjectType;
+            case TuplePattern tuplePattern:
+                var elementTypes = SplitTupleTypes(subjectType);
+                for (var i = 0; i < tuplePattern.Elements.Count; i++)
+                {
+                    if (ContainsBinding(tuplePattern.Elements[i], target))
+                    {
+                        return PatternBindingType(target, tuplePattern.Elements[i],
+                            i < elementTypes.Count ? elementTypes[i] : null, unit, visiting);
+                    }
+                }
+
+                return null;
+            case PositionalPattern positionalPattern:
+                foreach (var element in positionalPattern.Elements)
+                {
+                    if (ContainsBinding(element, target))
+                        return PatternBindingType(target, element, null, unit, visiting);
+                }
+
+                return null;
+            case PropertyPattern propertyPattern:
+                var effectiveType = propertyPattern.HasType
+                    ? AstShapes.TypeDisplay(propertyPattern.Type)
+                    : subjectType;
+                foreach (var subpattern in propertyPattern.Subpatterns)
+                {
+                    if (!ContainsBinding(subpattern.Pattern, target))
+                        continue;
+
+                    var memberType = effectiveType is null
+                        ? null
+                        : MemberValueType(effectiveType, subpattern.Name.Name);
+                    return PatternBindingType(target, subpattern.Pattern, memberType, unit, visiting);
+                }
+
+                return null;
+            case PropertySubpattern subpattern:
+                return PatternBindingType(target, subpattern.Pattern, subjectType, unit, visiting);
+            default:
+                return null;
+        }
+    }
+
+    private static bool ContainsBinding(Pattern pattern, Identifier target) =>
+        PatternScopes.Bindings(pattern).Any(binding => ReferenceEquals(binding, target));
+
+    private static List<string> SplitTupleTypes(string? type)
+    {
+        if (type is null)
+            return [];
+
+        var trimmed = type.Trim();
+        if (trimmed.StartsWith("(", StringComparison.Ordinal) && trimmed.EndsWith(")", StringComparison.Ordinal))
+            trimmed = trimmed[1..^1];
+
+        if (trimmed.Length == 0)
+            return [];
+
+        var parts = new List<string>();
+        var depth = 0;
+        var start = 0;
+        for (var i = 0; i < trimmed.Length; i++)
+        {
+            switch (trimmed[i])
+            {
+                case '(' or '[' or '{' or '<':
+                    depth++;
+                    break;
+                case ')' or ']' or '}' or '>':
+                    depth--;
+                    break;
+                case ',' when depth == 0:
+                    parts.Add(trimmed[start..i].Trim());
+                    start = i + 1;
+                    break;
+            }
+        }
+
+        parts.Add(trimmed[start..].Trim());
+        return parts;
     }
 
     // A lambda parameter written without a type takes the type its position has in the delegate the lambda is bound to:
@@ -381,10 +505,11 @@ internal sealed class ExpressionBinder
     // The type the receiver of a member access is declared with, from the innermost binding: parameter, local, then
     // field. A binding without a declared type takes the type its initializer produces. `matchings` are the nodes the
     // caret stands in, innermost last.
-    public string? ReceiverTypeText(string receiver, IReadOnlyList<AstNode> matchings, int offset) =>
-        ReceiverType(receiver.Trim(), matchings, offset, new HashSet<string>(StringComparer.Ordinal));
+    public string? ReceiverTypeText(CompilationUnit unit, string receiver, IReadOnlyList<AstNode> matchings, int offset) =>
+        ReceiverType(unit, receiver.Trim(), matchings, offset, new HashSet<string>(StringComparer.Ordinal));
 
-    private string? ReceiverType(string receiver, IReadOnlyList<AstNode> matchings, int offset, HashSet<string> seen)
+    private string? ReceiverType(CompilationUnit unit, string receiver, IReadOnlyList<AstNode> matchings, int offset,
+        HashSet<string> seen)
     {
         // `self.` completes the members of the type the caret stands in.
         if (receiver == "self")
@@ -407,6 +532,11 @@ internal sealed class ExpressionBinder
             if (!seen.Add(receiver))
                 return null;
 
+            var cursorNode = ScopeBuilder.Innermost(unit.Declarations, offset);
+            if (PatternScopes.VisibleBindingAt(cursorNode, receiver) is { } patternBinding
+                && PatternScopes.DeclaringPatternOf(patternBinding) is { } declaringPattern)
+                return PatternBindingType(patternBinding, declaringPattern, unit, new HashSet<AstNode>());
+
             for (var i = matchings.Count - 1; i >= 0; i--)
             {
                 switch (matchings[i])
@@ -420,14 +550,14 @@ internal sealed class ExpressionBinder
                         var local = LocalOf(function, receiver, offset);
                         if (local is not null)
                             return AstShapes.SimpleName(local.Type)
-                                   ?? ReceiverExpressionType(local.Initializer, matchings, offset, seen);
+                                   ?? ReceiverExpressionType(unit, local.Initializer, matchings, offset, seen);
                         break;
 
                     case ClassDeclaration type:
                         var field = type.Children.OfType<VariableStatement>().FirstOrDefault(v => v.Name == receiver);
                         if (field is not null)
                             return AstShapes.SimpleName(field.Type)
-                                   ?? ReceiverExpressionType(field.Initializer, matchings, offset, seen);
+                                   ?? ReceiverExpressionType(unit, field.Initializer, matchings, offset, seen);
                         break;
                 }
             }
@@ -438,20 +568,20 @@ internal sealed class ExpressionBinder
         // A receiver that is not a plain name is an expression, such as `Point::new(1, 2)` or `items[0]`. The text is
         // parsed with the regular expression parser, so every call and chain resolves the same way as in source.
         var expression = ParseReceiverExpression(receiver);
-        return expression is null ? null : ReceiverExpressionType(expression, matchings, offset, seen);
+        return expression is null ? null : ReceiverExpressionType(unit, expression, matchings, offset, seen);
     }
 
     // The type a receiver expression produces. A binding without a type annotation gets the type of its initializer,
     // and a receiver expression gets the type of the constructor, function or member it ends with.
-    private string? ReceiverExpressionType(AstNode? node, IReadOnlyList<AstNode> matchings, int offset,
-        HashSet<string> seen) => node switch
+    private string? ReceiverExpressionType(CompilationUnit unit, AstNode? node, IReadOnlyList<AstNode> matchings,
+        int offset, HashSet<string> seen) => node switch
     {
         BinaryOperatorExpression { Operator: "::" } binary => ReceiverStaticMemberType(binary, matchings, offset, seen),
         BinaryOperatorExpression { Operator: "." } binary => ReceiverMemberType(
-            ReceiverExpressionType(binary.Left, matchings, offset, seen), binary.Right),
+            ReceiverExpressionType(unit, binary.Left, matchings, offset, seen), binary.Right),
         CallExpression call => ReturnTypeOf(call.Callee.Name),
         CastExpression cast => AstShapes.SimpleName(cast.Type),
-        Identifier identifier => ReceiverType(identifier.Name, matchings, offset, seen),
+        Identifier identifier => ReceiverType(unit, identifier.Name, matchings, offset, seen),
         LiteralNode literal => AstShapes.PrimitiveTypeOf(literal.Value),
         _ => null
     };

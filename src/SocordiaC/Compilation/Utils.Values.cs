@@ -562,6 +562,8 @@ public partial class Utils
             InterpolatedStringExpression interpolated => InterpolatedStringLowering.Lower(interpolated, compilation,
                 expected),
             TernaryExpression ternary => CreateTernary(ternary, compilation, expected),
+            MatchExpression match => CreateMatchExpression(match, compilation, expected),
+            IsPatternExpression isPattern => CreateIsPatternExpression(isPattern, compilation),
             _ => throw new NotImplementedException()
         };
     }

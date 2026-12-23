@@ -1,5 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Patterns;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.Statements.Loops;
 using Socordia.CodeAnalysis.AST.TypeNames;
@@ -15,6 +17,10 @@ internal static class ScopeBuilder
     // name. Only bindings declared before the cursor are visible, which matches how the language reads top to bottom.
     public static AstNode? Resolve(RootBlock root, AstNode? cursorNode, string name)
     {
+        // A pattern binding resolves to itself at its declaration.
+        if (cursorNode is Identifier self && self.Name == name && PatternScopes.DeclaringPatternOf(self) is not null)
+            return self;
+
         // The root block has no parent, and asking for it throws, so the walk stops at the last node with one.
         for (var node = cursorNode; node is not null; node = node.HasParent ? node.Parent : null)
         {
@@ -25,6 +31,13 @@ internal static class ScopeBuilder
                 ForStatement loop => loop.VarExpr is Identifier variable && variable.Name == name ? variable : null,
                 CatchStatement catchStatement =>
                     catchStatement.ExceptionValueName.Name == name ? catchStatement.ExceptionValueName : null,
+                MatchArm arm when !PatternScopes.IsWithin(arm.Pattern, cursorNode) =>
+                    PatternScopes.BindingNamed(PatternScopes.Bindings(arm.Pattern), name),
+                IfStatement ifStatement when PatternScopes.IsWithin(ifStatement.Body, cursorNode) =>
+                    FirstPatternBinding(PatternScopes.PositivePatterns(ifStatement.Condition), name),
+                BinaryOperatorExpression { Operator: "&&" or "and" } binary
+                    when PatternScopes.IsWithin(binary.Right, cursorNode) && PatternScopes.IsInIfCondition(binary) =>
+                    FirstPatternBinding(PatternScopes.PositivePatterns(binary.Left), name),
                 Block block => FromBlock(block, cursorNode, name),
                 _ => null
             };
@@ -52,6 +65,10 @@ internal static class ScopeBuilder
 
     private static AstNode? FromSignature(Signature signature, string name) =>
         signature.Parameters.FirstOrDefault(parameter => parameter.Name == name);
+
+    private static Identifier? FirstPatternBinding(IEnumerable<Pattern> patterns, string name) =>
+        patterns.Select(pattern => PatternScopes.BindingNamed(PatternScopes.Bindings(pattern), name))
+            .FirstOrDefault(binding => binding is not null);
 
     // Fields and methods of the type that contains the cursor are visible by their bare name inside its members.
     private static AstNode? FromType(ClassDeclaration type, string name) =>
@@ -95,6 +112,18 @@ internal static class ScopeBuilder
                         catchStatement.ExceptionValueName, unit,
                         new TypeSymbol(catchStatement.ExceptionType.Name)));
                     break;
+                case MatchArm arm when !PatternScopes.IsWithin(arm.Pattern, cursorNode):
+                    AddPatternBindings(symbols, PatternScopes.Bindings(arm.Pattern), unit);
+                    break;
+                case IfStatement ifStatement when PatternScopes.IsWithin(ifStatement.Body, cursorNode):
+                    foreach (var pattern in PatternScopes.PositivePatterns(ifStatement.Condition))
+                        AddPatternBindings(symbols, PatternScopes.Bindings(pattern), unit);
+                    break;
+                case BinaryOperatorExpression { Operator: "&&" or "and" } binary
+                    when PatternScopes.IsWithin(binary.Right, cursorNode) && PatternScopes.IsInIfCondition(binary):
+                    foreach (var pattern in PatternScopes.PositivePatterns(binary.Left))
+                        AddPatternBindings(symbols, PatternScopes.Bindings(pattern), unit);
+                    break;
                 case FunctionDefinition function:
                     symbols.AddRange(function.Signature.Parameters
                         .Select(parameter => SymbolFactory.FromDeclaration(parameter, unit)));
@@ -117,6 +146,17 @@ internal static class ScopeBuilder
             .GroupBy(symbol => symbol.Name)
             .Select(group => group.First())
             .ToList();
+    }
+
+    private static void AddPatternBindings(List<Symbol> symbols, IEnumerable<Identifier> bindings, CompilationUnit unit)
+    {
+        foreach (var binding in bindings)
+        {
+            var type = PatternScopes.ExplicitBindingType(binding) is { } explicitType
+                ? new TypeSymbol(AstShapes.TypeDisplay(explicitType) ?? explicitType.ToString())
+                : null;
+            symbols.Add(new Symbol(binding.Name, SymbolKind.Local, binding, unit, type));
+        }
     }
 
     private static bool Matches(Symbol symbol, CompletionFilter filter) => filter switch

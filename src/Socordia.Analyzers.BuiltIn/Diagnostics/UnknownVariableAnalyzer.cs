@@ -35,7 +35,12 @@ public sealed class UnknownVariableAnalyzer : IDiagnosticAnalyzer
                 if (identifier.Span is not { } span || IsMemberName(identifier))
                     continue;
 
+                if (PatternScopes.IsPropertySubpatternName(identifier)
+                    || PatternScopes.DeclaringPatternOf(identifier) is not null)
+                    continue;
+
                 if (visible.Contains(identifier.Name) || IsDeclaredBefore(identifier, span, locals)
+                    || PatternScopes.VisibleBindingAt(identifier, identifier.Name) is not null
                     || IsKnownProjectName(context, identifier.Name))
                     continue;
 

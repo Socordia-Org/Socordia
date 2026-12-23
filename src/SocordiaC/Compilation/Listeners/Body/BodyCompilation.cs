@@ -47,6 +47,10 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     public bool? HasReceiver { get; init; }
     public Value? ReceiverOverride { get; init; }
 
+    // True while compiling the condition of an `if`. A pattern binding in an `is` expression is declared in the scope of
+    // the condition and is visible in the true branch, so it is only allowed there.
+    public bool AllowPatternBindings { get; init; }
+
     public bool CanUseSelf => HasReceiver ?? !Method.IsStatic;
     public Value SelfValue => ReceiverOverride ?? Method.Body!.Args[0];
 
@@ -70,6 +74,8 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
             .With(new WhileStatementListener())
             .With(new ForStatementListener())
             .With(new IfStatementListener())
+            .With(new MatchStatementListener())
+            .With(new MatchExpressionListener())
             .ToListener();
 
     // Compiles a body node. Its source location becomes the location of the instructions it emits, so every

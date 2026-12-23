@@ -2,6 +2,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Parsing.ParsePoints;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Expressions;
+using Socordia.CodeAnalysis.Parsing.ParsePoints.Expressions.Match;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Statements.Loops;
 
@@ -48,7 +49,7 @@ public sealed partial class Parser
         AddExpressionParsePoint<TypeOfExpressionParser>(TokenType.TypeOf);
         AddExpressionParsePoint<NoneExpressionParser>(TokenType.None);
         AddExpressionParsePoint<InitializerListExpression>(TokenType.OpenSquare);
-        // AddExpressionParsePoint<MatchExpression>(TokenType.Match);
+        AddExpressionParsePoint<MatchExpressionParser>(TokenType.Match);
 
         AddStatementParsePoint<ThrowStatementParser>(TokenType.Throw);
         AddStatementParsePoint<RaiseStatementParser>(TokenType.Raise);
@@ -57,7 +58,7 @@ public sealed partial class Parser
         AddStatementParsePoint<ReturnStatementParser>(TokenType.Return);
         AddStatementParsePoint<YieldStatementParser>(TokenType.Yield);
         AddStatementParsePoint<LetStatementParser>(TokenType.Let);
-        // AddStatementParsePoint<SwitchStatement>(TokenType.Switch);
+        AddStatementParsePoint<MatchStatementParser>(TokenType.Match);
         AddStatementParsePoint<IfStatementParser>(TokenType.If);
         AddStatementParsePoint<WhileStatementParser>(TokenType.While);
         AddStatementParsePoint<DoWhileStatementParser>(TokenType.Do);

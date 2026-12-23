@@ -1,0 +1,407 @@
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Patterns;
+using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Parsing;
+
+namespace Socordia.LSP.Analysis;
+
+// SOC043: a match does not cover every value of its subject and has no catch-all arm. The rule mirrors the
+// compiler's exhaustiveness check for bool values, enum members and tagged-union variants.
+public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
+{
+    public static readonly DiagnosticDescriptor Descriptor =
+        new("SOC043", "Non-exhaustive match", MessageSeverity.Error, "Usage");
+
+    public IReadOnlyList<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptor];
+
+    public void Analyze(AnalysisContext context)
+    {
+        var enums = UniqueEnums(context);
+        var unions = UniqueUnions(context);
+        var typeNames = TypeNames(context);
+
+        foreach (var node in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations))
+        {
+            var match = node is MatchExpression or MatchStatement;
+            if (!match || node.Span is not { } span)
+                continue;
+
+            var subject = node switch
+            {
+                MatchExpression expression => expression.Subject,
+                MatchStatement statement => statement.Subject,
+                _ => null
+            };
+            var arms = node switch
+            {
+                MatchExpression expression => expression.Arms,
+                MatchStatement statement => statement.Cases,
+                _ => []
+            };
+
+            if (subject is null)
+                continue;
+
+            var subjectType = SubjectType(context, subject);
+            if (subjectType is null)
+                continue;
+
+            var unguarded = arms.Where(arm => !arm.HasGuard).ToList();
+            if (IsCoveredByArms(unguarded, subjectType, enums, unions, typeNames))
+                continue;
+
+            var resultType = node is MatchExpression
+                ? UsableType(context.Semantic?.TypeDisplayOf(context.Unit, node))
+                : null;
+            var returnType = EnclosingFunction(node)?.Signature.ReturnType is { } declaredReturn
+                ? TypeNameText.SimpleNameOrText(declaredReturn)
+                : null;
+
+            var simple = SimpleName(subjectType);
+            if (IsBoolName(simple))
+            {
+                var covered = new HashSet<bool>();
+                foreach (var arm in unguarded)
+                {
+                    if (arm.Pattern is ConstantPattern { Value: LiteralNode { Value: bool value } })
+                        covered.Add(value);
+                }
+
+                var missing = new List<string>();
+                if (!covered.Contains(true))
+                    missing.Add("true");
+                if (!covered.Contains(false))
+                    missing.Add("false");
+                if (missing.Count == 0)
+                    continue;
+
+                var payload = new ExhaustivenessMissingCases(ExhaustivenessMissingKind.Values, missing, null,
+                    resultType, returnType);
+                context.Report(Descriptor,
+                    $"The match is not exhaustive; missing values: {string.Join(", ", missing)}",
+                    span, node: node, payload: payload);
+                continue;
+            }
+
+            if (enums.TryGetValue(simple, out var enumDecl))
+            {
+                var missing = enumDecl.Children.OfType<EnumMemberDeclaration>()
+                    .Select(member => member.Name.Name)
+                    .Where(name => !unguarded.Any(arm => EnumMemberOf(arm.Pattern, enumDecl, typeNames) == name))
+                    .ToList();
+                if (missing.Count > 0)
+                {
+                    var payload = new ExhaustivenessMissingCases(ExhaustivenessMissingKind.Values, missing,
+                        enumDecl.Name, resultType, returnType);
+                    context.Report(Descriptor,
+                        $"The match is not exhaustive; missing values: {string.Join(", ", missing)}",
+                        span, node: node, payload: payload);
+                }
+                else
+                {
+                    ReportCatchAll(context, node, span, resultType, returnType);
+                }
+
+                continue;
+            }
+
+            if (unions.TryGetValue(simple, out var union) && IsTaggedUnion(union))
+            {
+                var missing = UnionVariants(union)
+                    .Where(variant => !IsCoveredByArms(unguarded, variant, enums, unions, typeNames))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                if (missing.Count > 0)
+                {
+                    var payload = new ExhaustivenessMissingCases(ExhaustivenessMissingKind.Variants, missing, null,
+                        resultType, returnType);
+                    context.Report(Descriptor,
+                        $"The match is not exhaustive; missing variants: {string.Join(", ", missing)}",
+                        span, node: node, payload: payload);
+                }
+                else
+                {
+                    ReportCatchAll(context, node, span, resultType, returnType);
+                }
+
+                continue;
+            }
+
+            ReportCatchAll(context, node, span, resultType, returnType);
+        }
+    }
+
+    private static void ReportCatchAll(AnalysisContext context, AstNode node, (int Start, int End) span,
+        string? resultType, string? returnType)
+    {
+        var payload = new ExhaustivenessMissingCases(ExhaustivenessMissingKind.CatchAll, [], null, resultType,
+            returnType);
+        context.Report(Descriptor, "The match is not exhaustive; add a catch-all case (default or _)",
+            span, node: node, payload: payload);
+    }
+
+    private static bool IsCoveredByArms(IReadOnlyList<MatchArm> arms, string subjectType,
+        IReadOnlyDictionary<string, EnumDeclaration> enums, IReadOnlyDictionary<string, UnionDeclaration> unions,
+        HashSet<string> typeNames)
+    {
+        if (arms.Any(arm => arm.IsDefault || IsIrrefutable(arm.Pattern, subjectType, typeNames)))
+            return true;
+
+        var simple = SimpleName(subjectType);
+        if (IsBoolName(simple))
+        {
+            var covered = new HashSet<bool>();
+            foreach (var arm in arms)
+            {
+                if (arm.Pattern is ConstantPattern { Value: LiteralNode { Value: bool value } })
+                    covered.Add(value);
+            }
+
+            return covered.Contains(true) && covered.Contains(false);
+        }
+
+        if (enums.TryGetValue(simple, out var enumDecl))
+        {
+            return enumDecl.Children.OfType<EnumMemberDeclaration>()
+                .All(member => arms.Any(arm => EnumMemberOf(arm.Pattern, enumDecl, typeNames) == member.Name.Name));
+        }
+
+        if (unions.TryGetValue(simple, out var union) && IsTaggedUnion(union))
+        {
+            return UnionVariants(union)
+                .All(variant => IsCoveredByArms(arms, variant, enums, unions, typeNames));
+        }
+
+        return false;
+    }
+
+    private static bool IsIrrefutable(Pattern pattern, string? subjectType, HashSet<string> typeNames)
+    {
+        switch (pattern)
+        {
+            case DiscardPattern:
+            case BindingPattern:
+                return true;
+            case RangePattern range:
+                return !range.HasStart && !range.HasEnd && IsNumeric(subjectType);
+            case TypePattern typePattern:
+                return Covers(subjectType, TypeNameText.SimpleNameOrText(typePattern.Type));
+            case NamePattern namePattern:
+            {
+                var name = TypeNameText.SimpleNameOrText(namePattern.Name);
+                return typeNames.Contains(name) && Covers(subjectType, name);
+            }
+            case TuplePattern tuple:
+                return tuple.Elements.All(element => IsIrrefutable(element, null, typeNames));
+            case PositionalPattern positional:
+                return Covers(subjectType, TypeNameText.SimpleNameOrText(positional.Type))
+                    && positional.Elements.All(element => IsIrrefutable(element, null, typeNames));
+            case PropertyPattern property:
+            {
+                if (property.HasType && !Covers(subjectType, TypeNameText.SimpleNameOrText(property.Type!)))
+                    return false;
+
+                return property.Subpatterns.All(subpattern => IsIrrefutable(subpattern.Pattern, null, typeNames));
+            }
+            default:
+                return false;
+        }
+    }
+
+    private static bool Covers(string? subjectType, string targetType)
+    {
+        if (subjectType is null)
+            return false;
+
+        var subject = SimpleName(subjectType);
+        var target = SimpleName(targetType);
+        return subject.Length > 0 && string.Equals(subject, target, StringComparison.Ordinal);
+    }
+
+    private static string? EnumMemberOf(Pattern pattern, EnumDeclaration enumDecl, HashSet<string> typeNames)
+    {
+        if (pattern is ConstantPattern
+            {
+                Value: BinaryOperatorExpression
+                {
+                    Operator: "::",
+                    Left: var left,
+                    Right: Identifier identifier
+                }
+            }
+            && string.Equals(ReferencedTypeName(left), enumDecl.Name, StringComparison.Ordinal)
+            && HasMember(enumDecl, identifier.Name))
+        {
+            return identifier.Name;
+        }
+
+        if (pattern is NamePattern namePattern)
+        {
+            var name = TypeNameText.SimpleNameOrText(namePattern.Name);
+            if (!typeNames.Contains(name) && HasMember(enumDecl, name))
+                return name;
+        }
+
+        return null;
+    }
+
+    private static bool HasMember(EnumDeclaration enumDecl, string name) =>
+        enumDecl.Children.OfType<EnumMemberDeclaration>().Any(member => member.Name.Name == name);
+
+    private static string? ReferencedTypeName(AstNode node) => node switch
+    {
+        Identifier identifier => identifier.Name,
+        TypeName typeName => TypeNameText.SimpleNameOrText(typeName),
+        BinaryOperatorExpression { Operator: "." or "::", Right: Identifier identifier } => identifier.Name,
+        _ => null
+    };
+
+    private static string? SubjectType(AnalysisContext context, AstNode subject)
+    {
+        var display = UsableType(context.Semantic?.TypeDisplayOf(context.Unit, subject));
+        if (display is not null)
+            return display;
+
+        return subject switch
+        {
+            LiteralNode { Value: bool } => "bool",
+            Identifier identifier => FallbackIdentifierType(context, identifier),
+            _ => null
+        };
+    }
+
+    private static string? UsableType(string? display)
+    {
+        if (string.IsNullOrWhiteSpace(display))
+            return null;
+
+        return SimpleName(display).Length == 0 ? null : display;
+    }
+
+    private static string? FallbackIdentifierType(AnalysisContext context, Identifier identifier)
+    {
+        var function = EnclosingFunction(identifier);
+        if (function is not null)
+        {
+            if (function.Body is not null && TypedBindings.Of(function).TryGetValue(identifier.Name, out var type))
+                return type;
+
+            foreach (var parameter in function.Signature.Parameters)
+            {
+                if (parameter.Name == identifier.Name && parameter.Type is { } parameterType)
+                    return TypeNameText.SimpleNameOrText(parameterType);
+            }
+        }
+
+        for (var current = identifier.HasParent ? identifier.Parent : null; current is not null;
+             current = current.HasParent ? current.Parent : null)
+        {
+            if (current is not ClassDeclaration type)
+                continue;
+
+            foreach (var field in type.Children.OfType<VariableStatement>())
+            {
+                if (field.Name == identifier.Name && field.Type is { } fieldType)
+                    return TypeNameText.SimpleNameOrText(fieldType);
+            }
+
+            foreach (var parameter in type.PrimaryParameters)
+            {
+                if (parameter.Name == identifier.Name && parameter.Type is { } parameterType)
+                    return TypeNameText.SimpleNameOrText(parameterType);
+            }
+        }
+
+        foreach (var variable in context.Unit.Declarations.Children.OfType<VariableStatement>())
+        {
+            if (variable.Name == identifier.Name && variable.Type is { } variableType)
+                return TypeNameText.SimpleNameOrText(variableType);
+        }
+
+        return null;
+    }
+
+    private static FunctionDefinition? EnclosingFunction(AstNode node)
+    {
+        for (var current = node.HasParent ? node.Parent : null; current is not null;
+             current = current.HasParent ? current.Parent : null)
+        {
+            if (current is FunctionDefinition function)
+                return function;
+        }
+
+        return null;
+    }
+
+    private static Dictionary<string, EnumDeclaration> UniqueEnums(AnalysisContext context) =>
+        context.Units
+            .SelectMany(unit => AstTraversal.DescendantsAndSelfDistinct(unit.Declarations).OfType<EnumDeclaration>())
+            .GroupBy(type => type.Name, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal);
+
+    private static Dictionary<string, UnionDeclaration> UniqueUnions(AnalysisContext context) =>
+        context.Units
+            .SelectMany(unit => AstTraversal.DescendantsAndSelfDistinct(unit.Declarations).OfType<UnionDeclaration>())
+            .GroupBy(type => type.Name, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal);
+
+    private static HashSet<string> TypeNames(AnalysisContext context)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in context.Units.SelectMany(unit =>
+                     AstTraversal.DescendantsAndSelfDistinct(unit.Declarations)))
+        {
+            switch (node)
+            {
+                case EnumDeclaration type:
+                    names.Add(type.Name);
+                    break;
+                case UnionDeclaration type:
+                    names.Add(type.Name);
+                    break;
+                case ClassDeclaration type:
+                    names.Add(type.Name);
+                    break;
+            }
+        }
+
+        return names;
+    }
+
+    private static bool IsTaggedUnion(UnionDeclaration union) =>
+        !union.IsMemoryUnion && union.CaseTypes.Any();
+
+    private static IEnumerable<string> UnionVariants(UnionDeclaration union) =>
+        union.CaseTypes
+            .Select(TypeNameText.SimpleNameOrText)
+            .Select(SimpleName)
+            .Where(name => name.Length > 0);
+
+    private static string SimpleName(string type)
+    {
+        var name = type.Trim();
+        while (name.EndsWith('?'))
+            name = name[..^1].TrimEnd();
+
+        var dot = name.LastIndexOf('.');
+        var colon = name.LastIndexOf(':');
+        var cut = Math.Max(dot, colon);
+        return cut >= 0 && cut + 1 < name.Length ? name[(cut + 1)..] : name;
+    }
+
+    private static bool IsBoolName(string name) =>
+        name is "bool" or "Boolean";
+
+    private static bool IsNumeric(string? type) =>
+        type is not null && SimpleName(type) is
+            "i8" or "i16" or "i32" or "i64" or "u8" or "u16" or "u32" or "u64"
+            or "f32" or "f64" or "isize" or "usize"
+            or "sbyte" or "byte" or "short" or "ushort" or "int" or "uint" or "long" or "ulong"
+            or "float" or "double" or "decimal" or "nint" or "nuint";
+}

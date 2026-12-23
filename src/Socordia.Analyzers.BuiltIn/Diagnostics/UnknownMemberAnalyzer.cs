@@ -1,6 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Patterns;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
@@ -31,11 +32,31 @@ public sealed class UnknownMemberAnalyzer : IDiagnosticAnalyzer
 
             foreach (var access in AstTraversal.DescendantsAndSelfDistinct(function.Body).OfType<BinaryOperatorExpression>())
             {
-                if (access.Operator != "." || access.Left is not Identifier receiver || access.Right is not Identifier member
-                    || member.Span is not { } span)
+                if (access.Operator != "." || access.Left is not Identifier receiver
+                    || access.Right is not Identifier member || member.Span is not { } span)
                     continue;
 
-                if (!bindings.TryGetValue(receiver.Name, out var typeName) || !types.TryGetValue(typeName, out var type))
+                var patternBinding = PatternScopes.VisibleBindingAt(receiver, receiver.Name);
+                string? typeName;
+                if (patternBinding is not null)
+                {
+                    var explicitType = PatternScopes.ExplicitBindingType(patternBinding);
+                    if (explicitType is null)
+                        continue;
+
+                    var explicitText = explicitType.ToString();
+                    var separator = explicitText.LastIndexOf("::", StringComparison.Ordinal);
+                    if (separator >= 0)
+                        explicitText = explicitText[(separator + 2)..];
+
+                    typeName = explicitText[(explicitText.LastIndexOf('.') + 1)..];
+                }
+                else if (!bindings.TryGetValue(receiver.Name, out typeName))
+                {
+                    continue;
+                }
+
+                if (!types.TryGetValue(typeName, out var type))
                     continue;
 
                 if (!IsClosed(type) || DeclaresMember(context.Units, type, member.Name))

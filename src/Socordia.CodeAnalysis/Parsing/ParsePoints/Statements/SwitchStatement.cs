@@ -1,16 +1,11 @@
-﻿namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
+using Socordia.CodeAnalysis.AST;
 
-/*
-public sealed class SwitchStatement : IParsePoint
+namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
+
+public sealed class MatchStatementParser : IParsePoint
 {
-    /*
-     * switch element {
-     *  case cond: oneExpr;
-     *  case cond: { block; }
-     *  if boolean: oneExpr;
-     *  if boolean: { block; }
-     *  break when > value: { block; }
-     *  default: oneExpr;
-     *  default: { block; }
-     * }
-     */
+    public static AstNode Parse(TokenIterator iterator, Parser parser)
+    {
+        return MatchParser.ParseStatement(iterator, parser);
+    }
+}
