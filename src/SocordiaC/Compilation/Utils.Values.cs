@@ -2161,12 +2161,11 @@ public partial class Utils
 
         // The rules of a referenced library live on that library's Globals. A prefix unit builds its rules in the
         // compilation that uses it, next to the base unit's Globals, so the search covers the whole module as well.
-        // FindType only searches this module; the resolver also finds types in referenced assemblies.
         var globalsNamespaces = new[] { to.Namespace, from.Namespace }.Concat(ReferenceNamespacesFor(module)).Distinct();
         List<TypeDef> globalsCandidates = [.. module.TypeDefs.Where(type => type.Name == "Globals")];
-        foreach (var ns in globalsNamespaces)
+        foreach (var globals in ReferencedGlobalsTypes(module, globalsNamespaces))
         {
-            if (module.Resolver.FindType($"{ns}.Globals") is TypeDef globals && !globalsCandidates.Contains(globals))
+            if (!globalsCandidates.Contains(globals))
             {
                 globalsCandidates.Add(globals);
             }
