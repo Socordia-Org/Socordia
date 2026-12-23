@@ -41,4 +41,10 @@ func single() -> f32
     return 1.5f;
 }
 
+func inferred() -> decimal
+{
+    let literal = () => 1.5m;
+    return literal();
+}
+
 func main() { }

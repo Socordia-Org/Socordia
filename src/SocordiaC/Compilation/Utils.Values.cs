@@ -1090,7 +1090,7 @@ public partial class Utils
         // A literal or a local has no effects, so its value can be created directly without emitting anything.
         if (expression is LiteralNode literal)
         {
-            return CreateLiteral(literal.Value).ResultType;
+            return LiteralType(literal.Value, compilation);
         }
 
         if (expression is SuperExpression superExpression)
@@ -1143,6 +1143,21 @@ public partial class Utils
         {
             scratch.Remove();
         }
+    }
+
+    // The type of a literal value: the shared primitive names give the type, so a `decimal` literal gets its runtime
+    // type as well, which is not a Cilica constant of its own. A value without a primitive name keeps the type of the
+    // constant `CreateLiteral` builds for it.
+    private static TypeDesc LiteralType(object? value, BodyCompilation compilation)
+    {
+        var name = PrimitiveTypeNames.NameOfValue(value);
+        if (name is not null
+            && TypeDeducer.TryGetPrimitiveType(name, compilation.Driver.Compilation.Module.Resolver, out var type))
+        {
+            return type!;
+        }
+
+        return CreateLiteral(value).ResultType;
     }
 
     // `[a, b, ..seq, c]`: every entry is evaluated left to right and appended to a growable array. A spread source is

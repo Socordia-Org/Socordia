@@ -51,6 +51,11 @@ public class DecimalTests
         Assert.Equal(1.5f, Call("single"));
     }
 
+    // A lambda without a target type takes its result type from its body, so the type of a `decimal` literal is
+    // needed without emitting a value.
+    [Fact]
+    public void DecimalLiteral_InALambdaWithoutTargetType() => Assert.Equal(1.5m, Call("inferred"));
+
     // A number that its suffix cannot hold is reported instead of wrapping around.
     [Fact]
     public void SuffixedLiteral_OutOfRange_IsReported()
