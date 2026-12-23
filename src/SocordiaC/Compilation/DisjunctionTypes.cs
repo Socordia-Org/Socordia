@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using System.Reflection;
 using Socordia.Compilation;
+using Socordia.Semantics.Types;
 using Cilica.IR;
 using Cilica.IR.Utils;
 using SocordiaC.Compilation.Listeners.Body;
@@ -15,11 +16,8 @@ namespace SocordiaC.Compilation;
 // already holds. A type that is not there yet is created once, the way a declared `union` is.
 public static class DisjunctionTypes
 {
-    private const string Namespace = "Socordia.Anonymous";
-
     // The name of the type for these members, such as `Union$i32|string`.
-    public static string NameOf(IEnumerable<string> memberNames) =>
-        "Union$" + string.Join("|", memberNames.Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal));
+    public static string NameOf(IEnumerable<string> memberNames) => DisjunctionTypeNames.AnonymousName(memberNames);
 
     // The type for the members, created on first use. Null when a member type cannot be resolved.
     public static TypeDef? GetOrCreate(DisjunctionTypeName disjunction, ModuleDef module,
@@ -40,13 +38,13 @@ public static class DisjunctionTypes
 
         var name = NameOf(members.Select(m => m.Name));
 
-        if (module.FindType(Namespace, name, includeExports: false, throwIfNotFound: false) is { } existing)
+        if (module.FindType(DisjunctionTypeNames.AnonymousNamespace, name, includeExports: false, throwIfNotFound: false) is { } existing)
         {
             return existing;
         }
 
         var objectType = module.Resolver.SysTypes.Object;
-        var created = module.CreateType(Namespace, name,
+        var created = module.CreateType(DisjunctionTypeNames.AnonymousNamespace, name,
             TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.SequentialLayout,
             module.Resolver.SysTypes.ValueType, []);
 
@@ -84,7 +82,8 @@ public static class DisjunctionTypes
     }
 
     // True for a type this compiler created as a disjunction, so a value can be wrapped into it.
-    public static bool IsUnion(TypeDef type) => type.Namespace == Namespace && type.Name.StartsWith("Union$", StringComparison.Ordinal);
+    public static bool IsUnion(TypeDef type) =>
+        type.Namespace == DisjunctionTypeNames.AnonymousNamespace && DisjunctionTypeNames.IsAnonymousName(type.Name);
 
     // True when the value's type is one of the members the union was made from, which is a constructor of the union.
     public static bool Accepts(TypeDef union, TypeDesc from) =>

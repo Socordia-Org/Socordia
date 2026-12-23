@@ -1,5 +1,6 @@
 using System.Reflection;
 using Cilica.AsmIO;
+using Cilica.IR;
 using Socordia.Semantics.Binding;
 using Socordia.Semantics.Bridging;
 using Socordia.Semantics.Symbols;
@@ -299,5 +300,83 @@ public class TypeBridgeTests
         Assert.True(TypeBridge.TryGetType(new TypeSymbol("Box<i32>[]"), bridge.Module, out var genericArray));
         var arrayType = Assert.IsType<ArrayType>(genericArray);
         Assert.IsType<TypeSpec>(arrayType.ElemType);
+    }
+
+    private static TypeDef CreateAnonymousUnion(BridgeModule bridge, params TypeDesc[] members)
+    {
+        var union = bridge.Module.CreateType(DisjunctionTypeNames.AnonymousNamespace,
+            DisjunctionTypeNames.AnonymousName(members.Select(member => member.Name)),
+            TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.SequentialLayout,
+            bridge.Resolver.Import(typeof(ValueType)), []);
+        union.GetCustomAttribs(false).Add(new CustomAttrib(
+            bridge.Resolver.Import(typeof(System.Runtime.CompilerServices.UnionAttribute)).FindMethod(".ctor")));
+
+        foreach (var member in members)
+        {
+            union.CreateMethod(".ctor", new TypeSig(PrimType.Void),
+                [new ParamDef(new TypeSig(union.CreateByref()), "this"), new ParamDef(new TypeSig(member), "value")],
+                MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);
+        }
+
+        return union;
+    }
+
+    [Fact]
+    public void ConvertsAnonymousUnionsToDisjunctionSymbolsWithTheirMembers()
+    {
+        using var bridge = new BridgeModule();
+        var union = CreateAnonymousUnion(bridge, PrimType.String, PrimType.Int32);
+
+        var symbol = TypeBridge.ToSymbol(union);
+
+        Assert.Equal("i32 | string", symbol.Display);
+        Assert.Equal("i32 | string", symbol.Name);
+        Assert.Equal(TypeSymbolKind.Disjunction, symbol.Kind);
+        Assert.Equal(DisjunctionTypeNames.AnonymousNamespace, symbol.Namespace);
+        Assert.Equal("BridgeTests", symbol.Assembly);
+        Assert.Equal(new[] { "i32", "string" }, symbol.Members.Select(member => member.Display));
+        Assert.All(symbol.Members, member => Assert.Equal(TypeSymbolKind.Primitive, member.Kind));
+    }
+
+    [Fact]
+    public void ResolvesDisjunctionSymbolsAndWrittenNamesToTheGeneratedUnion()
+    {
+        using var bridge = new BridgeModule();
+        var union = CreateAnonymousUnion(bridge, PrimType.Int32, PrimType.String);
+
+        Assert.True(TypeBridge.TryGetType(TypeBridge.ToSymbol(union), bridge.Module, out var fromSymbol));
+        Assert.Same(union, fromSymbol);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("string | i32"), bridge.Module, out var fromWritten));
+        Assert.Same(union, fromWritten);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("i32 | i32 | string"), bridge.Module, out var fromRepeated));
+        Assert.Same(union, fromRepeated);
+    }
+
+    [Fact]
+    public void RejectsDisjunctionsWithUnknownMembersOrNoGeneratedUnion()
+    {
+        using var bridge = new BridgeModule();
+        CreateAnonymousUnion(bridge, PrimType.Int32, PrimType.String);
+
+        Assert.False(TypeBridge.TryGetType(new TypeSymbol("i32 | Missing"), bridge.Module, out _));
+        Assert.False(TypeBridge.TryGetType(new TypeSymbol("i32 | i64"), bridge.Module, out _));
+    }
+
+    [Fact]
+    public void ConvertsTypesWithUnionAttributeToUnionKind()
+    {
+        using var bridge = new BridgeModule();
+        var shape = bridge.Module.CreateType("Domain", "Shape",
+            TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.SequentialLayout,
+            bridge.Resolver.Import(typeof(ValueType)), []);
+        shape.GetCustomAttribs(false).Add(new CustomAttrib(
+            bridge.Resolver.Import(typeof(System.Runtime.CompilerServices.UnionAttribute)).FindMethod(".ctor")));
+
+        var symbol = TypeBridge.ToSymbol(shape);
+
+        Assert.Equal("Shape", symbol.Display);
+        Assert.Equal(TypeSymbolKind.Union, symbol.Kind);
     }
 }

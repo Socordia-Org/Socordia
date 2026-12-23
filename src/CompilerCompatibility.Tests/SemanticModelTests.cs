@@ -133,4 +133,47 @@ public class SemanticModelTests
         Assert.Empty(members.Members);
         Assert.Equal(BindingResult.Error, members.Result);
     }
+
+    [Fact]
+    public void GetTypeInfo_ReportsADisjunctionWithItsMembers()
+    {
+        const string text = """
+            class Widget { }
+
+            func make() -> Widget | i32 {
+                return 7;
+            }
+            """;
+        var (unit, model) = Parse(text);
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+
+        var info = model.GetTypeInfo(function);
+
+        Assert.Equal("Widget | i32", info.Type?.Display);
+        Assert.Equal("Widget | i32", info.Type?.Name);
+        Assert.Equal(TypeSymbolKind.Disjunction, info.Type?.Kind);
+        Assert.Equal(new[] { "Widget", "i32" }, info.Type!.Members.Select(member => member.Display));
+        Assert.Equal(new[] { TypeSymbolKind.Class, TypeSymbolKind.Primitive },
+            info.Type.Members.Select(member => member.Kind));
+    }
+
+    [Fact]
+    public void GetTypeInfo_ReportsTheDeclaredDisjunctionOfAVariable()
+    {
+        const string text = """
+            func main() {
+                let value: string | i32 = 7;
+            }
+            """;
+        var (unit, model) = Parse(text);
+        var main = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        var variable = main.Body!.Children.OfType<VariableStatement>().Single();
+
+        var info = model.GetTypeInfo(variable);
+
+        Assert.Equal("string | i32", info.Type?.Display);
+        Assert.Equal(TypeSymbolKind.Disjunction, info.Type?.Kind);
+        Assert.Equal(new[] { "string", "i32" }, info.Type!.Members.Select(member => member.Display));
+        Assert.All(info.Type.Members, member => Assert.Equal(TypeSymbolKind.Primitive, member.Kind));
+    }
 }

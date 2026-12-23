@@ -102,7 +102,7 @@ public static class TypeBridge
                 return SymbolFor(display, definition, arguments);
             }
             case TypeDef definition:
-                return SymbolFor(NameOf(definition), definition);
+                return IsAnonymousUnion(definition) ? DisjunctionSymbol(definition) : SymbolFor(NameOf(definition), definition);
         }
 
         return new TypeSymbol(type.Name, TypeSymbolKind.Unknown, type.Namespace);
@@ -133,6 +133,14 @@ public static class TypeBridge
         var display = symbol.Display.Trim();
         if (display.Length == 0)
             return false;
+
+        if (DisjunctionTypeNames.TryParse(display, out var parsedMembers))
+        {
+            var members = symbol.Members.Count == parsedMembers.Count
+                ? symbol.Members
+                : parsedMembers.Select(name => new TypeSymbol(name)).ToList();
+            return TryGetDisjunction(members, module, genericParams, out type);
+        }
 
         if (display[^1] == '*')
         {
@@ -220,6 +228,25 @@ public static class TypeBridge
         }
 
         return TryApplyArguments(definition, arguments, module, genericParams, out type);
+    }
+
+    private static bool TryGetDisjunction(IReadOnlyList<TypeSymbol> members, ModuleDef module,
+        IReadOnlyList<GenericParamType>? genericParams, out TypeDesc? type)
+    {
+        type = null;
+        var memberNames = new List<string>(members.Count);
+        foreach (var member in members)
+        {
+            if (!TryGetType(member, module, genericParams, out var memberType) || memberType is null)
+                return false;
+
+            memberNames.Add(memberType.Name);
+        }
+
+        var name = DisjunctionTypeNames.AnonymousName(memberNames);
+        type = module.FindType(DisjunctionTypeNames.AnonymousNamespace, name, includeExports: false,
+            throwIfNotFound: false);
+        return type is not null;
     }
 
     private static bool TrySplitArraySuffix(string display, out string element, out int rank)
@@ -422,6 +449,37 @@ public static class TypeBridge
     private static TypeSymbol SymbolFor(string display, TypeDef definition, IReadOnlyList<TypeSymbol>? arguments = null) =>
         new(display, KindOf(definition), definition.Namespace, definition.Module?.AsmName?.Name, arguments);
 
+    private static bool IsAnonymousUnion(TypeDef definition) =>
+        definition.Namespace == DisjunctionTypeNames.AnonymousNamespace
+        && DisjunctionTypeNames.IsAnonymousName(definition.Name);
+
+    private static TypeSymbol DisjunctionSymbol(TypeDef definition)
+    {
+        var members = new List<TypeSymbol>();
+        foreach (var method in definition.Methods)
+        {
+            if (!method.IsConstructor || method.ParamSig.Count != 2)
+                continue;
+
+            var member = ToSymbol(method.ParamSig[1].Type);
+            if (members.All(existing => existing.Display != member.Display))
+                members.Add(member);
+        }
+
+        members.Sort((left, right) => string.CompareOrdinal(left.Display, right.Display));
+
+        if (members.Count == 0)
+        {
+            var encoded = definition.Name[DisjunctionTypeNames.AnonymousPrefix.Length..];
+            members.AddRange(encoded.Split('|', StringSplitOptions.RemoveEmptyEntries)
+                .Select(name => new TypeSymbol(name)));
+        }
+
+        var display = string.Join(" | ", members.Select(member => member.Display));
+        return new TypeSymbol(display, TypeSymbolKind.Disjunction, definition.Namespace,
+            definition.Module?.AsmName?.Name, members: members);
+    }
+
     private static string NameOf(TypeDef definition)
     {
         var name = TypeNameSyntax.StripArity(definition.Name);
@@ -439,6 +497,9 @@ public static class TypeBridge
 
         if (attributes.Any(attribute => attribute.Type is { Namespace: AnnotationNamespace, Name: "MixinAttribute" }))
             return TypeSymbolKind.Mixin;
+
+        if (attributes.Any(attribute => attribute.Type is { Name: "UnionAttribute" }))
+            return TypeSymbolKind.Union;
 
         if (definition.IsEnum)
             return TypeSymbolKind.Enum;

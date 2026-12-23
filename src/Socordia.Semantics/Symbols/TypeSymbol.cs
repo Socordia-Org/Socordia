@@ -1,5 +1,6 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.Semantics.Binding;
+using Socordia.Semantics.Types;
 using ClrType = System.Type;
 
 namespace Socordia.Semantics.Symbols;
@@ -21,9 +22,10 @@ public sealed class TypeSymbol : IEquatable<TypeSymbol>
     /// <param name="typeArguments">The type arguments of a generic type.</param>
     /// <param name="clrType">The reflected library type this symbol represents.</param>
     /// <param name="units">The unit names of a unit type.</param>
+    /// <param name="members">The member types of a disjunction type.</param>
     public TypeSymbol(string display, TypeSymbolKind kind = TypeSymbolKind.Unknown, string? @namespace = null,
         string? assembly = null, IReadOnlyList<TypeSymbol>? typeArguments = null, ClrType? clrType = null,
-        IReadOnlyList<string>? units = null)
+        IReadOnlyList<string>? units = null, IReadOnlyList<TypeSymbol>? members = null)
     {
         Display = display;
         Kind = kind;
@@ -32,6 +34,11 @@ public sealed class TypeSymbol : IEquatable<TypeSymbol>
         TypeArguments = typeArguments ?? [];
         ClrType = clrType;
         Units = units ?? [];
+
+        if (members is null && DisjunctionTypeNames.TryParse(display, out var memberNames))
+            members = memberNames.Select(name => new TypeSymbol(name)).ToList();
+
+        Members = members ?? [];
     }
 
     /// <summary>
@@ -46,6 +53,9 @@ public sealed class TypeSymbol : IEquatable<TypeSymbol>
     {
         get
         {
+            if (Kind == TypeSymbolKind.Disjunction || Members.Count > 0)
+                return Display;
+
             if (Display.StartsWith("unit ", StringComparison.Ordinal))
                 return Display["unit ".Length..];
 
@@ -71,6 +81,9 @@ public sealed class TypeSymbol : IEquatable<TypeSymbol>
 
     /// <summary>The unit names of a unit type.</summary>
     public IReadOnlyList<string> Units { get; }
+
+    /// <summary>The member types of a disjunction type, in written order.</summary>
+    public IReadOnlyList<TypeSymbol> Members { get; }
 
     /// <summary>Whether the type is reflected from a referenced library.</summary>
     public bool IsLibrary => ClrType is not null;

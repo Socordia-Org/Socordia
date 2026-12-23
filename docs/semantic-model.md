@@ -11,10 +11,11 @@ the language server keeps editor state. The shared layer answers the language qu
 - `src/Socordia.Semantics/SemanticModel.cs`: the query surface (`GetSymbolInfo`, `ResolveName`, `GetTypeInfo`,
   `GetMembers`, `GetOverloads`, `GetMixins`, `GetUnits`, `Diagnostics` and the completion helpers).
 - `src/Socordia.Semantics/Symbols/` and `Types/`: immutable symbol and type shapes (`Symbol`, `TypeSymbol`,
-  `MemberResult`, `OverloadResult`, `BindingResult`) plus `PrimitiveTypeNames`.
+  `MemberResult`, `OverloadResult`, `BindingResult`) plus `PrimitiveTypeNames` and `DisjunctionTypeNames`.
 - `src/Socordia.Semantics/Binding/`: resolution rules usable without a full semantic model: `TypeNameSyntax`,
-  `TypeLookup`, `ArgumentBinder`, `OverloadPicker`, `NameText`, `ScopeBuilder`, `ExpressionBinder`, `TypeResolver`,
-  `TypeMembers` and `ReceiverAccess`.
+  `TypeLookup`, `TypeNameBinder`/`TypeNameBinderContext`, `TypeParameterDefaults`, `UnitTypes`, `ArgumentBinder`,
+  `OverloadPicker`, `NameText`, `ScopeBuilder`, `ExpressionBinder`, `TypeResolver`, `TypeMembers` and
+  `ReceiverAccess`.
 - `src/Socordia.Semantics/Library/`: reflected library data and the language's `print`/`println` aliases.
 - `src/Socordia.Semantics/Bridging/TypeBridge.cs`: translation between semantic `TypeSymbol`s and Cilica
   `TypeDesc`/`TypeDef`s.
@@ -25,8 +26,9 @@ the language server keeps editor state. The shared layer answers the language qu
 shared rules through adapters instead of the editor model:
 
 - `TypeDeducer` maps primitive names through `PrimitiveTypeNames`/`TypeBridge`.
-- `Utils.GetTypeFromNode` uses `TypeNameSyntax`, `TypeLookup` and `TypeBridge` for lookup, and keeps only
-  compiler-specific precedence (scope aliases, generic parameters, units, tags and tuples).
+- `Utils.GetTypeFromNode` delegates to the shared `TypeNameBinder` through `CompilerTypeNameContext`, which supplies
+  only compiler-specific hooks (scope aliases, generic parameters, units, tags, disjunction creation and generic
+  constraint checks).
 - `NamedArgumentBinder` adapts Cilica methods to `ArgumentBinder`; `CallExpressionListener` uses
   `OverloadPicker.PickExactFirst` and `TypeLookup` for overload selection and print alias targets.
 - `EmitPrefixedUnitConversionsStage` and the unit stages use the shared unit and type lookup rules.

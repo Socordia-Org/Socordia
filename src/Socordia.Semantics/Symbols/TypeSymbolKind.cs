@@ -26,6 +26,9 @@ public enum TypeSymbolKind
     /// <summary>A union declaration.</summary>
     Union,
 
+    /// <summary>An inline disjunction type such as <c>string | i32</c>, lowered to an anonymous union.</summary>
+    Disjunction,
+
     /// <summary>A bit-field declaration.</summary>
     BitField,
 
