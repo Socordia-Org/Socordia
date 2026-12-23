@@ -5,12 +5,12 @@ public mixin Increment for class, struct
 {
     implement SELF
     {
-        func Increment()
+        mut func Increment()
         {
             $fields { $field = $field + 1; }
         }
 
-        func Decrement()
+        mut func Decrement()
         {
             $fields { $field = $field - 1; }
         }

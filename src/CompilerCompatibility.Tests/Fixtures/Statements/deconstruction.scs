@@ -1,6 +1,6 @@
 // `let (x, y) = p;` takes the field values the Deconstruct mixin hands out, in declaration order.
 
-public struct Point includes Deconstruct
+public mut struct Point includes Deconstruct
 {
     prop X: i32 { get; set; }
     prop Y: i32 { get; set; }

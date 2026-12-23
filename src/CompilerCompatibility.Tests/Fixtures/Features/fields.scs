@@ -1,7 +1,7 @@
 // Fields belong to the type, and a member reads and writes them by name. `a.Field` reads a field of an instance.
 public class Point
 {
-    let X: i32;
+    let mut X: i32;
     let Y: i32;
 }
 

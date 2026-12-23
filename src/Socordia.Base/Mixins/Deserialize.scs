@@ -10,7 +10,7 @@ public mixin Deserialize for class, struct
 {
     implement SELF
     {
-        func Deserialize(text: string)
+        mut func Deserialize(text: string)
         {
             let open = text.IndexOf("(");
             let close = text.IndexOf(")");

@@ -23,7 +23,7 @@ public class Derived : Base
     let mut __touched: bool;
 }
 
-public struct Reading
+public mut struct Reading
 {
     let Value: i32;
     let mut __read: bool;

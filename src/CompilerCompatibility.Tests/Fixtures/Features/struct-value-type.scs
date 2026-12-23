@@ -1,9 +1,9 @@
 ﻿// A struct is a real value type: it derives from System.ValueType, it has a zeroed default, and a member that writes a
 // field changes the value it was called on.
 
-public struct Point
+public mut struct Point
 {
-    let X: i32;
+    let mut X: i32;
     let Y: i32;
 }
 
@@ -36,9 +36,9 @@ implement Sized
 }
 
 // A member that writes a field, which only works on a real value type.
-public struct Counter
+public mut struct Counter
 {
-    let N: i32;
+    let mut N: i32;
 }
 
 implement Counter
@@ -48,7 +48,7 @@ implement Counter
         N = n;
     }
 
-    func Bump()
+    mut func Bump()
     {
         N = N + 1;
     }
@@ -133,7 +133,7 @@ func fieldWriteOnParameter() -> i32
     return setX(Point::new(2, 3));
 }
 
-func setX(p: Point) -> i32
+func setX(mut p: Point) -> i32
 {
     p.X = 40;
     return p.X;
@@ -161,7 +161,7 @@ func propertySetterOnParameter() -> i32
     return shiftOf(Point::new(1, 2));
 }
 
-func shiftOf(p: Point) -> i32
+func shiftOf(mut p: Point) -> i32
 {
     p.Shifted = 40;
     return p.X;

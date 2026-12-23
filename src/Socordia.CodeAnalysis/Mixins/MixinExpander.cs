@@ -873,6 +873,7 @@ public sealed class MixinExpander(List<Message> messages)
         }
 
         InsertMembers(declaration, instantiated);
+        NormalizeMutability(declaration, target, targetKind);
 
         // `source` holds only the members built from text, so the graph-built ones can be inserted as nodes. The
         // preview shows the whole declaration, so it is rendered again with every member of the template.
@@ -880,6 +881,26 @@ public sealed class MixinExpander(List<Message> messages)
             null, targetKind, TargetInterfaces(target));
 
         return (declaration, preview);
+    }
+
+    // A mixin can target both classes and structs, so its members carry `mut` for the struct case. A class member cannot
+    // be `mut`, so the modifier is dropped there; a struct keeps it and validation accepts it only in a `mut struct`.
+    private static void NormalizeMutability(MixinDeclaration declaration, MixinTarget? target, string? targetKind)
+    {
+        if (target?.Declaration is StructDeclaration || target is null && targetKind == "struct")
+            return;
+
+        foreach (var member in declaration.Members)
+            StripMutable(member);
+    }
+
+    private static void StripMutable(AstNode node)
+    {
+        if (node is Declaration declaration && declaration.HasModifier(Modifier.Mutable))
+            declaration.Modifiers.Remove(Modifier.Mutable);
+
+        foreach (var child in node.Children)
+            StripMutable(child);
     }
 
     // The members the graph can build for this reference, aligned with the template's members; null where the member

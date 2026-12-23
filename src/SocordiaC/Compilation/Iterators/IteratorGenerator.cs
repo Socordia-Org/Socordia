@@ -353,6 +353,7 @@ public static class IteratorGenerator
                 RootScope = scope,
                 Iterator = iterator,
                 MemberOwner = (TypeDefOrSpec)fieldOwner,
+                MemberNode = node,
                 HasReceiver = !def.IsStatic,
                 ReceiverOverride = selfValue
             };

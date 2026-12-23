@@ -6,7 +6,7 @@ public mixin Ranging for class, struct
 {
     implement SELF
     {
-        func Clamp(low: i32, high: i32)
+        mut func Clamp(low: i32, high: i32)
         {
             $fields { if ($field < low) { $field = low; } }
             $fields { if ($field > high) { $field = high; } }

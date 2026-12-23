@@ -1,14 +1,14 @@
 // The Builder mixin adds one fluent `With<Field>` per field and a `Build` method to the type.
 public class Person includes Builder
 {
-    let Name: string;
-    let Age: i32;
+    let mut Name: string;
+    let mut Age: i32;
 }
 
-public struct Point includes Builder
+public mut struct Point includes Builder
 {
-    let X: i32;
-    let Y: i32;
+    let mut X: i32;
+    let mut Y: i32;
 }
 
 func chainedPerson() -> Person
@@ -19,8 +19,10 @@ func chainedPerson() -> Person
 
 func chainedPoint() -> Point
 {
-    let point = Point::new(0, 0);
-    return point.WithX(4).WithY(5).Build();
+    let mut point = Point::new(0, 0);
+    point.WithX(4);
+    point.WithY(5);
+    return point.Build();
 }
 
 func main() { }

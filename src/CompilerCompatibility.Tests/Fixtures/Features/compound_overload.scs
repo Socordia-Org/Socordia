@@ -1,7 +1,7 @@
 // A compound operator overload is used by `+=` on a member of its type. Here it adds one more than the plain sum, so
 // the result shows that the compound overload ran and not the operator it shortens.
 
-public struct Money
+public mut struct Money
 {
     let mut Cents: i32;
 }

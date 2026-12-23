@@ -19,14 +19,14 @@ implement Settings
     }
 }
 
-public struct Point includes Freezable
+public mut struct Point includes Freezable
 {
     let mut X: i32;
 }
 
 implement Point
 {
-    func MoveTo(x: i32)
+    mut func MoveTo(x: i32)
     {
         self.EnsureMutable();
         X = x;

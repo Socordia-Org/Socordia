@@ -21,9 +21,15 @@ public class CollectGlobalVariablesListener : Listener<Driver, AstNode, Variable
 
         var type = context.GetGlobalsType(context.GetNamespaceOf(node));
         var varType = Utils.GetTypeFromNode(node.Type, type);
-        var field = type.CreateField(node.Name, varType, FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.InitOnly | FieldAttributes.HasDefault);
+        var attributes = FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.HasDefault;
+        if (!node.IsMutable)
+        {
+            attributes |= FieldAttributes.InitOnly;
+        }
 
-        // Initialized static readonly fields only get their value from the type initializer (.cctor),
+        var field = type.CreateField(node.Name, varType, attributes);
+
+        // Initialized immutable static fields only get their value from the type initializer (.cctor),
         // so the value is recorded here and stored there once all globals are known.
         if (node.Initializer is LiteralNode literal && Utils.TryCreateLiteral(literal.Value, out var value))
         {

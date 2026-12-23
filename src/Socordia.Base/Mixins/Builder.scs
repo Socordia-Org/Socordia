@@ -15,7 +15,7 @@ public mixin Builder for class, struct
     {
         $fields
         {
-            func With$field(value: $fieldType) -> SELF
+            mut func With$field(value: $fieldType) -> SELF
             {
                 self.$field = value;
                 return self;

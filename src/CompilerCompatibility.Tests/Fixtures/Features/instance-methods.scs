@@ -1,7 +1,7 @@
 // A method of a type reads and writes the fields of its receiver, and `instance.Method()` calls it.
 public class Point
 {
-    let X: i32;
+    let mut X: i32;
     let Y: i32;
 }
 

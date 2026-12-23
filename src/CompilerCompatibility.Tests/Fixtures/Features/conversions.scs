@@ -3,7 +3,7 @@
 
 public class Counter
 {
-    let Count: i64;
+    let mut Count: i64;
 }
 
 implement Counter

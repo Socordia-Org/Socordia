@@ -3,7 +3,7 @@
 
 public class Box
 {
-    let Raw: i32;
+    let mut Raw: i32;
 }
 
 implement Box

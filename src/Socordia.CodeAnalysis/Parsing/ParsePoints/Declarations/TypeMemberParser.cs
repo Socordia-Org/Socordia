@@ -126,7 +126,12 @@ public sealed class TypeMemberParser : IParsePoint
 
             var body = new Block([new ReturnStatement(expression)]);
 
-            return new PropertyDeclaration(name, new FunctionDefinition(signature, true, body), null);
+            var arrowGetter = new FunctionDefinition(signature, true, body)
+            {
+                Span = (nameToken.Start, iterator.Prev.End)
+            };
+
+            return new PropertyDeclaration(name, arrowGetter, null);
         }
 
         iterator.Match(TokenType.OpenCurly);
@@ -135,6 +140,8 @@ public sealed class TypeMemberParser : IParsePoint
         Block? setterBody = null;
         var getterMutable = false;
         var setterMutable = false;
+        (int Start, int End)? getterSpan = null;
+        (int Start, int End)? setterSpan = null;
 
         // An accessor without a body (`get;`) reads or writes a field the property owns.
         var getterWritten = false;
@@ -142,6 +149,7 @@ public sealed class TypeMemberParser : IParsePoint
 
         while (iterator.IsMatch(TokenType.Get, TokenType.Set, TokenType.Mutable))
         {
+            var accessorStart = iterator.Current;
             var isMutable = iterator.ConsumeIfMatch(TokenType.Mutable);
             var isGet = iterator.Current.Type == TokenType.Get;
             if (!iterator.IsMatch(TokenType.Get, TokenType.Set))
@@ -163,17 +171,20 @@ public sealed class TypeMemberParser : IParsePoint
                 iterator.Match(TokenType.Semicolon);
             }
 
+            var accessorSpan = (accessorStart.Start, iterator.Prev.End);
             if (isGet)
             {
                 getterBody = block;
                 getterWritten = true;
                 getterMutable = isMutable;
+                getterSpan = accessorSpan;
             }
             else
             {
                 setterBody = block;
                 setterWritten = true;
                 setterMutable = isMutable;
+                setterSpan = accessorSpan;
             }
         }
 
@@ -191,7 +202,10 @@ public sealed class TypeMemberParser : IParsePoint
 
         if (getterWritten)
         {
-            getter = new FunctionDefinition(signature, false, getterBody);
+            getter = new FunctionDefinition(signature, false, getterBody)
+            {
+                Span = getterSpan
+            };
             if (getterMutable)
             {
                 getter.Modifiers = [Modifier.Mutable];
@@ -199,6 +213,9 @@ public sealed class TypeMemberParser : IParsePoint
 
             setter = setterWritten
                 ? new FunctionDefinition(EmptySignature("set_" + name), false, setterBody)
+                {
+                    Span = setterSpan
+                }
                 : null;
             if (setter is not null && setterMutable)
             {
@@ -207,7 +224,10 @@ public sealed class TypeMemberParser : IParsePoint
         }
         else if (setterWritten)
         {
-            setter = new FunctionDefinition(signature, false, setterBody);
+            setter = new FunctionDefinition(signature, false, setterBody)
+            {
+                Span = setterSpan
+            };
             if (setterMutable)
             {
                 setter.Modifiers = [Modifier.Mutable];

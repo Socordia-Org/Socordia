@@ -7,7 +7,7 @@ using NamedCounter as Counter;
 
 class Counter
 {
-    let Value: i32;
+    let mut Value: i32;
 
     func new(value: i32)
     {

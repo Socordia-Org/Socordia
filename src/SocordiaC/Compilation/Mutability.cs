@@ -22,7 +22,9 @@ public static class Mutability
             return true;
         }
 
-        return Mappings.FunctionNodes.TryGetValue(context.Method, out var node) && IsMutatingNode(node);
+        var node = context.MemberNode
+            ?? (Mappings.FunctionNodes.TryGetValue(context.Method, out var mapped) ? mapped : null);
+        return node is not null && IsMutatingNode(node);
     }
 
     private static bool IsMutatingNode(FunctionDefinition node)
@@ -84,26 +86,26 @@ public static class Mutability
     // receiver of `self`, or a reference (a class instance is reachable through any binding).
     public static bool IsMutableStorage(AstNode node, BodyCompilation context)
     {
-        var type = TypeOfNode(node, context);
-
-        if (!TagRules.IsValueType(type))
-        {
-            return true;
-        }
-
         switch (node)
         {
             case SelfExpression or SuperExpression:
-                return IsMutatingMember(context);
+                return !TagRules.IsValueType(TypeOfNode(node, context)) || IsMutatingMember(context);
 
             case Identifier id:
+                if (!TagRules.IsValueType(TypeOfNode(node, context)))
+                {
+                    return true;
+                }
+
                 if (context.Scope.TryGet<ScopeItem>(id.Name, out var item))
                 {
                     return item switch
                     {
                         VariableScopeItem variable => variable.IsMutable,
                         ParameterScopeItem parameter => parameter.IsMutable || parameter.IsOut,
-                        FieldScopeItem field => field.IsMutable && (field.IsStatic || IsMutatingMember(context)),
+                        FieldScopeItem field => field.IsMutable && (field.IsStatic
+                            || !TagRules.IsValueType(context.ContainingType)
+                            || IsMutatingMember(context)),
                         _ => false
                     };
                 }
@@ -112,17 +114,15 @@ public static class Mutability
                 return IsMutatingMember(context);
 
             case BinaryOperatorExpression { Operator: ".", Right: Identifier member } access:
-                var owner = TypeOfNode(access.Left, context);
-                if (owner is TypeDefOrSpec declared)
-                {
-                    var field = Utils.FindFieldInHierarchy(declared, member.Name);
-                    if (field is not null && !field.Attribs.HasFlag(FieldAttributes.InitOnly))
-                    {
-                        return IsMutableStorage(access.Left, context);
-                    }
-                }
+                return !TagRules.IsValueType(TypeOfNode(access, context))
+                    || IsMutableMemberStorage(access, member, context);
 
-                return false;
+            case BinaryOperatorExpression
+            {
+                Operator: ".", Right: IndexExpression { Array: Identifier indexedMember }
+            } access:
+                // Computing the type of this node would compile the indexer access again, which re-enters this check.
+                return IsMutableMemberStorage(access, indexedMember, context);
 
             case IndexExpression index:
                 var array = TypeOfNode(index.Array, context);
@@ -136,6 +136,21 @@ public static class Mutability
             default:
                 return false;
         }
+    }
+
+    private static bool IsMutableMemberStorage(BinaryOperatorExpression access, Identifier member,
+        BodyCompilation context)
+    {
+        var owner = TypeOfNode(access.Left, context);
+        if (owner is not TypeDefOrSpec declared)
+        {
+            return false;
+        }
+
+        var field = Utils.FindFieldInHierarchy(declared, member.Name);
+        return field is not null
+            && !field.Attribs.HasFlag(FieldAttributes.InitOnly)
+            && IsMutableStorage(access.Left, context);
     }
 
     private static TypeDesc TypeOfNode(AstNode node, BodyCompilation context)
@@ -203,7 +218,7 @@ public static class Mutability
             return true;
         }
 
-        errorNode.AddError(ReceiverError(receiver, type));
+        errorNode.AddError(ReceiverError(receiver, type, context));
         return false;
     }
 
@@ -247,14 +262,14 @@ public static class Mutability
             return true;
         }
 
-        errorNode.AddError(ReceiverError(receiver, UnwrapType(ownerType)));
+        errorNode.AddError(ReceiverError(receiver, UnwrapType(ownerType), context));
         return false;
     }
 
     private static bool IsOwnField(FieldDesc field, BodyCompilation context) =>
-        DefinitionOf(context.ContainingType) is { } current && ReferenceEquals(field.DeclaringType, current);
+        DefinitionOf(context.ContainingType) is { } current && ReferenceEquals(DefinitionOf(field.DeclaringType), current);
 
-    private static string ReceiverError(AstNode receiver, TypeDesc type)
+    private static string ReceiverError(AstNode receiver, TypeDesc type, BodyCompilation context)
     {
         if (receiver is SelfExpression)
         {
@@ -263,6 +278,12 @@ public static class Mutability
 
         if (receiver is Identifier id)
         {
+            if (context.Scope.TryGet<ScopeItem>(id.Name, out var item) && item is FieldScopeItem
+                && TagRules.IsValueType(context.ContainingType) && !IsMutatingMember(context))
+            {
+                return $"Cannot modify a field of 'self' in a non-mutating member; mark the member 'mut'";
+            }
+
             return $"Cannot mutate '{id.Name}'; it is not mutable";
         }
 

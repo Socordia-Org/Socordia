@@ -1452,6 +1452,11 @@ public partial class Utils
                 return;
             }
 
+            if (TagRules.IsValueType(array.ResultType) && array.ResultType is not ByrefType)
+            {
+                array = ReceiverStorage(array, receiverNode ?? index.Array, compilation);
+            }
+
             compilation.Builder.CreateCall(indexer, [array, .. indices, value]);
             return;
         }
@@ -1506,7 +1511,7 @@ public partial class Utils
     // `array[i]` on an already compiled array: one element read, or the indexer call of a type that declares one. Also
     // used for `instance.Member[i]`, where the parser hangs the index on the member name.
     private static Value CreateArrayElementAccess(IndexExpression index, Value array,
-        IReadOnlyList<AstNode> indexNodes, BodyCompilation compilation)
+        IReadOnlyList<AstNode> indexNodes, BodyCompilation compilation, AstNode? receiverNode = null)
     {
         var indices = indexNodes.Select(i => CreateValue(i, compilation)).ToList();
 
@@ -1519,6 +1524,17 @@ public partial class Utils
             {
                 index.AddError("Indexing requires an array or a type with an indexer");
                 return new Undef(PrimType.Void);
+            }
+
+            if (!Mutability.EnsureMutatingReceiver(receiverNode ?? index.Array, array.ResultType, indexer,
+                    compilation, index))
+            {
+                return new Undef(PrimType.Void);
+            }
+
+            if (TagRules.IsValueType(array.ResultType) && array.ResultType is not ByrefType)
+            {
+                array = ReceiverStorage(array, receiverNode ?? index.Array, compilation);
             }
 
             return compilation.Builder.CreateCall(indexer, [array, .. indices]);
@@ -1784,7 +1800,7 @@ public partial class Utils
             var instance = CreateValue(binary.Left, compilation);
             var memberValue = CreateMemberAccess(binary, instance, elementMember, compilation);
 
-            return CreateArrayElementAccess(element, memberValue, element.Indices.ToList(), compilation);
+            return CreateArrayElementAccess(element, memberValue, element.Indices.ToList(), compilation, binary);
         }
 
         // `instance.Field` reads a field of that instance.
@@ -2086,6 +2102,59 @@ public partial class Utils
             return receiver is LocalSlot || receiver.ResultType is ByrefType ? receiver : null;
         }
 
+        if (node is BinaryOperatorExpression { Operator: ".", Left: var left } access
+            && (access.Right as Identifier
+                ?? (access.Right as IndexExpression)?.Array as Identifier) is { } member)
+        {
+            var leftType = TypeOf(left, compilation);
+            if (leftType is ByrefType byRef)
+            {
+                leftType = byRef.ElemType;
+            }
+
+            if (leftType is not TypeDefOrSpec declared)
+            {
+                return null;
+            }
+
+            var field = FindFieldInHierarchy(declared, member.Name);
+            if (field is null)
+            {
+                return null;
+            }
+
+            // `instance.Member[i]` is an array element, not the member itself. The address of the array field is not a
+            // storage location for the element, so the caller has to copy the element instead.
+            if (access.Right is IndexExpression && field.Type is ArrayType or MDArrayType)
+            {
+                return null;
+            }
+
+            if (field.IsStatic)
+            {
+                return compilation.Builder.CreateFieldAddr(field, null!);
+            }
+
+            if (TagRules.IsValueType(declared))
+            {
+                var owner = StorageOf(left, compilation);
+                return owner is null ? null : compilation.Builder.CreateFieldAddr(field, owner);
+            }
+
+            var instance = CreateValue(left, compilation);
+            if (instance.ResultType is ByrefType instanceByRef)
+            {
+                if (TagRules.IsValueType(instanceByRef.ElemType))
+                {
+                    return null;
+                }
+
+                instance = compilation.Builder.CreateLoad(instance, instanceByRef.ElemType, PointerFlags.None);
+            }
+
+            return compilation.Builder.CreateFieldAddr(field, instance);
+        }
+
         if (node is not Identifier name || !compilation.Scope.TryGet<ScopeItem>(name.Name, out var item))
         {
             return null;
@@ -2097,6 +2166,8 @@ public partial class Utils
                 compilation.Builder.CreateLoad(variable.Slot)),
             VariableScopeItem variable => variable.Slot,
             ParameterScopeItem parameter => parameter.Arg,
+            FieldScopeItem field => compilation.Builder.CreateFieldAddr(field.Field,
+                field.IsStatic ? null! : compilation.SelfValue),
             _ => null
         };
     }
@@ -2194,7 +2265,7 @@ public partial class Utils
         if (binary.Right is IndexExpression { Array: Identifier elementMember } element)
         {
             var memberValue = CreateSuperMemberAccess(binary, elementMember, compilation);
-            return CreateArrayElementAccess(element, memberValue, element.Indices.ToList(), compilation);
+            return CreateArrayElementAccess(element, memberValue, element.Indices.ToList(), compilation, binary);
         }
 
         if (binary.Right is CallExpression)

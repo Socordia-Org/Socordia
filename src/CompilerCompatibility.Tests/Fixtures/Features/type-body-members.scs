@@ -1,6 +1,6 @@
 class Counter
 {
-    let Value: i32;
+    let mut Value: i32;
 
     constructor(value: i32)
     {

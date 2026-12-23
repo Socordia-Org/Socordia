@@ -66,14 +66,25 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         }
 
         // A `&` parameter needs the address of a variable. A literal or a call result has none, so it is reported here
-        // instead of failing later in the IR verification.
-        var nodes = node.Arguments.ToList();
-        for (var index = 0; index < args.Length && index < nodes.Count; index++)
+        // instead of failing later in the IR verification. The variable must also be mutable storage.
+        for (var source = 0; source < binding.Length; source++)
         {
-            if (expectedArguments is { } parameters && index < parameters.Length
-                && parameters[index] is ByrefType && args[index] is not LoadInst && args[index].ResultType is not ByrefType)
+            var parameterIndex = binding[source].Parameter;
+            if (expectedArguments is not { } parameters || parameterIndex >= parameters.Length
+                || parameters[parameterIndex] is not ByrefType)
             {
-                nodes[index].AddError("A value that is not a variable cannot be passed to a reference parameter");
+                continue;
+            }
+
+            var value = evaluated[source];
+            if (value is not LoadInst && value.ResultType is not ByrefType)
+            {
+                binding[source].Node.AddError("A value that is not a variable cannot be passed to a reference parameter");
+            }
+            else if (!Mutability.IsMutableStorage(binding[source].Node, context))
+            {
+                binding[source].Node.AddError(
+                    "An immutable value cannot be passed to a reference parameter; store it in a mutable variable first");
             }
         }
 

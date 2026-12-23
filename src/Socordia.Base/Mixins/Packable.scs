@@ -99,7 +99,7 @@ public mixin Packable for class, struct
         }
 
         $rule(read, *) {
-            let __packed_$field = $value;
+            let mut __packed_$field = $value;
             __packed_$field.Unpack(reader.ReadBytes(reader.ReadInt32()));
             $value = __packed_$field;
         }
@@ -119,7 +119,7 @@ public mixin Packable for class, struct
             return data;
         }
 
-        func Unpack(data: u8[])
+        mut func Unpack(data: u8[])
         {
             let stream = System.IO.MemoryStream::new(data);
             let reader = System.IO.BinaryReader::new(stream);

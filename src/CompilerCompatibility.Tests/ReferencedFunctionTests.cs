@@ -75,7 +75,7 @@ public class ReferencedFunctionTests
     [Fact]
     public void LibraryFunction_WritesAnOutArgument()
     {
-        Assert.Equal(5, Run("func probe() -> i32 { let x: i32 = 0; setFive(x); return x; }", "probe"));
+        Assert.Equal(5, Run("func probe() -> i32 { let mut x: i32 = 0; setFive(x); return x; }", "probe"));
     }
 
     // The program's own function hides the one of the library, as a name of the program wins over a name of a library.

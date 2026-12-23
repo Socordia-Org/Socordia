@@ -2,37 +2,37 @@
 
 public class Record includes Packable
 {
-    let Id: i32;
-    let Size: f64;
-    let Name: string;
-    let Flag: bool;
+    let mut Id: i32;
+    let mut Size: f64;
+    let mut Name: string;
+    let mut Flag: bool;
 }
 
-public struct Point includes Packable
+public mut struct Point includes Packable
 {
-    let X: i32;
-    let Y: i32;
+    let mut X: i32;
+    let mut Y: i32;
 }
 
 // A field of a type that is packable itself is packed with the `Pack` of that type, with its length in front.
-public struct Size includes Packable
+public mut struct Size includes Packable
 {
-    let Width: i32;
-    let Height: i32;
+    let mut Width: i32;
+    let mut Height: i32;
 }
 
-public struct Box includes Packable
+public mut struct Box includes Packable
 {
-    let Name: string;
-    let Dim: Size;
-    let Count: i32;
+    let mut Name: string;
+    let mut Dim: Size;
+    let mut Count: i32;
 }
 
 // An array field writes its element count and then every element.
-public struct Shelf includes Packable
+public mut struct Shelf includes Packable
 {
-    let Sizes: Size[];
-    let Ids: i32[];
+    let mut Sizes: Size[];
+    let mut Ids: i32[];
 }
 
 func packedRecord() -> u8[]
@@ -60,7 +60,7 @@ func roundTripRecord() -> bool
 func roundTripStruct() -> i32
 {
     let point = Point::new(3, 4);
-    let copy = Point::new();
+    let mut copy = Point::new();
     copy.Unpack(point.Pack());
 
     return copy.X * 10 + copy.Y;
@@ -76,7 +76,7 @@ func packedBox() -> u8[]
 func roundTripNested() -> bool
 {
     let box = Box::new("ab", Size::new(1, 2), 9);
-    let copy = Box::new("", Size::new(0, 0), 0);
+    let mut copy = Box::new("", Size::new(0, 0), 0);
     copy.Unpack(box.Pack());
 
     return copy.Name == "ab" && copy.Dim.Width == 1 && copy.Dim.Height == 2 && copy.Count == 9;
@@ -105,7 +105,7 @@ func roundTripArrays() -> bool
     sizes[0] = Size::new(1, 2);
     sizes[1] = Size::new(3, 4);
 
-    let shelf = Shelf::new(Size[0], i32[0]);
+    let mut shelf = Shelf::new(Size[0], i32[0]);
     shelf.Unpack(Shelf::new(sizes, ids).Pack());
 
     return shelf.Ids.Length == 2 && shelf.Ids[0] == 4 && shelf.Ids[1] == 5

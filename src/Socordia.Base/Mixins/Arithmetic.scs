@@ -6,22 +6,22 @@ public mixin Arithmetic for class, struct
 {
     implement SELF
     {
-        func Add(other: SELF)
+        mut func Add(other: SELF)
         {
             $fields { $field = $field + other.$field; }
         }
 
-        func Subtract(other: SELF)
+        mut func Subtract(other: SELF)
         {
             $fields { $field = $field - other.$field; }
         }
 
-        func Scale(factor: i32)
+        mut func Scale(factor: i32)
         {
             $fields { $field = $field * factor; }
         }
 
-        func Negate()
+        mut func Negate()
         {
             $fields { $field = -$field; }
         }

@@ -3,6 +3,7 @@ using Cilica.IR;
 using Cilica.IR.Utils;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Iterators;
@@ -34,6 +35,10 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
     // The original type that supplies the members an implicit receiver reaches. For an iterator this is the declaring
     // type of the iterator method rather than the generated state machine.
     public TypeDefOrSpec? MemberOwner { get; init; }
+
+    // The declared member whose body is being compiled. For an iterator this is the iterator function rather than the
+    // generated state-machine method.
+    public FunctionDefinition? MemberNode { get; init; }
 
     public TypeDefOrSpec ContainingType => MemberOwner ?? Method.Definition.DeclaringType;
 

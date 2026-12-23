@@ -1,4 +1,4 @@
-public struct P { let mut X: i32; let mut Y: i32; }
+public mut struct P { let mut X: i32; let mut Y: i32; }
 
 func swapVariables() -> i32
 {

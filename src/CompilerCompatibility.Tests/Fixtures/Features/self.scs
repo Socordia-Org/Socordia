@@ -3,7 +3,7 @@
 
 public class Account
 {
-    let Value: i32;
+    let mut Value: i32;
 }
 
 implement Account
@@ -73,10 +73,10 @@ implement Holder
     }
 }
 
-public struct Point
+public mut struct Point
 {
-    let X: i32;
-    let Y: i32;
+    let mut X: i32;
+    let mut Y: i32;
 }
 
 implement Point
@@ -87,7 +87,7 @@ implement Point
         self.Y = y;
     }
 
-    func Move(dx: i32, dy: i32)
+    mut func Move(dx: i32, dy: i32)
     {
         self.X = self.X + dx;
         self.Y = self.Y + dy;

@@ -359,7 +359,7 @@ public partial class CallExpressionListener
             candidate => IsExactNamedCandidate(candidate, sourceValues, extensionReceiver))!;
 
     private static void ValidateNamedByref(IReadOnlyList<AstNode> arguments,
-        IReadOnlyList<Value> sourceValues, NamedBoundCandidate candidate)
+        IReadOnlyList<Value> sourceValues, NamedBoundCandidate candidate, BodyCompilation context)
     {
         for (var source = 0; source < sourceValues.Count; source++)
         {
@@ -369,11 +369,19 @@ public partial class CallExpressionListener
                 continue;
             }
 
-            if (candidate.Method.ParamSig[index].Type is ByrefType
-                && sourceValues[source] is not LoadInst
-                && sourceValues[source].ResultType is not ByrefType)
+            if (candidate.Method.ParamSig[index].Type is not ByrefType)
+            {
+                continue;
+            }
+
+            if (sourceValues[source] is not LoadInst && sourceValues[source].ResultType is not ByrefType)
             {
                 arguments[source].AddError("A value that is not a variable cannot be passed to a reference parameter");
+            }
+            else if (!Mutability.IsMutableStorage(arguments[source], context))
+            {
+                arguments[source].AddError(
+                    "An immutable value cannot be passed to a reference parameter; store it in a mutable variable first");
             }
         }
     }
@@ -435,7 +443,7 @@ public partial class CallExpressionListener
     private void CompileNamedStaticTarget(BodyCompilation context, CallExpression node,
         IReadOnlyList<AstNode> arguments, IReadOnlyList<Value> sourceValues, NamedBoundCandidate chosen)
     {
-        ValidateNamedByref(arguments, sourceValues, chosen);
+        ValidateNamedByref(arguments, sourceValues, chosen, context);
         var converted = Utils.ConvertNamedArguments(chosen.Method, chosen.Binding, sourceValues, context, 0,
             CallerValueProvider(chosen.Method, node, arguments, 0));
         CallInstruction = context.Builder.CreateCall(chosen.Method, converted);
@@ -449,7 +457,7 @@ public partial class CallExpressionListener
         if (resolution.Bound.Count > 0)
         {
             var chosen = PickNamedCandidate(resolution.Bound, sourceValues);
-            ValidateNamedByref(arguments, sourceValues, chosen);
+            ValidateNamedByref(arguments, sourceValues, chosen, context);
             var converted = Utils.ConvertNamedArguments(chosen.Method, chosen.Binding, sourceValues, context, 0,
                 CallerValueProvider(chosen.Method, node, arguments, 0));
             var call = context.Builder.CreateCall(chosen.Method, converted);
@@ -570,7 +578,7 @@ public partial class CallExpressionListener
             if (resolution.Bound.Count > 0)
             {
                 var chosen = PickNamedCandidate(resolution.Bound, sourceValues);
-                ValidateNamedByref(arguments, sourceValues, chosen);
+                ValidateNamedByref(arguments, sourceValues, chosen, context);
                 var converted = Utils.ConvertNamedArguments(chosen.Method, chosen.Binding, sourceValues, context, 1,
                     CallerValueProvider(chosen.Method, node, arguments, 1));
                 CallInstruction = context.Builder.CreateNewObj(chosen.Method, converted);
@@ -673,7 +681,7 @@ public partial class CallExpressionListener
             if (instanceResolution.Bound.Count > 0)
             {
                 var chosen = PickNamedCandidate(instanceResolution.Bound, sourceValues);
-                ValidateNamedByref(arguments, sourceValues, chosen);
+                ValidateNamedByref(arguments, sourceValues, chosen, context);
 
                 if (!Mutability.EnsureMutatingReceiver(access.Left, type, chosen.Method, context, node))
                 {
@@ -726,7 +734,7 @@ public partial class CallExpressionListener
                 }
 
                 var chosen = PickNamedCandidate(extensionResolution.Bound, sourceValues, receiver);
-                ValidateNamedByref(arguments, sourceValues, chosen);
+                ValidateNamedByref(arguments, sourceValues, chosen, context);
                 var convertedReceiver = Utils.ConvertToParameter(receiver, chosen.Method.ParamSig[0].Type, context);
                 var converted = Utils.ConvertNamedArguments(chosen.Method, chosen.Binding, sourceValues, context, 1,
                     CallerValueProvider(chosen.Method, node, arguments, 1));
@@ -788,7 +796,7 @@ public partial class CallExpressionListener
                 return;
             }
 
-            ValidateNamedByref(arguments, sourceValues, chosen);
+            ValidateNamedByref(arguments, sourceValues, chosen, context);
             var converted = Utils.ConvertNamedArguments(chosen.Method, chosen.Binding, sourceValues, context, 1,
                 CallerValueProvider(chosen.Method, node, arguments, 1));
             CallInstruction = context.Builder.CreateCall(chosen.Method, [context.SelfValue, .. converted]);

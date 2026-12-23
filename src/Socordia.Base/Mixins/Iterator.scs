@@ -24,7 +24,7 @@ public mixin Iterator<T>(items: name) for class, struct
             __cursor = 0;
         }
 
-        func Reset() -> none
+        mut func Reset() -> none
         {
             __cursor = 0;
         }
@@ -34,7 +34,7 @@ public mixin Iterator<T>(items: name) for class, struct
             return __cursor < $items.Length;
         }
 
-        func Next() -> T
+        mut func Next() -> T
         {
             let items = $items;
             let value: T = items[__cursor];

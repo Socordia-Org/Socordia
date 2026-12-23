@@ -23,8 +23,8 @@ public class Entry includes Copy, Versioned
 // `Aggregates`, so it is read without parentheses.
 public class Counter includes Arithmetic, Aggregates, Ranging, Increment
 {
-    let A: i32;
-    let B: i32;
+    let mut A: i32;
+    let mut B: i32;
 }
 
 func isEmpty(counter: Counter) -> bool
@@ -82,8 +82,8 @@ public class Label includes Equality, Copy
 // `Serialize` writes the name of the type and every field with its name, so the text differs from `ToString`.
 public class Record includes Serialize, Deserialize
 {
-    let Id: i32;
-    let Title: string;
+    let mut Id: i32;
+    let mut Title: string;
 }
 
 // `Serialize(ignore_fields: true)` writes properties instead of fields.
@@ -133,10 +133,10 @@ implement Record{
     }
 }
 
-public struct Vec2 includes Serialize, Deserialize, DebugPrint
+public mut struct Vec2 includes Serialize, Deserialize, DebugPrint
 {
-    let X: i32;
-    let Y: i32;
+    let mut X: i32;
+    let mut Y: i32;
 }
 
 implement Point{

@@ -22,7 +22,7 @@ public mixin Aggregates for class, struct
             }
         }
 
-        func Clear()
+        mut func Clear()
         {
             $fields { $field = 0; }
         }

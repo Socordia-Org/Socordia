@@ -3,8 +3,8 @@ module RecordMixin;
 
 public class Person includes Record
 {
-    let Age: i32;
-    let Name: string;
+    let mut Age: i32;
+    let mut Name: string;
 }
 
 func sameValues() -> bool

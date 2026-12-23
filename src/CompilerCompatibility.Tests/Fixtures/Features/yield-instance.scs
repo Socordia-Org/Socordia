@@ -5,7 +5,7 @@ import System.Collections.Generic;
 
 public class Counter
 {
-    let Value: i32;
+    let mut Value: i32;
     static let Offset: i32 = 100;
 
     static func prefix() -> i32
@@ -50,9 +50,9 @@ implement Counter
     }
 }
 
-public struct Point
+public mut struct Point
 {
-    let X: i32;
+    let mut X: i32;
 }
 
 implement Point
@@ -62,7 +62,7 @@ implement Point
         self.X = x;
     }
 
-    func values(): IEnumerable<i32>
+    mut func values(): IEnumerable<i32>
     {
         yield return self.X;
         self.X = self.X + 10;

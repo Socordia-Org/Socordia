@@ -13,7 +13,7 @@ implement AutoBox
 
 class ExplicitBox<T>
 {
-    let Value: T;
+    let mut Value: T;
 }
 
 implement ExplicitBox
@@ -44,9 +44,9 @@ class Holder<T>(value: T)
 {
 }
 
-struct Pair<T, U>
+mut struct Pair<T, U>
 {
-    let First: T;
+    let mut First: T;
     let Second: U;
 }
 
@@ -62,7 +62,7 @@ implement Pair
         return Second;
     }
 
-    func SetFirst(value: T)
+    mut func SetFirst(value: T)
     {
         First = value;
     }
@@ -126,7 +126,7 @@ func pairDefault() -> i32
 
 func pairSet() -> string
 {
-    let pair = Pair<string, i32>::new("a", 1);
+    let mut pair = Pair<string, i32>::new("a", 1);
     pair.SetFirst("changed");
     return pair.GetFirst();
 }
