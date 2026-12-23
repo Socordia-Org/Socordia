@@ -887,7 +887,7 @@ public sealed class MixinExpander(List<Message> messages)
     // be `mut`, so the modifier is dropped there; a struct keeps it and validation accepts it only in a `mut struct`.
     private static void NormalizeMutability(MixinDeclaration declaration, MixinTarget? target, string? targetKind)
     {
-        if (target?.Declaration is StructDeclaration || target is null && targetKind == "struct")
+        if (target?.Declaration is StructDeclaration || (target is null && targetKind == "struct"))
             return;
 
         foreach (var member in declaration.Members)

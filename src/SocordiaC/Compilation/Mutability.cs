@@ -38,8 +38,8 @@ public static class Mutability
     }
 
     public static bool IsSetter(FunctionDefinition node) =>
-        node.Parent is PropertyDeclaration property && ReferenceEquals(property.Setter, node)
-        || node.Parent is IndexerDeclaration indexer && ReferenceEquals(indexer.Setter, node);
+        (node.Parent is PropertyDeclaration property && ReferenceEquals(property.Setter, node))
+        || (node.Parent is IndexerDeclaration indexer && ReferenceEquals(indexer.Setter, node));
 
     public static TypeDesc UnwrapType(TypeDesc type) =>
         type is ByrefType byRef ? UnwrapType(byRef.ElemType) : type;
