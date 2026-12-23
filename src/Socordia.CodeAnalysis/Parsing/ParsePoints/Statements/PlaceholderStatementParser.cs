@@ -14,8 +14,8 @@ public sealed class PlaceholderStatementParser : IParsePoint
         // The dispatcher consumes the `$` before the statement is parsed, so the placeholder starts one token back.
         var start = iterator.Position - 1;
 
-        // Compile-time constructs (`$if`, `$let`, `$init`, loops) are kept as one placeholder with their span, so the
-        // expander can read the construct back from the document text.
+        // Compile-time constructs (`$if`, `$let`, `$init`, `$factory`, loops) are kept as one placeholder with their
+        // span, so the expander can read the construct back from the document text.
         if (PlaceholderParserHelpers.IsLogicKeyword(iterator.Current))
             return PlaceholderParserHelpers.Parse(iterator, parser);
 

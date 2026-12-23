@@ -1,0 +1,34 @@
+// A mixin can generate static factory methods that build an instance of the target type.
+
+mixin Factories for class
+{
+    $factory Create(X: i32) {
+        return SELF::new(X);
+    }
+
+    $factory Origin {
+        return SELF::new(0);
+    }
+}
+
+public class Point includes Factories
+{
+    let X: i32;
+
+    func GetX() -> i32
+    {
+        return X;
+    }
+}
+
+func createPoint(x: i32) -> Point
+{
+    return Point::Create(x);
+}
+
+func originPoint() -> Point
+{
+    return Point::Origin();
+}
+
+func main() { }

@@ -928,6 +928,79 @@ public class MixinTests
     }
 
     [Fact]
+    public void Logic_Factory_GeneratesStaticMethod()
+    {
+        var unit = Expand("""
+            mixin Polar for class
+            {
+                $factory FromX(X: i32) {
+                    return SELF::new(X);
+                }
+
+                $factory Empty {
+                    return SELF::new(0);
+                }
+            }
+
+            class Point includes Polar
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var factory = Assert.Single(point.Children.OfType<FunctionDefinition>(),
+            function => function.Signature.Name.Name == "FromX");
+        Assert.True(factory.HasModifier(Modifier.Static));
+        Assert.Equal("Point", factory.Signature.ReturnType?.ToString());
+        Assert.Equal("X", Assert.Single(factory.Signature.Parameters).Name);
+
+        var identifiers = AstTraversal.Descendants(factory.Body!).OfType<Identifier>()
+            .Select(identifier => identifier.Name).ToList();
+        Assert.Contains("Point", identifiers);
+        Assert.Contains("X", identifiers);
+
+        var empty = Assert.Single(point.Children.OfType<FunctionDefinition>(),
+            function => function.Signature.Name.Name == "Empty");
+        Assert.Empty(empty.Signature.Parameters);
+    }
+
+    [Fact]
+    public void Logic_Factory_RendersPlaceholdersInHeaderAndBody()
+    {
+        var unit = Expand("""
+            mixin CopyFactories for class
+            {
+                $fields {
+                    $factory Copy$name(value: $type) {
+                        return SELF::new(value);
+                    }
+                }
+            }
+
+            class Point includes CopyFactories
+            {
+                let X: i32;
+                let Y: string;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var copyX = Assert.Single(point.Children.OfType<FunctionDefinition>(),
+            function => function.Signature.Name.Name == "CopyX");
+        Assert.Equal("i32", Assert.Single(copyX.Signature.Parameters).Type.ToString());
+        Assert.Equal("Point", copyX.Signature.ReturnType?.ToString());
+
+        var copyY = Assert.Single(point.Children.OfType<FunctionDefinition>(),
+            function => function.Signature.Name.Name == "CopyY");
+        Assert.Equal("string", Assert.Single(copyY.Signature.Parameters).Type.ToString());
+    }
+
+    [Fact]
     public void Logic_Gensym_IsUniquePerExpansion()
     {
         var unit = Expand("""
@@ -1296,6 +1369,31 @@ public class MixinTests
             .Invoke(instance, [11]);
         Assert.Equal(11, (int)holder.GetMethod("ReadCount", BindingFlags.Public | BindingFlags.NonPublic |
             BindingFlags.Instance)!.Invoke(instance, null)!);
+    }
+
+    [Fact]
+    public void GeneratedFactories_BuildTargetInstance()
+    {
+        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
+            "generated-factories.scs"));
+        var assembly = Assembly.LoadFrom(dll);
+        var point = assembly.GetTypes().Single(type => type.Name == "Point");
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+
+        var create = point.GetMethod("Create", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(create);
+        Assert.Equal(point, create!.ReturnType);
+        Assert.Equal(typeof(int), Assert.Single(create.GetParameters()).ParameterType);
+
+        var created = globals.GetMethod("createPoint", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static)!.Invoke(null, [7]);
+        Assert.Equal(7, (int)point.GetMethod("GetX", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Instance)!.Invoke(created, null)!);
+
+        var origin = globals.GetMethod("originPoint", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static)!.Invoke(null, null);
+        Assert.Equal(0, (int)point.GetMethod("GetX", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Instance)!.Invoke(origin, null)!);
     }
 
     [Fact]

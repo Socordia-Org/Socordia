@@ -1792,6 +1792,11 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **Diagnose:** `SOC042` mit Titel `Unused mixin rule`, Schweregrad Warning und Kategorie Usage; die Meldung lautet `Rule for side '<side>' is never used: no $code in mixin '<mixin>' asks for '<side>'.` und umfasst den gesamten `$rule(…) { … }`-Block.
 - Belege: Umsetzung in `UnusedMixinRuleAnalyzer`; Tests `UnusedMixinRuleTests`; Dokumentation in `learn/src/mixins.md` und `learn/src/diagnostics.md`; Proposal `1.0/mixin-templates.md`.
 
+## Generierte Factories (Phase 40)
+
+- [x] **`$factory`:** Ein Mixin kann mit `$factory Name(Parameter) { … }` eine statische Factory-Methode erzeugen. Der Kopf vor dem Block wird wie der Rumpf mit Platzhaltern, Loops und Transforms gerendert und enthält den Namen und optional die Parameterliste; ohne Klammern wird eine leere Parameterliste ergänzt. Fehlt der Name, meldet die Expansion `A generated factory needs a name.`. Die erzeugte Methode lautet `static func <Name>(…) -> <SELF>`.
+- Belege: Umsetzung in `MixinLogic` (`RenderFactory`), `MixinFragmenter` (`RawLogicAt`), `PlaceholderParserHelpers` und `PlaceholderStatementParser`; Tests `MixinTests` (`Logic_Factory_GeneratesStaticMethod`, `Logic_Factory_RendersPlaceholdersInHeaderAndBody`, `GeneratedFactories_BuildTargetInstance`); Fixture `Fixtures/Features/generated-factories.scs`; Dokumentation in `learn/src/mixins.md`.
+
 ## Statische Member-Loops (aus [ROADMAP.md](./ROADMAP.md))
 
 - [x] **Statische Member:** `MixinLogic` erfasst `static` an Feldern, Properties, Methoden und Indexern des Ziels und setzt `IsStatic` des Ziels für `static class`; `MixinLogicState.FromTarget` übernimmt die Staticness der geplanten Felder und Properties, `MixinExpander` reicht sie durch. Die Kopie eines unveränderlichen Feldes in `$constants` erbt seine tatsächliche Staticness statt fest `true`.

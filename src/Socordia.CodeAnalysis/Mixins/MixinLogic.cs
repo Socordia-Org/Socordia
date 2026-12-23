@@ -222,6 +222,9 @@ internal static class MixinLogic
         if (text.StartsWith("$init", StringComparison.Ordinal))
             return RenderInit(text, state, renderCode);
 
+        if (text.StartsWith("$factory", StringComparison.Ordinal))
+            return RenderFactory(text, state, renderCode);
+
         foreach (var kind in LoopKinds)
         {
             if (text.StartsWith("$" + kind, StringComparison.Ordinal)
@@ -337,6 +340,28 @@ internal static class MixinLogic
         var parameters = header.Length == 0 ? "()" : header.StartsWith('(') ? header : "(" + header + ")";
         var body = renderCode(text[(brace + 1)..end]);
         return $"constructor{parameters} {{ {body} }}";
+    }
+
+    private static string RenderFactory(string text, MixinLogicState state, Func<string, string> renderCode)
+    {
+        var brace = text.IndexOf('{');
+        if (brace < 0)
+            return string.Empty;
+
+        var end = MatchingBrace(text, brace);
+        if (end < 0)
+            return string.Empty;
+
+        var header = renderCode(text["$factory".Length..brace]).Trim();
+        if (header.Length == 0)
+        {
+            state.OnError?.Invoke("A generated factory needs a name.");
+            return string.Empty;
+        }
+
+        var signature = header.EndsWith(')') ? header : header + "()";
+        var body = renderCode(text[(brace + 1)..end]);
+        return $"static func {signature} -> {state.Target} {{ {body} }}";
     }
 
     private static string RenderLoop(string kind, string text, MixinLogicState state, Func<string, string> renderCode)

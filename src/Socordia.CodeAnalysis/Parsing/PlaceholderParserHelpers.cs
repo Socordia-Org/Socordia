@@ -3,13 +3,14 @@ using Socordia.CodeAnalysis.AST.Statements;
 
 namespace Socordia.CodeAnalysis.Parsing;
 
-// Skips compile-time mixin constructs (`$if`, `$let`, `$init`, loops) while keeping their source span, so the expander
-// can read the construct back from the document text. The parser only has to keep the surrounding declaration parseable.
+// Skips compile-time mixin constructs (`$if`, `$let`, `$init`, `$factory`, loops) while keeping their source span, so
+// the expander can read the construct back from the document text. The parser only has to keep the surrounding
+// declaration parseable.
 internal static class PlaceholderParserHelpers
 {
     // True for the keyword after `$` that starts a compile-time construct.
     public static bool IsLogicKeyword(Token token) =>
-        token.Text is "if" or "when" or "else" or "let" or "const" or "init";
+        token.Text is "if" or "when" or "else" or "let" or "const" or "init" or "factory";
 
     // Consumes the token after `$` and the rest of the construct. The caller consumed the `$`.
     public static EmptyNode Parse(TokenIterator iterator, Parser parser)
@@ -36,6 +37,7 @@ internal static class PlaceholderParserHelpers
                 SkipToSemicolon(iterator);
                 break;
             case "init":
+            case "factory":
                 SkipConditionAndBlock(iterator);
                 break;
             default:

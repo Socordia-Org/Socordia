@@ -793,7 +793,7 @@ Ziel: Die restlichen Punkte der aufgelösten Mixin-Roadmap (Phasen 2–4) umsetz
 
 **Phase 2 – Codegenerierung**
 
-- [ ] **Generierte Factories:** Ein Mixin erzeugt eine Factory-Methode, die eine Instanz des Ziels aufbaut. `$init` deckt bisher nur Konstruktoren ab.
+- [x] **Generierte Factories:** Ein Mixin erzeugt eine Factory-Methode, die eine Instanz des Ziels aufbaut. `$init` deckt bisher nur Konstruktoren ab.
 - [ ] **Field-Defaults und Primary-Constructor-Synthese:** `$init` initialisiert die Felder des Ziels nicht automatisch (siehe `mixins.md`, `$init`). Geplant: Feld-Defaults und die Parameter eines Primärkonstruktors im generierten Konstruktor zuweisen.
 - [x] **Statische Member-Loops:** `$isStatic` ist als Loop-Wert vorhanden, meldet aber immer `false`: `MixinLogic.AddMembers` führt Felder, Properties, Methoden, Konstruktoren und Indexer fest als Instanz-Member; unveränderliche Instanzfelder landen stattdessen als statische Konstanten in `$constants`. Geplant: statische Member korrekt erfassen und Loops auf sie eingrenzen.
 - [x] **Statische Methoden und Properties:** Statische Member, die ein Mixin erzeugt, werden als statisch deklariert und emittiert. `CollectImplementationsListener.CreateAccessor` erzeugt statische Property-Accessoren ohne Empfänger; statische Property-Zugriffe (`Typ::Prop` lesen und schreiben, auch verbunden und als bloßer Name) sind in `Utils.Values` und `BinaryOperatorListener` vorhanden; statische Member auf fremden Typen werden als statische Holder-Member ohne Empfänger emittiert.
