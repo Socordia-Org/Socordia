@@ -6,6 +6,7 @@ using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.Compilation;
+using Socordia.Semantics.Binding;
 using SocordiaC.Compilation;
 
 namespace SocordiaC.Stages;
@@ -138,12 +139,7 @@ public class CollectUnitGroupsStage : IHandler<Driver, Driver>
 
     // A type of the module or of a reference, looked up the way the compiler looks a name up: in the namespace of the
     // use, then anywhere in the module, then in the imported references.
-    private static TypeDef? FindType(Driver context, AstNode node, string typeName)
-    {
-        var module = context.Compilation.Module;
-
-        return module.FindType(Utils.DocumentNamespaceOf(context, node), typeName)
-               ?? module.TypeDefs.FirstOrDefault(type => type.Name == typeName)
-               ?? Utils.FindInReferencesPublic(module, node, typeName);
-    }
+    private static TypeDef? FindType(Driver context, AstNode node, string typeName) =>
+        TypeLookup.Find(context.Compilation.Module, Utils.DocumentNamespaceOf(context, node), typeName,
+            Utils.VisibleNamespaces(node));
 }
