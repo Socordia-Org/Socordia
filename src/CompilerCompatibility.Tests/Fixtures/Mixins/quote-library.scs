@@ -1,0 +1,22 @@
+// A library with a mixin that splices quoted fragments. The consumer gets the members from the template of the type,
+// so the quoted fragments have to survive the template round trip.
+
+mixin Getters for class
+{
+    $const body = $quote { func Get$name() -> i32 { return 1; } };
+
+    $fields { $splice($body) }
+}
+
+mixin Assigner for class
+{
+    $let assign = $quote { self.$field = other.$field; };
+
+    implement SELF
+    {
+        mut func CopyFrom(other: SELF) -> none
+        {
+            $fields { $splice($assign) }
+        }
+    }
+}

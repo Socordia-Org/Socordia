@@ -1,0 +1,14 @@
+public class Point includes Getters
+{
+    let A: i32;
+    let B: i32;
+}
+
+public class Box includes Assigner
+{
+    let mut Value: i32;
+}
+
+func main() -> none
+{
+}

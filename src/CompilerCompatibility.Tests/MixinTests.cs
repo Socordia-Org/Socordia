@@ -1826,6 +1826,48 @@ public class MixinTests
             "Names: " + string.Join(",", names));
     }
 
+    // A member that is only a splice has its graph from the quoted fragment, so the expansion builds it without text.
+    [Fact]
+    public void Quote_Splice_SingleSplice_HasAGraph()
+    {
+        const string source = """
+            mixin Single for class
+            {
+                $let body = $quote { func Answer() -> i32 { return 42; } };
+                $splice($body)
+            }
+            """;
+
+        var unit = CompilationUnit.FromText("mixins.scs", source);
+        var mixin = Assert.Single(unit.Declarations.Children.OfType<MixinDeclaration>());
+        var model = MixinTemplateModelBuilder.FromDeclaration(mixin, source);
+
+        var member = Assert.Single(model.Members, candidate => candidate.Body.OfType<TemplateSplice>().Any());
+        Assert.NotNull(member.Graph);
+    }
+
+    // A member that is only a splice takes its syntax from the quoted fragment, so the member comes out as written.
+    [Fact]
+    public void Quote_Splice_SingleSplice_KeepsTheQuotedMember()
+    {
+        var unit = Expand("""
+            mixin Single for class
+            {
+                $let body = $quote { func Answer() -> i32 { return 42; } };
+                $splice($body)
+            }
+
+            class Point includes Single
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        Assert.Contains(point.Children.OfType<FunctionDefinition>(), function => function.Signature.Name.Name == "Answer");
+    }
+
     [Fact]
     public void Quote_Splice_UnknownName_ReportsAnError()
     {

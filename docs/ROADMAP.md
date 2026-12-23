@@ -801,7 +801,7 @@ Ziel: Die restlichen Punkte der aufgelösten Mixin-Roadmap (Phasen 2–4) umsetz
 
 **Phase 3 – Powertools**
 
-- [ ] **`$quote`/`$splice` und AST-Makros in Mixin-Bodies:** Generierten Code aus AST-Fragmenten statt aus Quelltext-Platzhaltern zusammensetzen. Heute bestehen nur Text-Platzhalter und `$gensym` (siehe `mixins.md`, Limits). Bezug: [mixin-object-graph.md](../../Proposals/planned/mixin-object-graph.md) (Entwurf zum Template-Objektgraphen).
+- [ ] **`$quote`/`$splice` und AST-Makros in Mixin-Bodies:** Generierten Code aus AST-Fragmenten statt aus Quelltext-Platzhaltern zusammensetzen. Teilweise umgesetzt: `$let name = $quote { … };` und `$splice($name)` setzen benannte Quelltext-Fragmente an beliebiger Stelle ein, auch in Member-Loops (siehe `mixins.md`, `$quote` and `$splice`). Offen bleiben die AST-Makros; die Fragmente sind Text mit Platzhaltern, keine Syntaxbäume. Bezug: [mixin-object-graph.md](../../Proposals/planned/mixin-object-graph.md) (Entwurf zum Template-Objektgraphen).
 - [ ] **Hygiene jenseits von `$gensym`:** Generierte lokale Namen und Parameter kollisionsfrei machen, ohne dass der Mixin-Autor jedes `$gensym` von Hand setzt.
 
 **Phase 4 – Tooling**
