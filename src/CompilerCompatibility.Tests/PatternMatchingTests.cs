@@ -470,6 +470,88 @@ public class PatternMatchingTests
     }
 
     [Fact]
+    public void MatchExpression_EnumFromReferencedAssembly()
+    {
+        var producer = CompilerRunner.CompileWith([Source("""
+            public enum Color { Red, Green, Blue }
+            """)], "--output-type", "Library", "--root-namespace", "PatternMatchEnumRef");
+
+        const string consumer = """
+            public func paint(c: Color) -> i32 {
+                let r = match c {
+                    Color::Red => 1,
+                    Color::Green => 2,
+                    Color::Blue => 3,
+                };
+                return r;
+            }
+            public func blue() -> i32 {
+                return paint(Color::Blue);
+            }
+            """;
+
+        Assert.Equal(3, CallWith(consumer, [], ["--reference", producer, "--reference-namespace", "PatternMatchEnumRef"],
+            "blue"));
+    }
+
+    [Fact]
+    public void MatchExpression_ReferencedEnumMissingMemberIsReported()
+    {
+        var producer = CompilerRunner.CompileWith([Source("""
+            public enum Color { Red, Green, Blue }
+            """)], "--output-type", "Library", "--root-namespace", "PatternMatchEnumRef2");
+
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([Source("""
+            public func paint(c: Color) -> i32 {
+                let r = match c {
+                    Color::Red => 1,
+                    Color::Green => 2,
+                };
+                return r;
+            }
+            """), "--output-type", "Library", "--reference", producer, "--reference-namespace", "PatternMatchEnumRef2"]));
+        Assert.Contains("missing values: Blue", error.Message);
+    }
+
+    [Fact]
+    public void MatchExpression_ReferencedUnionRecompiledWithNewVariantIsReported()
+    {
+        var producerPath = Path.Combine(Path.GetTempPath(), $"scc_{Guid.NewGuid():N}.dll");
+        var producerSource = Source("""
+            public class Circle { let radius: i32; }
+            public class Square { let side: i32; }
+            public union Shape(Circle, Square);
+            """);
+        CompilerRunner.CompileTo([producerSource], producerPath, "--output-type", "Library",
+            "--root-namespace", "PatternMatchRecompile");
+
+        var consumerSource = Source("""
+            public func area(s: Shape) -> i32 {
+                let r = match s {
+                    Circle c => c.radius,
+                    Square q => q.side,
+                };
+                return r;
+            }
+            """);
+        CompilerRunner.CompileWith([consumerSource], "--output-type", "Library", "--reference", producerPath,
+            "--reference-namespace", "PatternMatchRecompile");
+
+        var updatedProducerSource = Source("""
+            public class Circle { let radius: i32; }
+            public class Square { let side: i32; }
+            public class Triangle { let baseLength: i32; let height: i32; }
+            public union Shape(Circle, Square, Triangle);
+            """);
+        CompilerRunner.CompileTo([updatedProducerSource], producerPath, "--output-type", "Library",
+            "--root-namespace", "PatternMatchRecompile");
+
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([consumerSource], "--output-type",
+            "Library", "--reference", producerPath, "--reference-namespace", "PatternMatchRecompile"));
+        Assert.Contains("missing variants: Triangle", error.Message);
+    }
+
+    [Fact]
     public void MatchStatement_SameSubjectTypeAsSealedClassIsExhaustive()
     {
         const string source = """

@@ -12,9 +12,25 @@ public static class CompileTimeEvaluator
     // Returns the quoted source the body expands to, or null when no quotation is reached for these argument types.
     public static string? Expand(Block body, IReadOnlyDictionary<string, string> argumentTypes)
     {
-        foreach (var statement in body.Children.OfType<AstNode>())
+        return Expand(body, argumentTypes, null)?.Source;
+    }
+
+    // Like Expand, but also matches `match_node` patterns against the argument source nodes and returns the bindings
+    // those patterns captured.
+    public static CompileTimeExpansion? Expand(
+        Block body,
+        IReadOnlyDictionary<string, string> argumentTypes,
+        IReadOnlyDictionary<string, string>? argumentSources)
+    {
+        var context = new EvaluationContext(argumentTypes, argumentSources, new Dictionary<string, string>());
+        return EvaluateBlock(body, context);
+    }
+
+    private static CompileTimeExpansion? EvaluateBlock(Block block, EvaluationContext context)
+    {
+        foreach (var statement in block.Children.OfType<AstNode>())
         {
-            var result = Evaluate(statement, argumentTypes);
+            var result = Evaluate(statement, context);
             if (result is not null)
             {
                 return result;
@@ -24,22 +40,101 @@ public static class CompileTimeEvaluator
         return null;
     }
 
-    private static string? Evaluate(AstNode node, IReadOnlyDictionary<string, string> argumentTypes)
+    private static CompileTimeExpansion? Evaluate(AstNode node, EvaluationContext context)
     {
         switch (node)
         {
             case QuasiQuote quote:
-                return quote.Source;
+                return new CompileTimeExpansion(quote.Source, context.Bindings);
 
-            case ReturnStatement ret when ret.Value is QuasiQuote returned:
-                return returned.Source;
+            case ReturnStatement ret when ret.Value is not null:
+                return Evaluate(ret.Value, context);
 
             case IfStatement branch:
-                var taken = Choose(branch, argumentTypes);
-                return taken is null ? null : Expand(taken, argumentTypes);
+                var taken = Choose(branch, context.ArgumentTypes);
+                return taken is null ? null : EvaluateBlock(taken, context);
+
+            case MatchNodeExpression match:
+                return EvaluateMatchNode(match, context);
 
             default:
                 return null;
+        }
+    }
+
+    private static CompileTimeExpansion? EvaluateMatchNode(MatchNodeExpression match, EvaluationContext context)
+    {
+        if (context.ArgumentSources is null || SubjectParameter(match.Subject) is not { } parameter
+            || !context.ArgumentSources.TryGetValue(parameter, out var source)
+            || context.ParseArgument(source) is not { } argument)
+        {
+            return null;
+        }
+
+        foreach (var arm in match.Arms)
+        {
+            var bindings = new Dictionary<string, string>(context.Bindings);
+            var matcher = new NodePatternMatcher(argument, bindings);
+            if (!matcher.Match(argument.Root, arm.Pattern))
+            {
+                continue;
+            }
+
+            if (arm.Guard is not null && Holds(arm.Guard, context.ArgumentTypes) != true)
+            {
+                continue;
+            }
+
+            var armContext = new EvaluationContext(context.ArgumentTypes, context.ArgumentSources, bindings,
+                context.Arguments);
+            var result = Evaluate(arm.Body, armContext);
+            if (result is not null)
+            {
+                return result;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? SubjectParameter(AstNode subject)
+    {
+        return subject switch
+        {
+            Identifier identifier => identifier.Name,
+            Placeholder placeholder => placeholder.Name.Name,
+            _ => null
+        };
+    }
+
+    private sealed class EvaluationContext
+    {
+        public EvaluationContext(
+            IReadOnlyDictionary<string, string> argumentTypes,
+            IReadOnlyDictionary<string, string>? argumentSources,
+            Dictionary<string, string> bindings,
+            Dictionary<string, MacroArgumentExpression?>? arguments = null)
+        {
+            ArgumentTypes = argumentTypes;
+            ArgumentSources = argumentSources;
+            Bindings = bindings;
+            Arguments = arguments ?? new Dictionary<string, MacroArgumentExpression?>();
+        }
+
+        public IReadOnlyDictionary<string, string> ArgumentTypes { get; }
+        public IReadOnlyDictionary<string, string>? ArgumentSources { get; }
+        public Dictionary<string, string> Bindings { get; }
+        public Dictionary<string, MacroArgumentExpression?> Arguments { get; }
+
+        public MacroArgumentExpression? ParseArgument(string source)
+        {
+            if (!Arguments.TryGetValue(source, out var parsed))
+            {
+                parsed = MacroArgumentExpression.Parse(source);
+                Arguments[source] = parsed;
+            }
+
+            return parsed;
         }
     }
 

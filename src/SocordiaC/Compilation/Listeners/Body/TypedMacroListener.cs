@@ -19,9 +19,27 @@ public class TypedMacroListener : Listener<BodyCompilation, AstNode, MacroCallEx
 
         // The expanded statements come from a detached template. They are placed in the call's parent, so they have a
         // parent and a root for the scope lookups, and they take the call's place in order.
+        var argumentTypes = new Dictionary<string, string>();
+        var arguments = node.Arguments.ToList();
+        var names = expander.ParameterNames(node.Callee.Name);
+        for (var i = 0; i < arguments.Count && i < names.Count; i++)
+        {
+            argumentTypes[names[i]] = Utils.TypeOf(arguments[i], context).Name;
+        }
+
         var parent = node.Parent!;
         var index = parent.Children.ToList().IndexOf(node);
-        var statements = expander.ExpandTypedCall(node);
+        var errorsBefore = context.Driver.Messages.Count;
+        var statements = expander.ExpandTypedBody(node, argumentTypes);
+        if (statements is null)
+        {
+            if (context.Driver.Messages.Count == errorsBefore)
+            {
+                node.AddError($"Macro '{node.Callee.Name}' has no expansion for these argument types.");
+            }
+
+            statements = [new EmptyNode()];
+        }
 
         parent.Children.Remove(node);
         for (var i = 0; i < statements.Count; i++)

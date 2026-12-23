@@ -25,6 +25,21 @@ internal static class MatchParser
         return new MatchExpression(subject, arms) { Span = (start.Start, iterator.Prev.End) };
     }
 
+    // `match_node(<subject>) { <pattern> => <expression>, ... }`; the subject is a macro parameter, matched when
+    // the typed macro is expanded.
+    public static AstNode ParseNodeExpression(TokenIterator iterator, Parser parser)
+    {
+        var start = iterator.Current;
+        iterator.Match(TokenType.Identifier);
+        iterator.Match(TokenType.OpenParen);
+        var subject = Expression.Parse(parser);
+        iterator.Match(TokenType.CloseParen);
+        iterator.Match(TokenType.OpenCurly);
+        var arms = ParseExpressionArms(iterator, parser);
+        iterator.Match(TokenType.CloseCurly);
+        return new MatchNodeExpression(subject, arms) { Span = (start.Start, iterator.Prev.End) };
+    }
+
     public static AstNode ParseStatement(TokenIterator iterator, Parser parser)
     {
         var start = iterator.Prev;

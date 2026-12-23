@@ -1,0 +1,11 @@
+@Typed
+macro emit(x: expr) {
+    match_node($x) {
+        CallExpression { Callee: Identifier { Name: "print" }, Arguments: (arg,) } => <[ print($arg); ]>,
+        _ => <[ print(0); ]>
+    }
+}
+
+func main() {
+    #emit(print(4242));
+}

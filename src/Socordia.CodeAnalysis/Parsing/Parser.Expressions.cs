@@ -52,6 +52,12 @@ public sealed partial class Parser
         parsePoints ??= ExpressionParsePoints;
         var startToken = Iterator.Current;
 
+        if (Iterator.IsMatch(TokenType.Identifier) && Iterator.Current.Text == "match_node"
+            && Iterator.Peek(1).Type == TokenType.OpenParen)
+        {
+            return MatchParser.ParseNodeExpression(Iterator, this);
+        }
+
         var node = Iterator.Current.Type switch
         {
             TokenType.StringLiteral => ParseString(),

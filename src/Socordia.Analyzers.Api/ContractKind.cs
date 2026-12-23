@@ -9,5 +9,7 @@ public enum ContractKind
     Class,
     Struct,
     Interface,
-    Other
+    Other,
+    Enum,
+    Union
 }

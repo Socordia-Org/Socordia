@@ -287,6 +287,84 @@ public class MacroCallTests : ParserTestBase
         return CompileTimeEvaluator.Expand(macro.Body, types)?.Trim();
     }
 
+    private static CompileTimeExpansion? EvaluateNode(string body, string source)
+    {
+        var unit = CompilationUnit.FromText("macro m(x: expr) { " + body + " }");
+        Assert.AreEqual(0, unit.Messages.Count(m => m.Severity == MessageSeverity.Error),
+            string.Join("\n", unit.Messages));
+        var macro = unit.Declarations.Children.OfType<MacroDeclaration>().Single();
+        return CompileTimeEvaluator.Expand(macro.Body,
+            new Dictionary<string, string> { ["x"] = "Int32" },
+            new Dictionary<string, string> { ["x"] = source });
+    }
+
+    [TestMethod]
+    public void MatchNode_CallExpressionPattern_CapturesArguments()
+    {
+        var result = EvaluateNode(
+            "match_node($x) { CallExpression { Callee: Identifier { Name: \"print\" }, Arguments: (arg,) } => <[ print($arg); ]>, _ => <[ 0; ]> }",
+            "print(42)");
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual("print($arg);", result.Source.Trim());
+        Assert.AreEqual("42", result.Bindings["arg"]);
+    }
+
+    [TestMethod]
+    public void MatchNode_BinaryExpression_CapturesOperands()
+    {
+        var result = EvaluateNode(
+            "match_node($x) { BinaryOperatorExpression { Operator: \"+\", Left: (a), Right: (b) } => <[ $a - $b; ]>, _ => <[ 0; ]> }",
+            "1 + 2");
+
+        Assert.IsNotNull(result);
+        Assert.AreEqual("$a - $b;", result.Source.Trim());
+        Assert.AreEqual("1", result.Bindings["a"]);
+        Assert.AreEqual("2", result.Bindings["b"]);
+    }
+
+    [TestMethod]
+    public void MatchNode_ConstantAndRangePatterns_MatchLiteralValues()
+    {
+        Assert.AreEqual("42;", EvaluateNode(
+            "match_node($x) { LiteralNode { Value: 42 } => <[ 42; ]>, _ => <[ 0; ]> }", "42")!.Source.Trim());
+        Assert.AreEqual("true;", EvaluateNode(
+            "match_node($x) { LiteralNode { Value: 1..10 } => <[ true; ]>, _ => <[ false; ]> }", "5")!.Source.Trim());
+        Assert.AreEqual("false;", EvaluateNode(
+            "match_node($x) { LiteralNode { Value: 1..10 } => <[ true; ]>, _ => <[ false; ]> }", "11")!.Source.Trim());
+    }
+
+    [TestMethod]
+    public void MatchNode_NoMatchingArm_ReturnsNull()
+    {
+        var result = EvaluateNode(
+            "match_node($x) { Identifier => <[ 1; ]>, _ when false => <[ 2; ]> }", "42");
+
+        Assert.IsNull(result);
+    }
+
+    [TestMethod]
+    public void MatchNode_TypedMacroExpandsWithCapturedArgument()
+    {
+        var unit = CompilationUnit.FromText(
+            "@Typed\nmacro emit(x: expr) { match_node($x) { CallExpression { Callee: Identifier { Name: \"print\" }, Arguments: (arg,) } => <[ print($arg); ]>, _ => <[ 0; ]> } }\nfunc main() { #emit(print(42)); }");
+        Assert.AreEqual(0, unit.Messages.Count(m => m.Severity == MessageSeverity.Error),
+            string.Join("\n", unit.Messages));
+        var expander = new MacroExpander(unit.Messages, isDebug: true);
+        expander.Collect(unit.Declarations);
+        expander.Expand(unit.Declarations);
+        var call = FindNode<MacroCallExpression>(unit.Declarations.Children.OfType<FunctionDefinition>().Single());
+
+        var result = expander.ExpandTypedBody(call, new Dictionary<string, string> { ["x"] = "Unit" });
+
+        Assert.IsNotNull(result);
+        Assert.IsTrue(unit.Messages.Count(m => m.Severity == MessageSeverity.Error) == 0,
+            string.Join("\n", unit.Messages));
+        var print = FindNode<CallExpression>(result![0]);
+        Assert.AreEqual("print", print.Callee.Name);
+        Assert.AreEqual(42, ((LiteralNode)print.Arguments.Single()).Value);
+    }
+
     [TestMethod]
     public void Evaluator_AcceptsSocordiaAndDotnetTypeNames()
     {

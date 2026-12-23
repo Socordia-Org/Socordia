@@ -53,20 +53,17 @@ Bezug: #218. Die vorhandenen Konvertierungsregeln sind in
 
 Vorgaben für die offenen Fälle: [ADR 0003](./adr/0003-unit-conversion-rules.md).
 
-## Phase 10 – Pattern Matching (geplant, später)
+## Phase 10 – Pattern Matching (umgesetzt)
 
 Sprachstufe: 2 (neue Muster-Syntax; Vollständigkeitsprüfung für `match`).
 
-Ziel: Muster-Matching wie in C#, sowohl für Werte im Code als auch in Macros. In Macros soll direkt auf AST-Knoten gematcht werden können, ohne dass die Knotenstruktur von Hand geprüft wird.
+Muster-Matching wie in C#, sowohl für Werte im Code als auch in Macros. In Makros wird direkt auf AST-Knoten gematcht, ohne dass die Knotenstruktur von Hand geprüft wird.
 
-Geplant:
+Umgesetzt:
 - `match` mit Mustern (Konstante, Typ, Eigenschaft, Tupel, Bereich), einmal als Anweisung und einmal als Ausdruck wie die beiden C#-`switch`-Formen. Der Compiler prüft die Vollständigkeit (Exhaustiveness) für beide Formen.
 - is-Muster in Bedingungen, inklusive Bindung einer Variable (if (x is Call c)).
-- Muster auf AST-Knoten in Macros, z. B. ein Muster auf einen Aufruf mit bestimmten Argumenten.
-
-Offen (noch nicht entschieden):
-- Welche Muster-Formen zuerst umgesetzt werden.
-- Ob Muster-Matching auf Knoten über die Typen von AstNode oder über eine eigene Muster-Syntax für Macros läuft.
+- Muster auf AST-Knoten in Macros mit `match_node(node) { Pattern => ... }`. Die Muster verwenden die Typen von `AstNode` und deren Eigenschaften; gebundene Knoten werden im Template über `$name` eingesetzt.
+- Werkzeuge: Syntax-Highlighting für `is`, `and`, `or` und `=>`, Formatierung der Muster, semantische Tokens und Hover für Musterbindungen sowie Vervollständigung von Enum-Mitgliedern in Mustern.
 
 ### Vollständige `match` (Exhaustiveness)
 
@@ -99,12 +96,12 @@ nicht zu einer. Memory-Unions ohne Variantentag sind davon ausgenommen.
 Sprachstufe: 2 für die bestehenden Makros. Block-Makros in Ausdrucksposition sind experimentell, da ihre Syntax offen ist.
 
 Die vorhandenen Makros sind in [implemented.md](./implemented.md#standardmakros-und-zerlegung-phase-11) dokumentiert.
+`match_node(node) { Pattern => ... }` ist umgesetzt und in [Phase 10](#phase-10--pattern-matching-umgesetzt) beschrieben.
 
 - `#guard`: Entscheiden, ob zusätzlich zur bestehenden Form (Block bei wahrer Bedingung) eine explizite `else`-Form angeboten wird.
 - `#swap`: Über die bestehende `i32`-Form hinaus allgemeine zuweisbare Ausdrücke unterstützen; insbesondere `arr[i()]` nur einmal auswerten.
 - `#todo("msg")`: Eine Compilerdiagnose erzeugen; die aktuelle Form expandiert nur zur Nachricht als Ausdruck.
 - `#dbg(expr)`: Quelltext und Wert ausgeben und den einmal ausgewerteten Wert zurückgeben; die aktuelle Form gibt nur einen `i32`-Wert zurück.
-- `match_node(node) { Pattern => ... }`: Musterprüfung direkt auf AST-Knoten. Hängt von [Phase 10](#phase-10--pattern-matching-geplant-später) ab.
 
 ### `#first_some` als Standardmakro (geplant)
 

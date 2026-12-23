@@ -9,8 +9,8 @@ public sealed class ExpressionStatementParser : IParsePoint
     {
         var expr = Expression.Parse(parser);
 
-        // A macro call with a block argument ends at its closing brace, so it needs no semicolon.
-        if (expr is MacroCallExpression { BlockSource: not null })
+        // A macro call with a block argument and match_node end at their closing brace, so no semicolon is needed.
+        if (expr is MacroCallExpression { BlockSource: not null } || expr is MatchNodeExpression)
         {
             iterator.ConsumeIfMatch(TokenType.Semicolon);
             return expr;

@@ -54,8 +54,8 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
             if (IsCoveredByArms(unguarded, subjectType, enums, unions, typeNames))
                 continue;
 
-            var resultType = node is MatchExpression
-                ? UsableType(context.Semantic?.TypeDisplayOf(context.Unit, node))
+            var resultType = node is MatchExpression matchExpr
+                ? UsableType(context.Semantic?.TypeDisplayOf(context.Unit, node)) ?? InferMatchResultType(context, matchExpr)
                 : null;
             var returnType = EnclosingFunction(node)?.Signature.ReturnType is { } declaredReturn
                 ? TypeNameText.SimpleNameOrText(declaredReturn)
@@ -89,9 +89,9 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
 
             if (enums.TryGetValue(simple, out var enumDecl))
             {
-                var missing = enumDecl.Children.OfType<EnumMemberDeclaration>()
-                    .Select(member => member.Name.Name)
-                    .Where(name => !unguarded.Any(arm => EnumMemberOf(arm.Pattern, enumDecl, typeNames) == name))
+                var members = EnumMemberNames(enumDecl);
+                var missing = members
+                    .Where(name => !unguarded.Any(arm => EnumMemberOf(arm.Pattern, enumDecl.Name, members, typeNames) == name))
                     .ToList();
                 if (missing.Count > 0)
                 {
@@ -100,10 +100,6 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
                     context.Report(Descriptor,
                         $"The match is not exhaustive; missing values: {string.Join(", ", missing)}",
                         span, node: node, payload: payload);
-                }
-                else
-                {
-                    ReportCatchAll(context, node, span, resultType, returnType);
                 }
 
                 continue;
@@ -123,9 +119,43 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
                         $"The match is not exhaustive; missing variants: {string.Join(", ", missing)}",
                         span, node: node, payload: payload);
                 }
-                else
+
+                continue;
+            }
+
+            var contract = context.Types?.Resolve(new SimpleTypeName(simple), context.Unit);
+            if (contract is { Kind: ContractKind.Enum, Cases: { Count: > 0 } enumCases })
+            {
+                var missing = enumCases
+                    .Where(name => !unguarded.Any(arm => EnumMemberOf(arm.Pattern, contract.Name, enumCases, typeNames) == name))
+                    .ToList();
+                if (missing.Count > 0)
                 {
-                    ReportCatchAll(context, node, span, resultType, returnType);
+                    var payload = new ExhaustivenessMissingCases(ExhaustivenessMissingKind.Values, missing,
+                        contract.Name, resultType, returnType);
+                    context.Report(Descriptor,
+                        $"The match is not exhaustive; missing values: {string.Join(", ", missing)}",
+                        span, node: node, payload: payload);
+                }
+
+                continue;
+            }
+
+            if (contract is { Kind: ContractKind.Union, Cases: { Count: > 0 } variantCases })
+            {
+                var knownTypes = new HashSet<string>(typeNames, StringComparer.Ordinal);
+                knownTypes.UnionWith(variantCases);
+                var missing = variantCases
+                    .Where(variant => !IsCoveredByArms(unguarded, variant, enums, unions, knownTypes))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                if (missing.Count > 0)
+                {
+                    var payload = new ExhaustivenessMissingCases(ExhaustivenessMissingKind.Variants, missing, null,
+                        resultType, returnType);
+                    context.Report(Descriptor,
+                        $"The match is not exhaustive; missing variants: {string.Join(", ", missing)}",
+                        span, node: node, payload: payload);
                 }
 
                 continue;
@@ -166,8 +196,9 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
 
         if (enums.TryGetValue(simple, out var enumDecl))
         {
-            return enumDecl.Children.OfType<EnumMemberDeclaration>()
-                .All(member => arms.Any(arm => EnumMemberOf(arm.Pattern, enumDecl, typeNames) == member.Name.Name));
+            var members = EnumMemberNames(enumDecl);
+            return members.All(member =>
+                arms.Any(arm => EnumMemberOf(arm.Pattern, enumDecl.Name, members, typeNames) == member));
         }
 
         if (unions.TryGetValue(simple, out var union) && IsTaggedUnion(union))
@@ -222,7 +253,8 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
         return subject.Length > 0 && string.Equals(subject, target, StringComparison.Ordinal);
     }
 
-    private static string? EnumMemberOf(Pattern pattern, EnumDeclaration enumDecl, HashSet<string> typeNames)
+    private static string? EnumMemberOf(Pattern pattern, string enumName, IReadOnlyList<string> members,
+        HashSet<string> typeNames)
     {
         if (pattern is ConstantPattern
             {
@@ -233,8 +265,8 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
                     Right: Identifier identifier
                 }
             }
-            && string.Equals(ReferencedTypeName(left), enumDecl.Name, StringComparison.Ordinal)
-            && HasMember(enumDecl, identifier.Name))
+            && string.Equals(ReferencedTypeName(left), enumName, StringComparison.Ordinal)
+            && members.Contains(identifier.Name))
         {
             return identifier.Name;
         }
@@ -242,21 +274,58 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
         if (pattern is NamePattern namePattern)
         {
             var name = TypeNameText.SimpleNameOrText(namePattern.Name);
-            if (!typeNames.Contains(name) && HasMember(enumDecl, name))
+            if (!typeNames.Contains(name) && members.Contains(name))
                 return name;
         }
 
         return null;
     }
 
-    private static bool HasMember(EnumDeclaration enumDecl, string name) =>
-        enumDecl.Children.OfType<EnumMemberDeclaration>().Any(member => member.Name.Name == name);
+    private static List<string> EnumMemberNames(EnumDeclaration enumDecl) =>
+        enumDecl.Children.OfType<EnumMemberDeclaration>().Select(member => member.Name.Name).ToList();
 
     private static string? ReferencedTypeName(AstNode node) => node switch
     {
         Identifier identifier => identifier.Name,
         TypeName typeName => TypeNameText.SimpleNameOrText(typeName),
         BinaryOperatorExpression { Operator: "." or "::", Right: Identifier identifier } => identifier.Name,
+        _ => null
+    };
+
+    private static string? InferMatchResultType(AnalysisContext context, MatchExpression expression)
+    {
+        foreach (var arm in expression.Arms)
+        {
+            var type = arm.Body switch
+            {
+                LiteralNode literal => PrimitiveName(literal.Value),
+                Identifier identifier => FallbackIdentifierType(context, identifier),
+                _ => null
+            };
+            if (type is not null)
+                return type;
+        }
+
+        return null;
+    }
+
+    private static string? PrimitiveName(object? value) => value switch
+    {
+        bool => "bool",
+        sbyte => "i8",
+        short => "i16",
+        int => "i32",
+        long => "i64",
+        byte => "u8",
+        ushort => "u16",
+        uint => "u32",
+        ulong => "u64",
+        Half => "f16",
+        float => "f32",
+        double => "f64",
+        char => "char",
+        string => "string",
+        decimal => "decimal",
         _ => null
     };
 

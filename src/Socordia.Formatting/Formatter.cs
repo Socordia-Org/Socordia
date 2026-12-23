@@ -592,12 +592,13 @@ public static class Formatter
 
     private static readonly HashSet<string> TwoCharOperators = new(StringComparer.Ordinal)
     {
-        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "->", "..", "::", "|>"
+        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "->", "=>", "..", "::", "|>"
     };
 
     private static readonly HashSet<string> BinaryOperators = new(StringComparer.Ordinal)
     {
-        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "=", "|>", "and", "or"
+        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "=", "=>", "|>",
+        "and", "or", "is"
     };
 
     // Words after which a sign or an opening bracket starts an operand, so the sign is unary.
@@ -754,7 +755,7 @@ public static class Formatter
                 continue;
 
             token.Lead = " ";
-            if (index + 1 < tokens.Count && tokens[index + 1].Text is not (")" or "]" or "}" or ";" or "," or "{"))
+            if (index + 1 < tokens.Count && (token.Text == "=>" || tokens[index + 1].Text is not (")" or "]" or "}" or ";" or "," or "{")))
                 tokens[index + 1].Lead = " ";
         }
     }
@@ -771,7 +772,7 @@ public static class Formatter
             return true;
 
         return previous.Text is "(" or "[" or "{" or "," or ";" or "=" or "+=" or "-=" or "*=" or "/=" or "+" or "-"
-            or "*" or "/" or "%" or "==" or "!=" or "<=" or ">=" or "&&" or "||" or "and" or "or" or "<" or ">"
+            or "*" or "/" or "%" or "==" or "!=" or "<=" or ">=" or "&&" or "||" or "and" or "or" or "is" or "=>" or "<" or ">"
             || ExpressionKeywords.Contains(previous.Text);
     }
 

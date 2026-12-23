@@ -167,13 +167,19 @@ public sealed class MacroExpander
         {
             [CompileTimeEvaluator.IsDebugKey] = _isDebug ? "true" : "false"
         };
-        var source = CompileTimeEvaluator.Expand(info.Declaration.Body, known);
-        if (source is null)
+        var expansion = CompileTimeEvaluator.Expand(info.Declaration.Body, known, bindings);
+        if (expansion is null)
         {
             return null;
         }
 
-        var template = _templates.ParseTemplate(_infos, source, bindings, info.BlockParameter, call.BlockSource, call);
+        foreach (var capture in expansion.Bindings)
+        {
+            bindings[capture.Key] = capture.Value;
+        }
+
+        var template = _templates.ParseTemplate(_infos, expansion.Source, bindings, info.BlockParameter,
+            call.BlockSource, call);
         return template is null ? null : TemplateInstantiator.Detach(template);
     }
 
@@ -497,7 +503,7 @@ public sealed class MacroExpander
         var macro = info.Declaration;
 
         // A typed macro needs the argument's type, which only exists after type checking. Its call is kept in the
-        // tree, so the body compilation can expand it once the type is known. ExpandTypedCall does that expansion.
+        // tree, so the body compilation can expand it once the type is known. ExpandTypedBody does that expansion.
         if (info.IsTyped && !expandTyped)
         {
             return [call];

@@ -39,9 +39,12 @@ public static class CompilerRunner
             "--root-namespace", rootNamespace ?? $"Out{Guid.NewGuid():N}");
 
     // Compiles several sources with the given extra compiler arguments and returns the output path.
-    public static string CompileWith(IEnumerable<string> sources, params string[] arguments)
+    public static string CompileWith(IEnumerable<string> sources, params string[] arguments) =>
+        CompileTo(sources, Path.Combine(Path.GetTempPath(), $"scc_{Guid.NewGuid():N}.dll"), arguments);
+
+    // Compiles several sources to the given output path, which lets a test recompile a reference in place.
+    public static string CompileTo(IEnumerable<string> sources, string output, params string[] arguments)
     {
-        var output = Path.Combine(Path.GetTempPath(), $"scc_{Guid.NewGuid():N}.dll");
         var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
         {
             RedirectStandardOutput = true,
