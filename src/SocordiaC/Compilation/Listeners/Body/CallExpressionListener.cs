@@ -690,9 +690,8 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
 
     // A candidate whose parameters are the argument types as written, without a conversion between them.
     private static bool IsExact(MethodDesc method, TypeDesc[] arguments, int receiverCount) =>
-        method.ParamSig.Skip(receiverCount)
-            .Zip(arguments, (parameter, argument) => parameter.Type == argument)
-            .All(exact => exact);
+        NamedArgumentBinder.TryBindPositional(method, arguments.Length, receiverCount, out var binding)
+        && ArgumentTypeRules.IsExact(method, binding, arguments, receiverCount);
 
     private bool CreateConstrainedStaticCall(BodyCompilation context, CallExpression node,
         GenericParamType parameter, Value[] args)

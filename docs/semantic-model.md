@@ -16,7 +16,7 @@ the language server keeps editor state. The shared layer answers the language qu
 - `src/Socordia.Semantics/Binding/`: resolution rules usable without a full semantic model: `TypeNameSyntax`,
   `TypeLookup`, `TypeNameBinder`/`TypeNameBinderContext`, `TypeParameterDefaults`, `UnitTypes`, `ArgumentBinder`,
   `ParameterRules`, `ArgumentTypeRules`, `OverloadPicker`, `NameText`, `ScopeBuilder`, `ExpressionBinder`,
-  `TypeResolver`, `TypeMembers`, `ReceiverAccess`, `ConversionRules` and `GenericInference`.
+  `TypeResolver`, `TypeMembers`, `ReceiverAccess`, `TypeHierarchy`, `ConversionRules` and `GenericInference`.
 - `src/Socordia.Semantics/Library/`: reflected library data and the language's `print`/`println` aliases.
 - `src/Socordia.Semantics/Bridging/TypeBridge.cs`: translation between semantic `TypeSymbol`s and Cilica
   `TypeDesc`/`TypeDef`s.
@@ -37,6 +37,9 @@ shared rules through adapters instead of the editor model:
 - `ArgumentTypeRules` maps bound source arguments to target parameter types, including `params` elements, single
   `params` array normal form, by-reference parameters and extension receivers, and checks assignability and exact
   overload matches. `Utils.NamedArguments` and `CallExpressionListener` adapt Cilica methods and IR values to it.
+- `TypeHierarchy` resolves inherited instance methods and fields along the base class and interface chain. `Utils`
+  forwards `InstanceMethods`, `FindFieldInHierarchy` and `InstanceFieldsOf` to it, so member lookup in codegen uses the
+  shared hierarchy rule.
 - `ImplicitTypeCastTable` forwards conversion and assignability questions to `ConversionRules`, including numeric
   widening/promotion, boxing, variance and disjunction targets.
 - `DisjunctionTypes.IsUnion`/`Accepts` forward to `DisjunctionTypeRules`; union creation, wrapping and IR emission

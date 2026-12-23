@@ -223,6 +223,29 @@ public class SemanticRulesTests
     }
 
     [Fact]
+    public void TypeHierarchy_FindsInheritedMethodsAndFields()
+    {
+        using var module = new RuleModule();
+        var baseType = module.Module.CreateType("Domain", "HierarchyBase",
+            TypeAttributes.Public, module.Resolver.Import(typeof(object)), []);
+        baseType.CreateField("BaseField", new TypeSig(PrimType.Int32), FieldAttributes.Public);
+        baseType.CreateMethod("BaseMethod", new TypeSig(PrimType.Void),
+            [new ParamDef(new TypeSig(baseType.CreateByref()), "this")], MethodAttributes.Public);
+        var derived = module.Module.CreateType("Domain", "HierarchyDerived",
+            TypeAttributes.Public, baseType, []);
+        derived.CreateField("DerivedField", new TypeSig(PrimType.String), FieldAttributes.Public);
+        derived.CreateMethod("DerivedMethod", new TypeSig(PrimType.Void),
+            [new ParamDef(new TypeSig(derived.CreateByref()), "this")], MethodAttributes.Public);
+
+        Assert.Equal(["DerivedMethod", "BaseMethod"],
+            TypeHierarchy.InstanceMethods(derived).Select(method => method.Name).Take(2));
+        Assert.Equal("BaseField", TypeHierarchy.FindField(derived, "BaseField")?.Name);
+        Assert.Null(TypeHierarchy.FindField(derived, "MissingField"));
+        Assert.Equal(["DerivedField", "BaseField"],
+            TypeHierarchy.InstanceFields(derived).Select(field => field.Name));
+    }
+
+    [Fact]
     public void ArgumentTypeRules_ResolveParamsElementAndByrefTargets()
     {
         var array = PrimType.String.CreateArray();

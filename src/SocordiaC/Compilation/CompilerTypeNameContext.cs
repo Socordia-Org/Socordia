@@ -11,12 +11,15 @@ namespace SocordiaC.Compilation;
 // same rules the semantic model uses.
 internal sealed class CompilerTypeNameContext : TypeNameBinderContext
 {
+    private readonly ModuleDef _module;
     private List<string>? _visibleNamespaces;
 
-    private CompilerTypeNameContext(TypeDef containingType, AstNode lookupNode, AstNode? reportNode,
-        IReadOnlyList<GenericParamType>? methodParams)
+    private CompilerTypeNameContext(ModuleDef module, TypeDef? containingType, string? containingNamespace,
+        AstNode lookupNode, AstNode? reportNode, IReadOnlyList<GenericParamType>? methodParams)
     {
+        _module = module;
         ContainingType = containingType;
+        ContainingNamespace = containingNamespace;
         LookupNode = lookupNode;
         ReportNode = reportNode;
         MethodParams = methodParams;
@@ -24,11 +27,17 @@ internal sealed class CompilerTypeNameContext : TypeNameBinderContext
 
     public static CompilerTypeNameContext Create(TypeDef containingType, AstNode lookupNode, AstNode? reportNode,
         IReadOnlyList<GenericParamType>? methodParams) =>
-        new(containingType, lookupNode, reportNode, methodParams);
+        new(containingType.Module, containingType, containingType.Namespace, lookupNode, reportNode, methodParams);
 
-    public override ModuleDef Module => ContainingType.Module;
+    public static CompilerTypeNameContext CreateAtNamespace(ModuleDef module, string containingNamespace,
+        AstNode lookupNode, AstNode? reportNode, IReadOnlyList<GenericParamType>? methodParams) =>
+        new(module, null, containingNamespace, lookupNode, reportNode, methodParams);
 
-    public override TypeDef ContainingType { get; }
+    public override ModuleDef Module => _module;
+
+    public override TypeDef? ContainingType { get; }
+
+    public override string? ContainingNamespace { get; }
 
     public override AstNode LookupNode { get; }
 

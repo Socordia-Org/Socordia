@@ -45,7 +45,7 @@ public static class TagRules
         _ => false
     };
 
-    public static bool Allows(TagDefinition tag, TypeDesc baseType, TypeDef contextType)
+    public static bool Allows(TagDefinition tag, TypeDesc baseType, TypeDef? contextType)
     {
         if (tag.StandardKind is { } kind)
         {
@@ -55,17 +55,22 @@ public static class TagRules
         return MatchesBaseType(tag, baseType, contextType);
     }
 
-    public static bool MatchesBaseType(TagDefinition tag, TypeDesc baseType, TypeDef contextType) =>
+    public static bool MatchesBaseType(TagDefinition tag, TypeDesc baseType, TypeDef? contextType) =>
         TryBindTypeParameters(tag, baseType, contextType, out _);
 
     // Matches a declaration's base type against the type a tag is used on and binds its type parameters. A generic
     // declaration also matches through the base type hierarchy, so `tag not_empty<T>(value: IList<T>)` accepts a
     // `List<i32>` and binds `T` to `i32`.
-    public static bool TryBindTypeParameters(TagDefinition tag, TypeDesc baseType, TypeDef contextType,
+    public static bool TryBindTypeParameters(TagDefinition tag, TypeDesc baseType, TypeDef? contextType,
         out TypeDesc[] arguments)
     {
         arguments = [];
         if (tag.BaseTypeName is not { } pattern)
+        {
+            return false;
+        }
+
+        if (contextType is null)
         {
             return false;
         }

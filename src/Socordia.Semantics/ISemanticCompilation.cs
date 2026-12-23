@@ -28,7 +28,8 @@ public interface ISemanticCompilation
     /// Gets the semantic model for a document at position zero.
     /// </summary>
     /// <param name="document">The document to bind.</param>
-    SemanticModel GetModel(DocumentId document);
+    /// <param name="cancellationToken">A token that cancels the query.</param>
+    SemanticModel GetModel(DocumentId document, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets the semantic model for a document at a specific cursor offset with the enclosing declarations.
@@ -36,7 +37,9 @@ public interface ISemanticCompilation
     /// <param name="document">The document to bind.</param>
     /// <param name="matchings">The declarations the cursor position sits in, innermost first.</param>
     /// <param name="offset">The offset of the cursor in the document.</param>
-    SemanticModel GetModel(DocumentId document, IReadOnlyList<AstNode> matchings, int offset);
+    /// <param name="cancellationToken">A token that cancels the query.</param>
+    SemanticModel GetModel(DocumentId document, IReadOnlyList<AstNode> matchings, int offset,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets the semantic model for a compilation unit at an optional cursor offset and with optional enclosing
@@ -45,5 +48,7 @@ public interface ISemanticCompilation
     /// <param name="unit">The unit to bind.</param>
     /// <param name="matchings">The declarations the cursor position sits in, innermost first.</param>
     /// <param name="offset">The offset of the cursor in the unit.</param>
-    SemanticModel GetModel(CompilationUnit unit, IReadOnlyList<AstNode>? matchings = null, int offset = 0);
+    /// <param name="cancellationToken">A token that cancels the query.</param>
+    SemanticModel GetModel(CompilationUnit unit, IReadOnlyList<AstNode>? matchings = null, int offset = 0,
+        CancellationToken cancellationToken = default);
 }

@@ -13,7 +13,7 @@ namespace Socordia.Semantics.Binding;
 internal static class SymbolFactory
 {
     public static Symbol FromDeclaration(AstNode declaration, CompilationUnit? unit, TypeResolver? resolver = null,
-        TypeSymbol? containingType = null)
+        TypeSymbol? containingType = null, bool containingTypeIsStatic = false)
     {
         switch (declaration)
         {
@@ -27,7 +27,7 @@ internal static class SymbolFactory
 
                 return new Symbol(name, kind, function, unit,
                     TypeOf(function.Signature.ReturnType, resolver, unit), containingType,
-                    function.HasModifier(Modifier.Static),
+                    function.HasModifier(Modifier.Static) || containingTypeIsStatic,
                     function.HasModifier(Modifier.Private),
                     AstShapes.MixinOf(function),
                     parameters: ParametersOf(function.Signature, resolver, unit));
@@ -38,20 +38,20 @@ internal static class SymbolFactory
                 var type = TypeOf(variable.Type, resolver, unit);
                 return new Symbol(variable.Name, isField ? SymbolKind.Field : SymbolKind.Local, variable, unit, type,
                     containingType,
-                    variable.HasModifier(Modifier.Static),
+                    variable.HasModifier(Modifier.Static) || containingTypeIsStatic,
                     variable.HasModifier(Modifier.Private),
                     AstShapes.MixinOf(variable));
             }
             case PropertyDeclaration property:
                 return new Symbol(property.Name, SymbolKind.Property, property, unit,
                     TypeOf(property.Type, resolver, unit), containingType,
-                    property.HasModifier(Modifier.Static),
+                    property.HasModifier(Modifier.Static) || containingTypeIsStatic,
                     property.HasModifier(Modifier.Private),
                     AstShapes.MixinOf(property));
             case EventDeclaration @event:
                 return new Symbol(@event.Name, SymbolKind.Event, @event, unit,
                     TypeOf(@event.HandlerType, resolver, unit), containingType,
-                    @event.HasModifier(Modifier.Static),
+                    @event.HasModifier(Modifier.Static) || containingTypeIsStatic,
                     @event.HasModifier(Modifier.Private),
                     AstShapes.MixinOf(@event));
             case ParameterDeclaration parameter:

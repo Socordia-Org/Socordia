@@ -54,7 +54,7 @@ public static class TagTable
         return true;
     }
 
-    public static TagDefinition? Resolve(string name, TypeDesc baseType, TypeDef containingType)
+    public static TagDefinition? Resolve(string name, TypeDesc baseType, TypeDef? containingType)
     {
         if (!_tags.TryGetValue(name, out var overloads))
         {

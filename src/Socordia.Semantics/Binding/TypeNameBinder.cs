@@ -45,7 +45,7 @@ public static class TypeNameBinder
             // The declared unit (`unit cm` is `Cm`) or the one the prefix pass built (`unit kW` is `KiloWatt`).
             var unitType = Resolve(unitTypeName.Unit, context, reportNode) as TypeDef
                            ?? UnitTypes.FindPrefixedUnit(unitTypeName.WrittenUnit,
-                               name => TypeLookup.Find(module, containingType.Namespace, name,
+                               name => TypeLookup.Find(module, context.ContainingNamespace, name,
                                    context.VisibleNamespaces))
                            ?? context.FindUnitGroup(unitTypeName.WrittenUnit);
             if (unitType == null)
@@ -116,7 +116,7 @@ public static class TypeNameBinder
             }
 
             // A type parameter of a generic class or struct is in scope for its fields, members and bodies.
-            if (containingType.GenericParams.FirstOrDefault(parameter => parameter.Name == id.Name) is { } typeParameter)
+            if (containingType?.GenericParams.FirstOrDefault(parameter => parameter.Name == id.Name) is { } typeParameter)
             {
                 return typeParameter;
             }
@@ -124,7 +124,7 @@ public static class TypeNameBinder
             // Type names are stored with their PascalCase form, the same way the shared lookup normalizes them. Units
             // and aliases are written lowercase, so a recursive alias such as `mass` -> `g` reaches `G`.
             var lookupName = TypeNameSyntax.NormalizeName(id.Name);
-            var type = TypeLookup.Find(module, containingType.Namespace, lookupName, context.VisibleNamespaces);
+            var type = TypeLookup.Find(module, context.ContainingNamespace, lookupName, context.VisibleNamespaces);
             if (type != null)
             {
                 return type;
@@ -136,7 +136,7 @@ public static class TypeNameBinder
                 return group;
             }
 
-            if (containingType.Name == id.Name)
+            if (containingType is not null && containingType.Name == id.Name)
             {
                 return containingType;
             }

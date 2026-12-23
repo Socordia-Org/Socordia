@@ -44,18 +44,26 @@ public sealed class SemanticCompilation : ISemanticCompilation
     public IReadOnlyList<DocumentId> Documents => _units.Select(DocumentId.Of).ToList();
 
     /// <inheritdoc />
-    public SemanticModel GetModel(DocumentId document) => GetModel(document, [], 0);
+    public SemanticModel GetModel(DocumentId document, CancellationToken cancellationToken = default) =>
+        GetModel(document, [], 0, cancellationToken);
 
     /// <inheritdoc />
-    public SemanticModel GetModel(DocumentId document, IReadOnlyList<AstNode> matchings, int offset)
+    public SemanticModel GetModel(DocumentId document, IReadOnlyList<AstNode> matchings, int offset,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (!_byName.TryGetValue(document.Name, out var unit))
             throw new ArgumentException($"No document named '{document.Name}' is part of the compilation.", nameof(document));
 
-        return new SemanticModel(this, unit, matchings, offset);
+        return new SemanticModel(this, unit, matchings, offset, cancellationToken);
     }
 
     /// <inheritdoc />
-    public SemanticModel GetModel(CompilationUnit unit, IReadOnlyList<AstNode>? matchings = null, int offset = 0) =>
-        new(this, unit, matchings ?? [], offset);
+    public SemanticModel GetModel(CompilationUnit unit, IReadOnlyList<AstNode>? matchings = null, int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new SemanticModel(this, unit, matchings ?? [], offset, cancellationToken);
+    }
 }

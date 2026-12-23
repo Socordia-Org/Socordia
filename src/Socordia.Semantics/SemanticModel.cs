@@ -24,18 +24,25 @@ public sealed class SemanticModel
     private readonly TypeResolver _resolver;
     private readonly ExpressionBinder _binder;
     private readonly OverloadResolver _overloads;
+    private readonly CancellationToken _cancellation;
 
     internal SemanticModel(ISemanticCompilation compilation, CompilationUnit unit, IReadOnlyList<AstNode> matchings,
-        int offset)
+        int offset, CancellationToken cancellationToken = default)
     {
         Compilation = compilation;
         Unit = unit;
         Matchings = matchings;
         Offset = offset;
+        _cancellation = cancellationToken;
         _resolver = new TypeResolver(compilation.Units, compilation.Assemblies);
         _binder = new ExpressionBinder(compilation.Units, _resolver);
         _overloads = new OverloadResolver(_binder, _resolver);
     }
+
+    /// <summary>
+    /// Gets the token that cancels queries on this model.
+    /// </summary>
+    public CancellationToken CancellationToken => _cancellation;
 
     /// <summary>
     /// Gets the compilation this model belongs to.
@@ -69,6 +76,7 @@ public sealed class SemanticModel
     /// <param name="node">The node to resolve, or <see langword="null"/>.</param>
     public SymbolInfo GetSymbolInfo(AstNode? node)
     {
+        _cancellation.ThrowIfCancellationRequested();
         if (node is null)
             return SymbolInfo.None;
 
@@ -114,6 +122,7 @@ public sealed class SemanticModel
     /// <param name="name">The name to resolve.</param>
     public SymbolInfo ResolveName(AstNode? cursorNode, string name)
     {
+        _cancellation.ThrowIfCancellationRequested();
         if (string.IsNullOrEmpty(name))
             return SymbolInfo.None;
 
@@ -153,6 +162,7 @@ public sealed class SemanticModel
     /// <param name="node">The node to inspect, or <see langword="null"/>.</param>
     public TypeInfo GetTypeInfo(AstNode? node)
     {
+        _cancellation.ThrowIfCancellationRequested();
         if (node is null)
             return TypeInfo.None;
 
@@ -171,8 +181,11 @@ public sealed class SemanticModel
     /// </summary>
     /// <param name="receiver">The receiver text.</param>
     /// <param name="offset">The cursor offset to resolve at, or the model offset when omitted.</param>
-    public TypeSymbol? GetReceiverType(string receiver, int? offset = null) =>
-        _resolver.CreateSymbolOrNull(_binder.ReceiverTypeText(receiver, Matchings, offset ?? Offset), Unit);
+    public TypeSymbol? GetReceiverType(string receiver, int? offset = null)
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        return _resolver.CreateSymbolOrNull(_binder.ReceiverTypeText(receiver, Matchings, offset ?? Offset), Unit);
+    }
 
     /// <summary>
     /// Gets the names visible at a position: bindings of the enclosing scopes already declared, the fields of the
@@ -183,8 +196,11 @@ public sealed class SemanticModel
     /// <param name="filter">The completion filter applied to the symbols.</param>
     /// <param name="imported">The callback supplying symbols from imported documents, when there are any.</param>
     public IReadOnlyList<Symbol> GetSymbolsInScope(int position, CompletionFilter filter = CompletionFilter.All,
-        Func<CompilationUnit, IEnumerable<Symbol>>? imported = null) =>
-        ScopeBuilder.SymbolsInScope(Unit, position, filter, imported);
+        Func<CompilationUnit, IEnumerable<Symbol>>? imported = null)
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        return ScopeBuilder.SymbolsInScope(Unit, position, filter, imported);
+    }
 
     /// <summary>
     /// Gets the members a receiver of that type offers: fields, properties, events and methods of a source type
@@ -194,6 +210,7 @@ public sealed class SemanticModel
     /// <param name="access">The access kind to include.</param>
     public MemberResult GetMembers(TypeSymbol? receiver, MemberAccessKind access = MemberAccessKind.Instance)
     {
+        _cancellation.ThrowIfCancellationRequested();
         if (receiver is null)
             return MemberResult.None;
 
@@ -205,18 +222,22 @@ public sealed class SemanticModel
 
         var members = new List<MemberSymbol>();
         var implementations = TypeMembers.ImplementationsOf(_resolver.Units, typeName).ToList();
+        var typeIsStatic = found?.Node is ClassDeclaration classDeclaration
+                           && classDeclaration.HasModifier(Modifier.Static);
 
         if (found?.Node is Declaration type)
         {
             foreach (var member in type.Children.OfType<Declaration>())
-                AddMember(members, member, found.Unit, receiver, access, inImplement, isExtension: false);
+                AddMember(members, member, found.Unit, receiver, access, inImplement, isExtension: false,
+                    typeIsStatic);
         }
 
         foreach (var implementation in implementations)
         {
             var implementationUnit = _resolver.UnitOf(implementation) ?? Unit;
             foreach (var member in implementation.Members.OfType<Declaration>())
-                AddMember(members, member, implementationUnit, receiver, access, inImplement, isExtension: true);
+                AddMember(members, member, implementationUnit, receiver, access, inImplement, isExtension: true,
+                    typeIsStatic);
         }
 
         if (found is null)
@@ -236,8 +257,11 @@ public sealed class SemanticModel
     /// <param name="name">The member name.</param>
     /// <param name="access">The access kind to include.</param>
     public IReadOnlyList<Symbol> GetMemberOverloads(string? receiverTypeName, string name,
-        MemberAccessKind access = MemberAccessKind.All) =>
-        _overloads.MemberOverloads(receiverTypeName, name, access);
+        MemberAccessKind access = MemberAccessKind.All)
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        return _overloads.MemberOverloads(receiverTypeName, name, access);
+    }
 
     /// <summary>
     /// Gets the top-level functions with that name together with the <c>print</c> and <c>println</c> aliases, and
@@ -245,8 +269,11 @@ public sealed class SemanticModel
     /// </summary>
     /// <param name="name">The function name.</param>
     /// <param name="libraryNamespaces">The library namespaces in scope, when there are any.</param>
-    public IReadOnlyList<Symbol> GetFunctionOverloads(string name, IEnumerable<string>? libraryNamespaces = null) =>
-        _overloads.FunctionOverloads(name, libraryNamespaces);
+    public IReadOnlyList<Symbol> GetFunctionOverloads(string name, IEnumerable<string>? libraryNamespaces = null)
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        return _overloads.FunctionOverloads(name, libraryNamespaces);
+    }
 
     /// <summary>
     /// Gets the free functions a referenced library carries for the namespaces in scope, together with the print
@@ -255,6 +282,7 @@ public sealed class SemanticModel
     /// <param name="libraryNamespaces">The library namespaces in scope, when there are any.</param>
     public IReadOnlyList<Symbol> GetLibraryFunctions(IEnumerable<string>? libraryNamespaces = null)
     {
+        _cancellation.ThrowIfCancellationRequested();
         var symbols = new List<Symbol>();
         symbols.AddRange(PrintAliases.Symbols("print"));
         symbols.AddRange(PrintAliases.Symbols("println"));
@@ -271,6 +299,7 @@ public sealed class SemanticModel
     /// </summary>
     public IReadOnlyList<MixinCandidate> GetMixins()
     {
+        _cancellation.ThrowIfCancellationRequested();
         var items = new Dictionary<string, MixinCandidate>(StringComparer.Ordinal);
 
         foreach (var unit in Compilation.Units)
@@ -281,7 +310,7 @@ public sealed class SemanticModel
                 foreach (var kind in mixin.TargetKinds)
                     kinds |= MixinKindNames.Parse(kind);
 
-                items[mixin.Name] = new MixinCandidate(mixin.Name, null, kinds, false, mixin);
+                items[mixin.Name] = new MixinCandidate(mixin.Name, null, kinds, false, mixin, Unit: unit);
             }
         }
 
@@ -301,6 +330,7 @@ public sealed class SemanticModel
     /// </summary>
     public IReadOnlyList<UnitCandidate> GetUnits()
     {
+        _cancellation.ThrowIfCancellationRequested();
         var currentModule = ModuleNames.Of(Unit);
         var imports = ModuleNames.ImportedModules(Unit, Compilation.Units, Compilation.Assemblies);
         var units = new List<UnitCandidate>();
@@ -356,7 +386,11 @@ public sealed class SemanticModel
     /// Gets the constructors of a declared class or a library type.
     /// </summary>
     /// <param name="typeName">The written type name.</param>
-    public IReadOnlyList<Symbol> GetConstructorOverloads(string typeName) => _overloads.ConstructorOverloads(typeName);
+    public IReadOnlyList<Symbol> GetConstructorOverloads(string typeName)
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        return _overloads.ConstructorOverloads(typeName);
+    }
 
     /// <summary>
     /// Resolves the overloads for a call node or other bindable node at the current position.
@@ -365,6 +399,7 @@ public sealed class SemanticModel
     /// <param name="argumentCount">The argument count to use, or the node's own argument count when omitted.</param>
     public OverloadResult GetOverloads(AstNode? node, int? argumentCount = null)
     {
+        _cancellation.ThrowIfCancellationRequested();
         if (node is null)
             return OverloadResult.None();
 
@@ -382,6 +417,7 @@ public sealed class SemanticModel
     {
         get
         {
+            _cancellation.ThrowIfCancellationRequested();
             var diagnostics = new List<SemanticDiagnostic>();
 
             foreach (var message in Unit.Messages)
@@ -405,7 +441,7 @@ public sealed class SemanticModel
     }
 
     private void AddMember(List<MemberSymbol> members, Declaration member, CompilationUnit unit, TypeSymbol receiver,
-        MemberAccessKind access, bool inImplement, bool isExtension)
+        MemberAccessKind access, bool inImplement, bool isExtension, bool typeIsStatic)
     {
         var kind = member switch
         {
@@ -422,7 +458,7 @@ public sealed class SemanticModel
         if (kind is null)
             return;
 
-        var symbol = SymbolFactory.FromDeclaration(member, unit, _resolver, receiver);
+        var symbol = SymbolFactory.FromDeclaration(member, unit, _resolver, receiver, typeIsStatic);
         if (symbol.IsPrivate && !inImplement)
             return;
 

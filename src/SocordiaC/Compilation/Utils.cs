@@ -60,6 +60,10 @@ public static partial class Utils
         AstNode reportNode, IReadOnlyList<GenericParamType>? methodParams) =>
         GetTypeFromNodeImpl(node, containingType, lookupNode, reportNode, methodParams);
 
+    public static TypeDesc? TryGetTypeFromNode(TypeName node, ModuleDef module, string containingNamespace,
+        AstNode lookupNode) =>
+        GetTypeFromNodeImpl(node, module, containingNamespace, lookupNode);
+
     // An expression that names a type: plainly (`Box`), qualified (`Lib.Box`) or a primitive (`i32`). Used where a name
     // is read as a type instead of a value, by `Type::member(...)` and by `T[n]`.
     public static TypeDesc? ResolveTypeName(AstNode node, BodyCompilation compilation)
@@ -88,7 +92,27 @@ public static partial class Utils
         return TypeNameBinder.Resolve(node, context);
     }
 
-    internal static void ValidateTags(TaggedTypeName tagged, TypeDesc baseType, TypeDef containingType)
+    internal static TypeDesc? GetTypeFromNodeImpl(TypeName node, ModuleDef module, string containingNamespace,
+        AstNode? lookupNode = null, AstNode? reportNode = null, IReadOnlyList<GenericParamType>? methodParams = null)
+    {
+        lookupNode ??= node;
+        methodParams ??= MethodGenericParamsOf(lookupNode);
+
+        var context = CompilerTypeNameContext.CreateAtNamespace(module, containingNamespace, lookupNode, reportNode,
+            methodParams);
+        return TypeNameBinder.Resolve(node, context);
+    }
+
+    internal static void ValidateTags(TaggedTypeName tagged, TypeDesc baseType, TypeDef? containingType)
+    {
+        if (containingType is null)
+        {
+            return;
+        }
+        ValidateTagsCore(tagged, baseType, containingType);
+    }
+
+    private static void ValidateTagsCore(TaggedTypeName tagged, TypeDesc baseType, TypeDef containingType)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var tagName in tagged.Tags)
@@ -942,66 +966,16 @@ public static partial class Utils
 
     // The instance methods a type offers: its own first, then the ones of its base class or of the interfaces it
     // inherits. A call through a derived class or interface therefore finds the inherited members.
-    public static IEnumerable<MethodDesc> InstanceMethods(TypeDesc type)
-    {
-        var result = new List<MethodDesc>();
-        CollectInstanceMethods(type, result, new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance));
-        return result;
-    }
-
-    private static void CollectInstanceMethods(TypeDesc type, List<MethodDesc> result, HashSet<TypeDesc> visited)
-    {
-        if (type is not TypeDefOrSpec declared || !visited.Add(declared))
-        {
-            return;
-        }
-
-        result.AddRange(declared.Methods);
-
-        if (declared.IsInterface)
-        {
-            foreach (var inherited in declared.Interfaces.OfType<TypeDefOrSpec>())
-            {
-                CollectInstanceMethods(inherited, result, visited);
-            }
-        }
-        else if (declared.BaseType is { } baseType)
-        {
-            CollectInstanceMethods(baseType, result, visited);
-        }
-    }
+    public static IEnumerable<MethodDesc> InstanceMethods(TypeDesc type) =>
+        TypeHierarchy.InstanceMethods(type);
 
     // A field declared on the type or inherited from a base class.
-    public static FieldDesc? FindFieldInHierarchy(TypeDesc type, string name)
-    {
-        var visited = new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance);
-
-        for (TypeDesc? current = type; current is TypeDefOrSpec declared && visited.Add(declared);
-             current = declared.BaseType)
-        {
-            if (declared.FindField(name, false) is { } field)
-            {
-                return field;
-            }
-        }
-
-        return null;
-    }
+    public static FieldDesc? FindFieldInHierarchy(TypeDesc type, string name) =>
+        TypeHierarchy.FindField(type, name);
 
     // The fields of a type and its bases, with the substitutions of a generic type applied to the inherited ones.
-    public static IReadOnlyList<FieldDesc> InstanceFieldsOf(TypeDesc type)
-    {
-        var result = new List<FieldDesc>();
-        var visited = new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance);
-
-        for (TypeDesc? current = type; current is TypeDefOrSpec declared && visited.Add(declared);
-             current = declared.BaseType)
-        {
-            result.AddRange(declared.Fields);
-        }
-
-        return result;
-    }
+    public static IReadOnlyList<FieldDesc> InstanceFieldsOf(TypeDesc type) =>
+        TypeHierarchy.InstanceFields(type);
 
     // The type of `this` inside a generic type definition: the definition with its own parameters substituted.
     public static TypeDesc SelfType(this TypeDef type)

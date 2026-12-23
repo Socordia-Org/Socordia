@@ -17,9 +17,16 @@ public abstract class TypeNameBinderContext
     public abstract ModuleDef Module { get; }
 
     /// <summary>
-    /// The type whose declaration contains the use, which contributes its type parameters and namespace.
+    /// The type whose declaration contains the use, which contributes its type parameters and namespace, or
+    /// <see langword="null"/> when the name is resolved outside a type declaration.
     /// </summary>
-    public abstract TypeDef ContainingType { get; }
+    public abstract TypeDef? ContainingType { get; }
+
+    /// <summary>
+    /// The namespace of the lookup point, when there is one. Defaults to the namespace of
+    /// <see cref="ContainingType"/>.
+    /// </summary>
+    public virtual string? ContainingNamespace => ContainingType?.Namespace;
 
     /// <summary>
     /// The node the lookup starts from; its document and position decide the visible namespaces and imports.

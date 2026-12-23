@@ -2,6 +2,23 @@ module CSharpSource;
 
 public delegate Tick(value: i32) -> none;
 
+public interface IZero<T>
+{
+    static abstract func Zero() -> T;
+}
+
+public sealed class CSharpZero : IZero<CSharpZero>
+{
+}
+
+implement CSharpZero
+{
+    public static func Zero() -> CSharpZero
+    {
+        return CSharpZero::new();
+    }
+}
+
 public class Source
 {
     event Ticked: Tick;
@@ -59,5 +76,10 @@ implement Source
     public func Optional(a: i32, b: i32 = 7) -> i32
     {
         return a + b;
+    }
+
+    public func ZeroOf<T>() -> T where T : IZero<T>
+    {
+        return T::Zero();
     }
 }

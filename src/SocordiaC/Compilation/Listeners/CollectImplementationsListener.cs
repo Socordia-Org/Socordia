@@ -37,8 +37,8 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         if (target is null)
         {
-            var containingType = context.GetGlobalsType(context.GetNamespaceOf(node));
-            target = Utils.TryGetTypeFromNode(node.Target, containingType, node.Target) as TypeDef;
+            target = Utils.TryGetTypeFromNode(node.Target, context.Compilation.Module,
+                context.GetNamespaceOf(node), node.Target) as TypeDef;
         }
 
         if (target is null)
