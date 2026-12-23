@@ -84,173 +84,11 @@ public static partial class Utils
         lookupNode ??= node;
         methodParams ??= MethodGenericParamsOf(lookupNode);
 
-        if (node is TaggedTypeName tagged)
-        {
-            var baseType = GetTypeFromNodeImpl(tagged.BaseType, containingType, lookupNode, reportNode, methodParams);
-            if (baseType is not null && !tagged.Errors.Any())
-            {
-                ValidateTags(tagged, baseType, containingType);
-            }
-
-            return baseType;
-        }
-
-        if (node is UnitTypeName unitTypeName)
-        {
-            // The declared unit (`unit cm` is `Cm`) or the one the prefix pass built (`unit kW` is `KiloWatt`).
-            var unitType = GetTypeFromNodeImpl(unitTypeName.Unit, containingType, lookupNode, reportNode,
-                methodParams) as TypeDef
-                           ?? FindPrefixedUnit(unitTypeName, unitTypeName.WrittenUnit,
-                               name => TypeLookup.Find(containingType.Module, containingType.Namespace, name,
-                                   VisibleNamespaces(lookupNode)))
-                           ?? FindUnitGroup(containingType.Module, lookupNode, unitTypeName.WrittenUnit);
-            if (unitType == null)
-            {
-                // Without an error here a typo such as `unit kmm` would produce no diagnostic at all.
-                if (!unitTypeName.Errors.Any())
-                    unitTypeName.AddError($"Unit '{unitTypeName.WrittenUnit}' is not defined");
-                return null;
-            }
-
-            if (!unitType.IsUnitType())
-            {
-                unitTypeName.AddError("Type is not a unit type");
-                return null;
-            }
-
-            return unitType;
-        }
-
-        if (node is GenericTypeName generic)
-        {
-            return ResolveGenericType(generic, containingType.Module, lookupNode, reportNode ?? node,
-                argument => GetTypeFromNodeImpl(argument, containingType, lookupNode, reportNode, methodParams));
-        }
-
-        // `(T1, T2)` is the BCL's `ValueTuple<T1, T2>`, the same type C# uses for tuples. The runtime defines it up to 8
-        // elements, so a larger tuple has no type.
-        if (node is TupleTypeName tuple)
-        {
-            var count = tuple.Elements.Count();
-            if (count > 8)
-            {
-                tuple.AddError($"A tuple can hold up to 8 values, but this one has {count}");
-                return null;
-            }
-
-            var definition = FindGenericTypeDefinition(containingType.Module, lookupNode, "System",
-                $"ValueTuple`{count}");
-            if (definition is null)
-            {
-                return null;
-            }
-
-            var elements = tuple.Elements
-                .Select(element => GetTypeFromNodeImpl(element, containingType, lookupNode, reportNode, methodParams))
-                .ToList();
-            if (elements.Any(element => element is null))
-            {
-                return null;
-            }
-
-            return definition.GetSpec([.. elements!]);
-        }
-
-        if (node is SimpleTypeName id)
-        {
-            var rootTag = (lookupNode ?? node).Root.Tag as Scope;
-            if (rootTag is not null && rootTag!.TryGetTypeAlias(id.Name, out var alias))
-            {
-                return GetTypeFromNodeImpl(alias!, containingType, lookupNode, reportNode, methodParams);
-            }
-
-            if (TypeDeducer.TryGetPrimitiveType(id.Name, containingType.Module.Resolver, out var primitiveType))
-            {
-                return primitiveType;
-            }
-
-            // A method's own type parameter is in scope in its signature and body. It shadows a type parameter with
-            // the same name, the way C# resolves it.
-            if (methodParams?.FirstOrDefault(parameter => parameter.Name == id.Name) is { } methodParameter)
-            {
-                return methodParameter;
-            }
-
-            // A type parameter of a generic class or struct is in scope for its fields, members and bodies.
-            if (containingType.GenericParams.FirstOrDefault(parameter => parameter.Name == id.Name) is { } typeParameter)
-            {
-                return typeParameter;
-            }
-
-            // Type names are stored with their PascalCase form, the same way the shared lookup normalizes them. Units
-            // and aliases are written lowercase, so a recursive alias such as `mass` -> `g` reaches `G`.
-            var lookupName = TypeNameSyntax.NormalizeName(id.Name);
-            var type = TypeLookup.Find(containingType.Module, containingType.Namespace, lookupName,
-                VisibleNamespaces(lookupNode));
-            if (type != null)
-            {
-                return type;
-            }
-
-            // A unit group name is a type of its own: `let m: mass` is the base unit of the group.
-            if (FindUnitGroup(containingType.Module, lookupNode, id.Name) is { } group)
-            {
-                return group;
-            }
-
-            if (containingType.Name == id.Name)
-            {
-                return containingType;
-            }
-        }
-        else if (node is QualifiedTypeName qname)
-        {
-            if (qname.Type is SimpleTypeName simple)
-            {
-                return TypeLookup.FindQualified(containingType.Module, qname.Namespace, simple.Name,
-                    qname.ToString());
-            }
-        }
-        else if (node is DisjunctionTypeName disjunction)
-        {
-            return DisjunctionTypes.GetOrCreate(disjunction, containingType.Module,
-                member => GetTypeFromNodeImpl(member, containingType, lookupNode, reportNode, methodParams));
-        }
-        else if (node is ArrayTypeName arr)
-        {
-            var elementType = GetTypeFromNodeImpl(arr.ElementType, containingType, lookupNode, reportNode,
-                methodParams);
-            if (elementType == null)
-            {
-                return null;
-            }
-
-            // `T[]` is a single-dimensional array; `T[,]` and higher need an explicit rank.
-            return arr.Dimensions == 1
-                ? elementType.CreateArray()
-                : new MDArrayType(elementType, arr.Dimensions,
-                    System.Collections.Immutable.ImmutableArray<int>.Empty,
-                    System.Collections.Immutable.ImmutableArray<int>.Empty,
-                    System.Collections.Immutable.ImmutableArray<TypeModifier>.Empty);
-        }
-        else if (node is PointerTypeName ptr)
-        {
-            var type = GetTypeFromNodeImpl(ptr.Type, containingType, lookupNode, reportNode, methodParams);
-            if (type != null)
-            {
-                return ptr.Kind switch
-                {
-                    PointerKind.Transient => type.CreatePointer(),
-                    PointerKind.Reference => type.CreateByref(),
-                    _ => throw new InvalidOperationException("Invalid pointerkind")
-                };
-            }
-        }
-
-        return null;
+        var context = CompilerTypeNameContext.Create(containingType, lookupNode, reportNode, methodParams);
+        return TypeNameBinder.Resolve(node, context);
     }
 
-    private static void ValidateTags(TaggedTypeName tagged, TypeDesc baseType, TypeDef containingType)
+    internal static void ValidateTags(TaggedTypeName tagged, TypeDesc baseType, TypeDef containingType)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var tagName in tagged.Tags)
@@ -306,169 +144,8 @@ public static partial class Utils
         return null;
     }
 
-    // Instantiates a generic type of the runtime or a reference: `List<string>` looks up `List`1` and asks the
-    // definition for the spec with the resolved arguments. The arguments are substituted in the members by Cilica.
-    private static TypeDesc? ResolveGenericType(GenericTypeName node, ModuleDef module, AstNode lookupNode,
-        AstNode reportNode, Func<TypeName, TypeDesc?> resolveArgument)
-    {
-        var name = TypeNameSyntax.NormalizeName(node.Name);
-        var definition = FindGenericTypeWithDefaults(module, lookupNode, node, name);
-
-        if (definition is null)
-        {
-            return null;
-        }
-
-        var arguments = ImmutableArray.CreateBuilder<TypeDesc>(definition.GenericParams.Length);
-
-        foreach (var argument in node.GenericArguments)
-        {
-            var resolved = resolveArgument(argument);
-            if (resolved is null)
-            {
-                return null;
-            }
-
-            arguments.Add(resolved);
-        }
-
-        // A type parameter the call leaves out takes its default, which may name an earlier parameter. The earlier
-        // parameters are already resolved, so the default is resolved with them in place.
-        for (var index = arguments.Count; index < definition.GenericParams.Length; index++)
-        {
-            var defaultType = DefaultTypeArgument(definition, index, arguments, module, lookupNode, reportNode);
-            if (defaultType is null)
-            {
-                reportNode.AddError($"Generic type '{node.QualifiedName}' needs {definition.GenericParams.Length} " +
-                                    $"type argument(s); '{definition.GenericParams[index].Name}' has no default");
-                return null;
-            }
-
-            arguments.Add(defaultType);
-        }
-
-        var resolvedArguments = arguments.ToImmutable();
-        ScheduleGenericConstraintCheck(definition, resolvedArguments, reportNode);
-
-        try
-        {
-            return definition.GetSpec(resolvedArguments);
-        }
-        catch (Exception ex)
-        {
-            node.AddError($"Generic type '{node.QualifiedName}' cannot be instantiated: {ex.Message}");
-            return null;
-        }
-    }
-
-    // The definition with the written name whose arity is the number of type arguments given, or the number of arguments
-    // plus the defaults that fill the rest. A definition with fewer parameters than arguments does not match.
-    private static TypeDef? FindGenericTypeWithDefaults(ModuleDef module, AstNode lookupNode, GenericTypeName node,
-        string name)
-    {
-        var given = node.GenericArguments.Count;
-        var matches = new List<TypeDef>();
-
-        for (var arity = given; arity <= 16; arity++)
-        {
-            var definition = FindGenericTypeDefinition(module, lookupNode, node.Namespace, $"{name}`{arity}");
-            if (definition is null || definition.GenericParams.Length != arity)
-            {
-                continue;
-            }
-
-            // Only the parameters after the given ones may be left out, and each of them needs a default.
-            var missing = Enumerable.Range(given, arity - given);
-            if (missing.All(index => DefaultTypeAttribute(definition, index) is not null))
-            {
-                matches.Add(definition);
-            }
-        }
-
-        // Without a match the written arguments name the definition exactly, as before, so the caller reports a missing
-        // definition or a missing required argument in the usual way.
-        if (matches.Count == 0)
-        {
-            return FindGenericTypeDefinition(module, lookupNode, node.Namespace, $"{name}`{given}");
-        }
-
-        // Two arities that both fit the written arguments make the written type ambiguous.
-        if (matches.Count > 1)
-        {
-            node.AddError($"Generic type '{node.QualifiedName}' matches more than one definition; write all type arguments");
-            return null;
-        }
-
-        return matches[0];
-    }
-
-    // The TypeParameterDefaultAttribute of a type parameter, or null when it has none.
-    private static string? DefaultTypeAttribute(TypeDef definition, int index)
-    {
-        var parameter = definition.GenericParams[index].Name;
-
-        return definition.GetCustomAttribs()
-            .Where(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "TypeParameterDefaultAttribute" }
-                        && a.Args is [string name, string]
-                        && name == parameter)
-            .Select(a => (string)a.Args[1])
-            .FirstOrDefault();
-    }
-
-    // Resolves the default of a missing type parameter from the text in its attribute. A default that names an earlier
-    // parameter takes that parameter's argument.
-    private static TypeDesc? DefaultTypeArgument(TypeDef definition, int index, IReadOnlyList<TypeDesc> arguments,
-        ModuleDef module, AstNode lookupNode, AstNode reportNode)
-    {
-        var text = DefaultTypeAttribute(definition, index);
-        if (text is null)
-        {
-            return null;
-        }
-
-        return ResolveDefaultText(text, definition.GenericParams.Select(p => p.Name).ToList(), arguments, module,
-            definition.Namespace, lookupNode);
-    }
-
-    // Resolves the default text of a type parameter. A default that names an earlier parameter takes that parameter's
-    // argument. Only a plain name such as `string` is supported otherwise, since the metadata carries the name as text.
-    private static TypeDesc? ResolveDefaultText(string text, IReadOnlyList<string> parameterNames,
-        IReadOnlyList<TypeDesc> arguments, ModuleDef module, string @namespace, AstNode? lookupNode)
-    {
-        for (var earlier = 0; earlier < arguments.Count && earlier < parameterNames.Count; earlier++)
-        {
-            if (parameterNames[earlier] == text)
-            {
-                return arguments[earlier];
-            }
-        }
-
-        if (TypeDeducer.TryGetPrimitiveType(text, module.Resolver, out var primitive))
-        {
-            return primitive;
-        }
-
-        var name = TypeNameSyntax.NormalizeName(text);
-        var visible = lookupNode is null ? [] : VisibleNamespaces(lookupNode);
-
-        return TypeLookup.Find(module, @namespace, name, visible);
-    }
-
-    // Whether a type parameter of a generic method has a default, which the TypeParameterDefaultAttribute on the method
-    // says. A method from a compiled assembly is read the same way.
-    public static bool MethodTypeParameterHasDefault(MethodDesc method, int index)
-    {
-        if (method is not MethodDef definition)
-        {
-            return false;
-        }
-
-        var parameterName = MethodTypeParameters(method)[index].Name;
-
-        return definition.GetCustomAttribs().Any(a =>
-            a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "TypeParameterDefaultAttribute" }
-            && a.Args is [string name, string] && name == parameterName);
-    }
+    public static bool MethodTypeParameterHasDefault(MethodDesc method, int index) =>
+        TypeParameterDefaults.MethodHasDefault(method, index);
 
     // The default of a trailing type parameter of a generic method, or null when it has none. The default is read from
     // the TypeParameterDefaultAttribute on the method, and an earlier parameter in it takes its resolved argument.
@@ -476,23 +153,17 @@ public static partial class Utils
         TypeDef containingType, AstNode? lookupNode = null)
     {
         var parameters = MethodTypeParameters(method);
-        var parameterName = parameters[index].Name;
-
-        var text = method is MethodDef definition
-            ? definition.GetCustomAttribs()
-                .Where(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "TypeParameterDefaultAttribute" }
-                            && a.Args is [string name, string] && name == parameterName)
-                .Select(a => (string)a.Args[1])
-                .FirstOrDefault()
-            : null;
-
+        var text = TypeParameterDefaults.MethodAttributeText(method, parameters[index].Name);
         if (text is null)
         {
             return null;
         }
 
-        return ResolveDefaultText(text, [.. parameters.Select(p => p.Name)], arguments, containingType.Module,
-            containingType.Namespace, lookupNode);
+        var module = containingType.Module;
+        return TypeNameBinder.ResolveDefaultText(text, [.. parameters.Select(p => p.Name)], arguments, module,
+            containingType.Namespace,
+            lookupNode is null ? [] : VisibleNamespaces(lookupNode),
+            name => TypeDeducer.TryGetPrimitiveType(name, module.Resolver, out var primitive) ? primitive : null);
     }
 
     public static TypeDef? FindGenericDefinition(ModuleDef module, TypeName node, int arity) =>
@@ -919,7 +590,7 @@ public static partial class Utils
             parameter => parameter.Index >= 0 && parameter.Index < arguments.Count ? arguments[parameter.Index] : null);
     }
 
-    private static void ScheduleGenericConstraintCheck(TypeDef definition, ImmutableArray<TypeDesc> arguments,
+    internal static void ScheduleGenericConstraintCheck(TypeDef definition, ImmutableArray<TypeDesc> arguments,
         AstNode reportNode)
     {
         if (definition.GenericParams.Length == 0)
@@ -940,7 +611,7 @@ public static partial class Utils
                 : null);
 
     public static IReadOnlyList<GenericParamType> MethodTypeParameters(MethodDesc method) =>
-        [.. method.GenericParams.OfType<GenericParamType>().Where(parameter => parameter.IsMethodParam)];
+        TypeParameterDefaults.MethodParameters(method);
 
     // Checks the explicit or inferred type arguments of a generic method call against its `where` clauses.
     public static bool MethodTypeArgumentsSatisfyConstraints(MethodDesc method, IReadOnlyList<TypeDesc> arguments,
@@ -1519,19 +1190,12 @@ public static partial class Utils
 
     // A name that carries a prefix: `kW` is the unit `KiloWatt` the prefix pass built. The caller looks the written
     // name up plainly first, so a declared unit always wins over the one the prefix builds.
-    private static TypeDef? FindPrefixedUnit(AstNode node, string unitName, Func<string, TypeDef?> findType)
-    {
-        if (!UnitPrefixes.TryDecompose(unitName, out var prefix, out var rest))
-        {
-            return null;
-        }
-
-        return findType(UnitPrefixes.PrefixedTypeName(prefix, rest)) is { } type && type.IsUnitType() ? type : null;
-    }
+    internal static TypeDef? FindPrefixedUnit(AstNode node, string unitName, Func<string, TypeDef?> findType) =>
+        UnitTypes.FindPrefixedUnit(unitName, findType);
 
     // The type a unit group name stands for: the unit its declaration list starts with. The group is recorded on that
     // unit, so the name works in every module that imports the declaring one.
-    private static TypeDef? FindUnitGroup(ModuleDef module, AstNode node, string groupName)
+    internal static TypeDef? FindUnitGroup(ModuleDef module, AstNode node, string groupName)
     {
         // A group of this compilation, declared in another document.
         foreach (var type in module.TypeDefs)
@@ -1621,23 +1285,16 @@ public static partial class Utils
         return null;
     }
 
-    public static bool IsUnitType(this TypeDef type)
-    {
-        var attribs = type.GetCustomAttribs();
-
-        return attribs.Any(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "MeasureAttribute" });
-    }
+    public static bool IsUnitType(this TypeDef type) => UnitTypes.IsUnitType(type);
 
     // Whether a prefix may be put on this unit: its group is `prefixed`, which the listener emits as an annotation, so
     // the answer also holds for a unit of a referenced library.
-    public static bool AcceptsUnitPrefixes(this TypeDef type) =>
-        type.GetCustomAttribs().Any(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "PrefixedAttribute" });
+    public static bool AcceptsUnitPrefixes(this TypeDef type) => UnitTypes.AcceptsUnitPrefixes(type);
 
     // Whether the type is the base unit of a unit group with this name. The name travels as an annotation, so the group
     // name is a type name in any module that imports the one that declared it.
     public static bool StandsForUnitGroup(this TypeDef type, string groupName) =>
-        type.GetCustomAttribs().Any(a => a.Type is { Namespace: "Socordia.Core.CompilerService", Name: "UnitGroupAttribute" }
-                                           && a.Args is [string name] && name == groupName);
+        UnitTypes.StandsForUnitGroup(type, groupName);
 
     public static FieldAttributes GetFieldModifiers(ParameterDeclaration parameter)
     {
