@@ -125,7 +125,9 @@ public sealed class MixinTemplateBuilder
         }
         else if (scope.IsQuote)
         {
-            Body().Add(new QuoteBinding(scope.Side, scope.IsConst, [.. scope.Body]));
+            // The graph written inside the quote belongs to it, as the graph of a rule does.
+            Body().Add(new QuoteBinding(scope.Side, scope.IsConst, [.. scope.Body], _graph));
+            _graph = null;
         }
         else
         {

@@ -1,4 +1,7 @@
 using System.Reflection;
+using Socordia.Core.CompilerService.Templates;
+using SocordiaC.Compilation.Mixins;
+using Socordia.Core.CompilerService;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -32,6 +35,22 @@ public class QuoteLibraryTests
 
         Assert.Contains("GetA", names);
         Assert.Contains("GetB", names);
+    }
+
+    // The quoted body keeps its graph in the template of the library: the template is what a consumer reads, so the
+    // graph has to come back with the quote.
+    [Fact]
+    public void QuotedBody_KeepsItsGraphInTheTemplate()
+    {
+        var library = CompilerRunner.CompileLibrary(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "quote-library.scs"), "QuoteGraphLib");
+
+        var mixin = Assembly.LoadFrom(library).GetTypes().Single(type => type.Name == "Answer");
+        var describe = mixin.GetMethod(MixinTemplateWriter.DescribeName, BindingFlags.Public | BindingFlags.Static);
+        var template = Assert.IsType<MixinTemplate>(describe!.Invoke(null, null));
+
+        var quote = Assert.Single(template.Members.SelectMany(member => member.Body).OfType<QuoteBinding>());
+        Assert.NotNull(quote.Graph);
     }
 
     // The fragment of the second mixin assigns each field of the other value, and the receiver keeps its instance.

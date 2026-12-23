@@ -91,6 +91,10 @@ public static class MixinTemplateWriter
                     case TemplateQuoteBinding quote:
                         Call("Quote", ConstString.Create(quote.Name), ConstInt.CreateI(quote.IsConst ? 1 : 0));
                         Body(quote.Body);
+
+                        if (quote.Graph is { } quoteGraph)
+                            Node(quoteGraph, string.Empty);
+
                         Call("End");
                         break;
                     case TemplateSplice splice:

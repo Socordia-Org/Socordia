@@ -20,3 +20,10 @@ mixin Assigner for class
         }
     }
 }
+
+// A quote without placeholders: its body is a whole member, so the template keeps it as a graph.
+mixin Answer for class
+{
+    $let answer = $quote { func Answer() -> i32 { return 42; } };
+    $splice($answer)
+}

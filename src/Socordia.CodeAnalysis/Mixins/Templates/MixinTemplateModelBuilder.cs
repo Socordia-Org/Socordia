@@ -83,6 +83,11 @@ public static class MixinTemplateModelBuilder
                 body = ApplyDoc(body, docFragments, recurse: member is EmptyNode);
             }
 
+            // A quote keeps the graph of its body, so the template carries the quote as syntax as well as text.
+            body = [.. body.Select(fragment => fragment is TemplateQuoteBinding binding
+                ? binding with { Graph = QuoteGraphOf(binding.Body, parameters, typeParameters) }
+                : fragment)];
+
             foreach (var fragment in body)
             {
                 if (fragment is TemplateQuoteBinding binding)
