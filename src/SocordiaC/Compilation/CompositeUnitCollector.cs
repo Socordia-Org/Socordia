@@ -6,6 +6,7 @@ using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.Compilation;
+using Socordia.Semantics.Binding;
 
 namespace SocordiaC.Compilation;
 
@@ -58,9 +59,7 @@ public static class CompositeUnitCollector
         var ns = Utils.DocumentNamespaceOf(context, origin);
 
         // A square may already exist: the base library declares `cm²`, so `cm * cm` is that unit and keeps its rules.
-        var type = module.FindType(ns, name)
-                   ?? module.TypeDefs.FirstOrDefault(candidate => candidate.Name == name)
-                   ?? Utils.FindInReferencesPublic(module, origin, name);
+        var type = TypeLookup.Find(module, ns, name, Utils.VisibleNamespaces(origin));
         if (type is not null)
         {
             return type;
