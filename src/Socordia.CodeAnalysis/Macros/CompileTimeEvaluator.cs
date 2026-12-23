@@ -12,6 +12,12 @@ public static class CompileTimeEvaluator
     // Returns the quoted source the body expands to, or null when no quotation is reached for these argument types.
     public static string? Expand(Block body, IReadOnlyDictionary<string, string> argumentTypes)
     {
+        return Expand(body, ToTypeInfos(argumentTypes), null)?.Source;
+    }
+
+    // Like Expand, but with the type details the caller's type system knows about each argument.
+    public static string? Expand(Block body, IReadOnlyDictionary<string, MacroTypeInfo> argumentTypes)
+    {
         return Expand(body, argumentTypes, null)?.Source;
     }
 
@@ -22,8 +28,23 @@ public static class CompileTimeEvaluator
         IReadOnlyDictionary<string, string> argumentTypes,
         IReadOnlyDictionary<string, string>? argumentSources)
     {
+        return Expand(body, ToTypeInfos(argumentTypes), argumentSources);
+    }
+
+    // Like Expand, but with the type details the caller's type system knows about each argument.
+    public static CompileTimeExpansion? Expand(
+        Block body,
+        IReadOnlyDictionary<string, MacroTypeInfo> argumentTypes,
+        IReadOnlyDictionary<string, string>? argumentSources)
+    {
         var context = new EvaluationContext(argumentTypes, argumentSources, new Dictionary<string, string>());
         return EvaluateBlock(body, context);
+    }
+
+    private static IReadOnlyDictionary<string, MacroTypeInfo> ToTypeInfos(
+        IReadOnlyDictionary<string, string> argumentTypes)
+    {
+        return argumentTypes.ToDictionary(pair => pair.Key, pair => MacroTypeInfo.FromName(pair.Value));
     }
 
     private static CompileTimeExpansion? EvaluateBlock(Block block, EvaluationContext context)
@@ -110,7 +131,7 @@ public static class CompileTimeEvaluator
     private sealed class EvaluationContext
     {
         public EvaluationContext(
-            IReadOnlyDictionary<string, string> argumentTypes,
+            IReadOnlyDictionary<string, MacroTypeInfo> argumentTypes,
             IReadOnlyDictionary<string, string>? argumentSources,
             Dictionary<string, string> bindings,
             Dictionary<string, MacroArgumentExpression?>? arguments = null)
@@ -121,7 +142,7 @@ public static class CompileTimeEvaluator
             Arguments = arguments ?? new Dictionary<string, MacroArgumentExpression?>();
         }
 
-        public IReadOnlyDictionary<string, string> ArgumentTypes { get; }
+        public IReadOnlyDictionary<string, MacroTypeInfo> ArgumentTypes { get; }
         public IReadOnlyDictionary<string, string>? ArgumentSources { get; }
         public Dictionary<string, string> Bindings { get; }
         public Dictionary<string, MacroArgumentExpression?> Arguments { get; }
@@ -139,14 +160,15 @@ public static class CompileTimeEvaluator
     }
 
     // Picks the branch whose condition holds. `else if` is an else block holding another if, so it is chosen in turn.
-    private static Block? Choose(IfStatement branch, IReadOnlyDictionary<string, string> argumentTypes)
+    private static Block? Choose(IfStatement branch, IReadOnlyDictionary<string, MacroTypeInfo> argumentTypes)
     {
         return Holds(branch.Condition, argumentTypes) == true ? branch.Body : branch.ElseBlock;
     }
 
-    // Evaluates a compile-time condition: `#typeof(p) == "T"` and `!=`, the literals `true` and `false`, `isDebug`,
-    // and `!`, `&&` and `||` over these. Null when the condition is not known at compile time.
-    private static bool? Holds(AstNode condition, IReadOnlyDictionary<string, string> argumentTypes)
+    // Evaluates a compile-time condition: `#typeof(p) == "T"` and `!=`, `#hasMember(p, "M")`, `#implements(p, "I")`,
+    // the literals `true` and `false`, `isDebug`, and `!`, `&&` and `||` over these. Null when the condition is not
+    // known at compile time.
+    private static bool? Holds(AstNode condition, IReadOnlyDictionary<string, MacroTypeInfo> argumentTypes)
     {
         switch (condition)
         {
@@ -154,7 +176,10 @@ public static class CompileTimeEvaluator
                 return value;
 
             case Identifier { Name: "isDebug" }:
-                return argumentTypes.TryGetValue(IsDebugKey, out var debug) ? debug == "true" : null;
+                return argumentTypes.TryGetValue(IsDebugKey, out var debug) ? debug.Name == "true" : null;
+
+            case MacroCallExpression call when IsTypePredicate(call):
+                return EvaluatePredicate(call, argumentTypes);
 
             case UnaryOperatorExpression { Operator: "!" } not:
                 return !Holds(not.Operand, argumentTypes);
@@ -182,9 +207,45 @@ public static class CompileTimeEvaluator
     // The key under which the caller passes whether the build is a debug build, as "true" or "false".
     public const string IsDebugKey = "$isDebug";
 
+    private static bool IsTypePredicate(MacroCallExpression call)
+    {
+        return call.Callee.Name is "hasMember" or "implements";
+    }
+
+    // `#hasMember(p, "M")` and `#implements(p, "I")` ask the type details the caller supplied for the argument's type.
+    // Null when the details are unknown, so a branch for a type the macro does not describe stays closed.
+    private static bool? EvaluatePredicate(MacroCallExpression call, IReadOnlyDictionary<string, MacroTypeInfo> argumentTypes)
+    {
+        if (call.ArgumentSources.Count != 2
+            || call.Arguments.Skip(1).FirstOrDefault() is not LiteralNode { Value: string expected })
+        {
+            return null;
+        }
+
+        var parameter = call.ArgumentSources[0].Trim().TrimStart('$');
+        if (!argumentTypes.TryGetValue(parameter, out var actual))
+        {
+            return null;
+        }
+
+        return call.Callee.Name switch
+        {
+            "hasMember" => actual.Members is null ? null : actual.Members.Contains(expected.Trim()),
+            _ => actual.Interfaces is null ? null : MatchesInterface(actual.Interfaces, expected.Trim())
+        };
+    }
+
+    // An interface can be named by its simple name (`IComparable`) or by its full name (`System.IComparable`).
+    private static bool MatchesInterface(IReadOnlySet<string> interfaces, string expected)
+    {
+        return interfaces.Contains(expected)
+            || interfaces.Any(iface => iface.EndsWith("." + expected, StringComparison.Ordinal));
+    }
+
     // Compares `#typeof(param)` with a type name in quotes. Both the Socordia name (`i32[]`) and the .NET name
     // (`Int32[]`) of a type match.
-    private static bool? TypeEquals(AstNode typeOfSide, AstNode nameSide, IReadOnlyDictionary<string, string> argumentTypes)
+    private static bool? TypeEquals(AstNode typeOfSide, AstNode nameSide,
+        IReadOnlyDictionary<string, MacroTypeInfo> argumentTypes)
     {
         if (typeOfSide is not MacroCallExpression { Callee.Name: "typeof" } typeOf || typeOf.ArgumentSources.Count != 1
             || nameSide is not LiteralNode { Value: string expected })
@@ -198,7 +259,7 @@ public static class CompileTimeEvaluator
             return null;
         }
 
-        return Normalize(actual) == Normalize(expected);
+        return Normalize(actual.Name) == Normalize(expected);
     }
 
     // True when two type names, in Socordia or .NET spelling, name the same type.

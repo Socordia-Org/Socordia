@@ -1,0 +1,14 @@
+@Typed
+macro describe(x: obj) {
+    if (#hasMember($x, "Length")) {
+        <[ println("member"); ]>;
+    } else {
+        <[ println("none"); ]>;
+    }
+}
+
+func main() {
+    #describe("hello");
+    #describe(42);
+}
+

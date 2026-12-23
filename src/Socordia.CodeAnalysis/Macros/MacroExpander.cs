@@ -113,11 +113,11 @@ public sealed class MacroExpander
         return ok;
     }
 
-    // True when the call names a typed macro that is declared in this compilation. `typeof` is built into the body
-    // compilation, so it is kept in the tree as well.
+    // True when the call names a typed macro that is declared in this compilation. `typeof`, `hasMember` and
+    // `implements` are built into the body compilation, so they are kept in the tree as well.
     private bool IsTypedCall(MacroCallExpression call)
     {
-        if (call.Callee.Name == "typeof")
+        if (call.Callee.Name is "typeof" or "hasMember" or "implements")
         {
             return true;
         }
@@ -137,6 +137,13 @@ public sealed class MacroExpander
     // chosen quotation is parsed with the argument text substituted, so the result is the code the call stands for.
     public List<AstNode>? ExpandTypedBody(MacroCallExpression call, IReadOnlyDictionary<string, string> argumentTypes)
     {
+        return ExpandTypedBody(call, argumentTypes.ToDictionary(pair => pair.Key, pair => MacroTypeInfo.FromName(pair.Value)));
+    }
+
+    // Like ExpandTypedBody, but the argument types carry the member and interface details the caller's type system
+    // knows, so a body can ask `#hasMember` and `#implements`.
+    public List<AstNode>? ExpandTypedBody(MacroCallExpression call, IReadOnlyDictionary<string, MacroTypeInfo> argumentTypes)
+    {
         if (!_infos.TryGetValue(call.Callee.Name, out var info))
         {
             return null;
@@ -155,17 +162,17 @@ public sealed class MacroExpander
         {
             if (ParameterKind(parameter) is null && parameter.Type is SimpleTypeName { Name: not "obj" } declared
                 && argumentTypes.TryGetValue(parameter.Name, out var actual)
-                && !CompileTimeEvaluator.SameType(declared.Name, actual))
+                && !CompileTimeEvaluator.SameType(declared.Name, actual.Name))
             {
                 AddError($"Argument for parameter '{parameter.Name}' of macro '{call.Callee.Name}' must be "
-                         + $"'{declared.Name}', but is '{CompileTimeEvaluator.Normalize(actual)}'.", call);
+                         + $"'{declared.Name}', but is '{CompileTimeEvaluator.Normalize(actual.Name)}'.", call);
                 return null;
             }
         }
 
-        var known = new Dictionary<string, string>(argumentTypes)
+        var known = new Dictionary<string, MacroTypeInfo>(argumentTypes)
         {
-            [CompileTimeEvaluator.IsDebugKey] = _isDebug ? "true" : "false"
+            [CompileTimeEvaluator.IsDebugKey] = MacroTypeInfo.FromName(_isDebug ? "true" : "false")
         };
         var expansion = CompileTimeEvaluator.Expand(info.Declaration.Body, known, bindings);
         if (expansion is null)

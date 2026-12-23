@@ -1,0 +1,59 @@
+interface IShape
+{
+    func Area() -> i32;
+}
+
+class Square : IShape
+{
+    let Size: i32;
+}
+
+implement Square
+{
+    constructor(size: i32)
+    {
+        Size = size;
+    }
+
+    func Area() -> i32
+    {
+        return Size * Size;
+    }
+}
+
+@Typed
+macro describe(x: obj) {
+    if (#implements($x, "IShape")) {
+        <[ println("shape"); ]>;
+    } else {
+        <[ println("not-shape"); ]>;
+    }
+}
+
+@Typed
+macro comparable(x: obj) {
+    if (#implements($x, "System.IComparable")) {
+        <[ println("comparable"); ]>;
+    } else {
+        <[ println("plain"); ]>;
+    }
+}
+
+@Typed
+macro hasArea(x: obj) {
+    if (#hasMember($x, "Area")) {
+        <[ println("area"); ]>;
+    } else {
+        <[ println("no-area"); ]>;
+    }
+}
+
+func main() {
+    let square = Square::new(2);
+    #describe(square);
+    #describe("hello");
+    #comparable("hello");
+    #comparable(square);
+    #hasArea(square);
+    #hasArea("hello");
+}

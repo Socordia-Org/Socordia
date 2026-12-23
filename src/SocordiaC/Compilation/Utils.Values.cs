@@ -6,6 +6,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Macros;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.Semantics.Binding;
 using Socordia.Semantics.Types;
@@ -860,12 +861,12 @@ public partial class Utils
 
         // The parameter names come from the macro declaration. Each argument's type is read without emitting its code,
         // because the expansion compiles the argument again where it is used.
-        var argumentTypes = new Dictionary<string, string>();
+        var argumentTypes = new Dictionary<string, MacroTypeInfo>();
         var arguments = call.Arguments.ToList();
         var names = expander.ParameterNames(call.Callee.Name);
         for (var i = 0; i < arguments.Count && i < names.Count; i++)
         {
-            argumentTypes[names[i]] = TypeOf(arguments[i], compilation).Name;
+            argumentTypes[names[i]] = MacroTypeContext.From(TypeOf(arguments[i], compilation));
         }
 
         var errorsBefore = compilation.Driver.Messages.Count;

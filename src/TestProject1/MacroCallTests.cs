@@ -287,6 +287,80 @@ public class MacroCallTests : ParserTestBase
         return CompileTimeEvaluator.Expand(macro.Body, types)?.Trim();
     }
 
+    private static string? EvaluateTypedInfo(string body, MacroTypeInfo info)
+    {
+        var unit = CompilationUnit.FromText("macro m(x: expr) { " + body + " }");
+        Assert.AreEqual(0, unit.Messages.Count(m => m.Severity == MessageSeverity.Error),
+            string.Join("\n", unit.Messages));
+        var macro = unit.Declarations.Children.OfType<MacroDeclaration>().Single();
+        return CompileTimeEvaluator.Expand(macro.Body,
+            new Dictionary<string, MacroTypeInfo> { ["x"] = info })?.Trim();
+    }
+
+    [TestMethod]
+    public void TypedMacro_HasMember_KnownMember_TakesBranch()
+    {
+        var result = EvaluateTypedInfo(
+            "if (#hasMember($x, \"Length\")) { <[ 1; ]>; } else { <[ 0; ]>; }",
+            new MacroTypeInfo("String", members: ["Length", "Substring"], interfaces: ["IComparable"]));
+
+        Assert.AreEqual("1;", result);
+    }
+
+    [TestMethod]
+    public void TypedMacro_HasMember_MissingMember_TakesElse()
+    {
+        var result = EvaluateTypedInfo(
+            "if (#hasMember($x, \"Nope\")) { <[ 1; ]>; } else { <[ 0; ]>; }",
+            new MacroTypeInfo("String", members: ["Length"]));
+
+        Assert.AreEqual("0;", result);
+    }
+
+    [TestMethod]
+    public void TypedMacro_HasMember_UnknownMembers_TakesElse()
+    {
+        var result = EvaluateTypedInfo(
+            "if (#hasMember($x, \"Length\")) { <[ 1; ]>; } else { <[ 0; ]>; }",
+            MacroTypeInfo.FromName("String"));
+
+        Assert.AreEqual("0;", result);
+    }
+
+    [TestMethod]
+    public void TypedMacro_Implements_SimpleAndFullName_Match()
+    {
+        var info = new MacroTypeInfo("List", members: ["Add"], interfaces: ["System.Collections.IList", "ICloneable"]);
+
+        Assert.AreEqual("1;", EvaluateTypedInfo(
+            "if (#implements($x, \"IList\")) { <[ 1; ]>; } else { <[ 0; ]>; }", info));
+        Assert.AreEqual("1;", EvaluateTypedInfo(
+            "if (#implements($x, \"System.Collections.IList\")) { <[ 1; ]>; } else { <[ 0; ]>; }", info));
+        Assert.AreEqual("0;", EvaluateTypedInfo(
+            "if (#implements($x, \"IDisposable\")) { <[ 1; ]>; } else { <[ 0; ]>; }", info));
+    }
+
+    [TestMethod]
+    public void TypedMacro_Implements_UnknownInterfaces_TakesElse()
+    {
+        var result = EvaluateTypedInfo(
+            "if (#implements($x, \"IList\")) { <[ 1; ]>; } else { <[ 0; ]>; }",
+            MacroTypeInfo.FromName("List"));
+
+        Assert.AreEqual("0;", result);
+    }
+
+    [TestMethod]
+    public void TypedMacro_HasMember_CombinedWithTypeof()
+    {
+        var info = new MacroTypeInfo("String", members: ["Length"]);
+
+        Assert.AreEqual("1;", EvaluateTypedInfo(
+            "if ((#typeof($x) == \"string\") && (#hasMember($x, \"Length\"))) { <[ 1; ]>; } else { <[ 0; ]>; }", info));
+        Assert.AreEqual("0;", EvaluateTypedInfo(
+            "if ((#typeof($x) == \"i32\") && (#hasMember($x, \"Length\"))) { <[ 1; ]>; } else { <[ 0; ]>; }", info));
+    }
+
     private static CompileTimeExpansion? EvaluateNode(string body, string source)
     {
         var unit = CompilationUnit.FromText("macro m(x: expr) { " + body + " }");

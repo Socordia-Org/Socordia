@@ -1,6 +1,7 @@
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.Macros;
 
 namespace SocordiaC.Compilation.Listeners.Body;
 
@@ -19,12 +20,12 @@ public class TypedMacroListener : Listener<BodyCompilation, AstNode, MacroCallEx
 
         // The expanded statements come from a detached template. They are placed in the call's parent, so they have a
         // parent and a root for the scope lookups, and they take the call's place in order.
-        var argumentTypes = new Dictionary<string, string>();
+        var argumentTypes = new Dictionary<string, MacroTypeInfo>();
         var arguments = node.Arguments.ToList();
         var names = expander.ParameterNames(node.Callee.Name);
         for (var i = 0; i < arguments.Count && i < names.Count; i++)
         {
-            argumentTypes[names[i]] = Utils.TypeOf(arguments[i], context).Name;
+            argumentTypes[names[i]] = MacroTypeContext.From(Utils.TypeOf(arguments[i], context));
         }
 
         var parent = node.Parent!;
