@@ -12,9 +12,7 @@ public static class NamedArgumentBinder
     public static bool TryBind(MethodDesc method, IReadOnlyList<AstNode> arguments, int receiverCount,
         out ArgumentBinding binding, out IReadOnlyList<ArgumentBindingFailure> failures)
     {
-        var declared = DeclaredCount(method, receiverCount);
-        var names = ParameterNames(method, receiverCount, declared);
-        var parameters = CreateParameters(method, names, receiverCount, declared);
+        var parameters = ParameterRules.CreateArgumentParameters(method, receiverCount, out var names);
         var argumentNames = arguments
             .Select(argument => argument is NamedArgument named ? named.Name : null)
             .ToList();
@@ -25,9 +23,7 @@ public static class NamedArgumentBinder
     public static bool TryBindPositional(MethodDesc method, int argumentCount, int receiverCount,
         out ArgumentBinding binding)
     {
-        var declared = DeclaredCount(method, receiverCount);
-        var names = ParameterNames(method, receiverCount, declared);
-        var parameters = CreateParameters(method, names, receiverCount, declared);
+        var parameters = ParameterRules.CreateArgumentParameters(method, receiverCount, out _);
 
         return ArgumentBinder.TryBind(new string?[argumentCount], parameters, hasParameterNames: false,
             out binding, out _);
@@ -80,50 +76,6 @@ public static class NamedArgumentBinder
         }
     }
 
-    private static int DeclaredCount(MethodDesc method, int receiverCount) =>
-        Math.Max(0, method.ParamSig.Count - receiverCount);
-
-    private static ArgumentParameter[] CreateParameters(MethodDesc method, string?[]? names, int receiverCount,
-        int declared)
-    {
-        var paramsIndex = Utils.ParamsParameter(method) is null ? -1 : declared - 1;
-        var parameters = new ArgumentParameter[declared];
-
-        for (var index = 0; index < declared; index++)
-        {
-            parameters[index] = new ArgumentParameter(
-                names?[index],
-                Utils.IsRequiredParameter(method, index, receiverCount),
-                index == paramsIndex);
-        }
-
-        return parameters;
-    }
-
     private static AstNode ArgumentAt(AstNode node, IReadOnlyList<AstNode> arguments, int index) =>
         index >= 0 && index < arguments.Count ? arguments[index] : node;
-
-    private static string?[]? ParameterNames(MethodDesc method, int receiverCount, int declared)
-    {
-        MethodDef? definition = method switch
-        {
-            MethodDef direct => direct,
-            MethodSpec spec => spec.Definition,
-            _ => null
-        };
-
-        if (definition is not { Params.IsDefaultOrEmpty: false }
-            || definition.Params.Length < declared + receiverCount)
-        {
-            return null;
-        }
-
-        var names = new string?[declared];
-        for (var index = 0; index < declared; index++)
-        {
-            names[index] = definition.Params[index + receiverCount].Name;
-        }
-
-        return names;
-    }
 }

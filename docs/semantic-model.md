@@ -15,7 +15,7 @@ the language server keeps editor state. The shared layer answers the language qu
   `DisjunctionTypeRules` (anonymous-union detection and recursive member acceptance).
 - `src/Socordia.Semantics/Binding/`: resolution rules usable without a full semantic model: `TypeNameSyntax`,
   `TypeLookup`, `TypeNameBinder`/`TypeNameBinderContext`, `TypeParameterDefaults`, `UnitTypes`, `ArgumentBinder`,
-  `OverloadPicker`, `NameText`, `ScopeBuilder`, `ExpressionBinder`, `TypeResolver`, `TypeMembers`,
+  `ParameterRules`, `OverloadPicker`, `NameText`, `ScopeBuilder`, `ExpressionBinder`, `TypeResolver`, `TypeMembers`,
   `ReceiverAccess`, `ConversionRules` and `GenericInference`.
 - `src/Socordia.Semantics/Library/`: reflected library data and the language's `print`/`println` aliases.
 - `src/Socordia.Semantics/Bridging/TypeBridge.cs`: translation between semantic `TypeSymbol`s and Cilica
@@ -30,8 +30,10 @@ shared rules through adapters instead of the editor model:
 - `Utils.GetTypeFromNode` delegates to the shared `TypeNameBinder` through `CompilerTypeNameContext`, which supplies
   only compiler-specific hooks (scope aliases, generic parameters, units, tags, disjunction creation and generic
   constraint checks).
-- `NamedArgumentBinder` adapts Cilica methods to `ArgumentBinder`; `CallExpressionListener` uses
-  `OverloadPicker.PickExactFirst` and `TypeLookup` for overload selection and print alias targets.
+- `ParameterRules` supplies the shared parameter shape of a Cilica method: required and optional parameters, `params`
+  arrays, parameter names, defaults and argument-count acceptance. `Utils.Values` forwards its parameter and default
+  lookups to it, and `NamedArgumentBinder` adapts the resulting shapes to `ArgumentBinder`. `CallExpressionListener`
+  uses `OverloadPicker.PickExactFirst` and `TypeLookup` for overload selection and print alias targets.
 - `ImplicitTypeCastTable` forwards conversion and assignability questions to `ConversionRules`, including numeric
   widening/promotion, boxing, variance and disjunction targets.
 - `DisjunctionTypes.IsUnion`/`Accepts` forward to `DisjunctionTypeRules`; union creation, wrapping and IR emission

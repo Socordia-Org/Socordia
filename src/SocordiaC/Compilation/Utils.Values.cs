@@ -236,7 +236,7 @@ public partial class Utils
         // The delegate's Invoke takes its receiver first, so the call's arguments start after that one.
         if (!AcceptsArgumentCount(invoke, args.Length, 1))
         {
-            node.AddError($"The delegate takes {RequiredCount(invoke, 1)} argument(s), but {args.Length} were given");
+            node.AddError($"The delegate takes {ParameterRules.RequiredCount(invoke, 1)} argument(s), but {args.Length} were given");
             return new Undef(PrimType.Void);
         }
 
@@ -407,140 +407,20 @@ public partial class Utils
 
     // The parameter that collects the extra arguments, or null for a method that takes exactly its parameters. The
     // runtime's ParamArrayAttribute marks it.
-    public static ParamDef? ParamsParameter(MethodDesc method)
-    {
-        MethodDef? definition = method switch
-        {
-            MethodDef direct => direct,
-            MethodSpec spec => spec.Definition,
-            _ => null
-        };
-
-        if (definition is not { Params.IsDefaultOrEmpty: false })
-        {
-            return null;
-        }
-
-        var last = definition.Params[^1];
-
-        return last.GetCustomAttribs(false).Any(attrib => attrib.Type.Name == "ParamArrayAttribute") ? last : null;
-    }
+    public static ParamDef? ParamsParameter(MethodDesc method) => ParameterRules.ParamsParameter(method);
 
     // Whether a call may pass that many arguments: a params method takes its fixed parameters and any number after,
     // and a parameter with a default value may be left out.
-    public static bool AcceptsArgumentCount(MethodDesc method, int count, int receiverCount)
-    {
-        var declared = method.ParamSig.Count - receiverCount;
-        var required = RequiredCount(method, receiverCount);
-
-        return ArgumentBinder.AcceptsArgumentCount(required, declared, ParamsParameter(method) is not null, count);
-    }
-
-    // The parameters a call has to pass: everything without a default value. A params parameter counts as optional,
-    // because an empty array stands in for it.
-    private static int RequiredCount(MethodDesc method, int receiverCount)
-    {
-        var required = method.ParamSig.Count - receiverCount;
-
-        while (required > 0 && !IsRequiredParameter(method, required - 1, receiverCount))
-        {
-            required--;
-        }
-
-        return required;
-    }
+    public static bool AcceptsArgumentCount(MethodDesc method, int count, int receiverCount) =>
+        ParameterRules.AcceptsArgumentCount(method, count, receiverCount);
 
     // True when the parameter with that index (counted from the first parameter after the receiver) has to be passed.
-    public static bool IsRequiredParameter(MethodDesc method, int index, int receiverCount)
-    {
-        // A params parameter may stay empty.
-        if (ParamsParameter(method) is not null && index == method.ParamSig.Count - receiverCount - 1)
-        {
-            return false;
-        }
+    public static bool IsRequiredParameter(MethodDesc method, int index, int receiverCount) =>
+        ParameterRules.IsRequiredParameter(method, index, receiverCount);
 
-        return !TryGetDefaultValue(method, index + receiverCount, out _);
-    }
-
-    // The literal a parameter falls back to when the call leaves it out. Whether a parameter has a default is read from
-    // its flags, because an optional `string? message = null` carries a null default, which is a valid default and not
-    // the same as a required parameter that declares none.
-    private static bool TryGetDefaultValue(MethodDesc method, int parameterIndex, out object? value)
-    {
-        value = null;
-
-        // A generic method call specializes the method (`Assert::AreEqual<i32>`), so its parameters live on the
-        // definition behind the specialization.
-        MethodDef? definition = method switch
-        {
-            MethodDef direct => direct,
-            MethodSpec spec => spec.Definition,
-            _ => null
-        };
-
-        // A method without a parameter table of its own (an interface member of a referenced type) has its defaults only in
-        // the runtime, so they are read there.
-        if (definition is null || definition.Params.IsDefaultOrEmpty)
-        {
-            return TryGetRuntimeDefaultValue(method, parameterIndex, out value);
-        }
-
-        if (parameterIndex >= definition.Params.Length)
-        {
-            return false;
-        }
-
-        var parameter = definition.Params[parameterIndex];
-        if (!parameter.Attribs.HasFlag(ParameterAttributes.Optional)
-            && !parameter.Attribs.HasFlag(ParameterAttributes.HasDefault))
-        {
-            return false;
-        }
-
-        value = parameter.DefaultValue;
-        return true;
-    }
-
-    // The default of a parameter of a referenced runtime method. A method that is not defined in this compilation has no
-    // parameter table, so the default is read from the runtime's own method. The method is found by the full name of its
-    // declaring type, its name, and its parameter count, which is unique for the methods that have optional parameters.
-    private static bool TryGetRuntimeDefaultValue(MethodDesc method, int parameterIndex, out object? value)
-    {
-        value = null;
-
-        if (method.DeclaringType is not { } declaring || method.ParamSig.Count <= parameterIndex)
-        {
-            return false;
-        }
-
-        var fullName = NameText.Qualify(declaring.Namespace, declaring.Name);
-        var runtimeType = AppDomain.CurrentDomain.GetAssemblies()
-            .Select(assembly => assembly.GetType(fullName, throwOnError: false))
-            .FirstOrDefault(type => type is not null);
-
-        if (runtimeType is null)
-        {
-            return false;
-        }
-
-        var runtimeMethod = runtimeType.GetMethods()
-            .Where(candidate => candidate.Name == method.Name && candidate.GetParameters().Length == method.ParamSig.Count)
-            .ToList();
-
-        if (runtimeMethod.Count != 1)
-        {
-            return false;
-        }
-
-        var parameter = runtimeMethod[0].GetParameters()[parameterIndex];
-        if (!parameter.HasDefaultValue)
-        {
-            return false;
-        }
-
-        value = parameter.DefaultValue;
-        return true;
-    }
+    // The literal a parameter falls back to when the call leaves it out.
+    private static bool TryGetDefaultValue(MethodDesc method, int parameterIndex, out object? value) =>
+        ParameterRules.TryGetDefaultValue(method, parameterIndex, out value);
 
     // Whether every argument fits, including passing the arrays themselves to params parameters.
     public static bool AcceptsArguments(MethodDesc method, IReadOnlyList<Value> args, int receiverCount) =>

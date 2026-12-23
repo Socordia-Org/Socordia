@@ -109,6 +109,119 @@ public class SemanticRulesTests
         Assert.Null(GenericInference.InferTypeArgumentsFromConstructor(box, []));
     }
 
+    [Fact]
+    public void ParameterRules_ReadRequiredOptionalParamsAndDefaults()
+    {
+        using var module = new RuleModule();
+        var holder = module.Module.CreateType("Domain", "Calls",
+            TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed,
+            module.Resolver.Import(typeof(object)), []);
+        var required = new ParamDef(new TypeSig(PrimType.Int32), "required");
+        var optional = new ParamDef(new TypeSig(PrimType.Int32), "optional",
+            ParameterAttributes.Optional | ParameterAttributes.HasDefault)
+        {
+            DefaultValue = 7
+        };
+        var values = new ParamDef(new TypeSig(PrimType.String), "values");
+        values.GetCustomAttribs(false).Add(new CustomAttrib(
+            module.Resolver.Import(typeof(ParamArrayAttribute)).FindMethod(".ctor")));
+        var method = holder.CreateMethod("Call", new TypeSig(PrimType.Void), [required, optional, values],
+            MethodAttributes.Public | MethodAttributes.Static, null!);
+
+        Assert.Equal(3, ParameterRules.DeclaredCount(method, 0));
+        Assert.Equal(1, ParameterRules.RequiredCount(method, 0));
+        Assert.Equal("values", ParameterRules.ParamsParameter(method)?.Name);
+        Assert.True(ParameterRules.IsRequiredParameter(method, 0, 0));
+        Assert.False(ParameterRules.IsRequiredParameter(method, 1, 0));
+        Assert.False(ParameterRules.IsRequiredParameter(method, 2, 0));
+        Assert.False(ParameterRules.TryGetDefaultValue(method, 0, out _));
+        Assert.True(ParameterRules.TryGetDefaultValue(method, 1, out var defaultValue));
+        Assert.Equal(7, defaultValue);
+        var parameterNames = ParameterRules.ParameterNames(method, 0);
+        Assert.NotNull(parameterNames);
+        Assert.Equal("required", parameterNames![0]);
+        Assert.Equal("optional", parameterNames[1]);
+        Assert.Equal("values", parameterNames[2]);
+        Assert.False(ParameterRules.AcceptsArgumentCount(method, 0, 0));
+        Assert.True(ParameterRules.AcceptsArgumentCount(method, 1, 0));
+        Assert.True(ParameterRules.AcceptsArgumentCount(method, 4, 0));
+
+        var parameters = ParameterRules.CreateArgumentParameters(method, 0, out var names);
+        Assert.NotNull(names);
+        Assert.Equal("required", names![0]);
+        Assert.Equal("optional", names[1]);
+        Assert.Equal("values", names[2]);
+        Assert.Collection(parameters,
+            parameter =>
+            {
+                Assert.Equal("required", parameter.Name);
+                Assert.True(parameter.IsRequired);
+                Assert.False(parameter.IsParams);
+            },
+            parameter =>
+            {
+                Assert.Equal("optional", parameter.Name);
+                Assert.False(parameter.IsRequired);
+                Assert.False(parameter.IsParams);
+            },
+            parameter =>
+            {
+                Assert.Equal("values", parameter.Name);
+                Assert.False(parameter.IsRequired);
+                Assert.True(parameter.IsParams);
+            });
+    }
+
+    [Fact]
+    public void ParameterRules_SkipReceiverParameters()
+    {
+        using var module = new RuleModule();
+        var holder = module.Module.CreateType("Domain", "Receivers",
+            TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed,
+            module.Resolver.Import(typeof(object)), []);
+        var receiver = new ParamDef(new TypeSig(PrimType.Object), "this");
+        var required = new ParamDef(new TypeSig(PrimType.Int32), "required");
+        var optional = new ParamDef(new TypeSig(PrimType.Int32), "optional",
+            ParameterAttributes.Optional | ParameterAttributes.HasDefault)
+        {
+            DefaultValue = 4
+        };
+        var method = holder.CreateMethod("Call", new TypeSig(PrimType.Void), [receiver, required, optional],
+            MethodAttributes.Public | MethodAttributes.Static, null!);
+
+        Assert.Equal(2, ParameterRules.DeclaredCount(method, 1));
+        Assert.Equal(1, ParameterRules.RequiredCount(method, 1));
+        Assert.True(ParameterRules.IsRequiredParameter(method, 0, 1));
+        Assert.False(ParameterRules.IsRequiredParameter(method, 1, 1));
+        Assert.False(ParameterRules.TryGetDefaultValue(method, 1, out _));
+        Assert.True(ParameterRules.TryGetDefaultValue(method, 2, out var defaultValue));
+        Assert.Equal(4, defaultValue);
+        var parameterNames = ParameterRules.ParameterNames(method, 1);
+        Assert.NotNull(parameterNames);
+        Assert.Equal("required", parameterNames![0]);
+        Assert.Equal("optional", parameterNames[1]);
+        Assert.False(ParameterRules.AcceptsArgumentCount(method, 0, 1));
+        Assert.True(ParameterRules.AcceptsArgumentCount(method, 1, 1));
+
+        var parameters = ParameterRules.CreateArgumentParameters(method, 1, out var names);
+        Assert.NotNull(names);
+        Assert.Equal("required", names![0]);
+        Assert.Equal("optional", names[1]);
+        Assert.Collection(parameters,
+            parameter =>
+            {
+                Assert.Equal("required", parameter.Name);
+                Assert.True(parameter.IsRequired);
+                Assert.False(parameter.IsParams);
+            },
+            parameter =>
+            {
+                Assert.Equal("optional", parameter.Name);
+                Assert.False(parameter.IsRequired);
+                Assert.False(parameter.IsParams);
+            });
+    }
+
     private static TypeDef CreateAnonymousUnion(RuleModule module, params TypeDesc[] members)
     {
         var union = module.Module.CreateType(DisjunctionTypeNames.AnonymousNamespace,
