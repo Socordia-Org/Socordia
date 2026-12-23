@@ -71,12 +71,6 @@ public static partial class Utils
             return null;
         }
 
-        if (name is SimpleTypeName simple && name is not GenericTypeName
-            && TypeDeducer.TryGetPrimType(simple.Name, out var primitive))
-        {
-            return primitive;
-        }
-
         var containing = compilation.Builder.Method.Definition.DeclaringType;
         return TryGetTypeFromNode(name, containing, node, node, compilation.Method.GenericParams);
     }

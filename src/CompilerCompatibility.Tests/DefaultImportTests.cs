@@ -338,6 +338,17 @@ public class DefaultImportTests
     }
 
     [Fact]
+    public void TypeAliasNamedLikePrimitive_ResolvesInTypeExpression()
+    {
+        var program = Source("class Marker { static func Value() -> string { return \"ok\"; } }\n" +
+            "using i32 as Marker;\nfunc main() { let value: string = i32::Value(); print(value); }");
+
+        var dll = CompilerRunner.CompileWith([program]);
+
+        Assert.True(File.Exists(dll));
+    }
+
+    [Fact]
     public void NoDefaultImports_HidesBaseUnits()
     {
         var program = Source("func main() { let d = 12<km>; }");
