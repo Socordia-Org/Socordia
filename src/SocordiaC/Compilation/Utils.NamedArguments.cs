@@ -13,113 +13,17 @@ public partial class Utils
         ConvertParameter(argument, parameterType, compilation);
 
     public static TypeDesc? NamedArgumentParameterType(MethodDesc method, ArgumentBinding binding, int source,
-        int receiverCount, bool unwrapByref = true)
-    {
-        var index = binding.ParameterOf[source];
-        if (index < 0)
-        {
-            return null;
-        }
-
-        var parameter = index + receiverCount;
-        if (parameter >= method.ParamSig.Count)
-        {
-            return null;
-        }
-
-        var type = method.ParamSig[parameter].Type;
-        if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement && TryParamsElementType(type, out var element))
-        {
-            return element;
-        }
-
-        return unwrapByref && type is ByrefType byref ? byref.ElemType : type;
-    }
+        int receiverCount, bool unwrapByref = true) =>
+        ArgumentTypeRules.GetArgumentTargetType(method, binding, source, receiverCount, unwrapByref);
 
     public static bool AcceptsNamedArguments(MethodDesc method, ArgumentBinding binding,
         IReadOnlyList<Value> sourceValues, int receiverCount, Value? extensionReceiver = null) =>
         AcceptsBoundArguments(method, binding, sourceValues, receiverCount, extensionReceiver);
 
     public static bool AcceptsBoundArguments(MethodDesc method, ArgumentBinding binding,
-        IReadOnlyList<Value> sourceValues, int receiverCount, Value? extensionReceiver = null)
-    {
-        if (binding.Kinds.Length != sourceValues.Count)
-        {
-            return false;
-        }
-
-        if (extensionReceiver is not null)
-        {
-            if (method.ParamSig.Count == 0)
-            {
-                return false;
-            }
-
-            var receiverTarget = method.ParamSig[0].Type is ByrefType receiverByref
-                ? receiverByref.ElemType
-                : method.ParamSig[0].Type;
-
-            if (!ImplicitTypeCastTable.CanAssignTo(extensionReceiver.ResultType, receiverTarget))
-            {
-                return false;
-            }
-        }
-
-        var paramsIndex = ParamsParameter(method) is null ? -1 : method.ParamSig.Count - receiverCount - 1;
-        var paramsParameterType = paramsIndex >= 0 ? method.ParamSig[receiverCount + paramsIndex].Type : null;
-
-        for (var source = 0; source < sourceValues.Count; source++)
-        {
-            var index = binding.ParameterOf[source];
-            if (index < 0 || index + receiverCount >= method.ParamSig.Count)
-            {
-                return false;
-            }
-
-            var parameterType = method.ParamSig[index + receiverCount].Type;
-            var target = parameterType;
-
-            if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
-            {
-                if (!TryParamsElementType(parameterType, out _))
-                {
-                    return false;
-                }
-
-                continue;
-            }
-
-            if (target is ByrefType byref)
-            {
-                target = byref.ElemType;
-            }
-
-            if (!ImplicitTypeCastTable.CanAssignTo(sourceValues[source].ResultType, target))
-            {
-                return false;
-            }
-        }
-
-        var elementSources = ArgumentBinder.ParamsElementSources(binding);
-        if (elementSources.Count > 0 && paramsParameterType is not null)
-        {
-            if (ArgumentBinder.SingleParamsArraySource(binding, source =>
-                    ImplicitTypeCastTable.CanAssignTo(sourceValues[source].ResultType, paramsParameterType)) >= 0)
-            {
-                return true;
-            }
-
-            if (!TryParamsElementType(paramsParameterType, out var elementType))
-            {
-                return false;
-            }
-
-            return elementSources.All(source =>
-                ImplicitTypeCastTable.CanAssignTo(sourceValues[source].ResultType, elementType));
-        }
-
-        return true;
-    }
+        IReadOnlyList<Value> sourceValues, int receiverCount, Value? extensionReceiver = null) =>
+        ArgumentTypeRules.Accepts(method, binding,
+            [.. sourceValues.Select(value => value.ResultType)], receiverCount, extensionReceiver?.ResultType);
 
     public static Value[] ConvertNamedArguments(MethodDesc method, ArgumentBinding binding,
         IReadOnlyList<Value> sourceValues, BodyCompilation compilation, int receiverCount,
@@ -209,19 +113,6 @@ public partial class Utils
         return [.. converted];
     }
 
-    public static bool TryParamsElementType(TypeDesc type, out TypeDesc element)
-    {
-        switch (type)
-        {
-            case ArrayType array:
-                element = array.ElemType;
-                return true;
-            case MDArrayType array:
-                element = array.ElemType;
-                return true;
-            default:
-                element = type;
-                return false;
-        }
-    }
+    public static bool TryParamsElementType(TypeDesc type, out TypeDesc element) =>
+        ArgumentTypeRules.TryGetParamsElementType(type, out element);
 }

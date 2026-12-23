@@ -222,6 +222,102 @@ public class SemanticRulesTests
             });
     }
 
+    [Fact]
+    public void ArgumentTypeRules_ResolveParamsElementAndByrefTargets()
+    {
+        var array = PrimType.String.CreateArray();
+        Assert.True(ArgumentTypeRules.TryGetParamsElementType(array, out var element));
+        Assert.Equal(PrimType.String, element);
+        Assert.False(ArgumentTypeRules.TryGetParamsElementType(PrimType.Int32, out element));
+        Assert.Equal(PrimType.Int32, element);
+
+        using var module = new RuleModule();
+        var holder = module.Module.CreateType("Domain", "Arguments",
+            TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed,
+            module.Resolver.Import(typeof(object)), []);
+        var method = CreateParamsMethod(module, holder, PrimType.Int32.CreateByref(), array);
+
+        var byrefBinding = new ArgumentBinding([0, 1], [ArgumentBindingKind.Parameter, ArgumentBindingKind.ParamsArray], 2);
+        Assert.Equal(PrimType.Int32, ArgumentTypeRules.GetArgumentTargetType(method, byrefBinding, 0, 0));
+        Assert.Equal(PrimType.Int32.CreateByref(),
+            ArgumentTypeRules.GetArgumentTargetType(method, byrefBinding, 0, 0, unwrapByref: false));
+        Assert.Equal(array, ArgumentTypeRules.GetArgumentTargetType(method, byrefBinding, 1, 0));
+
+        var elementBinding = new ArgumentBinding([0, 1, 1],
+            [ArgumentBindingKind.Parameter, ArgumentBindingKind.ParamsElement, ArgumentBindingKind.ParamsElement], 2);
+        Assert.Equal(PrimType.String, ArgumentTypeRules.GetArgumentTargetType(method, elementBinding, 2, 0));
+        Assert.Null(ArgumentTypeRules.GetArgumentTargetType(method,
+            new ArgumentBinding([-1], [ArgumentBindingKind.Parameter], 2), 0, 0));
+    }
+
+    [Fact]
+    public void ArgumentTypeRules_AcceptConvertibleArgumentsParamsAndExtensionReceivers()
+    {
+        using var module = new RuleModule();
+        var holder = module.Module.CreateType("Domain", "ArgumentChecks",
+            TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed,
+            module.Resolver.Import(typeof(object)), []);
+        var method = CreateParamsMethod(module, holder, PrimType.Int32, PrimType.Int32.CreateArray());
+
+        var fixedBinding = new ArgumentBinding([0], [ArgumentBindingKind.Parameter], 2);
+        Assert.True(ArgumentTypeRules.Accepts(method, fixedBinding, [PrimType.Int16], 0));
+        Assert.False(ArgumentTypeRules.Accepts(method, fixedBinding, [PrimType.String], 0));
+        Assert.False(ArgumentTypeRules.Accepts(method, fixedBinding, [], 0));
+
+        var elementBinding = new ArgumentBinding([0, 1, 1],
+            [ArgumentBindingKind.Parameter, ArgumentBindingKind.ParamsElement, ArgumentBindingKind.ParamsElement], 2);
+        Assert.True(ArgumentTypeRules.Accepts(method, elementBinding, [PrimType.Int32, PrimType.Int32, PrimType.Int16], 0));
+        Assert.False(ArgumentTypeRules.Accepts(method, elementBinding, [PrimType.Int32, PrimType.String, PrimType.Int32], 0));
+
+        var normalFormBinding = new ArgumentBinding([0, 1],
+            [ArgumentBindingKind.Parameter, ArgumentBindingKind.ParamsElement], 2);
+        Assert.True(ArgumentTypeRules.Accepts(method, normalFormBinding, [PrimType.Int32, PrimType.Int32.CreateArray()], 0));
+        Assert.False(ArgumentTypeRules.Accepts(method, normalFormBinding, [PrimType.Int32, PrimType.String], 0));
+
+        var extensionHolder = module.Module.CreateType("Domain", "ExtensionChecks",
+            TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed,
+            module.Resolver.Import(typeof(object)), []);
+        var extensionMethod = CreateParamsMethod(module, extensionHolder, PrimType.Int32, PrimType.Int32.CreateArray());
+        Assert.True(ArgumentTypeRules.Accepts(extensionMethod, new ArgumentBinding([], [], 2), [], 1, PrimType.Int32));
+        Assert.False(ArgumentTypeRules.Accepts(extensionMethod,
+            new ArgumentBinding([], [], 2), [], 1, PrimType.String));
+    }
+
+    [Fact]
+    public void ArgumentTypeRules_ExactMatchingDoesNotAllowImplicitConversions()
+    {
+        using var module = new RuleModule();
+        var holder = module.Module.CreateType("Domain", "ExactChecks",
+            TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed,
+            module.Resolver.Import(typeof(object)), []);
+        var method = CreateParamsMethod(module, holder, PrimType.Int32.CreateByref(), PrimType.Int32.CreateArray());
+        var binding = new ArgumentBinding([0, 1], [ArgumentBindingKind.Parameter, ArgumentBindingKind.ParamsArray], 2);
+
+        Assert.True(ArgumentTypeRules.IsExact(method, binding,
+            [PrimType.Int32.CreateByref(), PrimType.Int32.CreateArray()], 0));
+        Assert.False(ArgumentTypeRules.IsExact(method, binding,
+            [PrimType.Int32, PrimType.Int32.CreateArray()], 0));
+        Assert.False(ArgumentTypeRules.IsExact(method,
+            new ArgumentBinding([0], [ArgumentBindingKind.Parameter], 2), [PrimType.Int16], 0));
+
+        var extensionMethod = CreateParamsMethod(module, holder, PrimType.Object, PrimType.Int32.CreateArray());
+        Assert.False(ArgumentTypeRules.IsExact(extensionMethod, new ArgumentBinding([], [], 2), [], 1,
+            PrimType.Int32));
+        Assert.True(ArgumentTypeRules.IsExact(extensionMethod, new ArgumentBinding([], [], 2), [], 1,
+            PrimType.Object));
+    }
+
+    private static MethodDef CreateParamsMethod(RuleModule module, TypeDef holder, TypeDesc firstType,
+        TypeDesc paramsType)
+    {
+        var first = new ParamDef(new TypeSig(firstType), "first");
+        var values = new ParamDef(new TypeSig(paramsType), "values");
+        values.GetCustomAttribs(false).Add(new CustomAttrib(
+            module.Resolver.Import(typeof(ParamArrayAttribute)).FindMethod(".ctor")));
+        return holder.CreateMethod("Call", new TypeSig(PrimType.Void), [first, values],
+            MethodAttributes.Public | MethodAttributes.Static, null!);
+    }
+
     private static TypeDef CreateAnonymousUnion(RuleModule module, params TypeDesc[] members)
     {
         var union = module.Module.CreateType(DisjunctionTypeNames.AnonymousNamespace,

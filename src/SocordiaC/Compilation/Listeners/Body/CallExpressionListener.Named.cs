@@ -348,26 +348,9 @@ public partial class CallExpressionListener
     private static bool IsExactNamedCandidate(NamedBoundCandidate candidate, IReadOnlyList<Value> sourceValues,
         Value? extensionReceiver = null)
     {
-        if (extensionReceiver is not null)
-        {
-            if (candidate.Method.ParamSig.Count == 0
-                || candidate.Method.ParamSig[0].Type != extensionReceiver.ResultType)
-            {
-                return false;
-            }
-        }
-
-        for (var source = 0; source < sourceValues.Count; source++)
-        {
-            var type = Utils.NamedArgumentParameterType(candidate.Method, candidate.Binding, source,
-                candidate.ReceiverCount, unwrapByref: false);
-            if (type is null || type != sourceValues[source].ResultType)
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return ArgumentTypeRules.IsExact(candidate.Method, candidate.Binding,
+            [.. sourceValues.Select(value => value.ResultType)], candidate.ReceiverCount,
+            extensionReceiver?.ResultType);
     }
 
     private static NamedBoundCandidate PickNamedCandidate(IReadOnlyList<NamedBoundCandidate> candidates,

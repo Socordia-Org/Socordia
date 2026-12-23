@@ -15,8 +15,8 @@ the language server keeps editor state. The shared layer answers the language qu
   `DisjunctionTypeRules` (anonymous-union detection and recursive member acceptance).
 - `src/Socordia.Semantics/Binding/`: resolution rules usable without a full semantic model: `TypeNameSyntax`,
   `TypeLookup`, `TypeNameBinder`/`TypeNameBinderContext`, `TypeParameterDefaults`, `UnitTypes`, `ArgumentBinder`,
-  `ParameterRules`, `OverloadPicker`, `NameText`, `ScopeBuilder`, `ExpressionBinder`, `TypeResolver`, `TypeMembers`,
-  `ReceiverAccess`, `ConversionRules` and `GenericInference`.
+  `ParameterRules`, `ArgumentTypeRules`, `OverloadPicker`, `NameText`, `ScopeBuilder`, `ExpressionBinder`,
+  `TypeResolver`, `TypeMembers`, `ReceiverAccess`, `ConversionRules` and `GenericInference`.
 - `src/Socordia.Semantics/Library/`: reflected library data and the language's `print`/`println` aliases.
 - `src/Socordia.Semantics/Bridging/TypeBridge.cs`: translation between semantic `TypeSymbol`s and Cilica
   `TypeDesc`/`TypeDef`s.
@@ -34,6 +34,9 @@ shared rules through adapters instead of the editor model:
   arrays, parameter names, defaults and argument-count acceptance. `Utils.Values` forwards its parameter and default
   lookups to it, and `NamedArgumentBinder` adapts the resulting shapes to `ArgumentBinder`. `CallExpressionListener`
   uses `OverloadPicker.PickExactFirst` and `TypeLookup` for overload selection and print alias targets.
+- `ArgumentTypeRules` maps bound source arguments to target parameter types, including `params` elements, single
+  `params` array normal form, by-reference parameters and extension receivers, and checks assignability and exact
+  overload matches. `Utils.NamedArguments` and `CallExpressionListener` adapt Cilica methods and IR values to it.
 - `ImplicitTypeCastTable` forwards conversion and assignability questions to `ConversionRules`, including numeric
   widening/promotion, boxing, variance and disjunction targets.
 - `DisjunctionTypes.IsUnion`/`Accepts` forward to `DisjunctionTypeRules`; union creation, wrapping and IR emission
