@@ -1,0 +1,65 @@
+# Semantic model
+
+`Socordia.Semantics` holds the language rules that both the compiler and the language server need: names, types,
+members, overloads and how a written type or call resolves. The compiler keeps lowering and Cilica type descriptions;
+the language server keeps editor state. The shared layer answers the language questions.
+
+## Where the code lives
+
+- `src/Socordia.Semantics/SemanticCompilation.cs`: builds the model over a snapshot of documents and referenced
+  assemblies. One compilation is shared by every query for the same snapshot.
+- `src/Socordia.Semantics/SemanticModel.cs`: the query surface (`GetSymbolInfo`, `ResolveName`, `GetTypeInfo`,
+  `GetMembers`, `GetOverloads`, `GetMixins`, `GetUnits`, `Diagnostics` and the completion helpers).
+- `src/Socordia.Semantics/Symbols/` and `Types/`: immutable symbol and type shapes (`Symbol`, `TypeSymbol`,
+  `MemberResult`, `OverloadResult`, `BindingResult`) plus `PrimitiveTypeNames`.
+- `src/Socordia.Semantics/Binding/`: resolution rules usable without a full semantic model: `TypeNameSyntax`,
+  `TypeLookup`, `ArgumentBinder`, `OverloadPicker`, `NameText`, `ScopeBuilder`, `ExpressionBinder`, `TypeResolver`,
+  `TypeMembers` and `ReceiverAccess`.
+- `src/Socordia.Semantics/Library/`: reflected library data and the language's `print`/`println` aliases.
+- `src/Socordia.Semantics/Bridging/TypeBridge.cs`: translation between semantic `TypeSymbol`s and Cilica
+  `TypeDesc`/`TypeDef`s.
+
+## Compiler boundary
+
+`SocordiaC` works with Cilica `TypeDesc`, `TypeDef` and `MethodDesc` while lowering to IR. It therefore uses the
+shared rules through adapters instead of the editor model:
+
+- `TypeDeducer` maps primitive names through `PrimitiveTypeNames`/`TypeBridge`.
+- `Utils.GetTypeFromNode` uses `TypeNameSyntax`, `TypeLookup` and `TypeBridge` for lookup, and keeps only
+  compiler-specific precedence (scope aliases, generic parameters, units, tags and tuples).
+- `NamedArgumentBinder` adapts Cilica methods to `ArgumentBinder`; `CallExpressionListener` uses
+  `OverloadPicker.PickExactFirst` and `TypeLookup` for overload selection and print alias targets.
+- `EmitPrefixedUnitConversionsStage` and the unit stages use the shared unit and type lookup rules.
+
+New factual resolution rules (name normalization, lookup precedence, argument matching, overload choice, primitive
+names) belong in `Socordia.Semantics`. Lowering, IR construction and Cilica-specific specialization stay in
+`SocordiaC`.
+
+## Language server boundary
+
+`WorkspaceSemanticModel` implements the LSP adapter. It caches one `SemanticCompilation` while the workspace
+version and primary document stay unchanged; every buffer change bumps `Workspace.Version` and invalidates the
+snapshot. Each `Workspace` exposes one shared instance through `Workspace.Semantics`, so completion, hover,
+signature help, inlay hints, semantic tokens and analysis reuse the same warm compilation instead of compiling again
+per request.
+
+Handlers call `workspace.Semantics.ModelFor(...)` with the current syntax node and offset. Queries must stay
+answerable on incomplete or malformed documents: return `BindingResult.Incomplete`/`Error` (or an empty result) with
+no exception, and do not fall back to scanning source text for names or types.
+
+## Adding a query
+
+1. Put the language rule in `Socordia.Semantics` (or an existing binding helper) and keep it independent of LSP
+   protocol types.
+2. Expose it on `SemanticModel` (and the relevant interface if analyzers need it), taking AST nodes, spans or plain
+   names and returning semantic symbols/results.
+3. Keep the LSP handler thin: resolve the node/position, call the model and map symbols to protocol objects.
+4. If the compiler needs the same rule, add an adapter in `SocordiaC` over the shared helper rather than duplicating
+   it.
+5. Cover both a normal case and an incomplete/malformed case in the semantic-model tests.
+
+## Error handling and performance
+
+Queries never throw on broken source and never trigger a compiler run per keystroke. A compilation is built only
+when the workspace snapshot actually changes; repeated queries on the same snapshot reuse it, including parallel
+queries. Keep hot lookups free of full document reparsing and keep result construction lazy where possible.
