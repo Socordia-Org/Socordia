@@ -7,8 +7,10 @@ using Socordia.Semantics.Types;
 
 namespace Socordia.Semantics.Bridging;
 
-// Translates between the semantic type symbols and the compiler's Cilica type descriptions. The compiler resolves
-// names to Cilica types, the language server binds source text to symbols; this table keeps the conversion in one place.
+/// <summary>
+/// Translates between the semantic type symbols and the compiler's Cilica type descriptions. The compiler resolves
+/// names to Cilica types, the language server binds source text to symbols; this table keeps the conversion in one place.
+/// </summary>
 public static class TypeBridge
 {
     private const string AnnotationNamespace = "Socordia.Core.CompilerService";
@@ -41,7 +43,12 @@ public static class TypeBridge
 
     private static readonly Dictionary<TypeKind, PrimitiveTypeKind> Kinds = CreateKinds();
 
-    // `f16` and `decimal` are runtime types rather than Cilica primitives, so they have no entry here.
+    /// <summary>
+    /// Maps a Socordia primitive name to its Cilica primitive type. <c>f16</c> and <c>decimal</c> are runtime types
+    /// rather than Cilica primitives, so they have no entry here.
+    /// </summary>
+    /// <param name="name">The Socordia primitive name.</param>
+    /// <param name="type">The Cilica primitive type when the name has one.</param>
     public static bool TryGetPrimType(string name, out PrimType type)
     {
         if (PrimitiveTypeNames.TryGetKind(name, out var kind) && PrimTypes.TryGetValue(kind, out type!))
@@ -51,8 +58,12 @@ public static class TypeBridge
         return false;
     }
 
-    // Declared types, specifications and generic parameters also report `TypeKind.Object`, so only primitive
-    // descriptions may map to a primitive name.
+    /// <summary>
+    /// Maps a Cilica primitive type to its Socordia primitive name. Declared types, specifications and generic
+    /// parameters also report <c>TypeKind.Object</c>, so only primitive descriptions may map to a primitive name.
+    /// </summary>
+    /// <param name="type">The Cilica type description.</param>
+    /// <param name="name">The Socordia primitive name when the type is a primitive.</param>
     public static bool TryGetPrimitiveName(TypeDesc type, out string name)
     {
         if (type is PrimType && Kinds.TryGetValue(type.Kind, out var kind) && PrimitiveTypeNames.TryGetName(kind, out name!))
@@ -62,8 +73,11 @@ public static class TypeBridge
         return false;
     }
 
-    // The semantic symbol for a compiler type: a primitive by its Socordia name, a source or library type by its
-    // source name and kind, and a composed type by the form source writes it in.
+    /// <summary>
+    /// Returns the semantic symbol for a compiler type: a primitive by its Socordia name, a source or library type
+    /// by its source name and kind, and a composed type by the form source writes it in.
+    /// </summary>
+    /// <param name="type">The Cilica type description.</param>
     public static TypeSymbol ToSymbol(TypeDesc type)
     {
         if (TryGetPrimitiveName(type, out var primitive))
@@ -94,11 +108,24 @@ public static class TypeBridge
         return new TypeSymbol(type.Name, TypeSymbolKind.Unknown, type.Namespace);
     }
 
-    // The compiler type a semantic symbol stands for. Names are looked up in the module's own declarations before
-    // the references, so a source type wins over a library type of the same name.
+    /// <summary>
+    /// Resolves the compiler type a semantic symbol stands for. Names are looked up in the module's own
+    /// declarations before the references, so a source type wins over a library type of the same name.
+    /// </summary>
+    /// <param name="symbol">The semantic type symbol.</param>
+    /// <param name="module">The module to resolve the type in.</param>
+    /// <param name="type">The resolved compiler type when the lookup succeeds.</param>
     public static bool TryGetType(TypeSymbol symbol, ModuleDef module, out TypeDesc? type) =>
         TryGetType(symbol, module, null, out type);
 
+    /// <summary>
+    /// Resolves the compiler type a semantic symbol stands for, with the generic parameters of the enclosing
+    /// declaration available for matching.
+    /// </summary>
+    /// <param name="symbol">The semantic type symbol.</param>
+    /// <param name="module">The module to resolve the type in.</param>
+    /// <param name="genericParams">The generic parameters in scope, when there are any.</param>
+    /// <param name="type">The resolved compiler type when the lookup succeeds.</param>
     public static bool TryGetType(TypeSymbol symbol, ModuleDef module, IReadOnlyList<GenericParamType>? genericParams,
         out TypeDesc? type)
     {

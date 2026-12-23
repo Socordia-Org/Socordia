@@ -14,9 +14,11 @@ using ClrType = System.Type;
 
 namespace Socordia.Semantics;
 
-// The semantic view of one document at one position: what a name refers to, what type an expression has, which
-// members a receiver offers and which overload a call binds to. Queries never throw on incomplete code; they answer
-// with the part that is known and mark the result incomplete or failed.
+/// <summary>
+/// The semantic view of one document at one position: what a name refers to, what type an expression has, which
+/// members a receiver offers and which overload a call binds to. Queries never throw on incomplete code; they answer
+/// with the part that is known and mark the result incomplete or failed.
+/// </summary>
 public sealed class SemanticModel
 {
     private readonly TypeResolver _resolver;
@@ -35,15 +37,36 @@ public sealed class SemanticModel
         _overloads = new OverloadResolver(_binder, _resolver);
     }
 
+    /// <summary>
+    /// Gets the compilation this model belongs to.
+    /// </summary>
     public ISemanticCompilation Compilation { get; }
+
+    /// <summary>
+    /// Gets the compilation unit this model binds.
+    /// </summary>
     public CompilationUnit Unit { get; }
+
+    /// <summary>
+    /// Gets the identifier of the document behind <see cref="Unit"/>.
+    /// </summary>
     public DocumentId Document => DocumentId.Of(Unit);
 
-    // The declarations the cursor position sits in, innermost first, as the language server finds them for a
-    // completion request. They decide whether a private member is visible and which implement block is open.
+    /// <summary>
+    /// Gets the declarations the cursor position sits in, innermost first, as the language server finds them for a
+    /// completion request. They decide whether a private member is visible and which implement block is open.
+    /// </summary>
     public IReadOnlyList<AstNode> Matchings { get; }
+
+    /// <summary>
+    /// Gets the offset of the cursor in the document.
+    /// </summary>
     public int Offset { get; }
 
+    /// <summary>
+    /// Gets the symbol information for a syntax node, resolving calls to their selected overload.
+    /// </summary>
+    /// <param name="node">The node to resolve, or <see langword="null"/>.</param>
     public SymbolInfo GetSymbolInfo(AstNode? node)
     {
         if (node is null)
@@ -83,8 +106,12 @@ public sealed class SemanticModel
         }
     }
 
-    // Resolves a name written at a cursor node: a local or parameter in scope, a member of a receiver, a top-level
-    // declaration, an alias or a type. Incomplete code yields an incomplete result rather than an exception.
+    /// <summary>
+    /// Resolves a name written at a cursor node: a local or parameter in scope, a member of a receiver, a top-level
+    /// declaration, an alias or a type. Incomplete code yields an incomplete result rather than an exception.
+    /// </summary>
+    /// <param name="cursorNode">The node at the cursor position, when there is one.</param>
+    /// <param name="name">The name to resolve.</param>
     public SymbolInfo ResolveName(AstNode? cursorNode, string name)
     {
         if (string.IsNullOrEmpty(name))
@@ -120,6 +147,10 @@ public sealed class SemanticModel
         return new SymbolInfo(null, [], BindingResult.Incomplete);
     }
 
+    /// <summary>
+    /// Gets the type of a syntax node, resolving both declared types and expression types.
+    /// </summary>
+    /// <param name="node">The node to inspect, or <see langword="null"/>.</param>
     public TypeInfo GetTypeInfo(AstNode? node)
     {
         if (node is null)
@@ -134,20 +165,33 @@ public sealed class SemanticModel
         return TypeInfo.Of(_resolver.CreateSymbolOrNull(_binder.TypeOf(node, Unit), Unit));
     }
 
-    // The type a receiver expression written in the source has: `p` for a `Point p`, `Point` for `Point`, and the
-    // element type of a `for` loop variable.
+    /// <summary>
+    /// Gets the type a receiver expression written in the source has: <c>p</c> for a <c>Point p</c>, <c>Point</c>
+    /// for <c>Point</c>, and the element type of a <c>for</c> loop variable.
+    /// </summary>
+    /// <param name="receiver">The receiver text.</param>
+    /// <param name="offset">The cursor offset to resolve at, or the model offset when omitted.</param>
     public TypeSymbol? GetReceiverType(string receiver, int? offset = null) =>
         _resolver.CreateSymbolOrNull(_binder.ReceiverTypeText(receiver, Matchings, offset ?? Offset), Unit);
 
-    // The names visible at a position: bindings of the enclosing scopes already declared, the fields of the
-    // enclosing type and the declarations of the document. Imported documents are passed in by the caller because
-    // the import rules live with the language server.
+    /// <summary>
+    /// Gets the names visible at a position: bindings of the enclosing scopes already declared, the fields of the
+    /// enclosing type and the declarations of the document. Imported documents are passed in by the caller because
+    /// the import rules live with the language server.
+    /// </summary>
+    /// <param name="position">The offset in the document to find the symbols at.</param>
+    /// <param name="filter">The completion filter applied to the symbols.</param>
+    /// <param name="imported">The callback supplying symbols from imported documents, when there are any.</param>
     public IReadOnlyList<Symbol> GetSymbolsInScope(int position, CompletionFilter filter = CompletionFilter.All,
         Func<CompilationUnit, IEnumerable<Symbol>>? imported = null) =>
         ScopeBuilder.SymbolsInScope(Unit, position, filter, imported);
 
-    // The members a receiver of that type offers: fields, properties, events and methods of a source type together
-    // with the extension members an implement block adds to it, or the reflected members of a library type.
+    /// <summary>
+    /// Gets the members a receiver of that type offers: fields, properties, events and methods of a source type
+    /// together with the extension members an implement block adds to it, or the reflected members of a library type.
+    /// </summary>
+    /// <param name="receiver">The receiver type.</param>
+    /// <param name="access">The access kind to include.</param>
     public MemberResult GetMembers(TypeSymbol? receiver, MemberAccessKind access = MemberAccessKind.Instance)
     {
         if (receiver is null)
@@ -184,19 +228,31 @@ public sealed class SemanticModel
             distinct.Count > 0 ? BindingResult.Success : BindingResult.Error);
     }
 
-    // The overloads of a member of a type, as signature help and overload completion need them. A declared type
-    // offers its source members and modern library types offer their reflected public methods.
+    /// <summary>
+    /// Gets the overloads of a member of a type, as signature help and overload completion need them. A declared type
+    /// offers its source members and modern library types offer their reflected public methods.
+    /// </summary>
+    /// <param name="receiverTypeName">The written receiver type name.</param>
+    /// <param name="name">The member name.</param>
+    /// <param name="access">The access kind to include.</param>
     public IReadOnlyList<Symbol> GetMemberOverloads(string? receiverTypeName, string name,
         MemberAccessKind access = MemberAccessKind.All) =>
         _overloads.MemberOverloads(receiverTypeName, name, access);
 
-    // The top-level functions with that name together with the `print` and `println` aliases, and the free
-    // functions a referenced library carries for the namespaces in scope.
+    /// <summary>
+    /// Gets the top-level functions with that name together with the <c>print</c> and <c>println</c> aliases, and
+    /// the free functions a referenced library carries for the namespaces in scope.
+    /// </summary>
+    /// <param name="name">The function name.</param>
+    /// <param name="libraryNamespaces">The library namespaces in scope, when there are any.</param>
     public IReadOnlyList<Symbol> GetFunctionOverloads(string name, IEnumerable<string>? libraryNamespaces = null) =>
         _overloads.FunctionOverloads(name, libraryNamespaces);
 
-    // The free functions a referenced library carries for the namespaces in scope, together with the print aliases
-    // the completion catalog offers.
+    /// <summary>
+    /// Gets the free functions a referenced library carries for the namespaces in scope, together with the print
+    /// aliases the completion catalog offers.
+    /// </summary>
+    /// <param name="libraryNamespaces">The library namespaces in scope, when there are any.</param>
     public IReadOnlyList<Symbol> GetLibraryFunctions(IEnumerable<string>? libraryNamespaces = null)
     {
         var symbols = new List<Symbol>();
@@ -209,8 +265,10 @@ public sealed class SemanticModel
         return symbols;
     }
 
-    // The mixins the open documents declare and the mixins the referenced libraries carry. A source mixin wins over a
-    // library mixin with the same name, because the compiler expands that one.
+    /// <summary>
+    /// Gets the mixins the open documents declare and the mixins the referenced libraries carry. A source mixin wins
+    /// over a library mixin with the same name, because the compiler expands that one.
+    /// </summary>
     public IReadOnlyList<MixinCandidate> GetMixins()
     {
         var items = new Dictionary<string, MixinCandidate>(StringComparer.Ordinal);
@@ -237,8 +295,10 @@ public sealed class SemanticModel
         return items.Values.OrderBy(mixin => mixin.Name, StringComparer.Ordinal).ToList();
     }
 
-    // The unit types and unit groups visible in this document: those of the visible open documents and those the
-    // referenced libraries declare in a module the document imports.
+    /// <summary>
+    /// Gets the unit types and unit groups visible in this document: those of the visible open documents and those
+    /// the referenced libraries declare in a module the document imports.
+    /// </summary>
     public IReadOnlyList<UnitCandidate> GetUnits()
     {
         var currentModule = ModuleNames.Of(Unit);
@@ -292,9 +352,17 @@ public sealed class SemanticModel
         || string.Equals(module, currentModule, StringComparison.Ordinal)
         || imports.Contains(module);
 
-    // The constructors of a declared class or a library type.
+    /// <summary>
+    /// Gets the constructors of a declared class or a library type.
+    /// </summary>
+    /// <param name="typeName">The written type name.</param>
     public IReadOnlyList<Symbol> GetConstructorOverloads(string typeName) => _overloads.ConstructorOverloads(typeName);
 
+    /// <summary>
+    /// Resolves the overloads for a call node or other bindable node at the current position.
+    /// </summary>
+    /// <param name="node">The node to resolve, or <see langword="null"/>.</param>
+    /// <param name="argumentCount">The argument count to use, or the node's own argument count when omitted.</param>
     public OverloadResult GetOverloads(AstNode? node, int? argumentCount = null)
     {
         if (node is null)
@@ -307,6 +375,9 @@ public sealed class SemanticModel
         return _overloads.ResolveAt(node, Unit, argumentCount);
     }
 
+    /// <summary>
+    /// Gets the diagnostics recorded on the bound compilation unit.
+    /// </summary>
     public IReadOnlyList<SemanticDiagnostic> Diagnostics
     {
         get

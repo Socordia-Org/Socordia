@@ -2,6 +2,9 @@ using System.Collections.Generic;
 
 namespace Socordia.Semantics.Types;
 
+/// <summary>
+/// Maps compiler primitive type names, CLR types and runtime values in both directions.
+/// </summary>
 public static class PrimitiveTypeNames
 {
     private static readonly Dictionary<string, PrimitiveTypeKind> Names = new(StringComparer.Ordinal)
@@ -88,12 +91,31 @@ public static class PrimitiveTypeNames
         return types;
     }
 
+    /// <summary>
+    /// Gets the primitive kind for a written primitive name.
+    /// </summary>
+    /// <param name="name">The primitive name, such as <c>i32</c>.</param>
+    /// <param name="kind">The matching primitive kind when the name is known.</param>
     public static bool TryGetKind(string name, out PrimitiveTypeKind kind) => Names.TryGetValue(name, out kind);
 
+    /// <summary>
+    /// Gets the written primitive name for a primitive kind.
+    /// </summary>
+    /// <param name="kind">The primitive kind.</param>
+    /// <param name="name">The primitive name when the kind is known.</param>
     public static bool TryGetName(PrimitiveTypeKind kind, out string name) => NamesByKind.TryGetValue(kind, out name!);
 
+    /// <summary>
+    /// Checks whether a name is a primitive type name.
+    /// </summary>
+    /// <param name="name">The name to check.</param>
     public static bool IsPrimitive(string name) => Names.ContainsKey(name);
 
+    /// <summary>
+    /// Gets the CLR type for a written primitive name.
+    /// </summary>
+    /// <param name="name">The primitive name, such as <c>i32</c>.</param>
+    /// <param name="type">The matching CLR type when the name is known.</param>
     public static bool TryGetClrType(string name, out Type type)
     {
         if (TryGetKind(name, out var kind) && ClrTypes.TryGetValue(kind, out type!))
@@ -103,18 +125,41 @@ public static class PrimitiveTypeNames
         return false;
     }
 
+    /// <summary>
+    /// Gets the short CLR type name for a written primitive name, or the original name when it is unknown.
+    /// </summary>
+    /// <param name="name">The primitive name.</param>
     public static string ClrTypeName(string name) =>
         TryGetClrType(name, out var type) ? type.Name : name;
 
+    /// <summary>
+    /// Gets the CLR type for a CLR full name or short name.
+    /// </summary>
+    /// <param name="name">The CLR type name.</param>
+    /// <param name="type">The matching CLR type when the name is known.</param>
     public static bool TryGetClrTypeByClrName(string name, out Type type) =>
         ClrTypesByClrName.TryGetValue(name, out type!);
 
+    /// <summary>
+    /// Gets the Socordia primitive name for a CLR type.
+    /// </summary>
+    /// <param name="clrType">The CLR type.</param>
+    /// <param name="name">The primitive name when the CLR type is mapped.</param>
     public static bool TryGetName(Type clrType, out string name) =>
         TryGetMappedName(clrType, out name);
 
+    /// <summary>
+    /// Checks whether a CLR type is a mapped or native primitive.
+    /// </summary>
+    /// <param name="clrType">The CLR type to check.</param>
     public static bool IsPrimitiveClrType(Type clrType) =>
         TryGetMappedName(clrType, out _) || clrType.IsPrimitive;
 
+    /// <summary>
+    /// Gets the Socordia primitive name for a non-null runtime value, or <see langword="null"/> when its type is not
+    /// mapped.
+    /// </summary>
+    /// <param name="value">The runtime value to inspect.</param>
     public static string? NameOfValue(object? value) =>
         value is not null && TryGetMappedName(value.GetType(), out var name) ? name : null;
 

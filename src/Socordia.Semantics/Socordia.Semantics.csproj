@@ -5,6 +5,7 @@
         <AssemblyName>Socordia.Semantics</AssemblyName>
         <Description>The Shared Semantic Model Of The Socordia Compiler And Language Server</Description>
         <EnableDefaultCompileItems>True</EnableDefaultCompileItems>
+        <GenerateDocumentationFile>True</GenerateDocumentationFile>
     </PropertyGroup>
 
     <!-- The bridge to the compiler's type descriptions uses Cilica's type model. -->

@@ -7,9 +7,11 @@ using ClrType = System.Type;
 
 namespace Socordia.Semantics.Library;
 
-// The reflection index of the core libraries, the base library and the project's referenced libraries. Assemblies are
-// read once and kept for the lifetime of the process; the index is the shared source of library types and members for
-// the semantics, the compiler and the language server.
+/// <summary>
+/// The reflection index of the core libraries, the base library and the project's referenced libraries. Assemblies are
+/// read once and kept for the lifetime of the process; the index is the shared source of library types and members for
+/// the semantics, the compiler and the language server.
+/// </summary>
 public static class LibraryIndex
 {
     private static readonly Dictionary<string, HashSet<string>> TypeNamespaces = new(StringComparer.Ordinal);
@@ -21,14 +23,22 @@ public static class LibraryIndex
     private static readonly List<LibraryUnitInfo> Units = [];
     private static readonly object IndexLock = new();
 
-    // The path of the base library every document references without an import. Defaults to the copy beside the
-    // running program; a host with a different layout configures it once at start-up.
+    /// <summary>
+    /// Gets the path of the base library every document references without an import. Defaults to the copy beside the
+    /// running program; a host with a different layout configures it once at start-up.
+    /// </summary>
     public static string BaseLibraryPath { get; private set; } =
         Path.Combine(AppContext.BaseDirectory, "Socordia.Base.dll");
 
+    /// <summary>
+    /// Sets the path of the base library used for implicit references.
+    /// </summary>
+    /// <param name="path">The path of the base library assembly.</param>
     public static void ConfigureBaseLibrary(string path) => BaseLibraryPath = path;
 
-    // Clears the index. Used by tests that index a different set of libraries.
+    /// <summary>
+    /// Clears the index. Used by tests that index a different set of libraries.
+    /// </summary>
     public static void Reset()
     {
         lock (IndexLock)
@@ -43,8 +53,13 @@ public static class LibraryIndex
         }
     }
 
-    // The mixins the core libraries and the project's libraries declare. With `includeImplicit` false only mixins of
-    // the project's own assemblies are returned, which is what the editor's legacy completion path asks for.
+    /// <summary>
+    /// Gets the mixins the core libraries and the project's libraries declare. With <paramref name="includeImplicit"/>
+    /// false only mixins of the project's own assemblies are returned, which is what the editor's legacy completion
+    /// path asks for.
+    /// </summary>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
+    /// <param name="includeImplicit">Whether the core and base libraries are included.</param>
     public static IReadOnlyList<LibraryMixinInfo> MixinTypes(IEnumerable<string> projectAssemblies,
         bool includeImplicit = true)
     {
@@ -57,7 +72,11 @@ public static class LibraryIndex
         }
     }
 
-    // The unit types and unit groups the core libraries and the project's libraries declare.
+    /// <summary>
+    /// Gets the unit types and unit groups the core libraries and the project's libraries declare.
+    /// </summary>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
+    /// <param name="includeImplicit">Whether the core and base libraries are included.</param>
     public static IReadOnlyList<LibraryUnitInfo> UnitTypes(IEnumerable<string> projectAssemblies,
         bool includeImplicit = true)
     {
@@ -99,8 +118,12 @@ public static class LibraryIndex
         return false;
     }
 
-    // The namespaces that declare a public type with this simple name, in the core libraries and in the
-    // libraries the document's project reaches. Only assemblies not yet indexed are read.
+    /// <summary>
+    /// Gets the namespaces that declare a public type with this simple name, in the core libraries and in the
+    /// libraries the document's project reaches. Only assemblies not yet indexed are read.
+    /// </summary>
+    /// <param name="typeName">The simple or qualified type name.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IEnumerable<string> NamespacesDeclaring(string typeName, IEnumerable<string> projectAssemblies)
     {
         lock (IndexLock)
@@ -111,8 +134,11 @@ public static class LibraryIndex
         }
     }
 
-    // The namespaces the core libraries and the project's libraries declare, for import completion. The index is
-    // shared with the type-name lookup, so each assembly is read only once.
+    /// <summary>
+    /// Gets the namespaces the core libraries and the project's libraries declare, for import completion. The index is
+    /// shared with the type-name lookup, so each assembly is read only once.
+    /// </summary>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IEnumerable<string> KnownNamespaces(IEnumerable<string> projectAssemblies)
     {
         lock (IndexLock)
@@ -240,7 +266,11 @@ public static class LibraryIndex
             IndexAssembly(path);
     }
 
-    // True when the core libraries or the libraries of the project declare a public type with that simple name.
+    /// <summary>
+    /// Checks whether the core libraries or the libraries of the project declare a public type with that simple name.
+    /// </summary>
+    /// <param name="typeName">The simple or qualified type name.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static bool DeclaresType(string typeName, IEnumerable<string> projectAssemblies)
     {
         lock (IndexLock)
@@ -251,7 +281,11 @@ public static class LibraryIndex
         }
     }
 
-    // The public library types with this simple name (the name without an arity suffix).
+    /// <summary>
+    /// Gets the public library types with this simple name (the name without an arity suffix).
+    /// </summary>
+    /// <param name="typeName">The simple or qualified type name.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IReadOnlyList<ClrType> LibraryTypesNamed(string typeName, IEnumerable<string> projectAssemblies)
     {
         lock (IndexLock)
@@ -262,8 +296,12 @@ public static class LibraryIndex
         }
     }
 
-    // The library type a name stands for: the public type of a namespace the user can name, which need not be the
-    // first one indexed. Null when no known library declares it.
+    /// <summary>
+    /// Gets the library type a name stands for: the public type of a namespace the user can name, which need not be
+    /// the first one indexed. <see langword="null"/> when no known library declares it.
+    /// </summary>
+    /// <param name="typeName">The simple or qualified type name.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static ClrType? LibraryTypeNamed(string typeName, IEnumerable<string> projectAssemblies)
     {
         lock (IndexLock)
@@ -280,18 +318,31 @@ public static class LibraryIndex
         }
     }
 
-    // The CLR name a Socordia type name stands for: `string` is `String`, `i32` is `Int32`.
+    /// <summary>
+    /// Gets the CLR name a Socordia type name stands for: <c>string</c> is <c>String</c>, <c>i32</c> is <c>Int32</c>.
+    /// </summary>
+    /// <param name="typeName">The Socordia type name.</param>
     public static string ClrTypeName(string typeName) => PrimitiveTypeNames.ClrTypeName(typeName);
 
     // The index stores types by their CLR name without an arity suffix, so lookups normalize both spellings.
     private static string IndexedTypeName(string typeName) => TypeNameSyntax.StripArity(ClrTypeName(typeName));
 
-    // The type a static library function returns, written the way Socordia writes it, for `System.Console::ReadLine()`.
-    // Overloads that return different types give no answer, because the call decides which one runs.
+    /// <summary>
+    /// Gets the type a static library function returns, written the way Socordia writes it, for
+    /// <c>System.Console::ReadLine()</c>. Overloads that return different types give no answer, because the call
+    /// decides which one runs.
+    /// </summary>
+    /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
+    /// <param name="functionName">The function name.</param>
     public static string? StaticReturnType(string qualifiedTypeName, string functionName) =>
         MethodReturnType(qualifiedTypeName, functionName, isStatic: true);
 
-    // The type an instance or static library method returns, written the way Socordia writes it.
+    /// <summary>
+    /// Gets the type an instance or static library method returns, written the way Socordia writes it.
+    /// </summary>
+    /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
+    /// <param name="methodName">The method name.</param>
+    /// <param name="isStatic">Whether to look at static rather than instance methods.</param>
     public static string? MethodReturnType(string qualifiedTypeName, string methodName, bool isStatic)
     {
         var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(qualifiedTypeName);
@@ -308,8 +359,12 @@ public static class LibraryIndex
         return returnTypes.Count == 1 ? ToSocordiaTypeName(returnTypes[0]) : null;
     }
 
-    // The type of a library property or field, written the way Socordia writes it. Null when the name is unknown or
-    // belongs to several members with different types.
+    /// <summary>
+    /// Gets the type of a library property or field, written the way Socordia writes it. <see langword="null"/> when
+    /// the name is unknown or belongs to several members with different types.
+    /// </summary>
+    /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
+    /// <param name="memberName">The property or field name.</param>
     public static string? ValueType(string qualifiedTypeName, string memberName)
     {
         var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(qualifiedTypeName);
@@ -327,7 +382,11 @@ public static class LibraryIndex
         return types.Count == 1 ? ToSocordiaTypeName(types[0]) : null;
     }
 
-    // A library type written the way Socordia writes it; null for void, generic and array types.
+    /// <summary>
+    /// Gets a library type written the way Socordia writes it; <see langword="null"/> for void, generic and array
+    /// types.
+    /// </summary>
+    /// <param name="type">The CLR type.</param>
     public static string? ToSocordiaTypeName(ClrType? type)
     {
         if (type is null || type == typeof(void))
@@ -339,8 +398,11 @@ public static class LibraryIndex
         return type.IsGenericType || type.IsArray || type.IsByRef || type.IsPointer ? null : type.FullName;
     }
 
-    // A library type written the way a signature displays it, including generic arguments and arrays, for the
-    // parameter and return types of an overload.
+    /// <summary>
+    /// Gets a library type written the way a signature displays it, including generic arguments and arrays, for the
+    /// parameter and return types of an overload.
+    /// </summary>
+    /// <param name="type">The CLR type.</param>
     public static string? DisplayOfType(ClrType? type)
     {
         if (type is null || type == typeof(void))
@@ -365,7 +427,10 @@ public static class LibraryIndex
         return type.FullName ?? type.Name;
     }
 
-    // All public library types the index knows, for completion in positions that expect a type name.
+    /// <summary>
+    /// Gets all public library types the index knows, for completion in positions that expect a type name.
+    /// </summary>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IReadOnlyList<ClrType> KnownLibraryTypes(IEnumerable<string> projectAssemblies)
     {
         lock (IndexLock)
@@ -376,7 +441,11 @@ public static class LibraryIndex
         }
     }
 
-    // The public members of that type. Null when no known library declares such a type.
+    /// <summary>
+    /// Gets the public members of that type. <see langword="null"/> when no known library declares such a type.
+    /// </summary>
+    /// <param name="typeName">The simple or qualified type name.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static LibraryMembers? MembersOf(string typeName, IEnumerable<string> projectAssemblies)
     {
         lock (IndexLock)
@@ -386,12 +455,24 @@ public static class LibraryIndex
         }
     }
 
-    // The reflected methods of a library type with that name, filtered to static or instance and to public members.
+    /// <summary>
+    /// Gets the reflected methods of a library type with that name, filtered to static or instance and to public
+    /// members.
+    /// </summary>
+    /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
+    /// <param name="methodName">The method name.</param>
+    /// <param name="isStatic">Whether to look at static rather than instance methods.</param>
     public static IReadOnlyList<MethodInfo> MethodsOf(string qualifiedTypeName, string methodName, bool isStatic) =>
         MethodsOf(qualifiedTypeName, methodName, isStatic, []);
 
-    // The same lookup over the core libraries and the assemblies of the project, for overloads in a project's
-    // referenced libraries.
+    /// <summary>
+    /// Gets the reflected methods of a library type with that name over the core libraries and the assemblies of the
+    /// project, for overloads in a project's referenced libraries.
+    /// </summary>
+    /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
+    /// <param name="methodName">The method name.</param>
+    /// <param name="isStatic">Whether to look at static rather than instance methods.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IReadOnlyList<MethodInfo> MethodsOf(string qualifiedTypeName, string methodName, bool isStatic,
         IEnumerable<string> projectAssemblies)
     {
@@ -413,12 +494,22 @@ public static class LibraryIndex
         }
     }
 
-    // The free functions a module carries for a referenced library. They are the public static methods of its
-    // `Globals` type, the same shape the compiler writes a module's top-level functions as.
+    /// <summary>
+    /// Gets the free functions a module carries for a referenced library. They are the public static methods of its
+    /// <c>Globals</c> type, the same shape the compiler writes a module's top-level functions as.
+    /// </summary>
+    /// <param name="namespace">The library namespace.</param>
+    /// <param name="name">The function name.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IReadOnlyList<MethodInfo> FreeFunctionMethods(string @namespace, string name,
         IEnumerable<string> projectAssemblies) =>
         FreeFunctionsIn(@namespace, projectAssemblies).Where(method => method.Name == name).ToList();
 
+    /// <summary>
+    /// Gets all free functions a module carries for a referenced library namespace.
+    /// </summary>
+    /// <param name="namespace">The library namespace.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IReadOnlyList<MethodInfo> FreeFunctionsIn(string @namespace, IEnumerable<string> projectAssemblies)
     {
         lock (IndexLock)
@@ -437,7 +528,12 @@ public static class LibraryIndex
         }
     }
 
-    // The constructors of a library type, for overload completion and signature help on `Type::new(...)`.
+    /// <summary>
+    /// Gets the constructors of a library type, for overload completion and signature help on
+    /// <c>Type::new(...)</c>.
+    /// </summary>
+    /// <param name="typeName">The simple or qualified type name.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IReadOnlyList<ConstructorInfo> ConstructorsOf(string typeName, IEnumerable<string> projectAssemblies)
     {
         var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(typeName);
@@ -490,7 +586,11 @@ public static class LibraryIndex
         return known;
     }
 
-    // The type names a namespace declares, from the core libraries and the libraries the project reaches.
+    /// <summary>
+    /// Gets the type names a namespace declares, from the core libraries and the libraries the project reaches.
+    /// </summary>
+    /// <param name="namespace">The namespace to inspect.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IEnumerable<string> TypeNamesInNamespace(string @namespace, IEnumerable<string> projectAssemblies)
     {
         lock (IndexLock)

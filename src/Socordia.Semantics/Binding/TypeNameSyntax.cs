@@ -5,8 +5,15 @@ using Socordia.CodeAnalysis.Parsing;
 
 namespace Socordia.Semantics.Binding;
 
+/// <summary>
+/// Helpers for reading type names written in source, shared by the binder, the semantic model and the type bridge.
+/// </summary>
 public static class TypeNameSyntax
 {
+    /// <summary>
+    /// Converts an expression node into a type name when the expression is written as one.
+    /// </summary>
+    /// <param name="node">The expression or type-name node.</param>
     public static TypeName? FromExpression(AstNode node) => node switch
     {
         GenericTypeName generic => generic,
@@ -15,6 +22,10 @@ public static class TypeNameSyntax
         _ => null
     };
 
+    /// <summary>
+    /// Splits a type name into its written namespace and type-name parts.
+    /// </summary>
+    /// <param name="node">The type name to split.</param>
     public static (string Namespace, string Name) Split(TypeName node) => node switch
     {
         GenericTypeName generic => (generic.Namespace, generic.Name),
@@ -23,9 +34,19 @@ public static class TypeNameSyntax
         _ => (string.Empty, string.Empty)
     };
 
+    /// <summary>
+    /// Normalizes a written type or unit name to the PascalCase form used for definitions.
+    /// </summary>
+    /// <param name="writtenName">The name as written in source.</param>
     public static string NormalizeName(string writtenName) =>
         ParsingUtils.ToPascalCase(ParsingUtils.NormalizeUnitName(writtenName));
 
+    /// <summary>
+    /// Checks whether a written type name refers to a definition with the given namespace and metadata name.
+    /// </summary>
+    /// <param name="node">The written type name.</param>
+    /// <param name="definitionNamespace">The namespace of the definition.</param>
+    /// <param name="definitionName">The metadata name of the definition, including any arity suffix.</param>
     public static bool MatchesDefinition(TypeName node, string definitionNamespace, string definitionName)
     {
         var (ns, writtenName) = Split(node);
@@ -35,13 +56,30 @@ public static class TypeNameSyntax
                && (ns.Length == 0 || definitionNamespace == ns);
     }
 
+    /// <summary>
+    /// Returns the metadata definition name for a type, adding an arity suffix for generic definitions.
+    /// </summary>
+    /// <param name="name">The simple type name.</param>
+    /// <param name="typeParameterCount">The number of generic type parameters.</param>
     public static string DefinitionName(string name, int typeParameterCount) =>
         typeParameterCount == 0 ? name : $"{name}`{typeParameterCount}";
 
+    /// <summary>
+    /// Returns the last dot-separated segment of a name.
+    /// </summary>
+    /// <param name="name">The name to inspect.</param>
     public static string LastSegment(string name) => NameText.LastSegment(name);
 
+    /// <summary>
+    /// Splits a qualified name into its namespace and simple name.
+    /// </summary>
+    /// <param name="qualifiedName">The qualified name to split.</param>
     public static (string Simple, string? Namespace) SplitQualifiedName(string qualifiedName) =>
         NameText.SplitLastSegment(qualifiedName);
 
+    /// <summary>
+    /// Removes a generic arity suffix such as <c>`1</c> from a metadata name.
+    /// </summary>
+    /// <param name="name">The metadata name.</param>
     public static string StripArity(string name) => NameText.StripArity(name);
 }
