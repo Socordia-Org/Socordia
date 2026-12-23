@@ -928,6 +928,84 @@ public class MixinTests
     }
 
     [Fact]
+    public void Logic_Init_AppliesFieldDefaults()
+    {
+        var unit = Expand("""
+            mixin Auto for class
+            {
+                $init {
+                }
+            }
+
+            class Point includes Auto
+            {
+                let X: i32 = 5;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var constructor = Assert.Single(point.Children.OfType<ConstructorDefinition>());
+        var assignment = Assert.Single(constructor.Body!.Children.OfType<BinaryOperatorExpression>(),
+            expression => expression.Operator == "=");
+        var value = Assert.IsType<LiteralNode>(assignment.Right);
+
+        Assert.Equal(5, value.Value);
+    }
+
+    [Fact]
+    public void Logic_Init_SynthesizesPrimaryParameters()
+    {
+        var unit = Expand("""
+            mixin Auto for class
+            {
+                $init {
+                }
+            }
+
+            class Counter(mut count: i32) includes Auto
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var counter = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var constructor = Assert.Single(counter.Children.OfType<ConstructorDefinition>());
+        var parameter = Assert.Single(constructor.Signature.Parameters);
+
+        Assert.Equal("count", parameter.Name);
+        Assert.Equal("i32", parameter.Type.ToString());
+        Assert.True(parameter.IsMutable);
+    }
+
+    [Fact]
+    public void Logic_Init_ExplicitHeaderIsKept()
+    {
+        var unit = Expand("""
+            mixin Auto for class
+            {
+                $init(other: i32) {
+                    self.X = other;
+                }
+            }
+
+            class Point(value: i32) includes Auto
+            {
+                let mut X: i32 = 0;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var constructor = Assert.Single(point.Children.OfType<ConstructorDefinition>());
+
+        Assert.Equal("other", Assert.Single(constructor.Signature.Parameters).Name);
+    }
+
+    [Fact]
     public void Logic_Factory_GeneratesStaticMethod()
     {
         var unit = Expand("""

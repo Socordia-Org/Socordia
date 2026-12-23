@@ -76,6 +76,37 @@ public class PrimaryConstructorTests
         Assert.Contains(Named("Marker").GetConstructors(), ctor => ctor.GetParameters().Length == 0);
     }
 
+    // A mixin `$init` constructor takes the primary parameters itself, so the primary constructor does not add a second
+    // one with the same signature. The backing-field store is emitted into the mixin-generated constructor.
+    [Fact]
+    public void MixinInit_ReplacesTheGeneratedPrimaryConstructor()
+    {
+        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
+            "init-defaults.scs"));
+        var assembly = Assembly.LoadFrom(dll);
+        var config = assembly.GetTypes().Single(type => type.Name == "Config");
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+        var constructors = config.GetConstructors()
+            .Where(constructor => constructor.GetParameters().Length == 1
+                                  && constructor.GetParameters()[0].ParameterType == typeof(int))
+            .ToList();
+
+        Assert.Single(constructors);
+
+        var created = globals.GetMethod("makeConfig", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static)!.Invoke(null, [7]);
+
+        Assert.Equal(7, (int)globals.GetMethod("portOf", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static)!.Invoke(null, [created])!);
+        Assert.Equal("localhost", globals.GetMethod("hostOf", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static)!.Invoke(null, [created]));
+
+        globals.GetMethod("setPort", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static)!.Invoke(null, [created, 9]);
+        Assert.Equal(9, (int)globals.GetMethod("portOf", BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Static)!.Invoke(null, [created])!);
+    }
+
     // A parameter that names a field cannot store into it, because inside the constructor the parameter hides the
     // field. That is reported instead of emitting a store into the argument.
     [Fact]

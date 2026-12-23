@@ -10,7 +10,8 @@ namespace Socordia.CodeAnalysis.Mixins;
 internal sealed record MixinLogicParameter(string Name, string Type, bool IsMutable = false);
 
 internal sealed record MixinLogicMember(string Name, string Type, string Kind, bool IsStatic, bool IsReadOnly,
-    IReadOnlyList<string> Attributes, IReadOnlyList<MixinLogicParameter> Parameters, bool IsMutable = false);
+    IReadOnlyList<string> Attributes, IReadOnlyList<MixinLogicParameter> Parameters, bool IsMutable = false,
+    string? DefaultValue = null);
 
 // Everything a compile-time construct can ask about the type a mixin is applied to.
 internal sealed class MixinLogicState
@@ -39,7 +40,7 @@ internal sealed class MixinLogicState
 
     public static MixinLogicState FromTarget(Declaration? declaration, string targetName, string kind,
         IReadOnlyDictionary<string, string> arguments,
-        IReadOnlyList<(string Name, string Type, bool IsMutable, bool IsStatic)>? fields,
+        IReadOnlyList<(string Name, string Type, bool IsMutable, bool IsStatic, string? DefaultValue)>? fields,
         IReadOnlyList<(string Name, string Type, bool IsMutable, bool IsStatic)>? properties)
     {
         var state = new MixinLogicState
@@ -78,9 +79,20 @@ internal sealed class MixinLogicState
 
         foreach (var field in fields ?? [])
         {
-            if (state.Fields.All(member => member.Name != field.Name))
+            var index = state.Fields.FindIndex(member => member.Name == field.Name);
+            if (index >= 0)
+            {
+                state.Fields[index] = state.Fields[index] with { DefaultValue = field.DefaultValue };
+            }
+            else
+            {
                 state.Fields.Add(new MixinLogicMember(field.Name, field.Type, "field", field.IsStatic, !field.IsMutable, [], [],
-                    IsMutable: field.IsMutable));
+                    IsMutable: field.IsMutable, DefaultValue: field.DefaultValue));
+            }
+
+            var constantIndex = state.Constants.FindIndex(member => member.Name == field.Name);
+            if (constantIndex >= 0)
+                state.Constants[constantIndex] = state.Constants[constantIndex] with { DefaultValue = field.DefaultValue };
         }
 
         foreach (var property in properties ?? [])
@@ -337,9 +349,17 @@ internal static class MixinLogic
             return string.Empty;
 
         var header = text["$init".Length..brace].Trim();
-        var parameters = header.Length == 0 ? "()" : header.StartsWith('(') ? header : "(" + header + ")";
+        var parameters = header.Length == 0
+            ? state.Parameters.Count == 0
+                ? "()"
+                : "(" + string.Join(", ", state.Parameters.Select(parameter =>
+                    (parameter.IsMutable ? "mut " : "") + parameter.Name + ": " + parameter.Type)) + ")"
+            : header.StartsWith('(') ? header : "(" + header + ")";
+        var defaults = string.Join(" ", state.Fields
+            .Where(field => !field.IsStatic && !string.IsNullOrWhiteSpace(field.DefaultValue))
+            .Select(field => $"self.{field.Name} = {field.DefaultValue};"));
         var body = renderCode(text[(brace + 1)..end]);
-        return $"constructor{parameters} {{ {body} }}";
+        return $"constructor{parameters} {{ {defaults} {body} }}";
     }
 
     private static string RenderFactory(string text, MixinLogicState state, Func<string, string> renderCode)

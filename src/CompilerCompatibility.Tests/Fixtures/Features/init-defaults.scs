@@ -1,0 +1,35 @@
+// `$init` applies instance field defaults and synthesizes the primary constructor parameters of its target. The
+// generated constructor replaces the one the primary constructor would add; the parameter becomes a property.
+
+mixin Auto for class
+{
+    $init {
+    }
+}
+
+public class Config(mut port: i32) includes Auto
+{
+    let Host: string = "localhost";
+}
+
+func makeConfig(port: i32) -> Config
+{
+    return Config::new(port);
+}
+
+func hostOf(config: Config) -> string
+{
+    return config.Host;
+}
+
+func portOf(config: Config) -> i32
+{
+    return config.port;
+}
+
+func setPort(config: Config, port: i32)
+{
+    config.port = port;
+}
+
+func main() { }

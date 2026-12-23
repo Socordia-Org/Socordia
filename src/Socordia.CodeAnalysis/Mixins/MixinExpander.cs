@@ -106,7 +106,7 @@ public sealed class MixinExpander(List<Message> messages)
                 continue;
 
             _mixins[mixin.Name] = new MixinSource(mixin,
-                MixinTemplateModelBuilder.FromDeclaration(mixin, documentText));
+                MixinTemplateModelBuilder.FromDeclaration(mixin, documentText), documentText);
             CheckConstraintDeclarations(mixin);
         }
     }
@@ -132,7 +132,7 @@ public sealed class MixinExpander(List<Message> messages)
             return;
         }
 
-        _mixins[template.Name] = new MixinSource(declaration, template);
+        _mixins[template.Name] = new MixinSource(declaration, template, source);
         CheckConstraintDeclarations(declaration);
     }
 
@@ -243,7 +243,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         // Every field and property the type will have, including the ones its mixins declare, so a generated body that
         // reads them sees all of them, whichever mixin they come from.
-        var fields = PlannedFields(type);
+        var fields = PlannedFields(type, documentText);
         var properties = PlannedProperties(type);
 
         foreach (var reference in FlattenIncludes(type.Includes))
@@ -411,7 +411,7 @@ public sealed class MixinExpander(List<Message> messages)
             // referenced type is resolved.
             var kind = target is { FromReference: true } ? null : target?.Kind;
 
-            if (Generate(reference, targetName, kind, target is null ? null : FieldsOf(target),
+            if (Generate(reference, targetName, kind, target is null ? null : FieldsOf(target, documentText),
                     target is null ? null : PropertiesOf(target), documentText, document, target) is not { } mixins)
                 continue;
 
@@ -831,7 +831,7 @@ public sealed class MixinExpander(List<Message> messages)
         var logicState = MixinLogicState.FromTarget(target?.Declaration, targetName,
             target?.Kind ?? targetKind ?? "class", arguments,
             fields?.Select(field => (Name: field.Name, Type: field.TypeName, IsMutable: field.IsMutable,
-                    IsStatic: field.IsStatic))
+                    IsStatic: field.IsStatic, DefaultValue: field.Initializer))
                 .ToList(),
             properties?.Select(property => (Name: property.Name, Type: property.TypeName, IsMutable: property.IsMutable,
                     IsStatic: property.IsStatic))
@@ -1266,21 +1266,31 @@ public sealed class MixinExpander(List<Message> messages)
         IReadOnlyCollection<string>? TargetInterfaces = null);
 
     // The fields of a type, which a mixin can compare or hash without knowing the type: the targets of `$fields`.
-    private static IReadOnlyList<MixinField> FieldsOf(MixinTarget type) => type.Declaration switch
-    {
-        ClassDeclaration declaration => FieldsOf(declaration),
-        UnionDeclaration union => union.Children.OfType<VariableStatement>()
-            .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type),
-                field.IsMutable, field.HasModifier(Modifier.Static)))
-            .ToList(),
-        _ => []
-    };
+    private static IReadOnlyList<MixinField> FieldsOf(MixinTarget type, string? documentText = null) =>
+        type.Declaration switch
+        {
+            ClassDeclaration declaration => FieldsOf(declaration, documentText),
+            UnionDeclaration union => union.Children.OfType<VariableStatement>()
+                .Select(field => FieldOf(field, documentText))
+                .ToList(),
+            _ => []
+        };
 
-    private static IReadOnlyList<MixinField> FieldsOf(ClassDeclaration type) =>
+    private static IReadOnlyList<MixinField> FieldsOf(ClassDeclaration type, string? documentText = null) =>
         type.Children.OfType<VariableStatement>()
-            .Select(field => new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type),
-                field.IsMutable, field.HasModifier(Modifier.Static)))
+            .Select(field => FieldOf(field, documentText))
             .ToList();
+
+    private static MixinField FieldOf(VariableStatement field, string? documentText) =>
+        new(field.Name, field.Type is null ? "" : TypeText(field.Type),
+            field.IsMutable, field.HasModifier(Modifier.Static), InitializerOf(field, documentText));
+
+    private static string? InitializerOf(VariableStatement field, string? documentText) =>
+        field.Initializer is EmptyNode
+            ? null
+            : documentText is null
+                ? field.Initializer.SourceText
+                : SourceOf(field.Initializer, documentText);
 
     // The properties of a type, which a mixin can read and write without knowing the type: the targets of `$properties`.
     private IReadOnlyList<MixinField> PropertiesOf(MixinTarget type) => type.Declaration switch
@@ -1348,9 +1358,9 @@ public sealed class MixinExpander(List<Message> messages)
 
     // The fields the type will have once all its mixins are applied: the ones it declares and the ones the mixins of
     // its `includes` clause bring. A mixin body reads them while it is expanded, so they are collected up front.
-    private IReadOnlyList<MixinField> PlannedFields(MixinTarget type)
+    private IReadOnlyList<MixinField> PlannedFields(MixinTarget type, string? documentText)
     {
-        var fields = FieldsOf(type).ToList();
+        var fields = FieldsOf(type, documentText).ToList();
 
         foreach (var reference in FlattenIncludes(type.Includes))
         {
@@ -1365,8 +1375,7 @@ public sealed class MixinExpander(List<Message> messages)
             foreach (var field in mixin.Declaration.Members.OfType<VariableStatement>())
             {
                 if (fields.All(existing => existing.Name != field.Name))
-                    fields.Add(new MixinField(field.Name, field.Type is null ? "" : TypeText(field.Type),
-                        field.IsMutable, field.HasModifier(Modifier.Static)));
+                    fields.Add(FieldOf(field, mixin.SourceText));
             }
         }
 
@@ -1420,7 +1429,8 @@ public sealed class MixinExpander(List<Message> messages)
     private static bool IsMutableProperty(PropertyDeclaration property) =>
         property.Setter is not null || property.Getter?.HasModifier(Modifier.Mutable) == true;
 
-    private sealed record MixinField(string Name, string TypeName, bool IsMutable = false, bool IsStatic = false);
+    private sealed record MixinField(string Name, string TypeName, bool IsMutable = false, bool IsStatic = false,
+        string? Initializer = null);
 
     private static string ReplaceTypeParameters(string text, IReadOnlyList<string> typeParameters,
         IReadOnlyDictionary<string, string> arguments)
@@ -1503,5 +1513,5 @@ public sealed class MixinExpander(List<Message> messages)
         return documentText[span.Start..span.End];
     }
 
-    private sealed record MixinSource(MixinDeclaration Declaration, MixinTemplateModel Template);
+    private sealed record MixinSource(MixinDeclaration Declaration, MixinTemplateModel Template, string? SourceText);
 }
