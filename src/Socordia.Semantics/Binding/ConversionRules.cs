@@ -321,8 +321,16 @@ public static class ConversionRules
     /// <param name="from">The source type.</param>
     /// <param name="target">The destination type.</param>
     public static bool IsWidening(TypeDesc from, TypeDesc target) =>
-        from is PrimType src && IsNumeric(src) && target is PrimType dst && IsNumeric(dst)
-        && Widens(src.Kind, dst.Kind);
+        (from is PrimType src && IsNumeric(src) && target is PrimType dst && IsNumeric(dst)
+            && Widens(src.Kind, dst.Kind))
+        || IsIntegerIntoDecimal(from, target);
+
+    // An integer fits a `decimal` without losing information, as in C#. The way back is explicit only. `decimal` is a
+    // runtime type rather than a primitive, so it is recognized by its definition.
+    private static bool IsIntegerIntoDecimal(TypeDesc from, TypeDesc target) =>
+        target is TypeDefOrSpec { Namespace: "System", Name: "Decimal" }
+        && from is PrimType { Kind: TypeKind.SByte or TypeKind.Byte or TypeKind.Int16 or TypeKind.UInt16
+            or TypeKind.Int32 or TypeKind.UInt32 or TypeKind.Int64 };
 
     /// <summary>
     /// Whether a widening numeric conversion can be emitted by the runtime backend. Unsigned source types only widen

@@ -274,6 +274,16 @@ public class FeatureTests
         Assert.Contains("No matching overload of 'speed'", ex.Message);
     }
 
+    // An integer converts implicitly to `decimal` and keeps its value and sign.
+    [Fact]
+    public void IntegerToDecimal_ConvertsImplicitly()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "decimal-implicit.scs")));
+        var globals = FindType(asm, "Globals");
+
+        Assert.Equal(-42m, globals.GetMethod("fromInt")!.Invoke(null, null));
+    }
+
     // `value.Name = x` on an extension property writes through its extension setter.
     [Fact]
     public void ExtensionPropertyAssignment_WritesThroughTheSetter()

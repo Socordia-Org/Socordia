@@ -337,6 +337,18 @@ public partial class Utils
             }
         }
 
+        // `decimal` is a runtime type, so an integer is widened to `long` and passed to its `long` constructor, as a
+        // decimal literal is built. Every integer the rule admits fits a `long`, so the value is exact.
+        if (from is PrimType integerSource && target is TypeDefOrSpec { Namespace: "System", Name: "Decimal" } decimalTarget
+            && ImplicitTypeCastTable.IsWidening(from, target))
+        {
+            var asLong = Emitted(compilation.Builder.CreateConvert(value, PrimType.Int64, false,
+                ImplicitTypeCastTable.IsUnsigned(integerSource)), compilation);
+            var fromLong = decimalTarget.FindMethod(".ctor", new MethodSig(PrimType.Void, [new TypeSig(PrimType.Int64)]));
+
+            return Emitted(compilation.Builder.CreateNewObj(fromLong, asLong), compilation);
+        }
+
         if (ImplicitTypeCastTable.IsWidening(from, target) && from is PrimType source)
         {
             return Emitted(compilation.Builder.CreateConvert(value, target, false,

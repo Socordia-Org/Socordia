@@ -1,0 +1,9 @@
+// An integer converts implicitly to `decimal`, as in C#, and keeps its value and sign.
+func fromInt() -> decimal
+{
+    let n: i32 = -42;
+    let d: decimal = n;
+    return d;
+}
+
+func main() { }
