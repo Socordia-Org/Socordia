@@ -1,3 +1,4 @@
+using Socordia.CodeAnalysis;
 using System.Reflection;
 using Socordia.CodeAnalysis.Mixins.Templates;
 using Socordia.CodeAnalysis.Mixins.Templates.Syntax;
@@ -24,7 +25,7 @@ public static class MixinTemplateReader
                 if (!File.Exists(path))
                     continue;
 
-                assembly = Assembly.LoadFrom(path);
+                assembly = ReferenceLoader.Load(path);
             }
             catch (Exception exception)
             {

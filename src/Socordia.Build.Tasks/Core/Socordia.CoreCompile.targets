@@ -4,6 +4,21 @@
 
     <Import Project="Socordia.CoreCompile.props"/>
 
+    <!-- The compiler emits calls into the runtime library, for example for events and integer powers, so every project
+         references the one the SDK ships. It is copied to the output like any reference. -->
+    <ItemGroup Condition="'@(Reference->AnyHaveMetadataValue('Identity', 'Socordia.Runtime'))' != 'true'">
+        <Reference Include="Socordia.Runtime">
+            <HintPath>$(MSBuildThisFileDirectory)..\Tasks\bin\Socordia.Runtime.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+
+    <!-- Every project references the base library the SDK ships, except the base library itself. -->
+    <ItemGroup Condition="'$(AssemblyName)' != 'Socordia.Base' AND '@(Reference->AnyHaveMetadataValue('Identity', 'Socordia.Base'))' != 'true'">
+        <Reference Include="Socordia.Base">
+            <HintPath>$(MSBuildThisFileDirectory)..\Tasks\bin\Socordia.Base.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+
     <!-- An analyzer package carries its assembly under analyzers/socordia/, where SocordiaBuildTask picks it up and
          ignores analyzers of other languages. The project only sets <IsAnalyzer>true</IsAnalyzer>. -->
     <ItemGroup Condition="'$(IsAnalyzer)' == 'true'">

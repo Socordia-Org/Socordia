@@ -1,3 +1,4 @@
+using Socordia.CodeAnalysis;
 using System.Reflection;
 using Socordia.Semantics.Binding;
 
@@ -17,7 +18,7 @@ public static class LibraryNames
             Assembly assembly;
             try
             {
-                assembly = Assembly.LoadFrom(Path.GetFullPath(path));
+                assembly = ReferenceLoader.Load(path);
             }
             catch (Exception)
             {

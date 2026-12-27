@@ -31,8 +31,28 @@
         <None Include=".\Core\**" Pack="true" PackagePath="Core\"/>
         <None Include=".\Tasks\**" Pack="true" PackagePath="Tasks\"/>
         <None Include=".\Sdk\**" Pack="true" PackagePath="Sdk\"/>
-        <None Include="bin\$(Configuration)\$(TargetFramework)\*.dll" Pack="true" PackagePath="Tasks\bin\"/>
+        <None Include="bin\$(Configuration)\$(TargetFramework)\*.dll" Exclude="bin\$(Configuration)\$(TargetFramework)\Socordia.Base.dll"
+              Pack="true" PackagePath="Tasks\bin\"/>
     </ItemGroup>
+
+    <!-- The SDK ships Socordia.Base, which every project references. The library cannot be built with the SDK that
+         contains it, so the compiler of this tree builds it before packing. -->
+    <PropertyGroup>
+        <_BaseLibraryDirectory>$(MSBuildProjectDirectory)\obj\$(Configuration)\base\</_BaseLibraryDirectory>
+    </PropertyGroup>
+
+    <Target Name="BuildBaseLibrary" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolveProjectReferences">
+        <ItemGroup>
+            <_BaseLibrarySource Include="..\Socordia.Base\**\*.scs" Exclude="..\Socordia.Base\bin\**;..\Socordia.Base\obj\**"/>
+        </ItemGroup>
+        <MakeDir Directories="$(_BaseLibraryDirectory)"/>
+        <Exec Command="dotnet &quot;$(MSBuildProjectDirectory)\..\SocordiaC\bin\$(Configuration)\$(TargetFramework)\SocordiaC.dll&quot; @(_BaseLibrarySource->'&quot;%(FullPath)&quot;', ' ') --root-namespace Socordia.Base --output-type Library --documentation --output-path &quot;$(_BaseLibraryDirectory)Socordia.Base.dll&quot;"
+              IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low"/>
+        <ItemGroup>
+            <None Include="$(_BaseLibraryDirectory)Socordia.Base.dll;$(_BaseLibraryDirectory)Socordia.Base.xml"
+                  Pack="true" PackagePath="Tasks\bin\"/>
+        </ItemGroup>
+    </Target>
 
     <ItemGroup>
         <PackageReference Include="Cilica.Core"/>

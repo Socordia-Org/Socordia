@@ -1,3 +1,4 @@
+using Socordia.CodeAnalysis;
 using Cilica;
 using Cilica.AsmIO;
 using Socordia.CodeAnalysis.Parsing;
@@ -27,7 +28,7 @@ public static class TagMetadataReader
                 if (!File.Exists(path))
                     continue;
 
-                assembly = Assembly.LoadFrom(path);
+                assembly = ReferenceLoader.Load(path);
             }
             catch (Exception exception)
             {

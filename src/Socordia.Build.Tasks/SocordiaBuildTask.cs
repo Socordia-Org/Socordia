@@ -53,19 +53,15 @@ public class SocordiaBuildTask : LanguageSdk.Templates.Core.BuildTask<DriverSett
 
         // The resources carry their logical name as metadata; they are added below, not from the plain paths.
         settings.EmbeddedResources = [];
-        var driver = Driver.Create(settings);
 
-        // Referenced libraries must be loaded before compilation, so their units and types can be resolved. The
+        // The driver loads the referenced libraries and reads their units, mixins, tags and extension methods. The
         // runtime's targeting-pack reference assemblies are skipped: the compiler resolves the runtime through its
         // trusted search paths, and loading the reference assemblies would shadow the primitive types Cilica writes
         // into attributes (encoding an enum then turns into a field of an unsupported kind).
-        foreach (var reference in ReferencePaths)
-        {
-            if (IsFrameworkReference(reference.ItemSpec))
-                continue;
-
-            driver.ModuleResolver.Load(reference.ItemSpec);
-        }
+        settings.References = ReferencePaths.Select(reference => reference.ItemSpec)
+            .Where(path => !IsFrameworkReference(path))
+            .ToList();
+        var driver = Driver.Create(settings);
 
         foreach (var er in EmbeddedResources)
         {

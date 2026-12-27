@@ -1,3 +1,4 @@
+using Socordia.CodeAnalysis;
 using Attribute = Socordia.CodeAnalysis.AST.Attribute;
 using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST;
@@ -1073,7 +1074,7 @@ public static partial class Utils
             {
                 try
                 {
-                    foreach (var type in Assembly.LoadFrom(assembly).GetExportedTypes())
+                    foreach (var type in ReferenceLoader.Load(assembly).GetExportedTypes())
                     {
                         if (type.Namespace is not { Length: > 0 } ns)
                             continue;
@@ -1112,7 +1113,7 @@ public static partial class Utils
             {
                 try
                 {
-                    foreach (var type in Assembly.LoadFrom(assembly).GetExportedTypes())
+                    foreach (var type in ReferenceLoader.Load(assembly).GetExportedTypes())
                     {
                         if (type.Namespace is { Length: > 0 } declared)
                             namespaces.Add(declared);

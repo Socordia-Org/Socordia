@@ -1,3 +1,4 @@
+using Socordia.CodeAnalysis;
 using System.Reflection;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
@@ -100,7 +101,7 @@ public static class ReferencedType
 
         try
         {
-            return Assembly.LoadFrom(full);
+            return ReferenceLoader.Load(full);
         }
         catch (Exception)
         {
