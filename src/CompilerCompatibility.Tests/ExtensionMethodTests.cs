@@ -43,6 +43,14 @@ public class ExtensionMethodTests
             [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-enum.scs")],
             "--root-namespace", "ExtensionEnumOut")));
 
+    // The enum members of the base library: `implement System.Enum includes EnumMembers` reaches every enum.
+    private static readonly Lazy<string> EnumMembersBase = new(() => CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "enum-members-base.scs"),
+            .. CompilerRunner.BaseMixinSources,
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base",
+                "Extensions", "Enums.scs"))],
+        "--root-namespace", "EnumMembersBaseOut"));
+
     private static readonly Lazy<Assembly> EnumMixins = new(() => Assembly.LoadFrom(
         CompilerRunner.CompileWith(
             [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-enum-mixin.scs")],
@@ -108,6 +116,41 @@ public class ExtensionMethodTests
         Assert.True((bool)Call(EnumMixins.Value, "blueIsBlue")!);
         Assert.True((bool)Call(EnumMixins.Value, "sundayIsWeekend")!);
         Assert.False((bool)Call(EnumMixins.Value, "mondayIsWeekend")!);
+    }
+
+    // `implement System.Enum includes X;` gives every enum of the compilation the mixin's members, not only one enum.
+    [Fact]
+    public void Enum_ImplementingSystemEnumReachesEveryEnum()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-enum-all.scs")],
+            "--root-namespace", "ExtensionEnumAllOut"));
+
+        Assert.Equal(1, Call(assembly, "shadeValue"));
+        Assert.Equal(1, Call(assembly, "seasonValue"));
+    }
+
+    // `EnumMembers` from Socordia.Base gives every enum `Name`, `Value` and `Parse`. Parse throws on a name that is no member.
+    [Fact]
+    public void Enum_BaseMembersNameValueAndParse()
+    {
+        var assembly = Assembly.LoadFrom(EnumMembersBase.Value);
+
+        Assert.Equal("Light", Call(assembly, "shadeName"));
+        Assert.Equal(1, Call(assembly, "shadeValue"));
+        var shade = Call(assembly, "parseLight")!;
+        Assert.Equal("Light", shade.ToString());
+    }
+
+    [Fact]
+    public void Enum_ParseThrowsForUnknownName()
+    {
+        var assembly = Assembly.LoadFrom(EnumMembersBase.Value);
+
+        var method = CompilerRunner.ProgramGlobals(assembly).GetMethod("parseUnknown",
+            BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(method);
+        Assert.Throws<TargetInvocationException>(() => method!.Invoke(null, null));
     }
 
     private static object? Call(Assembly assembly, string name, params object[] arguments) =>

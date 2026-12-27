@@ -1825,3 +1825,10 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 
 - [x] **`CopyFrom(other)`:** `Socordia.Base/Mixins/CopyFrom.scs` setzt jedes Feld des Empfängers auf das Feld von `other`; der Empfänger bleibt dieselbe Instanz, `other` bleibt unverändert. Die Feldzuweisung ist als `$quote` definiert und wird im `$fields`-Loop von `CopyFrom` gesplicet. Felder müssen `mut` sein.
 - Belege: Mixin `Socordia.Base/Mixins/CopyFrom.scs`; Fixture `Fixtures/Mixins/copy-from.scs`; Tests `CopyFromMixinTests` (`CopyFrom_SetsTheFieldsOfTheReceiver`, `CopyFrom_LeavesTheOtherValueUnchanged`); Dokumentation in `learn/src/mixins.md`.
+
+## Enum-Mixin `EnumMembers` für alle Enums (Issue #255)
+
+- [x] **`Name`, `Value`, `Parse`:** `Socordia.Base/Mixins/EnumMembers.scs` gibt jedem Enum die Properties `Name` (Mitgliedsname) und `Value` (Zahlenwert) sowie die statische Methode `Parse(text)`, die bei einem unbekannten Namen wirft.
+- [x] **Alle Enums:** `Socordia.Base/Extensions/Enums.scs` enthält `implement System.Enum includes EnumMembers;`. `MixinExpander.Expand` schreibt diesen Block in je einen `implement`-Block pro deklariertem Enum des Kompilats um, weil `System.Enum` als Referenztyp sonst nicht zum Enum-Ziel passt.
+- Belege: Umsetzung in `MixinExpander` (`Expand`); Fixtures `Fixtures/Features/extension-enum-all.scs` und `Fixtures/Mixins/enum-members-base.scs`; Tests `ExtensionMethodTests` (`Enum_ImplementingSystemEnumReachesEveryEnum`, `Enum_BaseMembersNameValueAndParse`, `Enum_ParseThrowsForUnknownName`).
+- Grenzen: Enums aus Referenzassemblies (z. B. `System.DayOfWeek`) bekommen die Member nur über ein eigenes `implement`. Die Umschreibung wirkt nur auf Enums der aktuellen Kompilierung. `Value` liefert den Zahlenwert über `Convert::ToInt32(self as obj)`, weil ein direkter Cast eines Enums auf `i32` nicht erlaubt ist.

@@ -219,6 +219,21 @@ public sealed class MixinExpander(List<Message> messages)
         foreach (var union in unit.Declarations.Children.OfType<UnionDeclaration>().ToList())
             ExpandType(unit, new MixinTarget(union), documentText);
 
+        // `implement System.Enum includes X;` applies X to every enum declared in the compilation. Each enum gets its
+        // own block naming it, and the block that names System.Enum leaves the tree.
+        foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>().ToList())
+        {
+            if (NameText.LastSegment(implementation.Target.ToString()) != "Enum"
+                || _types.ContainsKey("Enum") || _enums.ContainsKey("Enum"))
+                continue;
+
+            foreach (var @enum in _enums.Keys.ToList())
+                unit.Declarations.Children.Add(new ImplementationDeclaration(new SimpleTypeName(@enum), [],
+                    implementation.Includes));
+
+            unit.Declarations.Children.Remove(implementation);
+        }
+
         foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>().ToList())
             ExpandImplementation(implementation, documentText, unit.Document);
 

@@ -1,0 +1,40 @@
+import System;
+
+enum Shade
+{
+    Dark,
+    Light
+}
+
+enum Season
+{
+    Winter,
+    Summer
+}
+
+mixin EnumProbe for enum
+{
+    implement SELF
+    {
+        prop Value: i32
+        {
+            get { return System.Convert::ToInt32(self as obj); }
+        }
+    }
+}
+
+implement System.Enum includes EnumProbe;
+
+func shadeValue() -> i32
+{
+    return Shade::Light.Value;
+}
+
+func seasonValue() -> i32
+{
+    return Season::Summer.Value;
+}
+
+func main() -> none
+{
+}

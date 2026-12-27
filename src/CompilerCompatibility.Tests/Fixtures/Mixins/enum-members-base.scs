@@ -1,0 +1,31 @@
+import System;
+
+enum Shade
+{
+    Dark,
+    Light
+}
+
+func shadeName() -> string
+{
+    return Shade::Light.Name;
+}
+
+func shadeValue() -> i32
+{
+    return Shade::Light.Value;
+}
+
+func parseLight() -> Shade
+{
+    return Shade::Parse("Light");
+}
+
+func parseUnknown() -> Shade
+{
+    return Shade::Parse("Purple");
+}
+
+func main() -> none
+{
+}

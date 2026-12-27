@@ -1,0 +1,5 @@
+module Socordia.Base.Extensions;
+
+// Every enum of a compilation gets the members of `EnumMembers`: `Name`, `Value` and `Parse`. An enum cannot carry
+// methods of its own, so they are extension members of the enum.
+implement System.Enum includes EnumMembers;
