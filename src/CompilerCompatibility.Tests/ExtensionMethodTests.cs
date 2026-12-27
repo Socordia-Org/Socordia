@@ -934,6 +934,26 @@ public class ExtensionMethodTests
         Assert.Contains("Ambiguous extension method 'Twice'", error.Message);
     }
 
+    // The base library declares units such as `A` and `B`. An `implement` block still takes these names as the type
+    // parameters of the extension.
+    [Fact]
+    public void TypeParameterNamedLikeABaseUnit_StaysATypeParameter()
+    {
+        var source = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(source, """
+            implement System.ValueTuple<A, B> {
+                func Swap() -> (B, A) { return (self.Item2, self.Item1); }
+            }
+
+            func swapped() -> i32 { let flipped = (1, 20).Swap(); return flipped.Item1; }
+            func main() { }
+            """);
+
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([source, .. CompilerRunner.BaseLibrarySources]));
+
+        Assert.Equal(20, Call(assembly, "swapped"));
+    }
+
     [Fact]
     public void Tuples_GetDeconstructFromTheBaseLibrary()
     {

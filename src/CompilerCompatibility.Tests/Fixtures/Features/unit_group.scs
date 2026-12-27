@@ -12,7 +12,7 @@ rules for g {
 /// TODO: describe fromKilograms.
 /// </summary>
 func fromKilograms(): unit g {
-    let m: mass = 2<kg>;
+    let m: unit mass = 2<kg>;
     return m;
 }
 

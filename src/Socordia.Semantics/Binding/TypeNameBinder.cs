@@ -9,7 +9,8 @@ namespace Socordia.Semantics.Binding;
 /// <summary>
 /// Resolves a type name written in source to its Cilica type description. This is the single binder for written type
 /// names: the compiler's type resolution and the shared semantic model both go through it, so they agree on scope,
-/// aliases, generic defaults, units and tags.
+/// aliases, generic defaults, units and tags. A plain name only names a .NET type: a unit is named with <c>unit</c>, and
+/// a tag is written in front of a type.
 /// </summary>
 public static class TypeNameBinder
 {
@@ -43,7 +44,7 @@ public static class TypeNameBinder
         if (node is UnitTypeName unitTypeName)
         {
             // The declared unit (`unit cm` is `Cm`) or the one the prefix pass built (`unit kW` is `KiloWatt`).
-            var unitType = Resolve(unitTypeName.Unit, context, reportNode) as TypeDef
+            var unitType = ResolveName(unitTypeName.Unit, context, reportNode, allowUnits: true) as TypeDef
                            ?? UnitTypes.FindPrefixedUnit(unitTypeName.WrittenUnit,
                                name => TypeLookup.Find(module, context.ContainingNamespace, name,
                                    context.VisibleNamespaces))
@@ -98,55 +99,7 @@ public static class TypeNameBinder
 
         if (node is SimpleTypeName id)
         {
-            if (context.ResolveTypeAlias(id.Name) is { } alias)
-            {
-                return Resolve(alias, context, reportNode);
-            }
-
-            if (context.TryGetPrimitiveType(id.Name, out var primitiveType))
-            {
-                return primitiveType;
-            }
-
-            // A method's own type parameter is in scope in its signature and body. It shadows a type parameter with
-            // the same name, the way C# resolves it.
-            if (methodParams?.FirstOrDefault(parameter => parameter.Name == id.Name) is { } methodParameter)
-            {
-                return methodParameter;
-            }
-
-            // A type parameter of a generic class or struct is in scope for its fields, members and bodies.
-            if (containingType?.GenericParams.FirstOrDefault(parameter => parameter.Name == id.Name) is { } typeParameter)
-            {
-                return typeParameter;
-            }
-
-            // Type names are stored with their PascalCase form, the same way the shared lookup normalizes them. Units
-            // and aliases are written lowercase, so a recursive alias such as `mass` -> `g` reaches `G`.
-            var lookupName = TypeNameSyntax.NormalizeName(id.Name);
-
-            // A type nested in the containing type shadows a type of the module with the same name, as C# resolves it.
-            if (containingType?.FindNestedType(lookupName) is { } nestedInContaining)
-            {
-                return nestedInContaining;
-            }
-
-            var type = TypeLookup.Find(module, context.ContainingNamespace, lookupName, context.VisibleNamespaces);
-            if (type != null)
-            {
-                return type;
-            }
-
-            // A unit group name is a type of its own: `let m: mass` is the base unit of the group.
-            if (context.FindUnitGroup(id.Name) is { } group)
-            {
-                return group;
-            }
-
-            if (containingType is not null && containingType.Name == id.Name)
-            {
-                return containingType;
-            }
+            return ResolveName(id, context, reportNode, allowUnits: false);
         }
         else if (node is QualifiedTypeName qname)
         {
@@ -160,7 +113,9 @@ public static class TypeNameBinder
                     return nested;
                 }
 
-                return TypeLookup.FindQualified(module, qname.Namespace, simple.Name, qname.ToString());
+                var qualified = TypeLookup.FindQualified(module, qname.Namespace, simple.Name, qname.ToString());
+
+                return qualified is TypeDef found && IsUnitOrTag(found) ? null : qualified;
             }
         }
         else if (node is DisjunctionTypeName disjunction)
@@ -213,6 +168,73 @@ public static class TypeNameBinder
 
         return null;
     }
+
+    // Resolves a single name. `allowUnits` is set for the name after `unit`, the only place a unit or a unit group is
+    // found. Everywhere else a unit or tag type does not take the name, so `A` stays free for a type parameter.
+    private static TypeDesc? ResolveName(SimpleTypeName id, TypeNameBinderContext context, AstNode? reportNode,
+        bool allowUnits)
+    {
+        var containingType = context.ContainingType;
+        var module = context.Module;
+
+        if (context.ResolveTypeAlias(id.Name) is { } alias)
+        {
+            return alias is SimpleTypeName aliased
+                ? ResolveName(aliased, context, reportNode, allowUnits)
+                : Resolve(alias, context, reportNode);
+        }
+
+        if (context.TryGetPrimitiveType(id.Name, out var primitiveType))
+        {
+            return primitiveType;
+        }
+
+        // A method's own type parameter is in scope in its signature and body. It shadows a type parameter with
+        // the same name, the way C# resolves it.
+        if (context.MethodParams?.FirstOrDefault(parameter => parameter.Name == id.Name) is { } methodParameter)
+        {
+            return methodParameter;
+        }
+
+        // A type parameter of a generic class or struct is in scope for its fields, members and bodies.
+        if (containingType?.GenericParams.FirstOrDefault(parameter => parameter.Name == id.Name) is { } typeParameter)
+        {
+            return typeParameter;
+        }
+
+        // Type names are stored with their PascalCase form, the same way the shared lookup normalizes them. Units
+        // and aliases are written lowercase, so a recursive alias such as `mass` -> `g` reaches `G`.
+        var lookupName = TypeNameSyntax.NormalizeName(id.Name);
+
+        // A type nested in the containing type shadows a type of the module with the same name, as C# resolves it.
+        if (containingType?.FindNestedType(lookupName) is { } nestedInContaining)
+        {
+            return nestedInContaining;
+        }
+
+        var type = TypeLookup.Find(module, context.ContainingNamespace, lookupName, context.VisibleNamespaces);
+        if (type != null && (allowUnits || !IsUnitOrTag(type)))
+        {
+            return type;
+        }
+
+        // A unit group stands for its base unit: `unit mass`.
+        if (allowUnits && context.FindUnitGroup(id.Name) is { } group)
+        {
+            return group;
+        }
+
+        if (containingType is not null && containingType.Name == id.Name)
+        {
+            return containingType;
+        }
+
+        return null;
+    }
+
+    private static bool IsUnitOrTag(TypeDef type) =>
+        UnitTypes.IsUnitType(type) || type.GetCustomAttribs().Any(attribute =>
+            attribute.Type is { Namespace: "Socordia.Core.CompilerService", Name: "TagAttribute" });
 
     /// <summary>
     /// Finds a generic definition by its metadata name, looking in the written namespace or the visible namespaces.

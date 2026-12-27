@@ -123,15 +123,15 @@ public class DefaultImportTests
             .GetValue(result)!, 10);
     }
 
-    // A unit group is a type name that stands for its base unit, and it travels with the library: a consumer can write
-    // `mass`, `length` or `pixel` wherever it references the module that declared the group.
+    // A unit group stands for its base unit, and it travels with the library: a consumer can write `unit mass`,
+    // `unit length` or `unit pixel` wherever it references the module that declared the group.
     [Fact]
     public void BaseUnitGroupNames_AreUsableInAConsumer()
     {
         var program = Source("""
-            func weigh(): mass { let two: mass = 2<kg>; return two; }
-            func measure(): length { let twelve: length = 12<m>; return twelve; }
-            func scale(): pixel { let size: pixel = 16<px>; return size; }
+            func weigh(): unit mass { let two: unit mass = 2<kg>; return two; }
+            func measure(): unit length { let twelve: unit length = 12<m>; return twelve; }
+            func scale(): unit pixel { let size: unit pixel = 16<px>; return size; }
             func main() { let w = weigh(); let d = measure(); let s = scale(); }
             """);
 
@@ -156,7 +156,7 @@ public class DefaultImportTests
     {
         var program = Source("""
             class Kg { }
-            func weigh(value: mass): mass { return value; }
+            func weigh(value: unit mass): unit mass { return value; }
             func main() { }
             """);
 
@@ -174,7 +174,7 @@ public class DefaultImportTests
     [Fact]
     public void NoDefaultImports_HidesBaseUnitGroupNames()
     {
-        var program = Source("func weigh(): mass { let two: mass = 2<kg>; return two; }");
+        var program = Source("func weigh(): unit mass { let two: unit mass = 2<kg>; return two; }");
 
         Assert.ThrowsAny<Exception>(() =>
             CompilerRunner.CompileWith([program], "--reference", BaseLibrary.Value, "--no-default-imports"));
