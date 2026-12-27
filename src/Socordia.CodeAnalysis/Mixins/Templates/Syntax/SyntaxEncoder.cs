@@ -38,6 +38,8 @@ public static class SyntaxEncoder
         null => new PrimitiveValue(null),
         string or bool or int or long or double or char => new PrimitiveValue(value),
         Enum enumValue => new EnumValue(enumValue.GetType().FullName!, enumValue.ToString()),
+        // A doc comment is kept as the XML it is written as; the decoder reads it back into the same document.
+        DocComment doc => new PrimitiveValue(doc.Document.DocumentElement?.InnerXml ?? string.Empty),
         AstNode node => new NodeValue(Encode(node, replace)),
         IList list when ElementTypeOf(list) is { } elementType =>
             new ListValue(elementType.FullName!, [.. list.Cast<object?>().Select(item => EncodeValue(item, replace))]),

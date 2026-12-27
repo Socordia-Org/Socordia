@@ -1938,6 +1938,32 @@ public class MixinTests
         Assert.Contains("ExtraY", names);
     }
 
+    // A doc comment of a generated member is kept in the graph, so the member does not fall back to its text.
+    [Fact]
+    public void Documented_Member_HasAGraph()
+    {
+        const string source = """
+            mixin Documented for class
+            {
+                implement SELF
+                {
+                    /// Answers the question.
+                    func Answer() -> i32
+                    {
+                        return 42;
+                    }
+                }
+            }
+            """;
+
+        var unit = CompilationUnit.FromText("mixins.scs", source);
+        var mixin = Assert.Single(unit.Declarations.Children.OfType<MixinDeclaration>());
+        var model = MixinTemplateModelBuilder.FromDeclaration(mixin, source);
+
+        var member = Assert.Single(model.Members);
+        Assert.NotNull(member.Graph);
+    }
+
     [Fact]
     public void Quote_Splice_UnknownName_ReportsAnError()
     {

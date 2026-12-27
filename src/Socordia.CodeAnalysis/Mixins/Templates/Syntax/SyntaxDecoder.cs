@@ -13,7 +13,9 @@ public static class SyntaxDecoder
         var node = AstCloner.Create(type);
 
         foreach (var (key, value) in syntax.Properties)
-            node.SetProperty(key, DecodeValue(value));
+            node.SetProperty(key, key == nameof(Declaration.DocComment) && value is PrimitiveValue { Value: string xml }
+                ? DocCommentOf(xml)
+                : DecodeValue(value));
 
         foreach (var child in syntax.Children)
             node.Children.Add(Decode(child));
@@ -50,6 +52,23 @@ public static class SyntaxDecoder
         ListValue list => DecodeList(list),
         _ => throw new NotSupportedException($"The template value '{value.GetType().Name}' is not known.")
     };
+
+    // The same document the parser builds from the comment; a comment written as broken XML is kept as an empty root.
+    private static DocComment DocCommentOf(string xml)
+    {
+        var document = new System.Xml.XmlDocument();
+
+        try
+        {
+            document.LoadXml($"<root>{xml}</root>");
+        }
+        catch (System.Xml.XmlException)
+        {
+            document.LoadXml("<root />");
+        }
+
+        return new DocComment(document);
+    }
 
     private static IList DecodeList(ListValue list)
     {
