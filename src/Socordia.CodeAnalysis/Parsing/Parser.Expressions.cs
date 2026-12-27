@@ -40,6 +40,59 @@ public sealed partial class Parser
                 Iterator.Current.Line, Iterator.Current.Column)));
     }
 
+    // Skips the tokens of a construct that could not be read, up to a boundary where parsing can continue: after a
+    // `;` or `}`, or in front of a token that starts a declaration or a statement. Errors that the skipped tokens would
+    // give are not reported, because they follow from the one that was. Brace depth keeps a nested block whole.
+    public void SkipToRecoveryPoint()
+    {
+        var depth = 0;
+
+        while (!Iterator.AtEnd)
+        {
+            var type = Iterator.Current.Type;
+
+            if (type == TokenType.OpenCurly)
+            {
+                depth++;
+            }
+            else if (type == TokenType.CloseCurly)
+            {
+                if (depth == 0)
+                {
+                    return;
+                }
+
+                depth--;
+
+                if (depth == 0)
+                {
+                    Iterator.NextToken();
+                    return;
+                }
+            }
+            else if (depth == 0 && type == TokenType.Semicolon)
+            {
+                Iterator.NextToken();
+                return;
+            }
+            else if (depth == 0 && RecoveryKeywords.Contains(type))
+            {
+                return;
+            }
+
+            Iterator.NextToken();
+        }
+    }
+
+    // Keywords that start a declaration or a statement, so a skipped construct ends in front of them.
+    private static readonly HashSet<TokenType> RecoveryKeywords =
+    [
+        TokenType.Function, TokenType.Let, TokenType.Class, TokenType.Struct, TokenType.Union, TokenType.Enum,
+        TokenType.Mixin, TokenType.Implement, TokenType.Import, TokenType.Module, TokenType.Return,
+        TokenType.For, TokenType.While, TokenType.If, TokenType.Match, TokenType.Property, TokenType.Public,
+        TokenType.Private, TokenType.Internal
+    ];
+
     public Identifier ParseIdentifier()
     {
         var id = Iterator.Match(TokenType.Identifier);

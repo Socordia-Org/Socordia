@@ -104,7 +104,14 @@ public sealed partial class Parser
             _ = AttributeParser.TryParse(this, out var attributes);
             _ = ModifierParser.TryParse(this, out var modifiers);
 
+            var errorsBefore = Messages.Count;
             var node = (Declaration?)InvokeParsePoint(parsePoints);
+
+            // A declaration that failed is skipped to the next boundary, so its tokens do not give more errors.
+            if (Messages.Count > errorsBefore)
+            {
+                SkipToRecoveryPoint();
+            }
 
             if (node == null)
             {

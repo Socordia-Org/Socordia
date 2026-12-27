@@ -11,7 +11,14 @@ public static class Statement
         var body = new List<AstNode>();
         while (!parser.Iterator.IsMatch(TokenType.CloseCurly) && !parser.Iterator.IsMatch(TokenType.EOF))
         {
+            var errorsBefore = parser.Messages.Count;
             body.Add(parser.InvokeStatementParsePoint());
+
+            // A statement that failed is skipped to the next boundary, so its tokens do not give more errors.
+            if (parser.Messages.Count > errorsBefore)
+            {
+                parser.SkipToRecoveryPoint();
+            }
         }
 
         parser.Iterator.Match(TokenType.CloseCurly);
