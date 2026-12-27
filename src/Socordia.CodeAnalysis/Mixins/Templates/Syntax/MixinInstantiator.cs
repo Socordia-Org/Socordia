@@ -17,7 +17,9 @@ public sealed record MixinInstantiationContext(
     IReadOnlyList<TemplateField>? Properties = null,
     string? TargetKind = null,
     IReadOnlyCollection<string>? TargetInterfaces = null,
-    IReadOnlyDictionary<string, TemplateSyntax>? Quotes = null);
+    IReadOnlyDictionary<string, TemplateSyntax>? Quotes = null,
+    // Decides the condition of an `$if`; null when it cannot be decided here.
+    Func<string, bool?>? Condition = null);
 
 // Builds the syntax tree of a mixin member from its graph: `SELF` becomes the target type, a `$name` placeholder
 // becomes the argument's syntax, and a type parameter becomes the type argument. When the graph names a placeholder
@@ -42,6 +44,17 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         node = resolved is null || resolved.Kind == TemplateGraph.BlockKind ? null! : SyntaxDecoder.Decode(resolved);
 
         return node is not null;
+    }
+
+    // Like TryInstantiate for a member of the mixin, which a condition turns into any number of members.
+    public bool TryInstantiateMembers(TemplateSyntax graph, out IReadOnlyList<AstNode> nodes)
+    {
+        var resolved = new List<TemplateSyntax>();
+        var built = AppendChild(graph, null, false, true, true, resolved)
+                    && resolved.All(member => member.Kind != TemplateGraph.BlockKind);
+        nodes = built ? [.. resolved.Select(SyntaxDecoder.Decode)] : [];
+
+        return built;
     }
 
     // `field` is the field or property of the loop the node stands in, or null outside a loop; `inProperty` says which
@@ -175,16 +188,14 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         if (child.Kind == TemplateGraph.ConditionKind)
         {
-            // A condition on an argument is decided here, as the text path decides it; the chosen branch takes the place
-            // of the condition. A condition that is not an argument of the mixin cannot be decided, so the member
-            // falls back to text.
-            if (ChooseBranch(child) is not { } chosen || !isList || isMemberList)
+            // The chosen branch takes the place of the condition. Inside a loop the condition can read the member of
+            // the loop, which only the text path provides.
+            if (!isList || field is not null || ChooseBranch(child) is not { } chosen)
                 return false;
 
-            // The branch is written in the statement list like any other statements: its nodes are resolved here.
-            foreach (var statement in chosen.Children)
+            foreach (var item in chosen.Children)
             {
-                if (!AppendChild(statement, field, inProperty, true, false, result))
+                if (!AppendChild(item, field, inProperty, true, isMemberList, result))
                     return false;
             }
 
@@ -224,24 +235,18 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     // The quoted fragment of the mixin the splice names, resolved in the context of the splice: the fragment stands
     // where the splice stands, so a splice inside a loop sees the member of the loop. Null when the mixin has no quote
     // of that name, the quote has no graph, or quotes splice each other.
-    // The branch a condition chooses, read from an argument that is a boolean literal: `$if flag { … }` takes the then
-    // branch when the flag is true. Null when the condition is no argument or the argument is no literal, so the member
-    // is written as text.
+    // The block a condition chooses, empty when it has no branch for the outcome.
     private TemplateSyntax? ChooseBranch(TemplateSyntax condition)
     {
-        var name = TemplateGraph.StringProperty(condition, "Condition");
-
-        if (name is null || !context.Arguments.TryGetValue(name, out var argument)
-            || argument.Kind != TemplateGraph.LiteralNodeKind
-            || argument.Properties.FirstOrDefault(pair => pair.Key == "Value").Value
-                is not PrimitiveValue { Value: bool flag })
+        if (TemplateGraph.StringProperty(condition, "Condition") is not { } text
+            || context.Condition?.Invoke(text) is not { } holds)
             return null;
 
-        var chosen = flag
-            ? condition.Children.FirstOrDefault()
-            : condition.Children.Count > 1 ? condition.Children[1] : null;
+        var index = holds ? 0 : 1;
 
-        return chosen ?? new TemplateSyntax(TemplateGraph.BlockKind, [], []);
+        return index < condition.Children.Count
+            ? condition.Children[index]
+            : new TemplateSyntax(TemplateGraph.BlockKind, [], []);
     }
 
     private TemplateSyntax? ResolveQuote(TemplateSyntax node, TemplateField? field, bool inProperty)

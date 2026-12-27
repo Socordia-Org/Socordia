@@ -55,8 +55,7 @@ public sealed class TypeMemberParser : IParsePoint
             // consumed here, because the member parser peeks at the token instead of letting the dispatcher consume it.
             iterator.Match(TokenType.Dollar);
 
-
-            return PlaceholderParserHelpers.Parse(iterator, parser);
+            return PlaceholderParserHelpers.Parse(iterator, parser, members: true);
         }
         else
         {

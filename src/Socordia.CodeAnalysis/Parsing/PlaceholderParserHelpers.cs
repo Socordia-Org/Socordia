@@ -1,6 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Mixins;
+using Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
 namespace Socordia.CodeAnalysis.Parsing;
 
@@ -14,7 +15,7 @@ internal static class PlaceholderParserHelpers
         token.Text is "if" or "when" or "else" or "let" or "const" or "init" or "factory";
 
     // Consumes the token after `$` and the rest of the construct. The caller consumed the `$`.
-    public static EmptyNode Parse(TokenIterator iterator, Parser parser)
+    public static EmptyNode Parse(TokenIterator iterator, Parser parser, bool members = false)
     {
         var start = iterator.Prev;
         var name = iterator.Current.Text;
@@ -24,7 +25,7 @@ internal static class PlaceholderParserHelpers
         {
             case "if":
             case "when":
-                if (TryParseCondition(iterator, parser) is { } condition)
+                if (TryParseCondition(iterator, parser, members) is { } condition)
                 {
                     parser.RecordSpan(condition, start);
                     return condition;
@@ -169,24 +170,25 @@ internal static class PlaceholderParserHelpers
         return new QuoteSplice(name);
     }
 
-    // Reads `$if condition { statements } $else { statements }` as a condition whose branches are statements. The
-    // condition is the text up to the opening brace. Nothing is kept when a branch does not parse as statements, or
-    // when the `$else` is a chain of conditions, so the caller skips the construct as it always did.
-    private static MixinCondition? TryParseCondition(TokenIterator iterator, Parser parser)
+    // Reads `$if condition { … } $else { … }`. The branches hold members where the condition stands among members and
+    // statements elsewhere; the condition is the text up to the opening brace. Nothing is kept when a branch does not
+    // parse, or when the `$else` is a chain of conditions, so the caller skips the construct as it always did.
+    private static MixinCondition? TryParseCondition(TokenIterator iterator, Parser parser, bool members)
     {
         var position = iterator.Position;
         var messages = iterator.Messages.Count;
         var parserMessages = parser.Messages.Count;
-
-        var conditionTokens = new List<string>();
+        var first = iterator.Current;
 
         while (!iterator.IsMatch(TokenType.OpenCurly) && !iterator.IsMatch(TokenType.EOF))
-            conditionTokens.Add(iterator.NextToken().Text);
+            iterator.NextToken();
 
-        if (conditionTokens.Count == 0 || !iterator.IsMatch(TokenType.OpenCurly))
+        if (iterator.Position == position || !iterator.IsMatch(TokenType.OpenCurly))
             return Rollback(iterator, parser, position, messages, parserMessages);
 
-        var then = ParseBranch(iterator, parser);
+        var condition = parser.Document.Text.Substring(first.Start, iterator.Current.Start - first.Start).ToString()
+            .Trim();
+        var then = ParseBranch(iterator, parser, members);
 
         if (then is null)
             return Rollback(iterator, parser, position, messages, parserMessages);
@@ -197,41 +199,31 @@ internal static class PlaceholderParserHelpers
         {
             iterator.NextToken();
             iterator.NextToken();
-
-            if (iterator.IsMatch(TokenType.If))
-                return Rollback(iterator, parser, position, messages, parserMessages);
-
-            otherwise = ParseBranch(iterator, parser);
+            otherwise = ParseBranch(iterator, parser, members);
 
             if (otherwise is null)
                 return Rollback(iterator, parser, position, messages, parserMessages);
         }
 
-        if (iterator.Messages.Count != messages || parser.Messages.Count != parserMessages)
-            return Rollback(iterator, parser, position, messages, parserMessages);
-
-        // The condition is a parameter of the mixin, written with its `$`; the parameter's name is what the graph keeps.
-        var condition = string.Concat(conditionTokens).TrimStart('$');
-
         return new MixinCondition(condition, then, otherwise);
     }
 
-    // Reads `{ statements }` as a block. Null when the braces are not there or a statement does not parse.
-    private static Block? ParseBranch(TokenIterator iterator, Parser parser)
+    // Reads `{ … }` as a block. Null when the braces are not there or an item does not parse.
+    private static Block? ParseBranch(TokenIterator iterator, Parser parser, bool members)
     {
         if (!iterator.IsMatch(TokenType.OpenCurly))
             return null;
 
         var messages = iterator.Messages.Count;
         var parserMessages = parser.Messages.Count;
-        var statements = new List<AstNode>();
+        var items = new List<AstNode>();
 
         iterator.NextToken();
 
         while (!iterator.IsMatch(TokenType.CloseCurly) && !iterator.IsMatch(TokenType.EOF)
                && iterator.Messages.Count == messages && parser.Messages.Count == parserMessages)
         {
-            statements.Add(parser.InvokeStatementParsePoint());
+            items.Add(members ? TypeMemberParser.Parse(iterator, parser) : parser.InvokeStatementParsePoint());
         }
 
         if (iterator.Messages.Count != messages || parser.Messages.Count != parserMessages
@@ -240,7 +232,7 @@ internal static class PlaceholderParserHelpers
 
         iterator.NextToken();
 
-        return new Block(statements);
+        return new Block(items);
     }
 
     // Puts the position and the messages back as they were, so the skip path reads the construct from the start.

@@ -847,7 +847,8 @@ public sealed class MixinExpander(List<Message> messages)
         // A member whose graph keeps every placeholder is built directly as syntax nodes. The others (a `$fields` or
         // `$properties` block the parser skipped, a rule without a graph, a placeholder inside a string) take the text
         // path as before.
-        var instantiated = InstantiateMembers(template, reference, targetName, fields, properties, target);
+        var instantiated = InstantiateMembers(template, reference, targetName, fields, properties, target,
+            logicState);
         var textMembers = new List<MixinMemberTemplate>();
 
         for (var index = 0; index < template.Members.Count; index++)
@@ -869,7 +870,7 @@ public sealed class MixinExpander(List<Message> messages)
                 null, targetKind, TargetInterfaces(target));
             unit = CompilationUnit.FromText("mixin.scs", source);
             declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
-            instantiated = new AstNode?[template.Members.Count];
+            instantiated = new IReadOnlyList<AstNode>?[template.Members.Count];
         }
 
         if (unit.Messages.Count > 0)
@@ -915,9 +916,15 @@ public sealed class MixinExpander(List<Message> messages)
 
     // The members the graph can build for this reference, aligned with the template's members; null where the member
     // has no graph or has to take the text path.
-    private AstNode?[] InstantiateMembers(MixinTemplateModel template, MixinReference reference, string targetName,
-        IReadOnlyList<MixinField>? fields, IReadOnlyList<MixinField>? properties, MixinTarget? target = null)
+    private IReadOnlyList<AstNode>?[] InstantiateMembers(MixinTemplateModel template, MixinReference reference,
+        string targetName, IReadOnlyList<MixinField>? fields, IReadOnlyList<MixinField>? properties,
+        MixinTarget? target, MixinLogicState logicState)
     {
+        // A `$let` or `$const` changes what a later condition reads while the text is written, so such a mixin leaves
+        // its conditions to the text path.
+        var declaresVariables = template.Members.Any(member => VariableDeclaration.IsMatch(MixinTemplateRenderer.Render(
+            [.. member.Body.Where(fragment => fragment is not TemplateQuoteBinding)])));
+
         var argumentGraphs = new Dictionary<string, TemplateSyntax>(StringComparer.Ordinal);
 
         foreach (var (parameter, argument) in ArgumentNodes(template, reference))
@@ -940,16 +947,31 @@ public sealed class MixinExpander(List<Message> messages)
             new MixinInstantiationContext(targetName, template.TypeParameters, argumentGraphs, typeArgumentGraphs,
                 fields?.Select(field => new TemplateField(field.Name, field.TypeName)).ToList(), template.Rules,
                 properties?.Select(property => new TemplateField(property.Name, property.TypeName)).ToList(),
-                target?.Kind, TargetInterfaces(target), QuoteGraphsOf(template)));
-        var instantiated = new AstNode?[template.Members.Count];
+                target?.Kind, TargetInterfaces(target), QuoteGraphsOf(template),
+                condition => declaresVariables ? null : TryEvaluate(condition, logicState)));
+        var instantiated = new IReadOnlyList<AstNode>?[template.Members.Count];
 
         for (var index = 0; index < template.Members.Count; index++)
         {
-            if (template.Members[index].Graph is { } graph && instantiator.TryInstantiate(graph, out var node))
-                instantiated[index] = node;
+            if (template.Members[index].Graph is { } graph && instantiator.TryInstantiateMembers(graph, out var nodes))
+                instantiated[index] = nodes;
         }
 
         return instantiated;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex VariableDeclaration = new(@"\$(let|const)\b");
+
+    // The value of a condition, or null when it cannot be read; the text path then reports why.
+    private static bool? TryEvaluate(string condition, MixinLogicState state)
+    {
+        var report = state.OnError;
+        var failed = false;
+        state.OnError = _ => failed = true;
+        var holds = MixinLogic.EvaluateCondition(condition, state);
+        state.OnError = report;
+
+        return failed ? null : holds;
     }
 
     // The default of a parameter as a node when it is written as a literal, such as `false` or `5`; otherwise null.
@@ -969,7 +991,7 @@ public sealed class MixinExpander(List<Message> messages)
 
     // The members that were built from the graph replace the ones the text path produced, in the order the template
     // declares them. A member that is only a quote binding renders to nothing, so it takes no parsed member.
-    private static void InsertMembers(MixinDeclaration declaration, AstNode?[] instantiated,
+    private static void InsertMembers(MixinDeclaration declaration, IReadOnlyList<AstNode>?[] instantiated,
         IReadOnlyList<MixinMemberTemplate> members)
     {
         if (instantiated.All(node => node is null))
@@ -984,8 +1006,11 @@ public sealed class MixinExpander(List<Message> messages)
 
         for (var index = 0; index < instantiated.Length; index++)
         {
-            if (instantiated[index] is { } node)
-                declaration.Children.Add(node);
+            if (instantiated[index] is { } nodes)
+            {
+                foreach (var node in nodes)
+                    declaration.Children.Add(node);
+            }
             else if (!IsQuoteBindingOnly(members[index].Body))
                 declaration.Children.Add(parsed[textIndex++]);
         }

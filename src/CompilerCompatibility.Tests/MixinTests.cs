@@ -2142,6 +2142,76 @@ public class MixinTests
         Assert.Empty(unit.Messages);
     }
 
+    [Theory]
+    [InlineData("X", "First,Second")]
+    [InlineData("Y", "Other")]
+    public void Condition_OnAPredicate_AtMemberLevel_IsBuiltFromTheGraph(string field, string expected)
+    {
+        var source = $$"""
+            mixin Optional for class
+            {
+                $if $has(field, {{field}}) { let First: bool; let Second: bool; } $else { let Other: bool; }
+            }
+
+            class Point includes Optional
+            {
+                let X: i32;
+            }
+            """;
+        var declared = CompilationUnit.FromText("mixins.scs", source);
+        var mixin = Assert.Single(declared.Declarations.Children.OfType<MixinDeclaration>());
+        Assert.NotNull(Assert.Single(MixinTemplateModelBuilder.FromDeclaration(mixin, source).Members).Graph);
+
+        var unit = Expand(source);
+
+        Assert.Empty(unit.Messages);
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        Assert.Equal(expected, string.Join(",",
+            point.Children.OfType<VariableStatement>().Select(member => member.Name).Where(name => name != "X")));
+    }
+
+    [Fact]
+    public void Condition_OnACompileTimeVariable_SeesItsValue()
+    {
+        var unit = Expand("""
+            mixin Declared for class
+            {
+                $let wanted = $has(field, X);
+                $if $wanted { let Extra: bool; }
+            }
+
+            class Point includes Declared
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        Assert.Contains(point.Children.OfType<VariableStatement>(), member => member.Name == "Extra");
+    }
+
+    [Theory]
+    [InlineData("/// Shared.\n", "", "")]
+    [InlineData("", "$doc(\"Shared.\")\n", "")]
+    [InlineData("/// Shared.\n", "", "implement SELF")]
+    public void DocOfTheMixin_ReachesAGeneratedMember(string mixinDoc, string memberDoc, string block)
+    {
+        var member = block.Length == 0
+            ? memberDoc + "let Extra: i32;"
+            : block + " { func Extra() -> i32 { return 1; } }";
+        var unit = Expand(mixinDoc + "mixin Documented for class\n{\n" + member
+                          + "\n}\n\nclass Point includes Documented\n{\n}\n");
+
+        Assert.Empty(unit.Messages);
+        Declaration generated = block.Length == 0
+            ? Assert.Single(Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>()).Children
+                .OfType<VariableStatement>())
+            : Assert.IsType<FunctionDefinition>(Assert.Single(
+                Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>()).Members));
+        Assert.Contains("Shared.", generated.DocCommentOrDefault?.Document.DocumentElement?.InnerXml ?? "");
+    }
+
     [Fact]
     public void Quote_Splice_UnknownName_ReportsAnError()
     {

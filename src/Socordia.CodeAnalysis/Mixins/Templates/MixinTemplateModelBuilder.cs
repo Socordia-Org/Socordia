@@ -83,17 +83,24 @@ public static class MixinTemplateModelBuilder
                 : descriptionDirective;
             pendingDocs.Clear();
 
+            var written = source;
+
             if (docDirective is not null && member is ImplementationDeclaration implementation)
                 source = InjectDoc(source, implementation, docDirective, documentText);
 
             var body = MixinFragmenter.Fragmentize(source, parameters,
                 typeParameters: typeParameters);
 
+            // A doc added from `$doc` or the description of the mixin is only in the text, not in the member's tree.
+            var documented = source != written;
+
             if (docDirective is not null && member is not ImplementationDeclaration)
             {
                 var docFragments = MixinFragmenter.Fragmentize(docDirective, parameters,
                     typeParameters: typeParameters);
+                var plain = body;
                 body = ApplyDoc(body, docFragments, recurse: member is EmptyNode);
+                documented = !ReferenceEquals(plain, body);
             }
 
             // A quote keeps the graph of its body, so the template carries the quote as syntax as well as text.
@@ -102,7 +109,7 @@ public static class MixinTemplateModelBuilder
                 : fragment)];
 
             yield return new MixinMemberTemplate(KindOf(member), body,
-                GraphOf(member, body, parameters, typeParameters));
+                documented ? null : GraphOf(member, body, parameters, typeParameters));
         }
     }
 

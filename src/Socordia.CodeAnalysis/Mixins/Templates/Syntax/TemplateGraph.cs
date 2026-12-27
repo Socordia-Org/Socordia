@@ -80,15 +80,9 @@ public static class TemplateGraph
         if (node.Kind == SpliceKind)
             return StringProperty(node, "Name") is { Length: > 0 } name && !name.Contains('$');
 
-        // A condition is decided by a parameter of the mixin, so the instantiator can choose its branch; both branches
-        // must be usable on their own.
+        // The instantiator decides the condition when it builds the member; each branch must be usable on its own.
         if (node.Kind == ConditionKind)
-        {
-            return StringProperty(node, "Condition") is { Length: > 0 } condition
-                   && parameters.Contains(condition)
-                   && node.Children.All(child => IsUsable(child, parameters, typeParameters, inLoop, inRule,
-                       inPropertyLoop));
-        }
+            return node.Children.All(child => IsUsable(child, parameters, typeParameters, inLoop, inRule, inPropertyLoop));
 
         if (node.Kind == MemberLoopKind)
         {
