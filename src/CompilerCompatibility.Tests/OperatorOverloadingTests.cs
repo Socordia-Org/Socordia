@@ -78,6 +78,7 @@ public class OperatorOverloadingTests
     [InlineData("declaredNone")]
     [InlineData("assignedNone")]
     [InlineData("argumentNone")]
+    [InlineData("genericNone")]
     public void None_CallsTheNoneOperatorOfTheExpectedType(string function)
     {
         var globals = GlobalsOf("none-operator.scs");
@@ -152,3 +153,4 @@ public class OperatorOverloadingTests
         Assert.DoesNotContain("outside the bounds", error.Message, StringComparison.Ordinal);
     }
 }
+

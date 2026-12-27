@@ -30,3 +30,19 @@ func argumentNone() -> bool {
 }
 
 func main() { }
+
+public struct Maybe<T> {
+    let Value: T;
+    let HasValue: bool;
+}
+
+implement Maybe<T> {
+    operator func none() -> Maybe<T> {
+        return Maybe<T>::new(default, false);
+    }
+}
+
+func genericNone() -> bool {
+    let m: Maybe<string> = none;
+    return m.HasValue;
+}
