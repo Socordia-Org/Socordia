@@ -263,6 +263,16 @@ public class FeatureTests
         Assert.Contains("No matching overload of 'speed'", ex.Message);
     }
 
+    // A match arm without an expression after `=>` is a syntax error, not a NullReferenceException in the arm.
+    [Fact]
+    public void MatchArmWithoutBody_ReportsASyntaxError()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "match-arm-without-body.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("Expected an expression after '=>' in a match arm", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("NullReferenceException", ex.Message, StringComparison.Ordinal);
+    }
+
     // Assigning a composite unit to a different declared unit must be a clear type error, not an IR failure.
     [Fact]
     public void UnitAssignment_Mismatch_ReportsTypeMismatch()

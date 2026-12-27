@@ -71,6 +71,14 @@ internal static class MatchParser
             var guard = ParseGuard(iterator, parser);
             iterator.Match(TokenType.GoesTo);
             var body = Expression.Parse(parser);
+
+            // An arm without an expression after `=>` has no body to hold, so it is reported instead of built.
+            if (body is null)
+            {
+                parser.AddError("Expected an expression after '=>' in a match arm");
+                break;
+            }
+
             arms.Add(new MatchArm(pattern, guard, body) { Span = (armStart.Start, iterator.Prev.End) });
 
             if (!iterator.ConsumeIfMatch(TokenType.Comma))
@@ -112,6 +120,13 @@ internal static class MatchParser
             var guard = ParseGuard(iterator, parser);
             iterator.Match(TokenType.Colon);
             var bodyStatement = Statement.ParseOneOrBlock(parser);
+
+            if (bodyStatement is null)
+            {
+                parser.AddError("Expected a statement after ':' in a match case");
+                break;
+            }
+
             cases.Add(new MatchArm(pattern, guard, bodyStatement)
             {
                 Span = (caseStart.Start, iterator.Prev.End)

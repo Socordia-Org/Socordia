@@ -1,0 +1,4 @@
+func main() -> none {
+    let x = 3;
+    let y = match x { 1 => };
+}
