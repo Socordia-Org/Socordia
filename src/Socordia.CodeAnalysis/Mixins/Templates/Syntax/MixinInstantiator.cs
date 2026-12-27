@@ -498,7 +498,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         // written in a position the graph cannot take its text from.
         if (name is "fieldType" or "propertyType" or "elementType")
         {
-            if (name == "fieldType" && inProperty || name == "propertyType" && !inProperty)
+            if ((name == "fieldType" && inProperty) || (name == "propertyType" && !inProperty))
                 return null;
 
             var text = TypeTextOf(name, field);
@@ -521,7 +521,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
             if (hasField || hasProperty || hasName)
             {
-                if (hasField && (field is null || inProperty) || hasProperty && (field is null || !inProperty))
+                if ((hasField && (field is null || inProperty)) || (hasProperty && (field is null || !inProperty)))
                     return null;
 
                 var substituted = name;
@@ -581,7 +581,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         {
             if (name is "$fieldType" or "$propertyType" or "$elementType")
             {
-                if (name == "$fieldType" && inProperty || name == "$propertyType" && !inProperty)
+                if ((name == "$fieldType" && inProperty) || (name == "$propertyType" && !inProperty))
                     return null;
 
                 return TypeNameOf(TypeTextOf(name[1..], field));
@@ -637,7 +637,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         var hasProperty = TemplateGraph.HasPropertyPlaceholder(text);
         var hasName = TemplateGraph.HasNamePlaceholder(text);
 
-        if (hasField && (field is null || inProperty) || hasProperty && (field is null || !inProperty))
+        if ((hasField && (field is null || inProperty)) || (hasProperty && (field is null || !inProperty)))
             return null;
 
         var substituted = text;
