@@ -29,6 +29,7 @@ public static class BuiltIn
         new ImplementBlockAnalyzer(),
         new AsyncWithoutAwaitAnalyzer(),
         new UnusedTypeAnalyzer(),
+        new ExperimentalUseAnalyzer(),
         new UnusedPropertyAnalyzer(),
         new ConstantConditionAnalyzer(),
         new LoopClosureCaptureAnalyzer(),
