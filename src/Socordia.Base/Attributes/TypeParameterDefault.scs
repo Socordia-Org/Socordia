@@ -1,0 +1,17 @@
+module Socordia.Base.Attributes;
+
+import System;
+
+// Marks a generic type parameter that has a default type, so a consumer that refers to the type with fewer type
+// arguments can fill in the default. `Parameter` is the name of the type parameter and `DefaultType` the default written
+// in Socordia, such as `string`.
+@AttributeUsage(AttributeTargets::Class | AttributeTargets::Struct | AttributeTargets::Interface | AttributeTargets::Method, AllowMultiple = true)
+public class TypeParameterDefaultAttribute : Attribute {
+    let Parameter: string;
+    let DefaultType: string;
+
+    constructor(parameter: string, defaultType: string) {
+        self.Parameter = parameter;
+        self.DefaultType = defaultType;
+    }
+}

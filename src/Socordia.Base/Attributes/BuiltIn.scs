@@ -1,0 +1,14 @@
+module Socordia.Base.Attributes;
+
+import System;
+
+// Asks the compiler for a built-in behaviour by name, for example `@BuiltIn("defer")` on a macro whose expansion runs
+// when the enclosing block is left. One attribute carries every such behaviour, so a new one needs only a new name.
+@AttributeUsage(AttributeTargets::All, AllowMultiple = true)
+public class BuiltInAttribute : Attribute {
+    let Name: string;
+
+    constructor(name: string) {
+        self.Name = name;
+    }
+}

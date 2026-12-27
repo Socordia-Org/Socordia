@@ -1,0 +1,20 @@
+module Socordia.Base.Attributes;
+
+import System;
+
+// Marks the type a `tag` declaration compiles to. The condition lives in the type's static `Evaluate` methods, one
+// overload per declared base type, so the attribute carries only the declaration's name and base type.
+@AttributeUsage(AttributeTargets::Class, AllowMultiple = true)
+public class TagAttribute : Attribute {
+    let Name: string;
+    let BaseType: string;
+    let ParameterName: string;
+    let TypeParameters: string;
+
+    constructor(name: string, baseType: string, parameterName: string, typeParameters: string) {
+        self.Name = name;
+        self.BaseType = baseType;
+        self.ParameterName = parameterName;
+        self.TypeParameters = typeParameters;
+    }
+}

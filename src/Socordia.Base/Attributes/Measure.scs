@@ -1,0 +1,8 @@
+module Socordia.Base.Attributes;
+
+import System;
+
+// Marks a unit declaration. The compiler marks every unit with it, which the runtime provides.
+@AttributeUsage(AttributeTargets::Class)
+public class MeasureAttribute : Attribute {
+}
