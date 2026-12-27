@@ -106,6 +106,18 @@ public class MixinInstantiatorTests
     public void BaseMixin_GraphPathEqualsTheTextPath(string fileName, string arguments) =>
         RoundTrip(fileName, arguments);
 
+    // The array rules of `Packable` run here too: `$elementType[n]` creates the array of a field.
+    [Fact]
+    public void ArrayReadRule_CarriesAGraph()
+    {
+        var path = Path.Combine(MixinDirectory, "Packable.scs");
+        var text = File.ReadAllText(path);
+        var mixin = Assert.Single(CompilationUnit.FromText(path, text).Declarations.Children.OfType<MixinDeclaration>());
+        var model = MixinTemplateModelBuilder.FromDeclaration(mixin, text);
+
+        Assert.All(model.Rules, rule => Assert.NotNull(rule.Graph));
+    }
+
     // `Serialize` and `Deserialize` declare no rule for an array field, so the target type of the round trip has none.
     [Theory]
     [InlineData("Serialize.scs", "")]

@@ -139,6 +139,11 @@ public sealed partial class Parser
         // is skipped here, because its content is not a statement of this document.
         SkipPlaceholderArguments();
 
+        // `$elementType[n]` creates an array of the element type, as `i32[n]` does once the text path has written it.
+        if (name.Name == "elementType" && Iterator.ConsumeIfMatch(TokenType.OpenSquare))
+            return SyntaxTree.ArrayInstantiation(new Placeholder(name),
+                Expression.ParseList(this, TokenType.CloseSquare));
+
         return new Placeholder(name);
     }
 
