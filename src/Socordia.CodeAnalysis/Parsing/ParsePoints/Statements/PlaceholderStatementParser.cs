@@ -55,7 +55,7 @@ public sealed class PlaceholderStatementParser : IParsePoint
     // Reads `$fields { statements }` or `$properties { statements }` as a loop. The body is read ahead: when it does
     // not parse as statements, or no block follows, nothing is consumed and the caller skips the block as it always
     // did.
-    private static AstNode? TryParseMemberLoop(TokenIterator iterator, Parser parser, bool isProperties)
+    internal static AstNode? TryParseMemberLoop(TokenIterator iterator, Parser parser, bool isProperties)
     {
         var separator = string.Empty;
 

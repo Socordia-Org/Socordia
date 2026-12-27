@@ -55,6 +55,16 @@ public sealed class TypeMemberParser : IParsePoint
             // consumed here, because the member parser peeks at the token instead of letting the dispatcher consume it.
             iterator.Match(TokenType.Dollar);
 
+            // `$fields { … }` or `$properties { … }` at member position is a loop over the members of the type, read as
+            // the loop the statement parser reads; the expander builds its members from the graph.
+            if (iterator.Current.Text is "fields" or "properties"
+                && PlaceholderStatementParser.TryParseMemberLoop(iterator, parser,
+                    iterator.Current.Text == "properties") is { } memberLoop)
+            {
+                parser.RecordSpan(memberLoop, startToken);
+                return memberLoop;
+            }
+
             return PlaceholderParserHelpers.Parse(iterator, parser);
         }
         else
