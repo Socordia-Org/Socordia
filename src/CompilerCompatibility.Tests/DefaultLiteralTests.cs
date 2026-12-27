@@ -33,6 +33,13 @@ public class DefaultLiteralTests
         Assert.Equal(3, Call(Globals(), "withTypedDefault"));
     }
 
+    // The zeroed value of a reference keeps the declared reference type, so `default(string)` is a `none` string.
+    [Fact]
+    public void DefaultOfAReference_IsNoneOfThatType()
+    {
+        Assert.Equal(1, Call(Globals(), "referenceDefault"));
+    }
+
     // A struct is a type as well, so `default(Pair)` compiles instead of failing on the missing type.
     [Fact]
     public void DefaultOfAStruct_Compiles()

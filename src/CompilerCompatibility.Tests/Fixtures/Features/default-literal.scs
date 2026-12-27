@@ -30,4 +30,15 @@ func typedStructDefault() -> i32
     return 1;
 }
 
+// A reference type has the zeroed value `none`, which must keep the declared type.
+func referenceDefault() -> i32
+{
+    let label: string = default(string);
+    if (label == none)
+    {
+        return 1;
+    }
+    return 0;
+}
+
 func main() { }

@@ -542,7 +542,20 @@ public partial class Utils
             return compilation.Builder.CreateCall(method!);
         }
 
-        return compilation.Builder.CreateDefaultOf(type);
+        return CreateZeroOf(type, compilation);
+    }
+
+    // The zeroed value of a type. The runtime gives a reference an untyped null, so it is cast to the type to keep it
+    // assignable to that type.
+    public static Value CreateZeroOf(TypeDesc type, BodyCompilation compilation)
+    {
+        var value = compilation.Builder.CreateDefaultOf(type);
+        if (value.ResultType == type || !IsReference(type))
+        {
+            return value;
+        }
+
+        return Emitted(compilation.Builder.CreateAsInstance(type, value), compilation);
     }
 
     public static Value CreateLiteral(object literalValue) =>

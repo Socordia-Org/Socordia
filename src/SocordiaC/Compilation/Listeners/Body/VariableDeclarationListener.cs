@@ -45,7 +45,7 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
         }
 
         var value = node.Initializer is EmptyNode
-            ? declared == PrimType.Void ? new Undef(PrimType.Void) : context.Builder.CreateDefaultOf(declared!)
+            ? declared == PrimType.Void ? new Undef(PrimType.Void) : Utils.CreateZeroOf(declared!, context)
             : Utils.CreateValue(node.Initializer, context, expected: declared);
         if (value is Instruction { Block: null } instr)
         {
