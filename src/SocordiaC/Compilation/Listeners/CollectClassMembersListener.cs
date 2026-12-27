@@ -49,7 +49,8 @@ public class CollectClassMembersListener : Listener<Driver, AstNode, ClassDeclar
         }
     }
 
-    protected override bool ShouldListenToChildren(Driver context, ClassDeclaration node) => false;
+    // A class nested in another class is a child of it, so the walk goes into the children to reach it.
+    protected override bool ShouldListenToChildren(Driver context, ClassDeclaration node) => true;
 
     internal static IEnumerable<AstNode> MembersOf(ClassDeclaration node) =>
         node.Children.OfType<AstNode>().Where(member =>

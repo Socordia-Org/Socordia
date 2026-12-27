@@ -1,0 +1,28 @@
+class Outer
+{
+    struct Pair
+    {
+        let mut A: i32;
+        constructor(a: i32)
+        {
+            self.A = a;
+        }
+    }
+
+    enum Mode
+    {
+        Fast,
+        Slow
+    }
+}
+
+func pairA() -> i32
+{
+    let pair = Outer.Pair::new(5);
+    return pair.A;
+}
+
+func main() -> none
+{
+}
+

@@ -48,6 +48,18 @@ public sealed class TypeMemberParser : IParsePoint
         {
             declaration = ParseEvent(iterator, parser);
         }
+        // A type declared inside a type is nested in it. Its parser reads the keyword as `iterator.Prev`, as at top level.
+        else if (iterator.IsMatch(TokenType.Class, TokenType.Struct, TokenType.Enum, TokenType.Interface))
+        {
+            iterator.NextToken();
+            declaration = iterator.Prev.Type switch
+            {
+                TokenType.Class => ClassDeclarationParser.Parse(iterator, parser),
+                TokenType.Struct => StructDeclarationParser.Parse(iterator, parser),
+                TokenType.Enum => EnumDeclarationParser.Parse(iterator, parser),
+                _ => InterfaceDeclarationParser.Parse(iterator, parser)
+            };
+        }
         else if (iterator.IsMatch(TokenType.Dollar))
         {
             // A placeholder declaration of a mixin, `$rule(write, i32) { … }`: the expander reads it from the source

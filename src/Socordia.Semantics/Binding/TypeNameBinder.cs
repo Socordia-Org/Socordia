@@ -124,6 +124,13 @@ public static class TypeNameBinder
             // Type names are stored with their PascalCase form, the same way the shared lookup normalizes them. Units
             // and aliases are written lowercase, so a recursive alias such as `mass` -> `g` reaches `G`.
             var lookupName = TypeNameSyntax.NormalizeName(id.Name);
+
+            // A type nested in the containing type shadows a type of the module with the same name, as C# resolves it.
+            if (containingType?.FindNestedType(lookupName) is { } nestedInContaining)
+            {
+                return nestedInContaining;
+            }
+
             var type = TypeLookup.Find(module, context.ContainingNamespace, lookupName, context.VisibleNamespaces);
             if (type != null)
             {
@@ -145,6 +152,14 @@ public static class TypeNameBinder
         {
             if (qname.Type is SimpleTypeName simple)
             {
+                // `Outer.Inner` names a type nested in `Outer` when the prefix is a type, otherwise a namespace.
+                if (TypeLookup.Find(module, @namespace: null, qname.Namespace, context.VisibleNamespaces)
+                        is TypeDef outer
+                    && outer.FindNestedType(simple.Name) is { } nested)
+                {
+                    return nested;
+                }
+
                 return TypeLookup.FindQualified(module, qname.Namespace, simple.Name, qname.ToString());
             }
         }

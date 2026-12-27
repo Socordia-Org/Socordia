@@ -15,7 +15,12 @@ public static class TypeLookup
     /// <param name="module">The module to search.</param>
     /// <param name="name">The simple type name.</param>
     public static TypeDef? FindInModule(ModuleDef module, string name) =>
-        module.TypeDefs.FirstOrDefault(type => type.Name == name);
+        module.TypeDefs.FirstOrDefault(type => type.Name == name && !IsMixin(type));
+
+    // A mixin is emitted as a type carrying MixinAttribute, so it stays findable by tools. It is not a type a name can
+    // refer to, so the lookup skips it.
+    private static bool IsMixin(TypeDef type) =>
+        type.GetCustomAttribs(false).Any(attribute => attribute.Type is { Name: "MixinAttribute" });
 
     /// <summary>
     /// Finds a type of a referenced assembly in a namespace the lookup point can see.

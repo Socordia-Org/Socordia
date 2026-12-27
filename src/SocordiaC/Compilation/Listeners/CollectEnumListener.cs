@@ -12,8 +12,12 @@ public class CollectEnumListener : Listener<Driver, AstNode, EnumDeclaration>
     protected override void ListenToNode(Driver context, EnumDeclaration node)
     {
         var ns = context.GetNamespaceOf(node);
-        var type = context.Compilation.Module.CreateType(ns, node.Name,
-            GetModifiers(node), context.Compilation.Module.Resolver.Import(typeof(Enum)));
+        var baseType = context.Compilation.Module.Resolver.Import(typeof(Enum));
+
+        // An enum declared inside a class or struct is a nested type of it, as a nested class is.
+        var type = node.Parent is ClassDeclaration outer && Mappings.Types.TryGetValue(outer, out var outerType)
+            ? outerType.CreateNestedType(node.Name, GetModifiers(node), null!, baseType)
+            : context.Compilation.Module.CreateType(ns, node.Name, GetModifiers(node), baseType);
         Mappings.Enums[node] = type;
 
         var valueType = Utils.GetTypeFromNode(node.BaseType, type);

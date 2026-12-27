@@ -1,0 +1,22 @@
+class Outer
+{
+    class Inner
+    {
+        let mut X: i32;
+        constructor(x: i32)
+        {
+            self.X = x;
+        }
+    }
+}
+
+func make() -> i32
+{
+    let inner = Outer.Inner::new(7);
+    return inner.X;
+}
+
+func main() -> none
+{
+}
+

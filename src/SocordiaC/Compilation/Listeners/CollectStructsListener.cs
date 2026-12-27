@@ -15,10 +15,14 @@ public class CollectStructsListener : Listener<Driver, AstNode, StructDeclaratio
         Utils.RejectVariance(node, node.TypeParameterVariances);
         var genericParameters = Utils.CreateGenericParameters(node.TypeParameters, node.GenericConstraints);
         var typeName = TypeNameSyntax.DefinitionName(node.Name, genericParameters.Length);
-        var type = context.Compilation.Module.CreateType(ns, typeName,
-            Utils.GetTypeModifiers(node) | TypeAttributes.Sealed | TypeAttributes.SequentialLayout,
-            context.Compilation.Resolver.SysTypes.ValueType,
-            genericParameters.Length == 0 ? null! : genericParameters);
+        var attributes = Utils.GetTypeModifiers(node) | TypeAttributes.Sealed | TypeAttributes.SequentialLayout;
+        var baseType = context.Compilation.Resolver.SysTypes.ValueType;
+        var parameters = genericParameters.Length == 0 ? null! : genericParameters;
+
+        // A struct declared inside a class or struct is a nested type of it, as a nested class is.
+        var type = node.Parent is ClassDeclaration outer && Mappings.Types.TryGetValue(outer, out var outerType)
+            ? outerType.CreateNestedType(typeName, attributes, parameters, baseType)
+            : context.Compilation.Module.CreateType(ns, typeName, attributes, baseType, parameters);
 
         if (!node.HasModifier(Modifier.Mutable))
         {

@@ -13,12 +13,20 @@ public class CollectClassesListener : Listener<Driver, AstNode, ClassDeclaration
         Utils.RejectVariance(node, node.TypeParameterVariances);
         var genericParameters = Utils.CreateGenericParameters(node.TypeParameters, node.GenericConstraints);
         var typeName = TypeNameSyntax.DefinitionName(node.Name, genericParameters.Length);
-        var type = context.Compilation.Module.CreateType(ns, typeName, Utils.GetTypeModifiers(node), null!,
-            genericParameters.Length == 0 ? null! : genericParameters);
+
+        // A class declared inside another class is a nested type of it, so the CLR nests it under the outer type.
+        var type = node.Parent is ClassDeclaration outer && Mappings.Types.TryGetValue(outer, out var outerType)
+            ? outerType.CreateNestedType(typeName, Utils.GetTypeModifiers(node),
+                genericParameters.Length == 0 ? null! : genericParameters, null!)
+            : context.Compilation.Module.CreateType(ns, typeName, Utils.GetTypeModifiers(node), null!,
+                genericParameters.Length == 0 ? null! : genericParameters);
 
         Mappings.Types[node] = type;
 
         Utils.EmitAttributesLater(node, type);
         Utils.EmitTypeParameterDefaults(node, type, context.Compilation.Module);
     }
+
+    // The nested classes are collected by this listener too, so the walk goes into the children of a class.
+    protected override bool ShouldListenToChildren(Driver context, ClassDeclaration node) => true;
 }
