@@ -1,0 +1,24 @@
+// `!` on a bool is a logical negation, and its result is a bool that a condition accepts.
+module BoolNot;
+
+func negate(value: bool) -> bool
+{
+    return !value;
+}
+
+func negateTwice(value: bool) -> bool
+{
+    return !!value;
+}
+
+func inCondition(value: bool) -> i32
+{
+    if (!value)
+    {
+        return 1;
+    }
+
+    return 2;
+}
+
+func main() { }
