@@ -1,0 +1,16 @@
+// A field with an initializer starts with that value in every constructor, including one written in an implement block.
+public mut struct Plain {
+    let mut Count: i32 = 5;
+}
+
+implement Plain {
+    constructor() {
+    }
+}
+
+func plainCount() -> i32 {
+    let p = Plain::new();
+    return p.Count;
+}
+
+func main() { }

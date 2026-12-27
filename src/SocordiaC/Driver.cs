@@ -234,6 +234,7 @@ public class Driver
                 cfg.Add<MixinExpansionStage>();
                 cfg.Add<StringEnumStage>();
                 cfg.Add<PrimaryConstructorStage>();
+                cfg.Add<InstanceFieldInitializerStage>();
                 cfg.Add<MacroExpansionStage>();
                 cfg.Add<LoweringStage>();
                 cfg.Add<ValidationStage>();

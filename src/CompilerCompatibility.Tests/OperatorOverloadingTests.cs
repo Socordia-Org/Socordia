@@ -105,6 +105,15 @@ public class OperatorOverloadingTests
         Assert.Contains("must return 'WrongReturn'", ex.Message, StringComparison.Ordinal);
     }
 
+    // A field with an initializer is written into the constructor, so a new value starts with the initialized field.
+    [Fact]
+    public void InstanceFieldInitializer_IsWrittenIntoTheConstructor()
+    {
+        var globals = GlobalsOf("instance-field-initializer.scs");
+
+        Assert.Equal(5, globals.GetMethod("plainCount")!.Invoke(null, null));
+    }
+
     private static Type GlobalsOf(string fixture) =>
         Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
                 fixture)))
