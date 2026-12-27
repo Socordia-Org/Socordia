@@ -1,0 +1,13 @@
+// An immutable array copies into a mutable array with CopyToMutable from Socordia.Base, so the copy can be written
+// while the source stays unchanged.
+import System;
+
+func copiedSecond() -> i32
+{
+    let source: i32[] = [2, 3, 5];
+    let copy: mut i32[] = source.CopyToMutable();
+    copy[1] = 9;
+    return copy[1] * 10 + source[1];
+}
+
+func main() { }

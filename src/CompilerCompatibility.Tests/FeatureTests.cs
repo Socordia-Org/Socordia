@@ -274,6 +274,24 @@ public class FeatureTests
         Assert.Contains("No matching overload of 'speed'", ex.Message);
     }
 
+    // An immutable array copies into a mutable one: the copy is written and the source keeps its items.
+    [Fact]
+    public void ImmutableArray_CopiesToMutable()
+    {
+        var library = CompilerRunner.CompileWith(CompilerRunner.BaseLibrarySources, "--root-namespace", "Socordia.Base",
+            "--output-type", "Library");
+        var consumer = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "immutable-array-copy.scs");
+        var dll = CompilerRunner.Compile(consumer, library, "Socordia.Base", null);
+
+        // A separate load context that resolves Socordia.Base to the library, as the other base-library tests do.
+        var context = new System.Runtime.Loader.AssemblyLoadContext($"copy-{Guid.NewGuid():N}", isCollectible: true);
+        var baseAssembly = context.LoadFromAssemblyPath(library);
+        context.Resolving += (_, name) => name.Name == "Socordia.Base" ? baseAssembly : null;
+        var globals = CompilerRunner.ProgramGlobals(context.LoadFromAssemblyPath(dll));
+
+        Assert.Equal(93, globals.GetMethod("copiedSecond")!.Invoke(null, null));
+    }
+
     // An array literal passed to a params parameter is the params array itself.
     [Fact]
     public void ParamsWithArrayLiteral_PassesTheArray()

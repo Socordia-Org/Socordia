@@ -1,0 +1,17 @@
+// An immutable array copies into a mutable array, so a value that is only read can still be changed in a copy.
+import System.Collections.Immutable;
+
+implement System.Collections.Immutable.ImmutableArray<T>
+{
+    func CopyToMutable() -> mut T[]
+    {
+        let copy: mut T[] = T[self.Length];
+        let mut index: i32 = 0;
+        for item in self
+        {
+            copy[index] = item;
+            index = index + 1;
+        }
+        return copy;
+    }
+}
