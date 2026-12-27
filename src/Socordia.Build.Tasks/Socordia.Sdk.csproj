@@ -31,7 +31,6 @@
         <None Include=".\Core\**" Pack="true" PackagePath="Core\"/>
         <None Include=".\Tasks\**" Pack="true" PackagePath="Tasks\"/>
         <None Include=".\Sdk\**" Pack="true" PackagePath="Sdk\"/>
-        <None Include=".\Templates\**" Pack="true" PackagePath="Templates\"/>
         <None Include="bin\$(Configuration)\$(TargetFramework)\*.dll" Exclude="bin\$(Configuration)\$(TargetFramework)\Socordia.Base.dll"
               Pack="true" PackagePath="Tasks\bin\"/>
     </ItemGroup>
