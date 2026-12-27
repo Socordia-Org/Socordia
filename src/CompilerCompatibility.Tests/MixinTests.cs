@@ -1990,6 +1990,36 @@ public class MixinTests
         Assert.Contains("CopyY", names);
     }
 
+    // A `$name` in the doc comment of a member in a field loop takes the field name in each iteration.
+    [Fact]
+    public void Documented_Member_InALoop_ResolvesTheNameInItsDoc()
+    {
+        var unit = Expand("""
+            mixin Named for class
+            {
+                $fields {
+                    /// Returns the $name field.
+                    let Copy$name: i32;
+                }
+            }
+
+            class Point includes Named
+            {
+                let X: i32;
+                let Y: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var docs = point.Children.OfType<VariableStatement>()
+            .ToDictionary(field => field.Name, field => field.DocCommentOrDefault?.Document.DocumentElement?.InnerXml.Trim());
+
+        Assert.Equal("Returns the X field.", docs["CopyX"]);
+        Assert.Equal("Returns the Y field.", docs["CopyY"]);
+    }
+
     [Fact]
     public void Quote_Splice_UnknownName_ReportsAnError()
     {
