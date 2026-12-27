@@ -36,6 +36,27 @@ public class ApproxTests
 
         func directDecimal(a: decimal, b: decimal) -> bool { return a ~== b; }
 
+        func compareMany(count: i32) -> i32
+        {
+            let mut equal = 0;
+            let mut i = 0;
+            while (i < count)
+            {
+                if (Socordia.Base.Approx.Approx<f64>::Rel(1.0, 0.000001) ~== Socordia.Base.Approx.Approx<f64>::Rel(1.0000001, 0.000001))
+                {
+                    equal = equal + 1;
+                }
+
+                i = i + 1;
+            }
+
+            return equal;
+        }
+
+        func roundTrip(x: f64) -> f64 { let a = x as Socordia.Base.Approx.Approx<f64>; return a as f64; }
+
+        func roundTripDecimal(x: decimal) -> decimal { let a = x as Socordia.Base.Approx.Approx<decimal>; return a as decimal; }
+
         func main() { }
         """;
 
@@ -50,6 +71,9 @@ public class ApproxTests
 
     private static bool Call(string name, params object[] arguments) =>
         (bool)Globals.Value.GetMethod(name)!.Invoke(null, arguments)!;
+
+    private static double CallDouble(string name, params object[] arguments) =>
+        (double)Globals.Value.GetMethod(name)!.Invoke(null, arguments)!;
 
     // Values near zero: the absolute epsilon decides, a relative one would accept every pair of tiny values.
     [Fact]
@@ -111,6 +135,41 @@ public class ApproxTests
         Assert.False(Call("directSingle", 1.0f, 2.0f));
     }
 
+    // A comparison works on values, not on heap objects: a loop of many comparisons allocates no more than a single one,
+    // so the cost of the reflection call cancels out and any per-comparison allocation would show as a difference.
+    [Fact]
+    public void Comparison_AllocatesNothingPerComparison()
+    {
+        var compareMany = Globals.Value.GetMethod("compareMany")!;
+
+        // Warm up, so the one-time costs of the first call are not counted.
+        compareMany.Invoke(null, [1]);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        compareMany.Invoke(null, [1]);
+        var single = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        before = GC.GetAllocatedBytesForCurrentThread();
+        var equal = (int)compareMany.Invoke(null, [100_000])!;
+        var many = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(100_000, equal);
+        Assert.True(many - single < 1024, $"{many - single} bytes allocated over 100000 comparisons");
+    }
+
+    // The conversions between a number and its approximate value are explicit casts, and a round trip keeps the number.
+    [Fact]
+    public void ExplicitCast_RoundTripsADouble()
+    {
+        Assert.Equal(2.5, CallDouble("roundTrip", 2.5));
+    }
+
+    [Fact]
+    public void ExplicitCast_RoundTripsADecimal()
+    {
+        Assert.Equal(12.75m, (decimal)Globals.Value.GetMethod("roundTripDecimal")!.Invoke(null, [12.75m])!);
+    }
+
     // Money: a rounding difference of 0.01 is more than the default decimal epsilon, so it does not count as equal.
     [Fact]
     public void Decimal_RoundingDifferenceOfACent_IsOutsideTheEpsilon()
@@ -119,3 +178,4 @@ public class ApproxTests
         Assert.True(Call("nearDecimal", 10.00m, 10.00000001m, 0.0000001m));
     }
 }
+

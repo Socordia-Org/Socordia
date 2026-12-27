@@ -21,7 +21,7 @@ rules for m² {
     from km²(x: unit km²): unit m² { return x * 1000000; }
 }
 
-// Square decimetre, hectare, acre and the imperial squares. The base of the family stays `m²`.
+/// Square decimetre, hectare, acre and the imperial squares. The base of the family stays `m²`.
 unit dm² of f64;
 unit ha of f64;
 unit acre of f64;

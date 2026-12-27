@@ -7,13 +7,13 @@ unit_group length of f64 { m; inch; ft; yd; mi; nmi; AU; ly; pc; } prefixed
 
 unit m of f64;
 
-// Astronomical lengths. One light year is the distance light travels in a Julian year (365.25 days), one parsec is
-// the distance at which one astronomical unit spans one arcsecond. Both hang off `m`, so the transitive search reaches
-// the rest of the family without rules of their own.
+/// Astronomical lengths. One light year is the distance light travels in a Julian year (365.25 days), one parsec is
+/// the distance at which one astronomical unit spans one arcsecond. Both hang off `m`, so the transitive search reaches
+/// the rest of the family without rules of their own.
 unit ly of f64;
 unit pc of f64;
 
-// Everyday and imperial lengths, plus the astronomical unit. The base of the family stays `m`.
+/// Everyday and imperial lengths, plus the astronomical unit. The base of the family stays `m`.
 unit inch of f64;
 unit ft of f64;
 unit yd of f64;

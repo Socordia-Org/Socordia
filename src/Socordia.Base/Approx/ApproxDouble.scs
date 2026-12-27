@@ -24,10 +24,43 @@ implement Approx<f64>
             return false;
         }
 
+        if (lhs.Mode == Approx<f64>::ToleranceUlps)
+        {
+            return Approx<f64>::UlpDistance(a, b) <= lhs.Epsilon;
+        }
+
         let difference = System.Math::Abs(a - b);
         let limit = Approx<f64>::Tolerance(lhs, rhs);
 
         return difference <= limit;
+    }
+
+    // The number of representable doubles between two finite values. The bit patterns are mapped to a single increasing
+    // order, so the negative values sit below zero and `-0.0` and `+0.0` are one step apart at most, never two.
+    static func UlpDistance(a: f64, b: f64) -> i64
+    {
+        let ordered = Approx<f64>::Ordered(a);
+        let other = Approx<f64>::Ordered(b);
+
+        let mut distance: i64 = ordered - other;
+        if (distance < 0)
+        {
+            distance = other - ordered;
+        }
+
+        return distance;
+    }
+
+    // The bit pattern of a double, reordered so that the integers increase with the doubles they stand for.
+    static func Ordered(x: f64) -> i64
+    {
+        let bits = System.BitConverter::DoubleToInt64Bits(x);
+        if (bits < 0)
+        {
+            return -9223372036854775807l - bits;
+        }
+
+        return bits;
     }
 
     // The tolerance of a comparison: the epsilon of the left operand, scaled by the larger magnitude in relative mode,
@@ -54,6 +87,18 @@ implement Approx<f64>
         }
 
         return 0.000000001 * magnitude;
+    }
+
+    // A value becomes an approximate value with the default tolerance, and an approximate value is read back as its
+    // number. The conversions are explicit, because the tolerance is lost on the way back.
+    operator func explicit(value: f64) -> Approx<f64>
+    {
+        return Approx<f64>::new(value, 0.0, Approx<f64>::ToleranceDefault);
+    }
+
+    operator func explicit(value: Approx<f64>) -> f64
+    {
+        return value.Value;
     }
 
     static func Rel(value: f64, epsilon: f64) -> Approx<f64>

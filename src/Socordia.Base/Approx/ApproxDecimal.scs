@@ -46,6 +46,18 @@ implement Approx<decimal>
         return 0.0000001m * magnitude;
     }
 
+    // A value becomes an approximate value with the default tolerance, and an approximate value is read back as its
+    // number. The conversions are explicit, because the tolerance is lost on the way back.
+    operator func explicit(value: decimal) -> Approx<decimal>
+    {
+        return Approx<decimal>::new(value, 0.0m, Approx<decimal>::ToleranceDefault);
+    }
+
+    operator func explicit(value: Approx<decimal>) -> decimal
+    {
+        return value.Value;
+    }
+
     static func Rel(value: decimal, epsilon: decimal) -> Approx<decimal>
     {
         return Approx<decimal>::new(value, epsilon, Approx<decimal>::ToleranceRelative);

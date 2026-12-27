@@ -15,7 +15,7 @@ rules for s {
     from h(x: unit h): unit s { return x * 3600; }
 }
 
-// The calendar spans a program usually deals with. The base of the family stays `s`.
+/// The calendar spans a program usually deals with. The base of the family stays `s`.
 unit day of f64;
 unit week of f64;
 unit year of f64;

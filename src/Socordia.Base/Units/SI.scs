@@ -56,8 +56,8 @@ unit ohm of f64;
 
 unit C of f64;
 
-// Further units of the families above. `Ah` and `Wh` are members of their group, so a prefix reaches them as well:
-// `mAh` is `MilliAmpereHour` and `kWh` is `KiloWattHour`, and their own rule carries the step to the base unit.
+/// Further units of the families above. `Ah` and `Wh` are members of their group, so a prefix reaches them as well:
+/// `mAh` is `MilliAmpereHour` and `kWh` is `KiloWattHour`, and their own rule carries the step to the base unit.
 unit Wh of f64;
 unit cal of f64;
 unit hPa of f64;

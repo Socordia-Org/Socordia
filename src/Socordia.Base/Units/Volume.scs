@@ -23,7 +23,7 @@ rules for m³ {
     from km³(x: unit km³): unit m³ { return x * 1000000000; }
 }
 
-// The litre and the imperial volumes. The base of the family stays `m³`; the litre is a member, so a prefix reaches it.
+/// The litre and the imperial volumes. The base of the family stays `m³`; the litre is a member, so a prefix reaches it.
 unit l of f64;
 unit hl of f64;
 unit inch³ of f64;

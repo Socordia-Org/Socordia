@@ -1,5 +1,7 @@
 # Hinweise für Beiträge (auch für KI-Agenten)
 
+- Stelle sicher dass in Socordia.Base immer xmldoics verwendet werden wo möglich
+
 ## Ein Issue abschließen
 
 **Pflicht:** Ein fertig implementiertes Issue immer auf GitHub schließen — mit Kommentar zur Umsetzung. Steht es in

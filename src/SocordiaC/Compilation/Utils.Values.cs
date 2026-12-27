@@ -353,6 +353,12 @@ public partial class Utils
             return WrapImmutableArray(value, target, compilation);
         }
 
+        // A user-defined implicit conversion is a call to its operator.
+        if (ConversionRules.FindUserConversion(from, target, allowExplicit: false) is { } conversion)
+        {
+            return Emitted(compilation.Builder.CreateCall(conversion, [value]), compilation);
+        }
+
         // A derived reference already fits the base type, and the IR accepts it without an instruction.
         return value;
     }
@@ -2270,6 +2276,12 @@ public partial class Utils
         if (value.ResultType == target)
         {
             return value;
+        }
+
+        // A user-defined conversion, `explicit` or `implicit`, is a call to its operator.
+        if (ConversionRules.FindUserConversion(value.ResultType, target, allowExplicit: true) is { } userConversion)
+        {
+            return Emitted(compilation.Builder.CreateCall(userConversion, [value]), compilation);
         }
 
         // `none` is the missing value: a reference keeps it as its own `none`, a value type has nothing to hold it.

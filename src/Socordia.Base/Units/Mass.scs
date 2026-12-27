@@ -12,8 +12,8 @@ rules for kg {
     from g(x: unit g): unit kg { return x / 1000; }
 }
 
-// The tonne and the imperial masses. The base of the family stays `kg`. `t` is no prefix of the automation and `T` is
-// the tera prefix, so the tonne keeps its written-out name instead of a short `t`.
+/// The tonne and the imperial masses. The base of the family stays `kg`. `t` is no prefix of the automation and `T` is
+/// the tera prefix, so the tonne keeps its written-out name instead of a short `t`.
 unit tonne of f64;
 unit lb of f64;
 unit oz of f64;

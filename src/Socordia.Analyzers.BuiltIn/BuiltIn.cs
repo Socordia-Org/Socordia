@@ -45,5 +45,6 @@ public static class BuiltIn
         new PreferCancellationTokenOverloadAnalyzer(),
         new ExhaustivenessAnalyzer(),
         new RawFloatEqualityAnalyzer(),
+        new ApproxKeyAnalyzer(),
     ];
 }

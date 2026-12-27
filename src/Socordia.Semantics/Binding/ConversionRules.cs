@@ -68,6 +68,48 @@ public static class ConversionRules
     }
 
     /// <summary>
+    /// Whether a user-defined <c>implicit</c> conversion from <paramref name="from"/> to <paramref name="target"/> is
+    /// declared on either type.
+    /// </summary>
+    public static bool HasUserImplicitConversion(TypeDesc from, TypeDesc target) =>
+        FindUserConversion(from, target, allowExplicit: false) is not null;
+
+    /// <summary>
+    /// Finds a user-defined conversion operator from <paramref name="from"/> to <paramref name="target"/>, declared on the
+    /// target or on the source. It is a public static method with one parameter of the source type that returns the
+    /// target type. With <paramref name="allowExplicit"/>, an <c>explicit</c> operator counts too.
+    /// </summary>
+    public static MethodDesc? FindUserConversion(TypeDesc from, TypeDesc target, bool allowExplicit)
+    {
+        var names = allowExplicit ? new[] { "op_Implicit", "op_Explicit" } : new[] { "op_Implicit" };
+
+        foreach (var owner in new[] { target, from })
+        {
+            // A primitive type declares no methods, so it cannot be the owner of a conversion.
+            if (owner is not TypeDefOrSpec)
+            {
+                continue;
+            }
+
+            foreach (var method in owner.Methods)
+            {
+                if (!method.IsStatic || !method.IsPublic || !method.Attribs.HasFlag(MethodAttributes.SpecialName)
+                    || !names.Contains(method.Name.ToString()) || method.ParamSig.Count != 1)
+                {
+                    continue;
+                }
+
+                if (method.ParamSig[0].Type == from && method.ReturnType == target)
+                {
+                    return method;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Whether a value of <paramref name="from"/> can be stored in a place expecting <paramref name="target"/>.
     /// </summary>
     /// <param name="from">The type of the value.</param>
@@ -90,6 +132,12 @@ public static class ConversionRules
         // A disjunction parameter accepts each member value, wrapping it with the matching union constructor.
         if (target is TypeDef union && DisjunctionTypeRules.IsAnonymousUnion(union)
             && DisjunctionTypeRules.Accepts(union, from))
+        {
+            return true;
+        }
+
+        // A user-defined implicit conversion, declared on the target or on the source type.
+        if (HasUserImplicitConversion(from, target))
         {
             return true;
         }
