@@ -184,7 +184,14 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             if (ChooseBranch(child) is not { } chosen || !isList || isMemberList)
                 return false;
 
-            result.AddRange(chosen.Children);
+            // The branch is written in the statement list like any other statements: its nodes are resolved here.
+            foreach (var statement in chosen.Children)
+            {
+                if (Resolve(statement, field, inProperty) is not { } branchNode)
+                    return false;
+
+                result.Add(branchNode);
+            }
 
             return true;
         }
