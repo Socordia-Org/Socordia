@@ -55,7 +55,7 @@ public static class MixinTemplateRenderer
             TemplateSelf => "SELF",
             TemplateArgument argument when typeParameters is not null && typeParameters.Contains(argument.Parameter) =>
                 argument.Parameter,
-            TemplateArgument argument => "$" + argument.Parameter,
+            TemplateArgument argument => "$" + argument.Parameter + argument.Transforms,
             TemplateMemberLoop loop => "$" + MixinMemberKindText.Plural(loop.Kind) + SeparatorText(loop.Separator)
                                        + "{ " + Render(loop.Body, typeParameters) + " }",
             TemplateMemberName name => "$" + MixinMemberKindText.Singular(name.Kind),

@@ -175,7 +175,11 @@ public static class MixinFragmenter
             foreach (var parameter in parameters)
             {
                 if (StartsAt(code, index, "$" + parameter) && IdentifierEnd(code, index + parameter.Length + 1))
-                    return (new TemplateArgument(parameter), index + parameter.Length + 1);
+                {
+                    var end = index + parameter.Length + 1;
+                    var transformsEnd = ReadTransforms(code, end);
+                    return (new TemplateArgument(parameter, code[end..transformsEnd]), transformsEnd);
+                }
             }
         }
 

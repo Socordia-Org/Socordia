@@ -242,6 +242,10 @@ public static class MixinTemplateModelBuilder
         if (ContainsQuoteBinding(body))
             return null;
 
+        // A transform after a placeholder is applied by the text path only, so the tree would keep the raw name.
+        if (ContainsTransformedArgument(body))
+            return null;
+
         TemplateSyntax graph;
 
         try
@@ -420,6 +424,21 @@ public static class MixinTemplateModelBuilder
             TemplateTypeCondition condition => ContainsQuoteBinding(condition.Body),
             _ => false
         });
+
+    // A transform after a placeholder is written in the text of a loop too, which is only read when the loop renders, so
+    // the text of every literal is checked for one.
+    private static bool ContainsTransformedArgument(IEnumerable<TemplateFragment> body) =>
+        body.Any(fragment => fragment switch
+        {
+            TemplateArgument argument => argument.Transforms.Length > 0,
+            TemplateLiteral literal => TransformedPlaceholder.IsMatch(literal.Text),
+            TemplateMemberLoop loop => ContainsTransformedArgument(loop.Body),
+            TemplateTypeCondition condition => ContainsTransformedArgument(condition.Body),
+            _ => false
+        });
+
+    private static readonly System.Text.RegularExpressions.Regex TransformedPlaceholder =
+        new(@"\$[A-Za-z_]\w*\|");
 
     private static bool ContainsQuoteOrSplice(IEnumerable<TemplateFragment> body) =>
         body.Any(fragment => fragment switch

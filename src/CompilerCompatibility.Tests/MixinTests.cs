@@ -1990,6 +1990,32 @@ public class MixinTests
         Assert.Contains("CopyY", names);
     }
 
+    // A transform after a loop variable applies to its text, so `$name|pascal` names the member `Value`, not `value|pascal`.
+    [Fact]
+    public void Loop_NameWithTransform_AppliesTheTransform()
+    {
+        var unit = Expand("""
+            mixin Named for class
+            {
+                $fields {
+                    let $name|pascal: i32;
+                }
+            }
+
+            class Point includes Named
+            {
+                let value: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = point.Children.OfType<VariableStatement>().Select(field => field.Name).ToList();
+        Assert.Contains("Value", names);
+        Assert.DoesNotContain(names, name => name.Contains('|', StringComparison.Ordinal));
+    }
+
     // A `$name` in the doc comment of a member in a field loop takes the field name in each iteration.
     [Fact]
     public void Documented_Member_InALoop_ResolvesTheNameInItsDoc()

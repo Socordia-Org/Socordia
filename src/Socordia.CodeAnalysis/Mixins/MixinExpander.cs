@@ -1223,6 +1223,14 @@ public sealed class MixinExpander(List<Message> messages)
         return text.ToString();
     }
 
+    // A placeholder's value with the transforms written after it, such as `$name|pascal`, applied.
+    private static string TransformedArgument(TemplateArgument argument, string value, RenderContext context)
+    {
+        return argument.Transforms.Length == 0
+            ? value
+            : MixinLogic.ApplyTransforms(value, argument.Transforms, context.State);
+    }
+
     private string RenderBody(IReadOnlyList<TemplateFragment> body, RenderContext context)
     {
         var text = new System.Text.StringBuilder();
@@ -1290,10 +1298,10 @@ public sealed class MixinExpander(List<Message> messages)
                     text.Append(context.Target);
                     break;
                 case TemplateArgument argument when context.Arguments.TryGetValue(argument.Parameter, out var value):
-                    text.Append(value);
+                    text.Append(TransformedArgument(argument, value, context));
                     break;
                 case TemplateArgument argument when context.State.Variables.TryGetValue(argument.Parameter, out var variable):
-                    text.Append(variable);
+                    text.Append(TransformedArgument(argument, variable, context));
                     break;
                 case TemplateMemberLoop loop when loop.Kind == MixinMemberKindName.Field
                                                   && context.Fields is { } fields:

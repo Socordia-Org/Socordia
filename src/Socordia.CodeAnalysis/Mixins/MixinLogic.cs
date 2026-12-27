@@ -258,6 +258,14 @@ internal static class MixinLogic
     public static bool EvaluateCondition(string condition, MixinLogicState state) =>
         Truthy(Evaluate(condition, state));
 
+    // The text of a placeholder with its transforms applied, such as `name|pascal` with the text `user_name`.
+    public static string ApplyTransforms(string text, string transforms, MixinLogicState state)
+    {
+        var quoted = "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+
+        return ToText(Evaluate(quoted + transforms, state));
+    }
+
     private static void RenderVariable(string text, MixinLogicState state)
     {
         var isConst = text.StartsWith("$const", StringComparison.Ordinal);
