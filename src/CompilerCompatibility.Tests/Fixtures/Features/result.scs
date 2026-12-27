@@ -1,0 +1,36 @@
+// Exercises Result<T, E> from Socordia.Base, compiled together with it.
+module ResultUse;
+
+func okValue() -> i32
+{
+    let result = Socordia.Base.Values.Result<i32, string>::Ok(7);
+    return result.Unwrap();
+}
+
+func errorCheck() -> bool
+{
+    let result = Socordia.Base.Values.Result<i32, string>::Err("bad");
+    return result.IsFailure();
+}
+
+func unwrapOrFallback() -> i32
+{
+    let result = Socordia.Base.Values.Result<i32, string>::Err("bad");
+    return result.UnwrapOr(42);
+}
+
+func mappedValue() -> i32
+{
+    let result = Socordia.Base.Values.Result<i32, string>::Ok(5);
+    let doubled = result.Map((x: i32) => x * 2);
+    return doubled.Unwrap();
+}
+
+func chainedFailure() -> string
+{
+    let result = Socordia.Base.Values.Result<i32, string>::Err("first");
+    let next = result.AndThen((x: i32) => Socordia.Base.Values.Result<i32, string>::Ok(x + 1));
+    return next.UnwrapErr();
+}
+
+func main() { }

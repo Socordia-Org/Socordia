@@ -1,0 +1,119 @@
+module Socordia.Base.Values;
+
+/// `Result<T, E>` is either a success with a value of type `T` or a failure with an error of type `E`. A function that can
+/// fail returns it instead of throwing, so the caller has to handle both cases.
+public struct Result<T, E>
+{
+    let Value: T;
+    let Error: E;
+    let IsOk: bool;
+
+    /// A result built from its parts. Use `Ok` or `Err` instead, which set the right part.
+    constructor(value: T, error: E, isOk: bool)
+    {
+        Value = value;
+        Error = error;
+        IsOk = isOk;
+    }
+
+    /// A successful result that holds the value.
+    static func Ok(value: T) -> Result<T, E>
+    {
+        return Result<T, E>::new(value, default, true);
+    }
+
+    /// A failed result that holds the error.
+    static func Err(error: E) -> Result<T, E>
+    {
+        return Result<T, E>::new(default, error, false);
+    }
+
+    /// Whether the result is a success.
+    func IsSuccess() -> bool
+    {
+        return IsOk;
+    }
+
+    /// Whether the result is a failure.
+    func IsFailure() -> bool
+    {
+        return !IsOk;
+    }
+
+    /// The value of a success, or the given fallback when the result is a failure.
+    func UnwrapOr(fallback: T) -> T
+    {
+        if (IsOk)
+        {
+            return Value;
+        }
+
+        return fallback;
+    }
+
+    /// The value of a success. Throws an `InvalidOperationException` for a failure, so check with `IsSuccess` first.
+    func Unwrap() -> T
+    {
+        if (IsOk)
+        {
+            return Value;
+        }
+
+        throw System.InvalidOperationException::new("The result is an error, so it has no value.");
+    }
+
+    /// The error of a failure. Throws an `InvalidOperationException` for a success.
+    func UnwrapErr() -> E
+    {
+        if (IsOk)
+        {
+            throw System.InvalidOperationException::new("The result is a success, so it has no error.");
+        }
+
+        return Error;
+    }
+
+    /// Applies `mapper` to the value of a success and keeps a failure unchanged.
+    func Map<U>(mapper: System.Func<T, U>) -> Result<U, E>
+    {
+        if (IsOk)
+        {
+            return Result<U, E>::Ok(mapper(Value));
+        }
+
+        return Result<U, E>::Err(Error);
+    }
+
+    /// Applies `mapper` to the error of a failure and keeps a success unchanged.
+    func MapErr<F>(mapper: System.Func<E, F>) -> Result<T, F>
+    {
+        if (IsOk)
+        {
+            return Result<T, F>::Ok(Value);
+        }
+
+        return Result<T, F>::Err(mapper(Error));
+    }
+
+    /// Chains a step that can itself fail. A failure stops the chain and is passed on.
+    func AndThen<U>(next: System.Func<T, Result<U, E>>) -> Result<U, E>
+    {
+        if (IsOk)
+        {
+            return next(Value);
+        }
+
+        return Result<U, E>::Err(Error);
+    }
+
+    /// The value of this result when it is a success, and the given result otherwise.
+    func OrElse(fallback: Result<T, E>) -> Result<T, E>
+    {
+        if (IsOk)
+        {
+            return self;
+        }
+
+        return fallback;
+    }
+}
