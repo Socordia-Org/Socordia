@@ -1,0 +1,96 @@
+module Socordia.Base.Values;
+
+/// `Option<T>` is either a present value of type `T` or no value. It represents an optional result without using
+/// `null`, so the caller has to handle the missing case.
+public struct Option<T>
+{
+    let Value: T;
+    let HasValue: bool;
+
+    /// An option built from its parts. Use `Some` or `None` instead.
+    constructor(value: T, hasValue: bool)
+    {
+        Value = value;
+        HasValue = hasValue;
+    }
+
+    /// An option that holds the value.
+    static func Some(value: T) -> Option<T>
+    {
+        return Option<T>::new(value, true);
+    }
+
+    /// An option that holds no value.
+    static func None() -> Option<T>
+    {
+        return Option<T>::new(default, false);
+    }
+
+    /// Whether the option holds a value.
+    func IsSome() -> bool
+    {
+        return HasValue;
+    }
+
+    /// Whether the option holds no value.
+    func IsNone() -> bool
+    {
+        return !HasValue;
+    }
+
+    /// The value of a present option, or the given fallback when the option is empty.
+    func UnwrapOr(fallback: T) -> T
+    {
+        if (HasValue)
+        {
+            return Value;
+        }
+
+        return fallback;
+    }
+
+    /// The value of a present option. Throws an `InvalidOperationException` when the option is empty, so check with
+    /// `IsSome` first.
+    func Unwrap() -> T
+    {
+        if (HasValue)
+        {
+            return Value;
+        }
+
+        throw System.InvalidOperationException::new("The option has no value.");
+    }
+
+    /// Applies `mapper` to the value of a present option and keeps an empty option unchanged.
+    func Map<U>(mapper: System.Func<T, U>) -> Option<U>
+    {
+        if (HasValue)
+        {
+            return Option<U>::Some(mapper(Value));
+        }
+
+        return Option<U>::None();
+    }
+
+    /// Chains a step that can itself have no value. An empty option stops the chain.
+    func AndThen<U>(next: System.Func<T, Option<U>>) -> Option<U>
+    {
+        if (HasValue)
+        {
+            return next(Value);
+        }
+
+        return Option<U>::None();
+    }
+
+    /// This option when it holds a value, and the given option otherwise.
+    func OrElse(fallback: Option<T>) -> Option<T>
+    {
+        if (HasValue)
+        {
+            return self;
+        }
+
+        return fallback;
+    }
+}
