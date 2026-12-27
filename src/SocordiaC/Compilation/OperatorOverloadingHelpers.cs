@@ -68,6 +68,14 @@ public static class OperatorOverloadingHelpers
             return true;
         }
 
+        // A primitive on the left takes a user type's operator on the right, as in `3 % duration`. A user type on the
+        // right is asked only when the left side has no operator of its own.
+        if (type is PrimType && args.Length == 2 && args[1] is TypeDefOrSpec
+            && TryGetDeclaredOperator(args[1], op, out opMethod, args))
+        {
+            return true;
+        }
+
         return TryGetExtensionOperator(at, op, out opMethod, args);
     }
 

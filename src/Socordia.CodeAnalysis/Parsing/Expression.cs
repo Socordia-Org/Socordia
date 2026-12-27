@@ -228,6 +228,8 @@ public static class Expression
         }
 
         var start = parser.Iterator.Position;
+        var messageCount = parser.Messages.Count;
+        var iteratorMessageCount = parser.Iterator.Messages.Count;
         parser.Iterator.NextToken();
 
         var isTernary = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Ternary) is not null
@@ -239,6 +241,9 @@ public static class Expression
             isTernary = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Ternary) is not null;
         }
 
+        // The lookahead's diagnostics belong to a parse that is not taken, so they are dropped with it.
+        parser.Messages.RemoveRange(messageCount, parser.Messages.Count - messageCount);
+        parser.Iterator.Messages.RemoveRange(iteratorMessageCount, parser.Iterator.Messages.Count - iteratorMessageCount);
         parser.Iterator.Position = start;
 
         return isTernary;
@@ -280,10 +285,15 @@ public static class Expression
         }
 
         var start = parser.Iterator.Position;
+        var messageCount = parser.Messages.Count;
+        var iteratorMessageCount = parser.Iterator.Messages.Count;
         parser.Iterator.NextToken();
 
         var hasOperand = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Percent) is not null;
 
+        // A speculative parse must not leave the diagnostics of the operand it may not use, as in `50%;`.
+        parser.Messages.RemoveRange(messageCount, parser.Messages.Count - messageCount);
+        parser.Iterator.Messages.RemoveRange(iteratorMessageCount, parser.Iterator.Messages.Count - iteratorMessageCount);
         parser.Iterator.Position = start;
 
         return hasOperand;

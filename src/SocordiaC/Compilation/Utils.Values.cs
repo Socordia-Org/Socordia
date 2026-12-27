@@ -3264,6 +3264,11 @@ public partial class Utils
             "~" when unary.Kind == UnaryOperatorKind.Prefix && left.ResultType.IsInt() => compilation.Builder.Emit(
                 new UnaryInst(UnaryOp.Not, left)),
             "*" when unary.Kind == UnaryOperatorKind.Prefix => compilation.Builder.CreateLoad(left),
+            // The built-in postfix percentage: `x%` is `x / 100`, as in the earlier macro. A type with its own
+            // `percentage` operator is asked above first.
+            "%" when unary.Kind == UnaryOperatorKind.Suffix && left.ResultType is PrimType number
+                     && ImplicitTypeCastTable.IsNumeric(number) => compilation.Builder.CreateFDiv(left,
+                ConvertTo(ConstInt.Create(PrimType.Int32, 100), number, compilation)),
             _ => throw new InvalidOperationException()
         };
     }

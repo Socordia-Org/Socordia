@@ -263,7 +263,7 @@ Ziel: Die Lücken schließen, die beim Portieren des Compilers in Socordia auftr
 - [ ] **String-Indexer (G14):** `s[0]` meldet „Indexing requires an array or a type with an indexer“. `s.get_Chars(0)` funktioniert.
 - [ ] **Klasse ohne Konstruktor (G17):** `Node::new()` ohne deklarierten Konstruktor meldet „No constructor … matches“. Structs bekommen einen Standardkonstruktor, Klassen nicht.
 - [ ] **Gemischte Operatoren für weitere Integer-Typen in `Socordia.Base`:** `Extensions/BigInteger.scs` deckt `i32` und `i64` ab. `u32`, `u64` und kleinere Typen fehlen; `u32` und `u64` hängen an der fehlenden Zero-Extension (siehe Bekannte Fehler). Danach die Operatoren für `u32` und `u64` ergänzen und die Datei aus einer Tabelle erzeugen statt von Hand, damit `i16`, `u8` usw. leicht dazukommen.
-- [ ] **Modulo `%` auf eigenen Typen:** Ein eigenes `op_Modulus` auf einem Typ ist nicht geprüft.
+- [x] **Modulo `%` auf eigenen Typen:** Ein eigenes `op_Modulus` auf einem Typ ist nicht geprüft.
 
 Abhängigkeiten: Der Punkt „Property-Metadaten“ aus den bekannten Fehlern (Cilica) bleibt ein Tor für die Welle mit öffentlichen APIs. Die Abnahme jedes Punkts: ein Fixture unter `Fixtures/Features/`, das vorher fehlschlägt.
 

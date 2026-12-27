@@ -1,14 +1,24 @@
 module Socordia.Base.Values;
 
-/// `Result<T, E>` is either a success with a value of type `T` or a failure with an error of type `E`. A function that can
-/// fail returns it instead of throwing, so the caller has to handle both cases.
+/// <summary>
+/// A result of type <typeparamref name="T"/> on success or of type <typeparamref name="E"/> on failure. A function that
+/// can fail returns it instead of throwing, so the caller has to handle both cases.
+/// </summary>
+/// <typeparam name="T">The type of the value when the result is a success.</typeparam>
+/// <typeparam name="E">The type of the error when the result is a failure.</typeparam>
 public struct Result<T, E>
 {
     let Value: T;
     let Error: E;
     let IsOk: bool;
+}
 
-    /// A result built from its parts. Use `Ok` or `Err` instead, which set the right part.
+implement Result<T, E>
+{
+    /// <summary>Creates a result from its parts. Use <c>Ok</c> or <c>Err</c> instead, which set the right part.</summary>
+    /// <param name="value">The value the result holds on success.</param>
+    /// <param name="error">The error the result holds on failure.</param>
+    /// <param name="isOk">Whether the result is a success.</param>
     constructor(value: T, error: E, isOk: bool)
     {
         Value = value;
@@ -16,31 +26,39 @@ public struct Result<T, E>
         IsOk = isOk;
     }
 
-    /// A successful result that holds the value.
+    /// <summary>Creates a successful result that holds a value.</summary>
+    /// <param name="value">The value the result holds.</param>
+    /// <returns>A successful result with <paramref name="value"/>.</returns>
     static func Ok(value: T) -> Result<T, E>
     {
         return Result<T, E>::new(value, default, true);
     }
 
-    /// A failed result that holds the error.
+    /// <summary>Creates a failed result that holds an error.</summary>
+    /// <param name="error">The error the result holds.</param>
+    /// <returns>A failed result with <paramref name="error"/>.</returns>
     static func Err(error: E) -> Result<T, E>
     {
         return Result<T, E>::new(default, error, false);
     }
 
-    /// Whether the result is a success.
+    /// <summary>Whether the result is a success.</summary>
+    /// <returns><c>true</c> when the result is a success; otherwise <c>false</c>.</returns>
     func IsSuccess() -> bool
     {
         return IsOk;
     }
 
-    /// Whether the result is a failure.
+    /// <summary>Whether the result is a failure.</summary>
+    /// <returns><c>true</c> when the result is a failure; otherwise <c>false</c>.</returns>
     func IsFailure() -> bool
     {
         return !IsOk;
     }
 
-    /// The value of a success, or the given fallback when the result is a failure.
+    /// <summary>Gets the value of a success, or the given fallback when the result is a failure.</summary>
+    /// <param name="fallback">The value returned when the result is a failure.</param>
+    /// <returns>The value when the result is a success; otherwise <paramref name="fallback"/>.</returns>
     func UnwrapOr(fallback: T) -> T
     {
         if (IsOk)
@@ -51,7 +69,9 @@ public struct Result<T, E>
         return fallback;
     }
 
-    /// The value of a success. Throws an `InvalidOperationException` for a failure, so check with `IsSuccess` first.
+    /// <summary>Gets the value of a success.</summary>
+    /// <returns>The value of the success.</returns>
+    /// <exception cref="System.InvalidOperationException">The result is a failure. Check <c>IsSuccess</c> first.</exception>
     func Unwrap() -> T
     {
         if (IsOk)
@@ -62,7 +82,9 @@ public struct Result<T, E>
         throw System.InvalidOperationException::new("The result is an error, so it has no value.");
     }
 
-    /// The error of a failure. Throws an `InvalidOperationException` for a success.
+    /// <summary>Gets the error of a failure.</summary>
+    /// <returns>The error of the failure.</returns>
+    /// <exception cref="System.InvalidOperationException">The result is a success. Check <c>IsFailure</c> first.</exception>
     func UnwrapErr() -> E
     {
         if (IsOk)
@@ -73,7 +95,10 @@ public struct Result<T, E>
         return Error;
     }
 
-    /// Applies `mapper` to the value of a success and keeps a failure unchanged.
+    /// <summary>Applies <paramref name="mapper"/> to the value of a success and keeps a failure unchanged.</summary>
+    /// <typeparam name="U">The type of the mapped value.</typeparam>
+    /// <param name="mapper">The function applied to the value of a success.</param>
+    /// <returns>A success with the mapped value, or the failure unchanged.</returns>
     func Map<U>(mapper: System.Func<T, U>) -> Result<U, E>
     {
         if (IsOk)
@@ -84,7 +109,10 @@ public struct Result<T, E>
         return Result<U, E>::Err(Error);
     }
 
-    /// Applies `mapper` to the error of a failure and keeps a success unchanged.
+    /// <summary>Applies <paramref name="mapper"/> to the error of a failure and keeps a success unchanged.</summary>
+    /// <typeparam name="F">The type of the mapped error.</typeparam>
+    /// <param name="mapper">The function applied to the error of a failure.</param>
+    /// <returns>A failure with the mapped error, or the success unchanged.</returns>
     func MapErr<F>(mapper: System.Func<E, F>) -> Result<T, F>
     {
         if (IsOk)
@@ -95,7 +123,10 @@ public struct Result<T, E>
         return Result<T, F>::Err(mapper(Error));
     }
 
-    /// Chains a step that can itself fail. A failure stops the chain and is passed on.
+    /// <summary>Chains a step that can itself fail. A failure stops the chain and is passed on.</summary>
+    /// <typeparam name="U">The type of the value returned by <paramref name="next"/>.</typeparam>
+    /// <param name="next">The function called with the value of a success.</param>
+    /// <returns>The result returned by <paramref name="next"/>, or the failure unchanged.</returns>
     func AndThen<U>(next: System.Func<T, Result<U, E>>) -> Result<U, E>
     {
         if (IsOk)
@@ -106,7 +137,9 @@ public struct Result<T, E>
         return Result<U, E>::Err(Error);
     }
 
-    /// The value of this result when it is a success, and the given result otherwise.
+    /// <summary>Gets this result when it is a success, and the given result otherwise.</summary>
+    /// <param name="fallback">The result returned when this result is a failure.</param>
+    /// <returns>This result when it is a success; otherwise <paramref name="fallback"/>.</returns>
     func OrElse(fallback: Result<T, E>) -> Result<T, E>
     {
         if (IsOk)

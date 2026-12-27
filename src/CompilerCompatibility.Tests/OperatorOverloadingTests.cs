@@ -54,6 +54,24 @@ public class OperatorOverloadingTests
         Assert.Equal(true, globals.GetMethod("different")!.Invoke(null, null));
     }
 
+    // `9 % duration` has an i32 on the left, so the operator is looked up on the right operand's type.
+    [Fact]
+    public void Modulo_WithUserTypeOnTheRight_CallsTheOperatorOfThatType()
+    {
+        var globals = GlobalsOf("modulo-operator.scs");
+
+        Assert.Equal(1, globals.GetMethod("remainderOfDuration")!.Invoke(null, null));
+    }
+
+    // Two integers keep the built-in remainder, even when a user type declares `mod`.
+    [Fact]
+    public void Modulo_OfTwoIntegers_KeepsTheBuiltInRemainder()
+    {
+        var globals = GlobalsOf("modulo-operator.scs");
+
+        Assert.Equal(1, globals.GetMethod("builtinRemainder")!.Invoke(null, null));
+    }
+
     private static Type GlobalsOf(string fixture) =>
         Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
                 fixture)))

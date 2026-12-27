@@ -1,0 +1,26 @@
+// A user type declares `mod` for `i32 % Duration`. The modulo of two integers is still the built-in remainder.
+class Duration {
+    let mut Ticks: i32;
+
+    constructor(ticks: i32) {
+        self.Ticks = ticks;
+    }
+}
+
+implement Duration {
+    static operator func mod(lhs: i32, rhs: Duration) -> Duration {
+        return Duration::new(lhs % rhs.Ticks);
+    }
+}
+
+func remainderOfDuration() -> i32 {
+    let d = Duration::new(4);
+    let m = 9 % d;
+    return m.Ticks;
+}
+
+func builtinRemainder() -> i32 {
+    return 9 % 4;
+}
+
+func main() { }
