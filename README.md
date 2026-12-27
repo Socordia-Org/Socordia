@@ -62,20 +62,41 @@ The [roadmap](./docs/ROADMAP.md) documents planned work, while [implemented lang
 
 ## Get started
 
-### 1. Install the templates
+### 1. Install the Socordia SDK
+
+Projects reference the SDK without a version:
+
+```xml
+<Project Sdk="Socordia.Sdk">
+```
+
+So the SDK has to be installed once into the `Sdks` folder of your .NET SDK, next to `Microsoft.NET.Sdk`. This
+repository ships a script that downloads the latest `Socordia.Sdk` package from nuget.org and installs it (PowerShell
+5.1 or PowerShell 7; on Windows it asks for administrator rights, because the dotnet installation is usually
+protected):
+
+```powershell
+.\scripts\install-socordia-sdk.ps1
+```
+
+The SDK targets `net11.0`, so the highest installed .NET SDK is used. Without the script, download the
+[Socordia.Sdk package](https://www.nuget.org/packages/Socordia.Sdk), extract the `.nupkg` as a zip and copy its content
+into `<dotnet>\sdk\<version>\Sdks\Socordia.Sdk` (the folder that contains `Sdk\Sdk.props`).
+
+### 2. Install the templates
 
 ```shell
 dotnet new install Socordia.Templates
 ```
 
-### 2. Create a project
+### 3. Create a project
 
 ```shell
 dotnet new console -lang Socordia -n HelloSocordia
 cd HelloSocordia
 ```
 
-### 3. Run it
+### 4. Run it
 
 ```shell
 dotnet run

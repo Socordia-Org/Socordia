@@ -1,6 +1,7 @@
 ## Installation
 
-Install the templates from NuGet:
+Install the Socordia SDK into your .NET SDK first, as described in [README.md](../README.md#1-install-the-socordia-sdk).
+Then install the templates from NuGet:
 
 ```shell
 dotnet new install Socordia.Templates
