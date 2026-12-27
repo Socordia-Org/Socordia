@@ -1145,8 +1145,11 @@ public sealed class MixinExpander(List<Message> messages)
         {
             switch (fragment)
             {
+                // A literal inside a loop can hold a placeholder in the middle of a name, such as `Copy$name`.
                 case TemplateLiteral literal when literal.Text.TrimStart().StartsWith('$')
-                                                       || context.SpliceDepth > 0 && literal.Text.Contains('$'):
+                                                       || literal.Text.Contains('$')
+                                                       && (context.SpliceDepth > 0 || context.Field is not null
+                                                           || context.Property is not null):
                     var state = context.State;
                     var savedVariables = ApplyContextVariables(context);
 

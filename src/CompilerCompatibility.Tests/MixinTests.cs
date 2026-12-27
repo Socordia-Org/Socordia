@@ -1965,6 +1965,32 @@ public class MixinTests
     }
 
     [Fact]
+    public void Loop_LetWithNameInTheMemberName_ExpandsEachField()
+    {
+        var unit = Expand("""
+            mixin Named for class
+            {
+                $fields {
+                    let Copy$name: i32;
+                }
+            }
+
+            class Point includes Named
+            {
+                let X: i32;
+                let Y: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = point.Children.OfType<VariableStatement>().Select(field => field.Name).ToList();
+        Assert.Contains("CopyX", names);
+        Assert.Contains("CopyY", names);
+    }
+
+    [Fact]
     public void Quote_Splice_UnknownName_ReportsAnError()
     {
         var unit = Expand("""
