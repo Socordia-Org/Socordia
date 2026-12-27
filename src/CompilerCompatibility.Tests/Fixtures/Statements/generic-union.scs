@@ -1,0 +1,32 @@
+// A union with a type parameter holds either the parameter's type or a fixed type.
+module GenericUnion;
+
+union Either<T>(T, string);
+
+func fromNumber() -> Either<i32>
+{
+    return 7;
+}
+
+func fromText() -> Either<i32>
+{
+    return "text";
+}
+
+func holdInVariable() -> Either<i32>
+{
+    let x: Either<i32> = 9;
+    return x;
+}
+
+func accept(value: Either<i32>) -> Either<i32>
+{
+    return value;
+}
+
+func passThrough() -> Either<i32>
+{
+    return accept(11);
+}
+
+func main() { }

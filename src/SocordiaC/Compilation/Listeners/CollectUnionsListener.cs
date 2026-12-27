@@ -7,6 +7,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.Compilation;
+using Socordia.Semantics.Binding;
 using System.Reflection;
 using MethodBody = Cilica.IR.MethodBody;
 
@@ -28,9 +29,12 @@ public class CollectUnionsListener : Listener<Driver, AstNode, UnionDeclaration>
         var module = context.Compilation.Module;
         var objectType = module.Resolver.SysTypes.Object;
 
-        var type = module.CreateType(context.GetNamespaceOf(node), node.Name,
-            GetModifiers(node) | TypeAttributes.Sealed | TypeAttributes.SequentialLayout);
-        type.SetBaseType(context.KnownTypes.ValueType);
+        // A generic union declares its type parameters as a generic class or struct does, so its case types can name them.
+        var genericParameters = Utils.CreateGenericParameters(node.TypeParameters, node.GenericConstraints);
+        var typeName = TypeNameSyntax.DefinitionName(node.Name, genericParameters.Length);
+        var type = module.CreateType(context.GetNamespaceOf(node), typeName,
+            GetModifiers(node) | TypeAttributes.Sealed | TypeAttributes.SequentialLayout,
+            context.KnownTypes.ValueType, genericParameters.Length == 0 ? null! : genericParameters);
         type.AddCompilerGeneratedAttribute(context.Compilation);
         type.AddUnionAttribute(context.Compilation);
 
@@ -46,7 +50,8 @@ public class CollectUnionsListener : Listener<Driver, AstNode, UnionDeclaration>
         // the union stores every case in the same field.
         foreach (var caseType in node.CaseTypes)
         {
-            var caseTypeDesc = Utils.GetTypeFromNode(caseType, type);
+            var caseTypeDesc = Utils.GetTypeFromNode(caseType, type, caseType,
+                genericParameters.Length == 0 ? null : genericParameters);
             if (caseTypeDesc is null)
             {
                 caseType.AddError($"Type '{caseType}' not found");
@@ -55,13 +60,16 @@ public class CollectUnionsListener : Listener<Driver, AstNode, UnionDeclaration>
 
             var parameter = new ParamDef(new TypeSig(caseTypeDesc), "value");
             var ctor = type.CreateMethod(".ctor", new TypeSig(PrimType.Void),
-                [new ParamDef(new TypeSig(type.CreateByref()), "this"), parameter],
+                [This(type), parameter],
                 MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);
 
             Generate(ctor, builder =>
             {
                 var argument = ctor.Body.Args[1];
-                Value stored = caseTypeDesc.IsValueType ? builder.CreateBox(caseTypeDesc, argument) : argument;
+                // A type parameter may be instantiated with a value type, so it is boxed too; boxing a reference is a no-op.
+                Value stored = caseTypeDesc.IsValueType || caseTypeDesc is GenericParamType
+                    ? builder.CreateBox(caseTypeDesc, argument)
+                    : argument;
 
                 builder.CreateFieldStore(value, ctor.Body.Args[0], stored);
                 builder.CreateReturn();
@@ -83,7 +91,9 @@ public class CollectUnionsListener : Listener<Driver, AstNode, UnionDeclaration>
     }
 
     // `Args` holds the declared parameters, so a method that reads its own fields takes `this` like a constructor.
-    private static ParamDef This(TypeDef type) => new(new TypeSig(type.CreateByref()), "this");
+    // A generic union refers to itself with its own type parameters, as a generic struct's members do; an open
+    // definition is not a valid type for `this`.
+    private static ParamDef This(TypeDef type) => new(new TypeSig(type.SelfType().CreateByref()), "this");
 
     // `union Color { let value: u32 = 0; let mut R: u8 = 0; }`: a struct with explicit layout whose fields all sit at
     // the offsets written after `=` (offset 0 when none is written). The fields therefore overlap in memory.

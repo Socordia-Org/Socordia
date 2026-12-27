@@ -295,6 +295,10 @@ public partial class Utils
     // Converts a value to the type the place expects: a widening number, a box into `obj`, a derived reference that
     // already fits. A value that needs no conversion is returned unchanged, so the caller keeps its own error for
     // everything else.
+    // True when a declared union (or a spec of a generic one) has a case constructor that takes the value's type. Such a
+    // value fits the union, and ConvertTo wraps it by calling that constructor.
+    public static bool FitsDeclaredUnion(TypeDesc target, TypeDesc from) => DeclaredUnionRules.Accepts(target, from);
+
     public static Value ConvertTo(Value value, TypeDesc target, BodyCompilation compilation)
     {
         var from = value.ResultType;
@@ -310,6 +314,15 @@ public partial class Utils
         if (target is TypeDef union && DisjunctionTypes.IsUnion(union) && DisjunctionTypes.Accepts(union, from))
         {
             return DisjunctionTypes.Wrap(union, value, compilation);
+        }
+
+        // A value of a case type of a declared union becomes the union by calling the constructor of that case.
+        if (FitsDeclaredUnion(target, from) && target is TypeDefOrSpec declaredUnion)
+        {
+            var caseConstructor = (declaredUnion is TypeSpec spec ? (IEnumerable<MethodDesc>)spec.Methods
+                    : declaredUnion.Definition.Methods)
+                .First(method => method.IsConstructor && method.ParamSig.Count == 2 && method.ParamSig[1].Type == from);
+            return compilation.Builder.CreateNewObj(caseConstructor, [value]);
         }
         if (from == target || !ImplicitTypeCastTable.CanAssignTo(from, target))
         {

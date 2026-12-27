@@ -136,6 +136,12 @@ public static class ConversionRules
             return true;
         }
 
+        // A declared union accepts a value of one of its case types, through the constructor of that case.
+        if (DeclaredUnionRules.Accepts(target, from))
+        {
+            return true;
+        }
+
         // A user-defined implicit conversion, declared on the target or on the source type.
         if (HasUserImplicitConversion(from, target))
         {

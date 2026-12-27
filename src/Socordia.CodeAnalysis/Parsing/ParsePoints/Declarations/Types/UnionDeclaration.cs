@@ -13,6 +13,7 @@ public sealed class UnionDeclarationParser : IParsePoint
     {
         var nameToken = iterator.Match(TokenType.Identifier);
         var includes = new List<MixinReference>();
+        var typeParameters = ClassDeclarationParser.ParseTypeParameters(parser);
 
         if (iterator.IsMatch(TokenType.OpenCurly))
         {
@@ -46,8 +47,11 @@ public sealed class UnionDeclarationParser : IParsePoint
         while (iterator.ConsumeIfMatch(TokenType.Includes))
             includes.AddRange(MixinReferenceParser.ParseList(parser));
 
+        var genericConstraints = ClassDeclarationParser.ParseGenericConstraints(parser);
+
         iterator.Match(TokenType.Semicolon);
 
-        return new UnionDeclaration(nameToken.Text, caseTypes, includes: includes);
+        return new UnionDeclaration(nameToken.Text, caseTypes, includes: includes, typeParameters: typeParameters,
+            genericConstraints: genericConstraints);
     }
 }
