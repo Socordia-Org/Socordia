@@ -46,3 +46,18 @@ func genericNone() -> bool {
     let m: Maybe<string> = none;
     return m.HasValue;
 }
+
+public struct OnlyDefault {
+    let HasValue: bool;
+}
+
+implement OnlyDefault {
+    operator func default() -> OnlyDefault {
+        return OnlyDefault::new(true);
+    }
+}
+
+func fromNoneFallsBackToDefault() -> bool {
+    let v: OnlyDefault = none;
+    return v.HasValue;
+}

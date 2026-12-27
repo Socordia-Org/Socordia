@@ -570,14 +570,19 @@ public partial class Utils
         return CreateZeroOf(type, compilation);
     }
 
-    // A bare `none` takes the `none` operator of the type it is expected to be. Without an expected type, or a type
-    // that declares no `none` operator, it keeps its value-less form.
+    // A bare `none` takes the `none` operator of the type it is expected to be. A type without one falls back to its
+    // `default` operator. Without an expected type, or a type with neither operator, it keeps its value-less form.
     private static Value CreateNone(TypeDesc? expected, BodyCompilation compilation)
     {
-        if (expected is not null && expected != PrimType.Void
-            && expected.TryGetOperator("none", out var method))
+        if (expected is null || expected == PrimType.Void)
         {
-            return compilation.Builder.CreateCall(method!);
+            return new Undef(PrimType.Void);
+        }
+
+        if (expected.TryGetOperator("none", out var noneOperator)
+            || expected.TryGetOperator("default", out noneOperator))
+        {
+            return compilation.Builder.CreateCall(noneOperator!);
         }
 
         return new Undef(PrimType.Void);

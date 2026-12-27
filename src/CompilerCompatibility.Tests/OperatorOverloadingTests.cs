@@ -115,6 +115,15 @@ public class OperatorOverloadingTests
         Assert.Equal(5, globals.GetMethod("plainCount")!.Invoke(null, null));
     }
 
+    // A type without a `none` operator takes the `default` operator for a bare `none`, so its value is the default one.
+    [Fact]
+    public void None_WithoutNoneOperator_FallsBackToTheDefaultOperator()
+    {
+        var globals = GlobalsOf("none-operator.scs");
+
+        Assert.Equal(true, globals.GetMethod("fromNoneFallsBackToDefault")!.Invoke(null, null));
+    }
+
     private static Type GlobalsOf(string fixture) =>
         Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
                 fixture)))
