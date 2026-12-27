@@ -573,7 +573,22 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
                 return;
             }
 
-            var value = Utils.CreateValue(valueNode, context, expected: setter.ParamSig[1].Type);            context.Builder.CreateCall(setter, instance, Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
+            var value = Utils.CreateValue(valueNode, context, expected: setter.ParamSig[1].Type);
+            context.Builder.CreateCall(setter, instance, Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
+            return;
+        }
+
+        // A property that an `implement` block added to a type of another assembly or to an enum is written through its
+        // extension setter, which takes the receiver and the value as a static method.
+        var extensionSetter = ExtensionMethods.NamedInScope("set_" + name.Name, member)
+            .Where(method => method.ParamSig.Count == 2)
+            .Select(method => ExtensionMethods.SpecializeFor(method, type))
+            .FirstOrDefault(method => method is not null);
+
+        if (extensionSetter is not null)
+        {
+            var value = Utils.CreateValue(valueNode, context, expected: extensionSetter.ParamSig[1].Type);
+            context.Builder.CreateCall(extensionSetter, instance, Utils.ConvertTo(value, extensionSetter.ParamSig[1].Type, context));
             return;
         }
 

@@ -274,6 +274,16 @@ public class FeatureTests
         Assert.Contains("No matching overload of 'speed'", ex.Message);
     }
 
+    // `value.Name = x` on an extension property writes through its extension setter.
+    [Fact]
+    public void ExtensionPropertyAssignment_WritesThroughTheSetter()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-property-assign.scs")));
+        var globals = FindType(asm, "Globals");
+
+        Assert.Equal("hello", globals.GetMethod("assignLabel")!.Invoke(null, null));
+    }
+
     // An unknown name passed to print is reported once; the call is not built, so no IR verification failure follows.
     [Fact]
     public void UnknownNameArgumentToPrint_ReportsOnlyTheName()

@@ -1,0 +1,21 @@
+// A property that an `implement` block adds to a type of another assembly gets a getter and a setter as extension
+// methods, so `value.Name = x` writes through the setter.
+import System;
+
+implement System.Text.StringBuilder
+{
+    prop Label: string
+    {
+        get { return self.ToString(); }
+        set { self.Clear(); self.Append(value); }
+    }
+}
+
+func assignLabel() -> string
+{
+    let sb = System.Text.StringBuilder::new();
+    sb.Label = "hello";
+    return sb.ToString();
+}
+
+func main() { }
