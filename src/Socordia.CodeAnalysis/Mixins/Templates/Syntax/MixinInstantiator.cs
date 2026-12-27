@@ -99,6 +99,11 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             if (node.Kind == TemplateGraph.ImplementationKind && child.Kind == TemplateGraph.EmptyNodeKind)
                 continue;
 
+            // A declaration keeps an empty node for its terminator (the `;` of a field). It holds no code, so it is no
+            // skipped placeholder and the declaration builds from its other children.
+            if (child.Kind == TemplateGraph.EmptyNodeKind && child.Properties.Count == 0 && child.Children.Count == 0)
+                continue;
+
             if (!AppendChild(child, field, inProperty, isList, isMemberList, children))
                 return null;
         }
