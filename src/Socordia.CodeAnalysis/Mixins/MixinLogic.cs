@@ -239,6 +239,9 @@ internal static class MixinLogic
         if (text.StartsWith("$factory", StringComparison.Ordinal))
             return RenderFactory(text, state, renderCode);
 
+        if (text.StartsWith("$type", StringComparison.Ordinal) && IdentifierEnd(text, "$type".Length))
+            return RenderType(text, state, renderCode);
+
         foreach (var kind in LoopKinds)
         {
             if (text.StartsWith("$" + kind, StringComparison.Ordinal)
@@ -364,6 +367,33 @@ internal static class MixinLogic
             .Select(field => $"self.{field.Name} = {field.DefaultValue};"));
         var body = renderCode(text[(brace + 1)..end]);
         return $"constructor{parameters} {{ {defaults} {body} }}";
+    }
+
+    // `$type <Name> { <members> }` generates a class nested in the target. The name is written with the placeholders of the
+    // mixin, so `$type SELFBuilder` becomes `PersonBuilder` for `Person`.
+    private static string RenderType(string text, MixinLogicState state, Func<string, string> renderCode)
+    {
+        var brace = text.IndexOf('{');
+        if (brace < 0)
+            return string.Empty;
+
+        var end = MatchingBrace(text, brace);
+        if (end < 0)
+            return string.Empty;
+
+        // `SELF` in the name stands for the target, as in the members, so `SELFMirror` becomes `PersonMirror`.
+        var name = renderCode(text["$type".Length..brace]).Trim().Replace("SELF", state.Target);
+        if (name.Length == 0)
+        {
+            state.OnError?.Invoke("A generated type needs a name.");
+            return string.Empty;
+        }
+
+        // The header names the nested type with the placeholder the body uses, so the body's `SELFBox` is the class too.
+        var placeholder = renderCode(text["$type".Length..brace]).Trim();
+        var body = System.Text.RegularExpressions.Regex.Replace(renderCode(text[(brace + 1)..end]),
+            $@"\b{System.Text.RegularExpressions.Regex.Escape(placeholder)}\b", name);
+        return $"class {name} {{ {body} }}";
     }
 
     private static string RenderFactory(string text, MixinLogicState state, Func<string, string> renderCode)

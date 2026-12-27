@@ -308,6 +308,14 @@ public sealed class MixinExpander(List<Message> messages)
                     KeepMembers(block, source, original.Name, own, generated);
                     MoveFieldsTo(type, block, original.Name);
 
+                    // A class written in `implement SELF` is a type nested in the target, not a member of it, so it moves
+                    // under the target declaration where the nested-class collection reads it.
+                    foreach (var nested in block.Members.OfType<ClassDeclaration>().ToList())
+                    {
+                        block.Children.Remove(nested);
+                        type.Declaration.Children.Add(nested);
+                    }
+
                     if (block.Members.Any())
                     {
                         MarkGenerated(block, source);

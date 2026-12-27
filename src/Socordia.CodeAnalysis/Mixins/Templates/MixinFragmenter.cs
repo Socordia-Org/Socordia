@@ -442,7 +442,7 @@ public static class MixinFragmenter
         if (code[index] != '$')
             return null;
 
-        foreach (var keyword in new[] { "if", "when", "let", "const", "init", "factory" })
+        foreach (var keyword in new[] { "if", "when", "let", "const", "init", "factory", "type" })
         {
             if (!StartsAt(code, index, "$" + keyword) || !IdentifierEnd(code, index + keyword.Length + 1))
                 continue;

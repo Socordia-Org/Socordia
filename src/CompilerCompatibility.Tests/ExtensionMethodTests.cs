@@ -185,6 +185,43 @@ public class ExtensionMethodTests
         Assert.Contains("String enum 'Color' cannot include mixins.", ex.Message, StringComparison.Ordinal);
     }
 
+    // `$type SELFMirror` in a mixin generates `PersonMirror` nested in each type that includes the mixin.
+    [Fact]
+    public void TypePlaceholder_GeneratesANestedClassNamedForTheTarget()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "type-placeholder.scs")],
+            "--no-default-imports", "--root-namespace", "TypePlaceholderOut"));
+
+        Assert.Equal(9, Call(assembly, "mirrorZ"));
+        Assert.Contains(assembly.GetTypes(), type => type.IsNested && type.Name == "PersonMirror");
+    }
+
+    // A struct and an enum declared inside a class are nested CLR types of it, like a nested class.
+    [Fact]
+    public void NestedStructAndEnum_AreNestedInTheirOuterType()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "nested-struct-enum.scs")],
+            "--no-default-imports", "--root-namespace", "NestedStructEnumOut"));
+
+        Assert.Equal(5, Call(assembly, "pairA"));
+        Assert.Contains(assembly.GetTypes(), type => type.IsNested && type.Name == "Pair" && type.IsValueType);
+        Assert.Contains(assembly.GetTypes(), type => type.IsNested && type.Name == "Mode" && type.IsEnum);
+    }
+
+    // A class declared inside another class is a nested CLR type of it, reached as `Outer.Inner`.
+    [Fact]
+    public void NestedClass_IsNestedInItsOuterTypeAndReachable()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "nested-class.scs")],
+            "--root-namespace", "NestedClassOut"));
+
+        Assert.Equal(7, Call(assembly, "make"));
+        Assert.Contains(assembly.GetTypes(), type => type.IsNested && type.Name == "Inner");
+    }
+
     // `EnumMembers` from Socordia.Base gives every enum `Name`, `Value` and `Parse`. Parse throws on a name that is no member.
     [Fact]
     public void Enum_BaseMembersNameValueAndParse()

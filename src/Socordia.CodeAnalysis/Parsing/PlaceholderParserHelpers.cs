@@ -68,6 +68,7 @@ internal static class PlaceholderParserHelpers
                 break;
             case "init":
             case "factory":
+            case "type":
                 SkipConditionAndBlock(iterator);
                 break;
             case "splice":

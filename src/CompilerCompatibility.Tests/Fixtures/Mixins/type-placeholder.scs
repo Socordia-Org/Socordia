@@ -1,0 +1,27 @@
+mixin Mirror for class
+{
+    $type SELFMirror
+    {
+        let mut Z: i32;
+        constructor(z: i32)
+        {
+            self.Z = z;
+        }
+    }
+}
+
+class Person includes Mirror
+{
+    let mut Name: string;
+}
+
+func mirrorZ() -> i32
+{
+    let mirror = Person.PersonMirror::new(9);
+    return mirror.Z;
+}
+
+func main() -> none
+{
+}
+
