@@ -2066,32 +2066,70 @@ public class MixinTests
         Assert.IsNotType<string>(Assert.IsType<LiteralNode>(result.Children.First()).Value);
     }
 
-    [Fact]
-    public void Condition_WithElseIfInABody_KeepsItsStatements()
+    [Theory]
+    [InlineData("true", 2)]
+    [InlineData("false", 1)]
+    public void Condition_WithElseIfInABody_ChoosesByTheSecondCondition(string second, int returns)
     {
         var unit = Expand("""
-            mixin Chained(first: bool = false, second: bool = true) for class
+            mixin Chained(first: bool = false, second: bool = false) for class
             {
                 implement SELF
                 {
                     func Value() -> i32
                     {
-                        $if $first { return 1; } $else $if $second { return 2; }
+                        $if $first { return 1; } $else if $second { return 2; }
                         return 3;
                     }
                 }
             }
 
-            class Point includes Chained
+            class Point includes Chained(second: SECOND)
             {
             }
-            """);
+            """.Replace("SECOND", second));
 
         Assert.Empty(unit.Messages);
 
         var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
         var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
-        Assert.Equal(2, function.Body!.Children.OfType<ReturnStatement>().Count());
+        Assert.Equal(returns, function.Body!.Children.OfType<ReturnStatement>().Count());
+    }
+
+    [Fact]
+    public void Loop_AtMemberLevel_IsBuiltFromTheGraph()
+    {
+        const string source = """
+            mixin Copies for class
+            {
+                $fields { let Copy$name: i32; }
+
+                implement SELF
+                {
+                    $fields { func Read$name() -> i32 { return self.$field; } }
+                }
+            }
+
+            class Point includes Copies
+            {
+                let X: i32;
+                let Y: i32;
+            }
+            """;
+        var declared = CompilationUnit.FromText("mixins.scs", source);
+        var mixin = Assert.Single(declared.Declarations.Children.OfType<MixinDeclaration>());
+        Assert.All(MixinTemplateModelBuilder.FromDeclaration(mixin, source).Members,
+            member => Assert.NotNull(member.Graph));
+
+        var unit = Expand(source);
+
+        Assert.Empty(unit.Messages);
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        Assert.Equal(["X", "Y", "CopyX", "CopyY"],
+            point.Children.OfType<VariableStatement>().Select(field => field.Name));
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        Assert.Equal(["ReadX", "ReadY"],
+            implementation.Members.OfType<FunctionDefinition>().Select(function => function.Signature.Name.Name));
     }
 
     [Fact]

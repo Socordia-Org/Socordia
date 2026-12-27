@@ -1,6 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Mixins;
+using Socordia.CodeAnalysis.Mixins.Templates;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
 namespace Socordia.CodeAnalysis.Parsing;
@@ -23,6 +24,15 @@ internal static class PlaceholderParserHelpers
 
         switch (name)
         {
+            case "fields" or "properties" when members:
+                if (TryParseMemberLoop(iterator, parser, name == "properties") is { } loop)
+                {
+                    parser.RecordSpan(loop, start);
+                    return loop;
+                }
+
+                SkipConditionAndBlock(iterator);
+                break;
             case "if":
             case "when":
                 if (TryParseCondition(iterator, parser, members) is { } condition)
@@ -184,16 +194,16 @@ internal static class PlaceholderParserHelpers
             iterator.NextToken();
 
         if (iterator.Position == position || !iterator.IsMatch(TokenType.OpenCurly))
-            return Rollback(iterator, parser, position, messages, parserMessages);
+            return Rollback<MixinCondition>(iterator, parser, position, messages, parserMessages);
 
         var condition = parser.Document.Text.Substring(first.Start, iterator.Current.Start - first.Start).ToString()
             .Trim();
         var then = ParseBranch(iterator, parser, members);
 
         if (then is null)
-            return Rollback(iterator, parser, position, messages, parserMessages);
+            return Rollback<MixinCondition>(iterator, parser, position, messages, parserMessages);
 
-        Block? otherwise = null;
+        List<AstNode>? otherwise = null;
 
         if (iterator.IsMatch(TokenType.Dollar) && iterator.Peek(1).Text == "else")
         {
@@ -202,14 +212,27 @@ internal static class PlaceholderParserHelpers
             otherwise = ParseBranch(iterator, parser, members);
 
             if (otherwise is null)
-                return Rollback(iterator, parser, position, messages, parserMessages);
+                return Rollback<MixinCondition>(iterator, parser, position, messages, parserMessages);
         }
 
-        return new MixinCondition(condition, then, otherwise);
+        return new MixinCondition(condition, new Block(then), otherwise is null ? null : new Block(otherwise));
     }
 
-    // Reads `{ … }` as a block. Null when the braces are not there or an item does not parse.
-    private static Block? ParseBranch(TokenIterator iterator, Parser parser, bool members)
+    // Reads `$fields { members }` or `$properties { members }` where it stands among members. A loop with options, or
+    // whose body is not a list of members, is left to the caller to skip.
+    private static MemberLoop? TryParseMemberLoop(TokenIterator iterator, Parser parser, bool isProperties)
+    {
+        var position = iterator.Position;
+        var messages = iterator.Messages.Count;
+        var parserMessages = parser.Messages.Count;
+
+        return ParseBranch(iterator, parser, members: true) is { } body
+            ? new MemberLoop(isProperties ? MixinMemberKindName.Property : MixinMemberKindName.Field, string.Empty, body)
+            : Rollback<MemberLoop>(iterator, parser, position, messages, parserMessages);
+    }
+
+    // Reads `{ … }`. Null when the braces are not there or an item does not parse.
+    private static List<AstNode>? ParseBranch(TokenIterator iterator, Parser parser, bool members)
     {
         if (!iterator.IsMatch(TokenType.OpenCurly))
             return null;
@@ -232,12 +255,12 @@ internal static class PlaceholderParserHelpers
 
         iterator.NextToken();
 
-        return new Block(items);
+        return items;
     }
 
     // Puts the position and the messages back as they were, so the skip path reads the construct from the start.
-    private static MixinCondition? Rollback(TokenIterator iterator, Parser parser, int position, int messages,
-        int parserMessages)
+    private static T? Rollback<T>(TokenIterator iterator, Parser parser, int position, int messages,
+        int parserMessages) where T : class
     {
         iterator.Position = position;
         iterator.Messages.RemoveRange(messages, iterator.Messages.Count - messages);
