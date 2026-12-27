@@ -1868,6 +1868,76 @@ public class MixinTests
         Assert.Contains(point.Children.OfType<FunctionDefinition>(), function => function.Signature.Name.Name == "Answer");
     }
 
+    // A statement quote with a field placeholder is spliced into a method body once per field, as `CopyFrom` does.
+    [Fact]
+    public void Quote_Splice_StatementQuote_SplicesOncePerField()
+    {
+        var unit = Expand("""
+            mixin Assign for class
+            {
+                $let assignField = $quote { self.$field = other.$field; };
+
+                implement SELF
+                {
+                    mut func CopyFrom(other: SELF) -> none
+                    {
+                        $fields { $splice($assignField) }
+                    }
+                }
+            }
+
+            class Point includes Assign
+            {
+                let X: i32;
+                let Y: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
+        var assignments = function.Body!.Children.OfType<BinaryOperatorExpression>()
+            .Where(expression => expression.Operator == "=")
+            .ToList();
+        Assert.Equal(2, assignments.Count);
+    }
+
+    // A `$name` placeholder in a statement quote takes the field name in each loop iteration.
+    [Fact]
+    public void Quote_Splice_StatementQuote_UsesTheFieldNameInEachIteration()
+    {
+        var unit = Expand("""
+            mixin Extra for class
+            {
+                $let body = $quote { let Extra$name: i32; };
+
+                implement SELF
+                {
+                    func Probe() -> none
+                    {
+                        $fields { $splice($body) }
+                    }
+                }
+            }
+
+            class Point includes Extra
+            {
+                let X: i32;
+                let Y: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
+        var names = function.Body!.Children.OfType<VariableStatement>().Select(statement => statement.Name).ToList();
+
+        Assert.Contains("ExtraX", names);
+        Assert.Contains("ExtraY", names);
+    }
+
     [Fact]
     public void Quote_Splice_UnknownName_ReportsAnError()
     {

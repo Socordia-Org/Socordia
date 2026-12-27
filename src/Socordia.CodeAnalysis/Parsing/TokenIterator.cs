@@ -16,9 +16,9 @@ public sealed class TokenIterator
         _document = document;
     }
 
-    // A mixin names a local after the member it repeats for, such as `__array_$field` or `With$property`. The lexer
-    // reads the name, the `$` and `field`/`property` as three tokens; written without a space they are one name, so the
-    // declaration around them parses.
+    // A mixin names a local after the member it repeats for, such as `__array_$field`, `With$property` or `Get$name`.
+    // The lexer reads the name, the `$` and `field`/`property`/`name` as three tokens; written without a space they are
+    // one name, so the declaration around them parses.
     private static List<Token> MergeEmbeddedPlaceholders(List<Token> tokens)
     {
         List<Token>? merged = null;
@@ -30,7 +30,7 @@ public sealed class TokenIterator
             if (token.Type == TokenType.Identifier && index + 2 < tokens.Count
                 && tokens[index + 1] is { Type: TokenType.Dollar } dollar && dollar.Start == token.End
                 && tokens[index + 2] is { Type: TokenType.Identifier } placeholder
-                && placeholder.Text is "field" or "property" && placeholder.Start == dollar.End)
+                && placeholder.Text is "field" or "property" or "name" && placeholder.Start == dollar.End)
             {
                 merged ??= [.. tokens.Take(index)];
                 merged.Add(new Token(TokenType.Identifier, token.Text + "$" + placeholder.Text, token.Start,

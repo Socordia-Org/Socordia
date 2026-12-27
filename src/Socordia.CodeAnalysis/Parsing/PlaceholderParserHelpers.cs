@@ -40,6 +40,15 @@ internal static class PlaceholderParserHelpers
             case "factory":
                 SkipConditionAndBlock(iterator);
                 break;
+            case "splice":
+                if (TryParseSplice(iterator) is { } splice)
+                {
+                    parser.RecordSpan(splice, start);
+                    return splice;
+                }
+
+                parser.SkipPlaceholderArguments();
+                break;
             default:
                 if (name is "fields" or "properties" or "methods" or "parameters" or "constructors" or "indexers"
                     or "attributes" or "constants")
@@ -57,6 +66,32 @@ internal static class PlaceholderParserHelpers
         var node = new EmptyNode();
         parser.RecordSpan(node, start);
         return node;
+    }
+
+    // Reads `$splice($name)` or `$splice(name)`: the name after `$` has been consumed, so the iterator stands at `(`.
+    // Nothing is consumed and no message is added when the arguments are no splice, so the caller can skip them.
+    public static QuoteSplice? TryParseSplice(TokenIterator iterator)
+    {
+        if (!iterator.IsMatch(TokenType.OpenParen))
+            return null;
+
+        var position = iterator.Position;
+        iterator.NextToken();
+
+        if (iterator.IsMatch(TokenType.Dollar))
+            iterator.NextToken();
+
+        if (!iterator.IsMatch(TokenType.Identifier) || iterator.Peek(1).Type != TokenType.CloseParen)
+        {
+            iterator.Position = position;
+            return null;
+        }
+
+        var name = iterator.Current.Text;
+        iterator.NextToken();
+        iterator.NextToken();
+
+        return new QuoteSplice(name);
     }
 
     private static void SkipElseChain(TokenIterator iterator)

@@ -27,6 +27,10 @@ public sealed class PlaceholderStatementParser : IParsePoint
         {
             var afterName = iterator.Position;
 
+            if (iterator.Prev.Text == "splice"
+                && PlaceholderParserHelpers.TryParseSplice(iterator) is { } splice)
+                return splice;
+
             if (iterator.Prev.Text is "fields" or "properties"
                 && TryParseMemberLoop(iterator, parser, iterator.Prev.Text == "properties") is { } loop)
                 return loop;

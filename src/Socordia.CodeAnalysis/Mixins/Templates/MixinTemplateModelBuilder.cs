@@ -47,7 +47,6 @@ public static class MixinTemplateModelBuilder
         var description = DescriptionOf(mixin);
         var descriptionDirective = description is null ? null : DocDirective(description);
         var pendingDocs = new List<string>();
-        var quotes = new Dictionary<string, IReadOnlyList<TemplateFragment>>(StringComparer.Ordinal);
 
         foreach (var member in mixin.Members)
         {
@@ -88,28 +87,9 @@ public static class MixinTemplateModelBuilder
                 ? binding with { Graph = QuoteGraphOf(binding.Body, parameters, typeParameters) }
                 : fragment)];
 
-            foreach (var fragment in body)
-            {
-                if (fragment is TemplateQuoteBinding binding)
-                    quotes[binding.Name] = binding.Body;
-            }
-
-            var quoted = SingleSpliceOf(body) is { } splice && quotes.TryGetValue(splice.Name, out var quotedBody)
-                ? QuoteGraphOf(quotedBody, parameters, typeParameters)
-                : null;
-
             yield return new MixinMemberTemplate(KindOf(member), body,
-                quoted ?? GraphOf(member, body, parameters, typeParameters));
+                GraphOf(member, body, parameters, typeParameters));
         }
-    }
-
-    // The splice a member consists of, when it is nothing but one `$splice` (whitespace around it aside).
-    private static TemplateSplice? SingleSpliceOf(IReadOnlyList<TemplateFragment> body)
-    {
-        var significant = body.Where(fragment => fragment is not TemplateLiteral literal
-                                                 || literal.Text.Trim().Length > 0).ToList();
-
-        return significant is [TemplateSplice splice] ? splice : null;
     }
 
     // The text of the doc comment of a mixin, or null when it has none. Generated members without their own doc
@@ -243,8 +223,9 @@ public static class MixinTemplateModelBuilder
         if (ContainsDoc(body))
             return null;
 
-        // A quote binding and a splice are compile-time syntax the parser does not read as members.
-        if (ContainsQuoteOrSplice(body))
+        // A quote binding is compile-time syntax the parser does not read as a member; a splice is one the graph
+        // resolves when the member is instantiated.
+        if (ContainsQuoteBinding(body))
             return null;
 
         TemplateSyntax graph;
@@ -311,8 +292,8 @@ public static class MixinTemplateModelBuilder
     }
 
     // The graph of a quoted fragment that is a member, or null when it is written as text. The body is read as the
-    // members of an implementation block, so a quote of a function, a field or a property has a graph. A splice does
-    // not use it yet: the expansion still writes the quote as text.
+    // members of an implementation block, so a quote of a function, a field or a property has a graph; a body of
+    // statements is read as the block of a function, so a quote that splices inside a loop has one too.
     private static TemplateSyntax? QuoteGraphOf(IReadOnlyList<TemplateFragment> body,
         IReadOnlyCollection<string> parameters, IReadOnlyCollection<string> typeParameters)
     {
@@ -320,29 +301,68 @@ public static class MixinTemplateModelBuilder
             return null;
 
         var source = MixinTemplateRenderer.Render(body);
+
+        if (MemberQuoteGraphOf(source, parameters, typeParameters) is { } member)
+            return member;
+
+        return BlockQuoteGraphOf(source, parameters, typeParameters);
+    }
+
+    // A quoted fragment of a member: the body is read as the single member of an implementation block.
+    private static TemplateSyntax? MemberQuoteGraphOf(string source, IReadOnlyCollection<string> parameters,
+        IReadOnlyCollection<string> typeParameters)
+    {
         var wrapped = "mixin Quote() { implement SELF { " + source + " } }";
         var unit = CompilationUnit.FromText("quote.scs", wrapped);
 
         if (unit.Messages.Count > 0
             || unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault() is not { } mixin
-            || mixin.Members.OfType<ImplementationDeclaration>().SingleOrDefault() is not { } implementation
+            || mixin.Members.OfType<ImplementationDeclaration>().ToList() is not [{ } implementation]
             || implementation.Members.Count() != 1)
             return null;
 
+        return EncodeQuote(implementation.Members.Single(), parameters, typeParameters);
+    }
+
+    // A quoted fragment of statements: the body is read as the block of a function.
+    private static TemplateSyntax? BlockQuoteGraphOf(string source, IReadOnlyCollection<string> parameters,
+        IReadOnlyCollection<string> typeParameters)
+    {
+        var wrapped = "mixin Quote() { implement SELF { func Body() { " + source + " } } }";
+        var unit = CompilationUnit.FromText("quote.scs", wrapped);
+
+        if (unit.Messages.Count > 0
+            || unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault() is not { } mixin
+            || mixin.Members.OfType<ImplementationDeclaration>().ToList() is not [{ } implementation]
+            || implementation.Members.OfType<FunctionDefinition>().ToList() is not [{ Body: { } block }])
+            return null;
+
+        return EncodeQuote(block, parameters, typeParameters);
+    }
+
+    // A quoted fragment keeps the placeholders of a loop, because the splice decides which member of the loop it
+    // stands for; the expansion of the loop checks the kind of placeholder against the loop.
+    private static TemplateSyntax? EncodeQuote(AstNode node, IReadOnlyCollection<string> parameters,
+        IReadOnlyCollection<string> typeParameters)
+    {
         TemplateSyntax graph;
 
         try
         {
-            graph = SyntaxEncoder.Encode(implementation.Members.Single(),
-                node => TemplateStrings.Replace(node, parameters, typeParameters));
+            graph = SyntaxEncoder.Encode(node, visitor => TemplateStrings.Replace(visitor, parameters, typeParameters));
         }
         catch (NotSupportedException)
         {
             return null;
         }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
 
         return TemplateGraph.CountLoops(graph) == 0
-               && TemplateGraph.IsUsable(graph, parameters, typeParameters)
+               && TemplateGraph.CountRuleCodes(graph) == 0
+               && TemplateGraph.IsUsable(graph, parameters, typeParameters, inLoop: true, inPropertyLoop: true)
             ? graph
             : null;
     }
@@ -375,6 +395,15 @@ public static class MixinTemplateModelBuilder
             TemplateLiteral literal => literal.Text.TrimStart().StartsWith("///", StringComparison.Ordinal),
             TemplateMemberLoop loop => ContainsDoc(loop.Body),
             TemplateTypeCondition condition => ContainsDoc(condition.Body),
+            _ => false
+        });
+
+    private static bool ContainsQuoteBinding(IEnumerable<TemplateFragment> body) =>
+        body.Any(fragment => fragment switch
+        {
+            TemplateQuoteBinding => true,
+            TemplateMemberLoop loop => ContainsQuoteBinding(loop.Body),
+            TemplateTypeCondition condition => ContainsQuoteBinding(condition.Body),
             _ => false
         });
 

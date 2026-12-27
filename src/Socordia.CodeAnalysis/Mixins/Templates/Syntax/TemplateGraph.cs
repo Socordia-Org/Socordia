@@ -23,6 +23,7 @@ public static class TemplateGraph
     public static readonly string BlockKind = typeof(Block).FullName!;
     public static readonly string ImplementationKind = typeof(ImplementationDeclaration).FullName!;
     public static readonly string EmptyNodeKind = typeof(EmptyNode).FullName!;
+    public static readonly string SpliceKind = typeof(QuoteSplice).FullName!;
     public static readonly string ArrayTypeNameKind = typeof(ArrayTypeName).FullName!;
     private static readonly string CallKind = typeof(CallExpression).FullName!;
 
@@ -47,16 +48,22 @@ public static class TemplateGraph
     // for them.
     private static readonly Regex FieldPlaceholder = new(@"\$field(?![A-Za-z0-9_])", RegexOptions.Compiled);
     private static readonly Regex PropertyPlaceholder = new(@"\$property(?![A-Za-z0-9_])", RegexOptions.Compiled);
+    private static readonly Regex NamePlaceholder = new(@"\$name(?![A-Za-z0-9_])", RegexOptions.Compiled);
 
     public static bool HasFieldPlaceholder(string text) => FieldPlaceholder.IsMatch(text);
 
     public static bool HasPropertyPlaceholder(string text) => PropertyPlaceholder.IsMatch(text);
+
+    public static bool HasNamePlaceholder(string text) => NamePlaceholder.IsMatch(text);
 
     public static string SubstituteField(string text, string fieldName) =>
         FieldPlaceholder.Replace(text, _ => fieldName);
 
     public static string SubstituteProperty(string text, string propertyName) =>
         PropertyPlaceholder.Replace(text, _ => propertyName);
+
+    public static string SubstituteName(string text, string name) =>
+        NamePlaceholder.Replace(text, _ => name);
 
     // True when the graph keeps every placeholder and none of them stands inside a string, a `$fields` block or a
     // `$code` placeholder that the parser skipped. Only then can the member be built from the graph instead of text.
@@ -67,6 +74,10 @@ public static class TemplateGraph
     {
         if (node.Kind == StringKind)
             return StringUsable(node, parameters, typeParameters, inLoop, inPropertyLoop);
+
+        // A splice names a quoted fragment of its mixin; the fragment itself is checked where it is declared.
+        if (node.Kind == SpliceKind)
+            return StringProperty(node, "Name") is { Length: > 0 } name && !name.Contains('$');
 
         if (node.Kind == MemberLoopKind)
         {
@@ -140,6 +151,9 @@ public static class TemplateGraph
             if (name == "value")
                 return inRule;
 
+            if (name == "name")
+                return parameters.Contains("name") || inLoop || inPropertyLoop;
+
             return name is not null && parameters.Contains(name) && !SpecialPlaceholders.Contains(name);
         }
 
@@ -152,9 +166,14 @@ public static class TemplateGraph
         if (node.Kind == LiteralNodeKind)
         {
             // A literal is plain text in the graph, so a placeholder inside it would never be seen as one.
-            return StringProperty(node, "Value") is not { } text
-                   || MixinFragmenter.Fragmentize(text, parameters, typeParameters: typeParameters)
-                       .All(fragment => fragment is TemplateLiteral);
+            if (StringProperty(node, "Value") is not { } text)
+                return true;
+
+            if (HasNamePlaceholder(text) && !(parameters.Contains("name") || inLoop || inPropertyLoop))
+                return false;
+
+            return MixinFragmenter.Fragmentize(text, parameters, typeParameters: typeParameters)
+                .All(fragment => fragment is TemplateLiteral);
         }
 
         // An interpolated string is refused as a whole: the parser keeps its parts as text and holes, not as the
@@ -244,16 +263,24 @@ public static class TemplateGraph
         if (name is null)
             return true;
 
-        // `__$field` or `With$property` names a member after the member of the loop.
-        if (HasFieldPlaceholder(name) || HasPropertyPlaceholder(name))
+        // `__$field`, `With$property` or `Get$name` names a member after the member of the loop.
+        var hasField = HasFieldPlaceholder(name);
+        var hasProperty = HasPropertyPlaceholder(name);
+        var hasName = HasNamePlaceholder(name);
+
+        if (hasField || hasProperty || hasName)
         {
-            if (HasFieldPlaceholder(name) && !inLoop)
+            if (hasField && !inLoop)
                 return false;
 
-            if (HasPropertyPlaceholder(name) && !inPropertyLoop)
+            if (hasProperty && !inPropertyLoop)
                 return false;
 
-            var replaced = SubstituteProperty(SubstituteField(name, string.Empty), string.Empty);
+            if (hasName && !(parameters.Contains("name") || inLoop || inPropertyLoop))
+                return false;
+
+            var replaced = SubstituteName(SubstituteProperty(SubstituteField(name, string.Empty), string.Empty),
+                string.Empty);
             return !replaced.Contains('$');
         }
 
@@ -298,7 +325,8 @@ public static class TemplateGraph
             ListValue list => list.Items.All(item =>
                 ValueUsable(item, parameters, typeParameters, inLoop, inPropertyLoop, inRule)),
             PrimitiveValue { Value: string text } =>
-                (!HasFieldPlaceholder(text) || inLoop) && (!HasPropertyPlaceholder(text) || inPropertyLoop),
+                (!HasFieldPlaceholder(text) || inLoop) && (!HasPropertyPlaceholder(text) || inPropertyLoop)
+                && (!HasNamePlaceholder(text) || parameters.Contains("name") || inLoop || inPropertyLoop),
             _ => true
         };
 

@@ -16,7 +16,8 @@ public sealed record MixinInstantiationContext(
     IReadOnlyList<MixinRuleTemplate>? Rules = null,
     IReadOnlyList<TemplateField>? Properties = null,
     string? TargetKind = null,
-    IReadOnlyCollection<string>? TargetInterfaces = null);
+    IReadOnlyCollection<string>? TargetInterfaces = null,
+    IReadOnlyDictionary<string, TemplateSyntax>? Quotes = null);
 
 // Builds the syntax tree of a mixin member from its graph: `SELF` becomes the target type, a `$name` placeholder
 // becomes the argument's syntax, and a type parameter becomes the type argument. When the graph names a placeholder
@@ -30,13 +31,17 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     // The subject of the `$code` placeholder being applied: what `$value` stands for inside the rule.
     private TemplateSyntax? _value;
 
+    // How many quotes are being resolved on top of each other, to stop a quote that splices itself.
+    private int _spliceDepth;
+
     public bool TryInstantiate(TemplateSyntax graph, out AstNode node)
     {
         var resolved = Resolve(graph, null, false);
 
-        node = resolved is null ? null! : SyntaxDecoder.Decode(resolved);
+        // A quote of statements has no member to stand for in a declaration, so the text path reports it.
+        node = resolved is null || resolved.Kind == TemplateGraph.BlockKind ? null! : SyntaxDecoder.Decode(resolved);
 
-        return resolved is not null;
+        return node is not null;
     }
 
     // `field` is the field or property of the loop the node stands in, or null outside a loop; `inProperty` says which
@@ -52,6 +57,9 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         // build it, so the member takes the text path where the expander evaluates it.
         if (node.Kind == TemplateGraph.EmptyNodeKind)
             return null;
+
+        if (node.Kind == TemplateGraph.SpliceKind)
+            return ResolveQuote(node, field, inProperty);
 
         if (node.Kind == TemplateGraph.RuleCodeKind)
             return ResolveRuleExpression(node, field, inProperty);
@@ -83,6 +91,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         var children = new List<TemplateSyntax>(node.Children.Count);
         var isList = node.Kind == TemplateGraph.BlockKind || node.Kind == TemplateGraph.ImplementationKind;
+        var isMemberList = node.Kind == TemplateGraph.ImplementationKind;
 
         foreach (var child in node.Children)
         {
@@ -90,7 +99,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             if (node.Kind == TemplateGraph.ImplementationKind && child.Kind == TemplateGraph.EmptyNodeKind)
                 continue;
 
-            if (!AppendChild(child, field, inProperty, isList, children))
+            if (!AppendChild(child, field, inProperty, isList, isMemberList, children))
                 return null;
         }
 
@@ -98,11 +107,12 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     }
 
     // Adds what a child of a list becomes. A loop stands once per field or property, in the place of the loop node, so
-    // its statements become children of the loop's parent; a loop parameter becomes one parameter per member; and a
-    // `$code` placeholder in a list of statements becomes the statements of its rule. `isList` is true for a list of
-    // statements.
+    // its statements become children of the loop's parent; a loop parameter becomes one parameter per member; a quote
+    // splice becomes the nodes of the quoted fragment; and a `$code` placeholder in a list of statements becomes the
+    // statements of its rule. `isList` is true for a list of statements or members, `isMemberList` for the members of
+    // an implementation block.
     private bool AppendChild(TemplateSyntax child, TemplateField? field, bool inProperty, bool isList,
-        List<TemplateSyntax> result)
+        bool isMemberList, List<TemplateSyntax> result)
     {
         if (child.Kind == TemplateGraph.MemberLoopKind)
         {
@@ -122,7 +132,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             {
                 foreach (var statement in child.Children)
                 {
-                    if (!AppendChild(statement, current, isProperty, true, result))
+                    if (!AppendChild(statement, current, isProperty, true, isMemberList, result))
                         return false;
                 }
             }
@@ -166,12 +176,55 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             return true;
         }
 
+        if (child.Kind == TemplateGraph.SpliceKind)
+        {
+            if (ResolveQuote(child, field, inProperty) is not { } spliced || !isList)
+                return false;
+
+            // A quote of statements brings its statements into a list of statements; a quote of members stands for one
+            // member in a list of members. A block never stands for a single member.
+            if (spliced.Kind == TemplateGraph.BlockKind)
+            {
+                if (isMemberList)
+                    return false;
+
+                result.AddRange(spliced.Children);
+
+                return true;
+            }
+
+            result.Add(spliced);
+
+            return true;
+        }
+
         if (Resolve(child, field, inProperty) is not { } resolved)
             return false;
 
         result.Add(resolved);
 
         return true;
+    }
+
+    // The quoted fragment of the mixin the splice names, resolved in the context of the splice: the fragment stands
+    // where the splice stands, so a splice inside a loop sees the member of the loop. Null when the mixin has no quote
+    // of that name, the quote has no graph, or quotes splice each other.
+    private TemplateSyntax? ResolveQuote(TemplateSyntax node, TemplateField? field, bool inProperty)
+    {
+        if (TemplateGraph.StringProperty(node, "Name") is not { } name || context.Quotes is not { } quotes
+            || !quotes.TryGetValue(name, out var quote) || _spliceDepth >= 64)
+            return null;
+
+        _spliceDepth++;
+
+        try
+        {
+            return Resolve(quote, field, inProperty);
+        }
+        finally
+        {
+            _spliceDepth--;
+        }
     }
 
     // `out __$field: $fieldType` for one field or property: the name and the type of the member are written in.
@@ -389,6 +442,17 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
                 [new KeyValuePair<string, SyntaxValue>("Name", new PrimitiveValue(field.Name))], []);
         }
 
+        if (name == "name")
+        {
+            if (context.Arguments.TryGetValue(name, out var nameArgument))
+                return nameArgument;
+
+            return field is null
+                ? null
+                : new TemplateSyntax(TemplateGraph.IdentifierKind,
+                    [new KeyValuePair<string, SyntaxValue>("Name", new PrimitiveValue(field.Name))], []);
+        }
+
         if (name == "value")
             return _value;
 
@@ -412,16 +476,32 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     {
         if (TemplateGraph.NameOf(node) is { } name)
         {
-            // `__$field` or `With$property` names a local or a member after the member of the loop.
-            if (TemplateGraph.HasFieldPlaceholder(name) || TemplateGraph.HasPropertyPlaceholder(name))
+            // `__$field`, `With$property` or `Extra$name` names a local or a member after the member of the loop.
+            var hasField = TemplateGraph.HasFieldPlaceholder(name);
+            var hasProperty = TemplateGraph.HasPropertyPlaceholder(name);
+            var hasName = TemplateGraph.HasNamePlaceholder(name);
+
+            if (hasField || hasProperty || hasName)
             {
-                if (field is null || TemplateGraph.HasFieldPlaceholder(name) && inProperty
-                                  || TemplateGraph.HasPropertyPlaceholder(name) && !inProperty)
+                if (hasField && (field is null || inProperty) || hasProperty && (field is null || !inProperty))
                     return null;
 
-                var substituted = inProperty
-                    ? TemplateGraph.SubstituteProperty(name, field.Name)
-                    : TemplateGraph.SubstituteField(name, field.Name);
+                var substituted = name;
+
+                if ((hasField || hasProperty) && field is not null)
+                {
+                    substituted = inProperty
+                        ? TemplateGraph.SubstituteProperty(substituted, field.Name)
+                        : TemplateGraph.SubstituteField(substituted, field.Name);
+                }
+
+                if (hasName)
+                {
+                    if (NameReplacement(field, inProperty) is not { } replacement)
+                        return null;
+
+                    substituted = TemplateGraph.SubstituteName(substituted, replacement);
+                }
 
                 return substituted.Contains('$') ? null : ReplaceName(node, substituted);
             }
@@ -495,22 +575,49 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     private SyntaxValue? ResolveValue(SyntaxValue value, TemplateField? field, bool inProperty) => value switch
     {
         PrimitiveValue { Value: string text }
-            when TemplateGraph.HasFieldPlaceholder(text) || TemplateGraph.HasPropertyPlaceholder(text) =>
+            when TemplateGraph.HasFieldPlaceholder(text) || TemplateGraph.HasPropertyPlaceholder(text)
+                 || TemplateGraph.HasNamePlaceholder(text) =>
             SubstituteText(text, field, inProperty),
         NodeValue node => Resolve(node.Node, field, inProperty) is { } resolved ? new NodeValue(resolved) : null,
         ListValue list => ResolveList(list, field, inProperty),
         _ => value
     };
 
-    private static SyntaxValue? SubstituteText(string text, TemplateField? field, bool inProperty)
+    // The text a `$name` placeholder of a loop or an argument stands for: the argument named `name` when the
+    // reference passes one, otherwise the field or property of the loop.
+    private string? NameReplacement(TemplateField? field, bool inProperty)
     {
-        if (field is null || TemplateGraph.HasFieldPlaceholder(text) && inProperty
-                          || TemplateGraph.HasPropertyPlaceholder(text) && !inProperty)
+        if (context.Arguments.TryGetValue("name", out var argument))
+            return TextOf(argument);
+
+        return field?.Name;
+    }
+
+    private SyntaxValue? SubstituteText(string text, TemplateField? field, bool inProperty)
+    {
+        var hasField = TemplateGraph.HasFieldPlaceholder(text);
+        var hasProperty = TemplateGraph.HasPropertyPlaceholder(text);
+        var hasName = TemplateGraph.HasNamePlaceholder(text);
+
+        if (hasField && (field is null || inProperty) || hasProperty && (field is null || !inProperty))
             return null;
 
-        var substituted = inProperty
-            ? TemplateGraph.SubstituteProperty(text, field.Name)
-            : TemplateGraph.SubstituteField(text, field.Name);
+        var substituted = text;
+
+        if ((hasField || hasProperty) && field is not null)
+        {
+            substituted = inProperty
+                ? TemplateGraph.SubstituteProperty(substituted, field.Name)
+                : TemplateGraph.SubstituteField(substituted, field.Name);
+        }
+
+        if (hasName)
+        {
+            if (NameReplacement(field, inProperty) is not { } replacement)
+                return null;
+
+            substituted = TemplateGraph.SubstituteName(substituted, replacement);
+        }
 
         return substituted.Contains('$') ? null : new PrimitiveValue(substituted);
     }

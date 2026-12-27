@@ -846,7 +846,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         for (var index = 0; index < template.Members.Count; index++)
         {
-            if (instantiated[index] is null)
+            if (instantiated[index] is null && !IsQuoteBindingOnly(template.Members[index].Body))
                 textMembers.Add(template.Members[index]);
         }
 
@@ -876,7 +876,7 @@ public sealed class MixinExpander(List<Message> messages)
             return null;
         }
 
-        InsertMembers(declaration, instantiated);
+        InsertMembers(declaration, instantiated, template.Members);
         NormalizeMutability(declaration, target, targetKind);
 
         // `source` holds only the members built from text, so the graph-built ones can be inserted as nodes. The
@@ -926,7 +926,7 @@ public sealed class MixinExpander(List<Message> messages)
             new MixinInstantiationContext(targetName, template.TypeParameters, argumentGraphs, typeArgumentGraphs,
                 fields?.Select(field => new TemplateField(field.Name, field.TypeName)).ToList(), template.Rules,
                 properties?.Select(property => new TemplateField(property.Name, property.TypeName)).ToList(),
-                target?.Kind, TargetInterfaces(target)));
+                target?.Kind, TargetInterfaces(target), QuoteGraphsOf(template)));
         var instantiated = new AstNode?[template.Members.Count];
 
         for (var index = 0; index < template.Members.Count; index++)
@@ -939,8 +939,9 @@ public sealed class MixinExpander(List<Message> messages)
     }
 
     // The members that were built from the graph replace the ones the text path produced, in the order the template
-    // declares them.
-    private static void InsertMembers(MixinDeclaration declaration, AstNode?[] instantiated)
+    // declares them. A member that is only a quote binding renders to nothing, so it takes no parsed member.
+    private static void InsertMembers(MixinDeclaration declaration, AstNode?[] instantiated,
+        IReadOnlyList<MixinMemberTemplate> members)
     {
         if (instantiated.All(node => node is null))
             return;
@@ -952,9 +953,63 @@ public sealed class MixinExpander(List<Message> messages)
 
         var textIndex = 0;
 
-        foreach (var node in instantiated)
-            declaration.Children.Add(node ?? parsed[textIndex++]);
+        for (var index = 0; index < instantiated.Length; index++)
+        {
+            if (instantiated[index] is { } node)
+                declaration.Children.Add(node);
+            else if (!IsQuoteBindingOnly(members[index].Body))
+                declaration.Children.Add(parsed[textIndex++]);
+        }
     }
+
+    private static bool IsQuoteBindingOnly(IReadOnlyList<TemplateFragment> body) =>
+        body.Any(fragment => fragment is TemplateQuoteBinding)
+        && body.All(fragment => fragment is TemplateQuoteBinding
+                             || fragment is TemplateLiteral literal && literal.Text.Trim().Length == 0);
+
+    // The quoted fragments of the mixin by name, in declaration order; a later binding of the same name replaces an
+    // earlier one. Nested quotes are collected too.
+    private static Dictionary<string, TemplateQuoteBinding> QuoteBindingsOf(MixinTemplateModel template)
+    {
+        var bindings = new Dictionary<string, TemplateQuoteBinding>(StringComparer.Ordinal);
+
+        foreach (var member in template.Members)
+            CollectQuotes(member.Body, bindings);
+
+        return bindings;
+    }
+
+    private static void CollectQuotes(IEnumerable<TemplateFragment> body,
+        Dictionary<string, TemplateQuoteBinding> bindings)
+    {
+        foreach (var fragment in body)
+        {
+            switch (fragment)
+            {
+                case TemplateQuoteBinding binding:
+                    bindings[binding.Name] = binding;
+                    CollectQuotes(binding.Body, bindings);
+                    break;
+                case TemplateMemberLoop loop:
+                    CollectQuotes(loop.Body, bindings);
+                    break;
+                case TemplateTypeCondition condition:
+                    CollectQuotes(condition.Body, bindings);
+                    break;
+            }
+        }
+    }
+
+    // The quoted fragments the text path splices, by name. They are the quote bindings of every member, so a splice in
+    // one member finds a quote bound in another.
+    private static Dictionary<string, IReadOnlyList<TemplateFragment>> QuotesOf(MixinTemplateModel template) =>
+        QuoteBindingsOf(template).ToDictionary(pair => pair.Key, pair => pair.Value.Body, StringComparer.Ordinal);
+
+    // The quoted fragments that have a graph, by name, for the graph path. A quote without a graph is resolved in text.
+    private static Dictionary<string, TemplateSyntax> QuoteGraphsOf(MixinTemplateModel template) =>
+        QuoteBindingsOf(template)
+            .Where(pair => pair.Value.Graph is not null)
+            .ToDictionary(pair => pair.Key, pair => pair.Value.Graph!, StringComparer.Ordinal);
 
     // The syntax of the argument for each parameter the reference passes: by name, by position when no argument is
     // named. A parameter that takes its default has no node in the reference, so it takes the text path.
@@ -1060,7 +1115,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         var context = new RenderContext(targetName, arguments, fields, properties, template.Rules, mixinName, null, null,
             null, logicState, template.Parameters.Select(parameter => parameter.Name).ToList(), template.TypeParameters,
-            targetKind, targetInterfaces ?? [], new Dictionary<string, IReadOnlyList<TemplateFragment>>(StringComparer.Ordinal));
+            targetKind, targetInterfaces ?? [], QuotesOf(template));
         var parameterNames = template.Parameters.Select(parameter => parameter.Name).ToList();
 
         foreach (var attribute in template.Attributes)
