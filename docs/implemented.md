@@ -1832,3 +1832,10 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **Alle Enums:** `Socordia.Base/Extensions/Enums.scs` enthält `implement System.Enum includes EnumMembers;`. `MixinExpander.Expand` schreibt diesen Block in je einen `implement`-Block pro deklariertem Enum des Kompilats um, weil `System.Enum` als Referenztyp sonst nicht zum Enum-Ziel passt.
 - Belege: Umsetzung in `MixinExpander` (`Expand`); Fixtures `Fixtures/Features/extension-enum-all.scs` und `Fixtures/Mixins/enum-members-base.scs`; Tests `ExtensionMethodTests` (`Enum_ImplementingSystemEnumReachesEveryEnum`, `Enum_BaseMembersNameValueAndParse`, `Enum_ParseThrowsForUnknownName`).
 - Grenzen: Enums aus Referenzassemblies (z. B. `System.DayOfWeek`) bekommen die Member nur über ein eigenes `implement`. Die Umschreibung wirkt nur auf Enums der aktuellen Kompilierung. `Value` liefert den Zahlenwert über `Convert::ToInt32(self as obj)`, weil ein direkter Cast eines Enums auf `i32` nicht erlaubt ist.
+
+## String-Enums (Issue #256)
+
+- [x] **`enum X : string`:** Ein Enum mit `string` als Basistyp wird vor der Typensammlung in eine Klasse umgeschrieben. Jeder Member ist eine statische Instanz, die seinen Text in `Value` trägt. `==` und `!=` vergleichen den Text.
+- [x] **Fehler:** Member ohne Text, doppelter Text und Mixins am String-Enum werden gemeldet.
+- Belege: `StringEnumRewriter` und `StringEnumStage` (eingehängt in `Driver` nach `MixinExpansionStage`); Fixture `Fixtures/Features/string-enum.scs`; Fehler-Fixtures `Fixtures/Errors/string-enum-*.scs`; Tests `ExtensionMethodTests` (`StringEnum_*`); Proposal `Proposals/planned/string-enums.md`.
+- Grenzen: Der `==`-Operator steht im Generator, nicht im `Equality`-Mixin, weil der Mixin bei statischen Feldern mit `field.IsInstance` scheitert. Pattern-Matching, Switch, Serialisierung und `Parse` aus Text sind nicht umgesetzt. Ein Enum ohne Wert ist nicht als Standard definiert.

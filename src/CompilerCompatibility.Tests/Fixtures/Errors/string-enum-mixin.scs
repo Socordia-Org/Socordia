@@ -1,0 +1,13 @@
+mixin Extra for class
+{
+}
+
+enum Color : string includes Extra
+{
+    Red = "red"
+}
+
+func main() -> none
+{
+}
+

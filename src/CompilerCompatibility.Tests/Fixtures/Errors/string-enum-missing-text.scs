@@ -1,0 +1,10 @@
+enum Color : string
+{
+    Red,
+    Green = "green"
+}
+
+func main() -> none
+{
+}
+

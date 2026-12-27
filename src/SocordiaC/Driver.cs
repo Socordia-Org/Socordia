@@ -224,6 +224,7 @@ public class Driver
                 cfg.Add<CollectTagsStage>();
                 cfg.Add<CollectMixinTypesStage>();
                 cfg.Add<MixinExpansionStage>();
+                cfg.Add<StringEnumStage>();
                 cfg.Add<PrimaryConstructorStage>();
                 cfg.Add<MacroExpansionStage>();
                 cfg.Add<LoweringStage>();

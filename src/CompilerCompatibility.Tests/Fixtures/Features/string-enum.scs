@@ -1,0 +1,30 @@
+enum Color : string
+{
+    Red = "red",
+    Green = "green"
+}
+
+func redValue() -> string
+{
+    return Color::Red.Value;
+}
+
+func greenValue() -> string
+{
+    return Color::Green.Value;
+}
+
+func sameRed() -> bool
+{
+    return Color::Red == Color::Red;
+}
+
+func differentColors() -> bool
+{
+    return Color::Red != Color::Green;
+}
+
+func main() -> none
+{
+}
+

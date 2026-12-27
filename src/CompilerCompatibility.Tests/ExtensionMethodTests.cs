@@ -130,6 +130,61 @@ public class ExtensionMethodTests
         Assert.Equal(1, Call(assembly, "seasonValue"));
     }
 
+    // An enum with `string` as its base type is compiled as a class whose members carry their text in `Value`.
+    [Fact]
+    public void StringEnum_MembersCarryTheirText()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "string-enum.scs")],
+            "--root-namespace", "StringEnumOut"));
+
+        Assert.Equal("red", Call(assembly, "redValue"));
+        Assert.Equal("green", Call(assembly, "greenValue"));
+    }
+
+    // `==` and `!=` on a string enum compare the text of the members.
+    [Fact]
+    public void StringEnum_EqualityComparesTheText()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "string-enum.scs")],
+            "--root-namespace", "StringEnumEqualityOut"));
+
+        Assert.True((bool)Call(assembly, "sameRed")!);
+        Assert.True((bool)Call(assembly, "differentColors")!);
+    }
+
+    [Fact]
+    public void StringEnum_MemberWithoutTextIsReported()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "string-enum-missing-text.scs")],
+            "--root-namespace", "StringEnumMissingTextOut"));
+
+        Assert.Contains("String enum member 'Red' needs a text value.", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StringEnum_DuplicateTextIsReported()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "string-enum-duplicate-text.scs")],
+            "--root-namespace", "StringEnumDuplicateTextOut"));
+
+        Assert.Contains("String enum value 'same' is used by more than one member.", ex.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StringEnum_MixinIsReported()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "string-enum-mixin.scs")],
+            "--root-namespace", "StringEnumMixinOut"));
+
+        Assert.Contains("String enum 'Color' cannot include mixins.", ex.Message, StringComparison.Ordinal);
+    }
+
     // `EnumMembers` from Socordia.Base gives every enum `Name`, `Value` and `Parse`. Parse throws on a name that is no member.
     [Fact]
     public void Enum_BaseMembersNameValueAndParse()
