@@ -52,6 +52,29 @@ public class FeatureTests
         Assert.Equal(2000.0, raw, 10);
     }
 
+    // `print` of a unit value prints its number. The overload is chosen for that number, not for the first one with a
+    // single parameter, which would be `Write(bool)` and not match the unit.
+    [Fact]
+    public void Print_OfAUnitValue_PrintsItsNumber()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unit_print.scs")));
+        var globals = FindType(asm, "Globals");
+
+        var output = new StringWriter();
+        var original = Console.Out;
+        Console.SetOut(output);
+        try
+        {
+            globals.GetMethod("show")!.Invoke(null, null);
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+
+        Assert.Equal("5", output.ToString().Trim());
+    }
+
     // Celsius and Fahrenheit are offset scales: converting to kelvin adds or subtracts 273.15 or 32 first.
     [Fact]
     public void Temperature_ConvertsOffsetScalesToKelvin()

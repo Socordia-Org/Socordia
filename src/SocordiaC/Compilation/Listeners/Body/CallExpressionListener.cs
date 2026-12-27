@@ -412,9 +412,22 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
             return false;
         }
 
-        var method = context.Driver.Compilation.Module.Resolver.FindMethod($"{type}::{target}", args);
+        // A unit value prints as its number, so the overload is chosen for the raw number. Otherwise the first overload
+        // with one parameter, `Write(bool)`, is taken and the unit cannot convert to it.
+        var printed = new Value[args.Length];
+
+        for (var index = 0; index < args.Length; index++)
+        {
+            var argument = args[index];
+
+            printed[index] = argument.ResultType is TypeDef unit && unit.IsUnitType()
+                ? context.Builder.CreateFieldLoad(unit.Fields.Single(field => field.Name == "value__"), argument)
+                : argument;
+        }
+
+        var method = context.Driver.Compilation.Module.Resolver.FindMethod($"{type}::{target}", printed);
         CallInstruction = context.Builder.CreateCall(method,
-            Utils.ConvertArguments(method, args, 0, context));
+            Utils.ConvertArguments(method, printed, 0, context));
         return true;
     }
 

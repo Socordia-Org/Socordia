@@ -1,0 +1,9 @@
+unit g of f64;
+
+// `print` takes the number of a unit value, so the unit prints the same way its number does.
+func show() -> none {
+    let w: unit g = 5<g>;
+    print(w);
+}
+
+func main() { }
