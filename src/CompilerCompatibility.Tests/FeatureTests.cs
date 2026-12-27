@@ -274,6 +274,16 @@ public class FeatureTests
         Assert.Contains("No matching overload of 'speed'", ex.Message);
     }
 
+    // An unknown name passed to print is reported once; the call is not built, so no IR verification failure follows.
+    [Fact]
+    public void UnknownNameArgumentToPrint_ReportsOnlyTheName()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unknown-name-argument.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        Assert.Contains("nope not found", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("IRVerificationException", ex.Message, StringComparison.Ordinal);
+    }
+
     // A match arm without an expression after `=>` is a syntax error, not a NullReferenceException in the arm.
     [Fact]
     public void MatchArmWithoutBody_ReportsASyntaxError()

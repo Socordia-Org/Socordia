@@ -98,6 +98,13 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
             }
         }
 
+        // An argument that is none failed where it was read, and that error is already reported. A call with such an
+        // argument is not built, since the IR would reject the value that has no type.
+        if (args.Any(argument => argument is Undef))
+        {
+            return;
+        }
+
         if (CreateStaticExternalCall(context, node, args))
         {
             return;

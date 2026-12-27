@@ -1,0 +1,3 @@
+func main() -> none {
+    print(nope);
+}
