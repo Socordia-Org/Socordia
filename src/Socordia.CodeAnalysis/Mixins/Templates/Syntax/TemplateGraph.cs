@@ -22,7 +22,7 @@ public static class TemplateGraph
     public static readonly string ParameterDeclarationKind = typeof(ParameterDeclaration).FullName!;
     public static readonly string BlockKind = typeof(Block).FullName!;
     public static readonly string ImplementationKind = typeof(ImplementationDeclaration).FullName!;
-    public static readonly string EmptyNodeKind = typeof(EmptyNode).FullName!;
+    public static readonly string SkippedKind = typeof(SkippedPlaceholder).FullName!;
     public static readonly string SpliceKind = typeof(QuoteSplice).FullName!;
     public static readonly string ConditionKind = typeof(MixinCondition).FullName!;
     public static readonly string ArrayTypeNameKind = typeof(ArrayTypeName).FullName!;

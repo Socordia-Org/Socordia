@@ -1,0 +1,23 @@
+// A library mixin that includes other mixins and declares what a type needs. The consumer only sees the template of
+// the type, so every clause of the header has to survive it.
+module IncludesLibrary;
+
+public mixin Step(step: i32 = 1) for class
+{
+    implement SELF
+    {
+        func Step() -> i32 { return $step; }
+    }
+}
+
+public mixin Marker for class
+{
+    implement SELF
+    {
+        func Marked() -> bool { return true; }
+    }
+}
+
+public mixin Bundle for class requires func Marked() -> bool; includes Step(3)
+{
+}

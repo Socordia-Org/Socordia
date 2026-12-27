@@ -16,7 +16,7 @@ public sealed class PlaceholderStatementParser : IParsePoint
 
         // Compile-time constructs (`$if`, `$let`, `$init`, `$factory`, loops) are kept as one placeholder with their
         // span, so the expander can read the construct back from the document text.
-        if (PlaceholderParserHelpers.IsLogicKeyword(iterator.Current))
+        if (PlaceholderParserHelpers.IsLogicKeyword(iterator.Current) || iterator.Current.Text == "rule")
             return PlaceholderParserHelpers.Parse(iterator, parser);
 
         iterator.Match(TokenType.Identifier);
@@ -42,7 +42,7 @@ public sealed class PlaceholderStatementParser : IParsePoint
             iterator.Position = afterName;
             parser.SkipPlaceholderArguments();
 
-            return new EmptyNode();
+            return new SkippedPlaceholder();
         }
 
         // `$name;`, `$name.Member;` and `$name(...);` are ordinary expression statements, which know the placeholder
@@ -55,7 +55,7 @@ public sealed class PlaceholderStatementParser : IParsePoint
     // Reads `$fields { statements }` or `$properties { statements }` as a loop. The body is read ahead: when it does
     // not parse as statements, or no block follows, nothing is consumed and the caller skips the block as it always
     // did.
-    internal static AstNode? TryParseMemberLoop(TokenIterator iterator, Parser parser, bool isProperties)
+    private static AstNode? TryParseMemberLoop(TokenIterator iterator, Parser parser, bool isProperties)
     {
         var separator = string.Empty;
 

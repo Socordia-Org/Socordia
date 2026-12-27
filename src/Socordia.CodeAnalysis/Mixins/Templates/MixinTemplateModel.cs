@@ -16,4 +16,6 @@ public sealed record MixinTemplateModel(
     // The default of each type parameter, aligned with TypeParameters; null where none is written.
     IReadOnlyList<string?>? TypeParameterDefaults = null,
     // The `where` clauses of the type parameters, as `T : class, IMarker` each.
-    IReadOnlyList<string>? GenericConstraints = null);
+    IReadOnlyList<string>? GenericConstraints = null,
+    // The references of the mixin's `includes` clause, as written.
+    IReadOnlyList<string>? Includes = null);

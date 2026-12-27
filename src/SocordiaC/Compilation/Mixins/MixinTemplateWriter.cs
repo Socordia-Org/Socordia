@@ -172,6 +172,9 @@ public static class MixinTemplateWriter
         foreach (var requirement in model.Requirements)
             Text("Requires", requirement);
 
+        foreach (var include in model.Includes ?? [])
+            Text("Includes", include);
+
         foreach (var implementation in model.Implementations)
             Text("Implements", implementation);
 

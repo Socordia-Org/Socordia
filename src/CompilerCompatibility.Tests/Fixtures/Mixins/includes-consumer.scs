@@ -1,0 +1,9 @@
+import IncludesLibrary;
+
+public class Point includes Marker, Bundle
+{
+}
+
+func main() -> none
+{
+}

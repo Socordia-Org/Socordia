@@ -53,9 +53,9 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             || node.Kind == TemplateGraph.MemberLoopExpressionKind)
             return null;
 
-        // An empty node inside a member body stands for code the parser skipped, such as raw logic. The graph cannot
-        // build it, so the member takes the text path where the expander evaluates it.
-        if (node.Kind == TemplateGraph.EmptyNodeKind)
+        // Code the parser skipped, such as raw logic, is not in the graph, and a condition is only decided in a list of
+        // statements. Either way the member takes the text path, where the expander evaluates it.
+        if (node.Kind == TemplateGraph.SkippedKind || node.Kind == TemplateGraph.ConditionKind)
             return null;
 
         if (node.Kind == TemplateGraph.SpliceKind)
@@ -95,14 +95,6 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         foreach (var child in node.Children)
         {
-            // The rules of a mixin stand in its implementation block as empty nodes. The text path never sees them.
-            if (node.Kind == TemplateGraph.ImplementationKind && child.Kind == TemplateGraph.EmptyNodeKind)
-                continue;
-
-            // A declaration keeps an empty node for its terminator (the `;` of a field). It holds no code, so it is no
-            // skipped placeholder and the declaration builds from its other children.
-            if (child.Kind == TemplateGraph.EmptyNodeKind && child.Properties.Count == 0 && child.Children.Count == 0)
-                continue;
 
             if (!AppendChild(child, field, inProperty, isList, isMemberList, children))
                 return null;
@@ -192,10 +184,8 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             // The branch is written in the statement list like any other statements: its nodes are resolved here.
             foreach (var statement in chosen.Children)
             {
-                if (Resolve(statement, field, inProperty) is not { } branchNode)
+                if (!AppendChild(statement, field, inProperty, true, false, result))
                     return false;
-
-                result.Add(branchNode);
             }
 
             return true;
@@ -243,11 +233,11 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         if (name is null || !context.Arguments.TryGetValue(name, out var argument)
             || argument.Kind != TemplateGraph.LiteralNodeKind
-            || TemplateGraph.StringProperty(argument, "Value") is not { } value
-            || value is not ("true" or "false"))
+            || argument.Properties.FirstOrDefault(pair => pair.Key == "Value").Value
+                is not PrimitiveValue { Value: bool flag })
             return null;
 
-        var chosen = value == "true"
+        var chosen = flag
             ? condition.Children.FirstOrDefault()
             : condition.Children.Count > 1 ? condition.Children[1] : null;
 

@@ -79,7 +79,7 @@ internal static class PlaceholderParserHelpers
                 break;
         }
 
-        var node = new EmptyNode();
+        var node = new SkippedPlaceholder();
         parser.RecordSpan(node, start);
         return node;
     }

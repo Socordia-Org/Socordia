@@ -12,6 +12,7 @@ public sealed class MixinTemplateBuilder
     private readonly List<string> _genericConstraints = [];
     private readonly List<MixinParameter> _parameters = [];
     private readonly List<string> _requirements = [];
+    private readonly List<string> _includes = [];
     private readonly List<string> _implementations = [];
     private readonly List<string> _attributes = [];
     private readonly List<MixinMember> _members = [];
@@ -32,8 +33,11 @@ public sealed class MixinTemplateBuilder
 
     public void Name(string name) => _name = name;
 
-    // The declaration as it was written, including its attributes, so tools show the original source and can map
-    // generated members back to its spans.
+    // Libraries built by an earlier compiler pass their declaration text here. It is no longer kept, but the method
+    // has to stay, or their templates could not be read.
+    public void Source(string source)
+    {
+    }
 
     // The value of `MixinKinds`: an `int`, so the compiler writes it as a plain number.
     public void Kinds(int kinds) => _kinds = (MixinKinds)kinds;
@@ -53,6 +57,8 @@ public sealed class MixinTemplateBuilder
             defaultValue.Length > 0 ? [new Literal(defaultValue)] : []));
 
     public void Requires(string requirement) => _requirements.Add(requirement);
+
+    public void Includes(string reference) => _includes.Add(reference);
 
     public void Implements(string name) => _implementations.Add(name);
 
@@ -186,7 +192,8 @@ public sealed class MixinTemplateBuilder
         {
             TypeParameterDefaults = [.. _typeParameters.Select(name =>
                 _typeParameterDefaults.TryGetValue(name, out var type) ? type : null)],
-            GenericConstraints = [.. _genericConstraints]
+            GenericConstraints = [.. _genericConstraints],
+            Includes = [.. _includes]
         };
     }
 

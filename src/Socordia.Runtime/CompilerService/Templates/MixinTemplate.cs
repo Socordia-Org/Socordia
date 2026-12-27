@@ -48,6 +48,9 @@ public sealed class MixinTemplate(
     // existed has none.
     public string[] GenericConstraints { get; init; } = [];
 
+    // The references of the `includes` clause, as written.
+    public string[] Includes { get; init; } = [];
+
     // The declaration this template describes, with the placeholders as they were written. A tool shows it as the
     // definition of the mixin, because the declaration itself is no longer part of the assembly.
     public string ToSource()
@@ -68,6 +71,9 @@ public sealed class MixinTemplate(
 
         foreach (var requirement in Requirements)
             text.Append(" requires ").Append(requirement).Append(';');
+
+        if (Includes.Length > 0)
+            text.Append(" includes ").AppendJoin(", ", Includes);
 
         foreach (var constraint in GenericConstraints)
             text.Append(" where ").Append(constraint);

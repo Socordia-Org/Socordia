@@ -33,7 +33,8 @@ public static class MixinTemplateModelBuilder
                     MixinFragmenter.Fragmentize(rule.Code, names, inRule: true, typeParameters),
                     RuleGraphOf(rule.Code, names, typeParameters)))],
             [.. mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString())],
-            [.. mixin.GenericConstraints.Select(ConstraintText)]);
+            [.. mixin.GenericConstraints.Select(ConstraintText)],
+            [.. mixin.Includes.Select(reference => SourceOf(reference, documentText))]);
     }
 
     // The `$rule` blocks of a mixin in source order, including those written inside an `implement` block.

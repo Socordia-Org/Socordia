@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Parsing;
 
@@ -922,13 +923,12 @@ public sealed class MixinExpander(List<Message> messages)
         foreach (var (parameter, argument) in ArgumentNodes(template, reference))
             argumentGraphs[parameter.Name] = SyntaxEncoder.Encode(argument);
 
-        // A parameter the reference does not pass takes its default, as the text path writes it. A default that is a
-        // plain literal is kept as a literal node, so a condition on it can be decided.
+        // A parameter the reference does not pass takes its default. Only a literal default is built here; any other
+        // one is left to the text path.
         foreach (var parameter in template.Parameters)
         {
-            if (!argumentGraphs.ContainsKey(parameter.Name) && parameter.Default is [TemplateLiteral literal])
-                argumentGraphs[parameter.Name] = new TemplateSyntax(TemplateGraph.LiteralNodeKind,
-                    [new KeyValuePair<string, SyntaxValue>("Value", new PrimitiveValue(literal.Text.Trim()))], []);
+            if (!argumentGraphs.ContainsKey(parameter.Name) && DefaultLiteralOf(parameter) is { } literal)
+                argumentGraphs[parameter.Name] = SyntaxEncoder.Encode(literal);
         }
 
         var typeArgumentGraphs = new Dictionary<string, TemplateSyntax>(StringComparer.Ordinal);
@@ -950,6 +950,21 @@ public sealed class MixinExpander(List<Message> messages)
         }
 
         return instantiated;
+    }
+
+    // The default of a parameter as a node when it is written as a literal, such as `false` or `5`; otherwise null.
+    private static LiteralNode? DefaultLiteralOf(MixinParameterTemplate parameter)
+    {
+        if (parameter.Default is not [TemplateLiteral text])
+            return null;
+
+        var unit = CompilationUnit.FromText("default.scs", "func Default() -> none { return " + text.Text + "; }");
+
+        return unit.Messages.Count == 0
+               && unit.Declarations.Children.OfType<FunctionDefinition>().ToList() is [{ Body: { } body }]
+               && body.Children.ToList() is [ReturnStatement statement]
+            ? statement.Children.FirstOrDefault() as LiteralNode
+            : null;
     }
 
     // The members that were built from the graph replace the ones the text path produced, in the order the template

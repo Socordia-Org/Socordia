@@ -2021,6 +2021,128 @@ public class MixinTests
     }
 
     [Fact]
+    public void Condition_AtMemberLevel_GeneratesTheMember()
+    {
+        var unit = Expand("""
+            mixin Optional(flag: bool = true) for class
+            {
+                $if $flag { let Extra: i32; }
+            }
+
+            class Point includes Optional
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        Assert.Contains(point.Children.OfType<VariableStatement>(), field => field.Name == "Extra");
+    }
+
+    [Fact]
+    public void Parameter_DefaultNumber_StaysANumber()
+    {
+        var unit = Expand("""
+            mixin Counted(count: i32 = 5) for class
+            {
+                implement SELF
+                {
+                    func Count() -> i32 { return $count; }
+                }
+            }
+
+            class Point includes Counted
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
+        var result = Assert.Single(function.Body!.Children.OfType<ReturnStatement>());
+        Assert.Equal(5, Convert.ToInt32(Assert.IsType<LiteralNode>(result.Children.First()).Value));
+        Assert.IsNotType<string>(Assert.IsType<LiteralNode>(result.Children.First()).Value);
+    }
+
+    [Fact]
+    public void Condition_WithElseIfInABody_KeepsItsStatements()
+    {
+        var unit = Expand("""
+            mixin Chained(first: bool = false, second: bool = true) for class
+            {
+                implement SELF
+                {
+                    func Value() -> i32
+                    {
+                        $if $first { return 1; } $else $if $second { return 2; }
+                        return 3;
+                    }
+                }
+            }
+
+            class Point includes Chained
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var implementation = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>());
+        var function = Assert.IsType<FunctionDefinition>(Assert.Single(implementation.Members));
+        Assert.Equal(2, function.Body!.Children.OfType<ReturnStatement>().Count());
+    }
+
+    [Fact]
+    public void Generated_FieldWithoutInitializer_HasNoInitializer()
+    {
+        var unit = Expand("""
+            mixin Plain for class
+            {
+                let Version: i32;
+            }
+
+            class Point includes Plain
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var field = Assert.Single(point.Children.OfType<VariableStatement>());
+        Assert.IsType<EmptyNode>(field.Initializer);
+    }
+
+    [Fact]
+    public void Rule_InsideAFunctionBody_IsFound()
+    {
+        var unit = Expand("""
+            mixin Texted for class
+            {
+                implement SELF
+                {
+                    func Text() -> string
+                    {
+                        let mut text = "";
+                        $fields { text = $code(text, $field); }
+                        return text;
+                        $rule(text, i32) { "number" }
+                    }
+                }
+            }
+
+            class Point includes Texted
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+    }
+
+    [Fact]
     public void Quote_Splice_UnknownName_ReportsAnError()
     {
         var unit = Expand("""
