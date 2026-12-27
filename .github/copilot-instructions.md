@@ -43,11 +43,10 @@ und nicht über Phasen hinweg vermischt.
 - **Semantikmodell mitdenken:** Wird ein neues Sprachfeature eingeführt (Syntax, Schlüsselwort, Deklaration,
   Typform, Operator, Konvertierung), prüfen, ob auch das gemeinsame Semantikmodell (`Socordia.Semantics`) angepasst
   werden muss — etwa für Bindung, Typauflösung, Überladungsauswahl, Symbole oder Modellabfragen des LSP.
-- **Begriff: .NET/C# *Attribute* heißen in Socordia *Annotations*.** In Code, Tests, AST und Doku immer
-  „Annotation" schreiben, nie „Attribut" — auch wenn damit `System.Attribute` gemeint ist.
+- **Begriff: Attribute heißen in Socordia *Attribute*.** In Code, Tests, AST und Doku wird der Begriff
+  „Attribute" verwendet.
   - Syntax: `@Name` bzw. `@Name(argumente)`, zum Beispiel `@Serializable`. **Nicht** die C#-Form `[Name]`.
-  - AST-Knoten: `Annotation` (`Socordia.CodeAnalysis/AST/Annotation.cs`), gesammelt in
-    `Declaration.Annotations`; die Parser-Regel ist `AnnotationParser`.
+  - AST-Knoten: `Attribute` (`Socordia.CodeAnalysis/AST/Attribute.cs`); die Parser-Regel ist `AttributeParser`.
   - In den Metadaten der Ausgabe landet daraus das .NET-Attribut `<Name>Attribute` (`@Serializable` →
     `SerializableAttribute`).
 - **Sprachversion mitführen:** Jedes Sprachfeature hat eine Mindestversion (`LanguageFeatures` in
@@ -58,3 +57,11 @@ und nicht über Phasen hinweg vermischt.
 - Die aktuelle Instanz heißt `self` (wie `this` in C#); ein Parameter verdeckt ein gleichnamiges Feld des Typs.
 - Ein Programm nutzt die freien Funktionen einer Bibliothek über `--reference-namespace <NS>`; der
   Assembly-Name der Ausgabe ist der `--root-namespace` (sonst `Socordia.Output`).
+- **Sprachwissen aus Qdrant:** Informationen über die Sprache Socordia (Syntax, Schlüsselwörter, Semantik, Build,
+  Tooling, Diagnosecodes, Projektregeln) stammen aus dem Qdrant-Store (Collection `socordia`). Dort zuerst suchen,
+  bevor Annahmen getroffen werden. Die Einträge mit „KORREKTUR“ oder „verifiziert“ haben Vorrang vor älteren.
+  Stimmt ein Eintrag nicht mit dem Code überein, ist der Code maßgeblich; der Eintrag wird dann aktualisiert.
+- **Qdrant bei Sprachänderungen aktualisieren:** Wird ein neues Sprachfeature implementiert oder die Sprache
+  geändert (Syntax, Schlüsselwort, Semantik, Typform, Diagnose, Build- oder Tooling-Verhalten), wird der Qdrant-Store
+  im selben Zug aktualisiert: betroffene Einträge korrigieren oder einen neuen Eintrag anlegen, mit Verweis auf
+  Datei und Test.
