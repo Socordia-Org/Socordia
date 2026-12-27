@@ -134,8 +134,9 @@ public class MixinTypeTests
         Assert.DoesNotContain(source, text => text.Contains("mixin", StringComparison.Ordinal));
     }
 
+    // The declaration a tool shows is built from the template itself, so it starts with the mixin's name.
     [Fact]
-    public void MixinType_CarriesTheDeclarationSource()
+    public void MixinType_ShowsItsDeclarationFromTheTemplate()
     {
         var library = CompilerRunner.CompileLibrary(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "library.scs"), "MixinTemplateSourceLib");
@@ -144,8 +145,6 @@ public class MixinTypeTests
         var describe = mixin.GetMethod(MixinTemplateWriter.DescribeName, BindingFlags.Public | BindingFlags.Static);
         var template = Assert.IsType<MixinTemplate>(describe!.Invoke(null, null));
 
-        Assert.NotNull(template.Source);
-        Assert.StartsWith("mixin Shout", template.Source, StringComparison.Ordinal);
-        Assert.Equal(template.Source, template.ToSource());
+        Assert.StartsWith("mixin Shout", template.ToSource(), StringComparison.Ordinal);
     }
 }

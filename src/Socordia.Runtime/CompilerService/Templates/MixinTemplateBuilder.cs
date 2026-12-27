@@ -21,7 +21,6 @@ public sealed class MixinTemplateBuilder
     private readonly Stack<Scope> _scopes = new();
 
     private string _name = string.Empty;
-    private string _source = string.Empty;
     private MixinKinds _kinds = MixinKinds.Any;
 
     private List<Fragment>? _member;
@@ -35,7 +34,6 @@ public sealed class MixinTemplateBuilder
 
     // The declaration as it was written, including its attributes, so tools show the original source and can map
     // generated members back to its spans.
-    public void Source(string source) => _source = source;
 
     // The value of `MixinKinds`: an `int`, so the compiler writes it as a plain number.
     public void Kinds(int kinds) => _kinds = (MixinKinds)kinds;
@@ -188,8 +186,7 @@ public sealed class MixinTemplateBuilder
         {
             TypeParameterDefaults = [.. _typeParameters.Select(name =>
                 _typeParameterDefaults.TryGetValue(name, out var type) ? type : null)],
-            GenericConstraints = [.. _genericConstraints],
-            Source = _source
+            GenericConstraints = [.. _genericConstraints]
         };
     }
 
