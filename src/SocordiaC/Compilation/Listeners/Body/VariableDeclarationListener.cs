@@ -27,6 +27,13 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
 
             declared = Utils.GetTypeFromNode(declaredNode, context.Method.Definition.DeclaringType, declaredNode,
                 context.Method.GenericParams)!;
+
+            // An unknown type also resolves to `none`, and has its own error on the type.
+            if (declared == PrimType.Void && !declaredNode.Errors.Any())
+            {
+                node.AddError("A variable cannot have the type none");
+                return;
+            }
         }
 
         // A declaration without a value holds the default of its type, as a field does. Without a type there is nothing to
@@ -38,7 +45,7 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
         }
 
         var value = node.Initializer is EmptyNode
-            ? context.Builder.CreateDefaultOf(declared!)
+            ? declared == PrimType.Void ? new Undef(PrimType.Void) : context.Builder.CreateDefaultOf(declared!)
             : Utils.CreateValue(node.Initializer, context, expected: declared);
         if (value is Instruction { Block: null } instr)
         {

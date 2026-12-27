@@ -16,4 +16,16 @@ public static class Mappings
 
     // The structs of this compilation that are declared with `@InterpolatedStringHandler`.
     public static readonly HashSet<TypeDef> InterpolatedStringHandlers = [];
+
+    // The mappings belong to one compilation. A process such as a reused MSBuild node compiles several, and a function
+    // left over from an earlier one would be compiled again.
+    public static void Reset()
+    {
+        Functions.Clear();
+        FunctionNodes.Clear();
+        Types.Clear();
+        Enums.Clear();
+        Delegates.Clear();
+        InterpolatedStringHandlers.Clear();
+    }
 }

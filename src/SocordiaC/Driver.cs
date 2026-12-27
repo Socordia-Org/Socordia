@@ -132,7 +132,9 @@ public class Driver
         Utils.ForgetReferenceNamespaces();
         Utils.ForgetUnitGroups();
         Utils.ClearGenericConstraintChecks();
+        Utils.DeferredAttributes.Clear();
         TagTable.Reset();
+        Mappings.Reset();
 
         var version = ToFullVersion(settings.Version);
         var targetFramework = TargetFrameworkVersion.ParseOrDefault(settings.TargetFramework);

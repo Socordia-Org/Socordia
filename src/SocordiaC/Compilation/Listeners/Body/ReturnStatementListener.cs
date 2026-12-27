@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using Cilica.IR;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 
 namespace SocordiaC.Compilation.Listeners.Body;
@@ -28,6 +29,13 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
 
         // `none` means "no value". It is valid only in a function that returns none.
         var returnsNone = returnType.Kind == PrimType.Void.Kind;
+        if (returnsNone && node.Value is DefaultLiteral && !context.IsExpressionBody)
+        {
+            node.AddError("Cannot return a value from a function that returns none");
+            context.Builder.Emit(new ReturnInst());
+            return;
+        }
+
         if (value is Undef && returnsNone)
         {
             EmitReturn(context, null, returnType);

@@ -531,6 +531,12 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
+        // `none` has no default. It is also what an unknown type falls back to, which is already reported.
+        if (type == PrimType.Void)
+        {
+            return new Undef(PrimType.Void);
+        }
+
         if (type.TryGetOperator("default", out var method))
         {
             return compilation.Builder.CreateCall(method!);
