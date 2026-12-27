@@ -6,6 +6,7 @@ using Socordia.CodeAnalysis.Parsing;
 using Socordia.CodeAnalysis.Validation;
 using Socordia.LSP.Analysis;
 using Socordia.LSP.Configuration;
+using Socordia.Semantics;
 
 namespace SocordiaC.Analysis;
 
@@ -23,6 +24,9 @@ public static class AnalyzerRunner
         var messages = new List<Message>();
         var allUnits = units.ToList();
         var references = (referenceAssemblies ?? []).ToList();
+        // The types of the expressions come from the same snapshot the compiler binds, so a rule that needs them, such as
+        // the floating-point equality check, reports at build time as it does in the editor.
+        var semantic = new CompilerSemanticModel(new SemanticCompilation(allUnits, references));
 
         foreach (var unit in allUnits)
         {
@@ -31,7 +35,7 @@ public static class AnalyzerRunner
                 // The editor's options of the file reach the rules, and the names the referenced libraries declare reach
                 // them as well, so a build judges a library name as the editor does.
                 var context = new AnalysisContext(unit, _ => [], module => LibraryNames.In(module, references),
-                    options: severities.OptionsOf(unit.Document.Name), units: allUnits);
+                    options: severities.OptionsOf(unit.Document.Name), units: allUnits) { Semantic = semantic };
 
                 try
                 {

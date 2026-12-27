@@ -14,6 +14,7 @@ public class CollectStructMembersListener : Listener<Driver, AstNode, StructDecl
         {
             CollectImplementationsListener.EmitMembers(target, CollectClassMembersListener.MembersOf(node),
                 context.Compilation);
+            CollectClassMembersListener.QueueStaticInitializers(context, node, target);
         }
     }
 

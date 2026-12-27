@@ -214,7 +214,12 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
     private static void EmitGlobalInitializers(Driver context)
     {
         var types = new List<TypeDef>();
-        foreach (var (field, _) in context.GlobalInitializers)
+        // A generic type's literal static fields are read as their values (see the static field access), so the type
+        // needs no initializer of its own, and the runtime cannot run one for the open definition.
+        var nonGenericInitializers = context.GlobalInitializers
+            .Where(item => item.Field.DeclaringType.GenericParams.Length == 0)
+            .ToList();
+        foreach (var (field, _) in nonGenericInitializers)
         {
             if (!types.Any(type => ReferenceEquals(type, field.DeclaringType)))
             {

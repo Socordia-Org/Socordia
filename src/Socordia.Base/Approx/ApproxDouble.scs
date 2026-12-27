@@ -1,0 +1,69 @@
+module Socordia.Base.Approx;
+
+// The comparison of `Approx<f64>`. `NaN` never equals anything. Infinities are equal only to the same sign. `-0.0` and
+// `+0.0` are equal. The default epsilon is `1e-9`.
+implement Approx<f64>
+{
+    operator func approx_equality(lhs: Approx<f64>, rhs: Approx<f64>) -> bool
+    {
+        let a = lhs.Value;
+        let b = rhs.Value;
+
+        if (a == b)
+        {
+            return true;
+        }
+
+        if (System.Double::IsNaN(a) || System.Double::IsNaN(b))
+        {
+            return false;
+        }
+
+        if (System.Double::IsInfinity(a) || System.Double::IsInfinity(b))
+        {
+            return false;
+        }
+
+        let difference = System.Math::Abs(a - b);
+        let limit = Approx<f64>::Tolerance(lhs, rhs);
+
+        return difference <= limit;
+    }
+
+    // The tolerance of a comparison: the epsilon of the left operand, scaled by the larger magnitude in relative mode,
+    // or the default epsilon when the operand has no explicit mode.
+    static func Tolerance(lhs: Approx<f64>, rhs: Approx<f64>) -> f64
+    {
+        let x = System.Math::Abs(lhs.Value);
+        let y = System.Math::Abs(rhs.Value);
+        let mut magnitude = y;
+
+        if (x > y)
+        {
+            magnitude = x;
+        }
+
+        if (lhs.Mode == Approx<f64>::ToleranceAbsolute)
+        {
+            return lhs.Epsilon;
+        }
+
+        if (lhs.Mode == Approx<f64>::ToleranceRelative)
+        {
+            return lhs.Epsilon * magnitude;
+        }
+
+        return 0.000000001 * magnitude;
+    }
+
+    static func Rel(value: f64, epsilon: f64) -> Approx<f64>
+    {
+        return Approx<f64>::new(value, epsilon, Approx<f64>::ToleranceRelative);
+    }
+
+    static func Abs(value: f64, epsilon: f64) -> Approx<f64>
+    {
+        return Approx<f64>::new(value, epsilon, Approx<f64>::ToleranceAbsolute);
+    }
+}
+

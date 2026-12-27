@@ -1,0 +1,17 @@
+module Socordia.Base.Approx;
+
+// `Approx<T>` is a value that is compared with a tolerance. `Mode` picks the tolerance: `ToleranceDefault` uses the
+// default epsilon of the type, `ToleranceRelative` scales the epsilon with the magnitude of the operands, and
+// `ToleranceAbsolute` uses the epsilon as it is. `Epsilon` is only read for the two explicit modes.
+//
+// The type holds no heap data and is passed by value, so a comparison allocates nothing.
+public struct Approx<T>
+{
+    static let ToleranceDefault: i32 = 0;
+    static let ToleranceRelative: i32 = 1;
+    static let ToleranceAbsolute: i32 = 2;
+
+    let Value: T;
+    let Epsilon: T;
+    let Mode: i32;
+}

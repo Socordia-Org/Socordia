@@ -22,6 +22,7 @@ public static class OperatorOverloadingHelpers
         ["**"] = "op_Exponentiation",
         ["=="] = "op_Equality",
         ["!="] = "op_Inequality",
+        ["~=="] = "op_ApproxEquality",
         ["<"] = "op_LessThan",
         [">"] = "op_GreaterThan",
         ["<="] = "op_LessThanOrEqual",

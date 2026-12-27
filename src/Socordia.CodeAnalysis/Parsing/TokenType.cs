@@ -132,6 +132,9 @@ public enum TokenType
     [Lexeme("!=")] [BinaryOperatorInfo(BinaryOpPrecedences.EqualsEquals)]
     NotEquals,
 
+    [Lexeme("~==")] [BinaryOperatorInfo(BinaryOpPrecedences.EqualsEquals)]
+    ApproxEquals,
+
     [Lexeme("<->")] [BinaryOperatorInfo(BinaryOpPrecedences.SwapOperator)]
     SwapOperator,
 

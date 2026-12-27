@@ -1,0 +1,58 @@
+module Socordia.Base.Approx;
+
+// The comparison of `Approx<decimal>`. `decimal` has no NaN and no infinity, so only the difference is checked. The
+// default epsilon is `0.0000001m`, far below a cent, so a rounding difference of `0.01` is not within the default.
+implement Approx<decimal>
+{
+    operator func approx_equality(lhs: Approx<decimal>, rhs: Approx<decimal>) -> bool
+    {
+        let a = lhs.Value;
+        let b = rhs.Value;
+
+        if (a == b)
+        {
+            return true;
+        }
+
+        let difference = System.Math::Abs(a - b);
+        let limit = Approx<decimal>::Tolerance(lhs, rhs);
+
+        return difference <= limit;
+    }
+
+    // The tolerance of a comparison: the epsilon of the left operand, scaled by the larger magnitude in relative mode,
+    // or the default epsilon when the operand has no explicit mode.
+    static func Tolerance(lhs: Approx<decimal>, rhs: Approx<decimal>) -> decimal
+    {
+        let x = System.Math::Abs(lhs.Value);
+        let y = System.Math::Abs(rhs.Value);
+        let mut magnitude = y;
+
+        if (x > y)
+        {
+            magnitude = x;
+        }
+
+        if (lhs.Mode == Approx<decimal>::ToleranceAbsolute)
+        {
+            return lhs.Epsilon;
+        }
+
+        if (lhs.Mode == Approx<decimal>::ToleranceRelative)
+        {
+            return lhs.Epsilon * magnitude;
+        }
+
+        return 0.0000001m * magnitude;
+    }
+
+    static func Rel(value: decimal, epsilon: decimal) -> Approx<decimal>
+    {
+        return Approx<decimal>::new(value, epsilon, Approx<decimal>::ToleranceRelative);
+    }
+
+    static func Abs(value: decimal, epsilon: decimal) -> Approx<decimal>
+    {
+        return Approx<decimal>::new(value, epsilon, Approx<decimal>::ToleranceAbsolute);
+    }
+}

@@ -1,0 +1,54 @@
+module Socordia.Base.Approx;
+
+// `~==` on the floating-point types and `decimal` without an `Approx` wrapper. A value is equal to another within a
+// relative tolerance of one part per ten thousand for `f32`, one part per billion for `f64`, and one ten-millionth for
+// `decimal`, which is below a cent. `NaN` and the infinities are not equal to anything in `f32` and `f64`, because
+// the difference of two of them is never within a finite tolerance.
+implement f64
+{
+    operator func approx_equality(lhs: f64, rhs: f64) -> bool
+    {
+        if (lhs == rhs)
+        {
+            return true;
+        }
+
+        if (System.Double::IsNaN(lhs) || System.Double::IsNaN(rhs)
+            || System.Double::IsInfinity(lhs) || System.Double::IsInfinity(rhs))
+        {
+            return false;
+        }
+
+        let difference = System.Math::Abs(lhs - rhs);
+        return difference <= 0.000000001 * System.Math::Abs(lhs);
+    }
+}
+
+implement f32
+{
+    operator func approx_equality(lhs: f32, rhs: f32) -> bool
+    {
+        if (lhs == rhs)
+        {
+            return true;
+        }
+
+        if (System.Single::IsNaN(lhs) || System.Single::IsNaN(rhs)
+            || System.Single::IsInfinity(lhs) || System.Single::IsInfinity(rhs))
+        {
+            return false;
+        }
+
+        let difference = System.Math::Abs(lhs - rhs);
+        return difference <= 0.0001 * System.Math::Abs(lhs);
+    }
+}
+
+implement decimal
+{
+    operator func approx_equality(lhs: decimal, rhs: decimal) -> bool
+    {
+        let difference = System.Math::Abs(lhs - rhs);
+        return difference <= 0.0000001m;
+    }
+}

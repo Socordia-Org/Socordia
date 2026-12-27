@@ -44,5 +44,6 @@ public static class BuiltIn
         new UnusedMixinRuleAnalyzer(),
         new PreferCancellationTokenOverloadAnalyzer(),
         new ExhaustivenessAnalyzer(),
+        new RawFloatEqualityAnalyzer(),
     ];
 }

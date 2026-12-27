@@ -34,6 +34,7 @@ public static class OperatorNames
         // Comparisons
         ["equality"] = "op_Equality",
         ["inequality"] = "op_Inequality",
+        ["approx_equality"] = "op_ApproxEquality",
         ["less_than"] = "op_LessThan",
         ["greater_than"] = "op_GreaterThan",
         ["less_equal"] = "op_LessThanOrEqual",
@@ -71,6 +72,7 @@ public static class OperatorNames
         ["logical_not"] = "!",
         ["equality"] = "==",
         ["inequality"] = "!=",
+        ["approx_equality"] = "~==",
         ["less_than"] = "<",
         ["greater_than"] = ">",
         ["less_equal"] = "<=",

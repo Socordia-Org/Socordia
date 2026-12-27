@@ -26,8 +26,8 @@ public class CollectClassMembersListener : Listener<Driver, AstNode, ClassDeclar
     }
 
     // A static field with an initializer is written in the type's static constructor, as a global variable is. The
-    // literal ones are recorded directly; the others are compiled with the constructor.
-    private static void QueueStaticInitializers(Driver context, ClassDeclaration node, TypeDef target)
+    // literal ones are recorded directly; the others are compiled with the constructor. Structs queue theirs too.
+    internal static void QueueStaticInitializers(Driver context, AstNode node, TypeDef target)
     {
         foreach (var variable in node.Children.OfType<VariableStatement>())
         {

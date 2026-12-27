@@ -2,6 +2,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.Operators;
 using Socordia.CodeAnalysis.Parsing;
+using System.Text.RegularExpressions;
 
 namespace Socordia.LSP.Analysis;
 
@@ -28,7 +29,17 @@ public sealed class UnknownOperatorNameAnalyzer : IDiagnosticAnalyzer
 
             context.Report(Descriptor,
                 $"'{name}' is not an operator name; use one such as 'add', 'sub' or 'less_than'.",
-                span, data: name, node: function);
+                NameSpan(context.Unit.Document.Text, span, name), data: name, node: function);
         }
+    }
+
+    // The span of the name itself. A declaration's span covers the whole function, so the name is searched for inside
+    // it; the first whole-word match is the declared name, since it comes before the parameters and the body.
+    private static (int Start, int End) NameSpan(string text, (int Start, int End) declaration, string name)
+    {
+        var match = Regex.Match(text[declaration.Start..declaration.End], $@"\b{Regex.Escape(name)}\b");
+        return match.Success
+            ? (declaration.Start + match.Index, declaration.Start + match.Index + match.Length)
+            : declaration;
     }
 }

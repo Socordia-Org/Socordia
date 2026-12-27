@@ -31,7 +31,10 @@ public static class ModuleNames
     // extension methods are available without an import statement. They only take effect when the base library is
     // referenced.
     public static readonly IReadOnlyList<string> DefaultImports =
-        ["Socordia.Base", "Socordia.Base.Units", "Socordia.Base.Macros", "Socordia.Base.Mixins", "Socordia.Base.Extensions"];
+    [
+        "Socordia.Base", "Socordia.Base.Units", "Socordia.Base.Macros", "Socordia.Base.Mixins", "Socordia.Base.Extensions",
+        "Socordia.Base.Approx"
+    ];
 
     // The modules the document imports, in the order they are written and without duplicates. `System` and the
     // modules of the base library are imported implicitly, so their names are available without an import statement.

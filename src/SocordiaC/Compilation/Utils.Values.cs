@@ -2058,6 +2058,18 @@ public partial class Utils
             {
                 if (staticOwner.Fields.FirstOrDefault(f => f.IsStatic && f.Name == staticName.Name) is { } staticField)
                 {
+                    // A generic type's static field is read as its literal, because the type initializer runs only
+                    // for the open definition and never for a closed instantiation such as `Holder<f64>`.
+                    var openOwner = staticOwner is TypeSpec closedOwner ? closedOwner.Definition : staticOwner;
+                    if (openOwner.GenericParams.Count > 0
+                        && compilation.Driver.GlobalInitializers.FirstOrDefault(item =>
+                            item.Field.Name == staticField.Name
+                            && ReferenceEquals(item.Field.DeclaringType, openOwner)) is
+                            { Value: { } literal })
+                    {
+                        return literal;
+                    }
+
                     return compilation.Builder.CreateFieldLoad(staticField, null!);
                 }
 
@@ -2931,8 +2943,19 @@ public partial class Utils
             ">" => compilation.Builder.CreateCmp(CompareOp.Sgt, left, right),
             "<=" => compilation.Builder.CreateCmp(CompareOp.Sle, left, right),
             ">=" => compilation.Builder.CreateCmp(CompareOp.Sge, left, right),
+            // `~==` has no built-in meaning: a tolerance is chosen by the type, so only an overload applies it.
+            "~==" => ReportNoOperator(binary, left, right),
             _ => throw new InvalidOperationException($"Unsupported binary operator '{binary.Operator}'")
         };
+    }
+
+    private static Value ReportNoOperator(BinaryOperatorExpression binary, Value left, Value right)
+    {
+        binary.AddError(
+            $"No operator '{binary.Operator}' for '{left.ResultType.Name}' and '{right.ResultType.Name}'; "
+            + "declare an 'operator func approx_equality' or use a type that provides it");
+
+        return new Undef(PrimType.Void);
     }
 
     // `a << n` and `a >> n` on an integer. The result has the type of `a`, and the count is an i32. A signed value
