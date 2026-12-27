@@ -657,6 +657,13 @@ public sealed class MixinExpander(List<Message> messages)
         {
             var member = members[index];
 
+            // A `$rule` block only tells the expander how to write a field; it is no member of the type.
+            if (member is MixinRule)
+            {
+                block.Children.Remove(member);
+                continue;
+            }
+
             if (Suits(member, mixinName, own, generated))
             {
                 MarkGenerated(member, index < sources.Count ? sources[index] : source);

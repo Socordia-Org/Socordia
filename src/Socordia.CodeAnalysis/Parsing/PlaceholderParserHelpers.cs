@@ -1,5 +1,6 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.Mixins;
 
 namespace Socordia.CodeAnalysis.Parsing;
 
@@ -49,6 +50,15 @@ internal static class PlaceholderParserHelpers
 
                 parser.SkipPlaceholderArguments();
                 break;
+            case "rule":
+                if (TryParseRule(iterator, parser) is { } rule)
+                {
+                    parser.RecordSpan(rule, start);
+                    return rule;
+                }
+
+                parser.SkipPlaceholderArguments();
+                break;
             default:
                 if (name is "fields" or "properties" or "methods" or "parameters" or "constructors" or "indexers"
                     or "attributes" or "constants")
@@ -66,6 +76,65 @@ internal static class PlaceholderParserHelpers
         var node = new EmptyNode();
         parser.RecordSpan(node, start);
         return node;
+    }
+
+    // Reads `$rule(side, Type, …) { … }`: the name after `$` has been consumed, so the iterator stands at `(`. The
+    // header is read from the document text, and the body is the text between its braces. Nothing is consumed when
+    // the header has no side and no type, so the caller can skip it as before.
+    private static MixinRule? TryParseRule(TokenIterator iterator, Parser parser)
+    {
+        if (!iterator.IsMatch(TokenType.OpenParen))
+            return null;
+
+        var open = iterator.Current;
+        var close = iterator.Current;
+        var probe = 0;
+        var depth = 0;
+
+        // Find the parenthesis that closes the header, skipping strings and nested parentheses.
+        while (iterator.Peek(probe).Type is not TokenType.EOF)
+        {
+            var token = iterator.Peek(probe);
+
+            if (token.Type == TokenType.OpenParen)
+                depth++;
+            else if (token.Type == TokenType.CloseParen && --depth == 0)
+            {
+                close = token;
+                break;
+            }
+
+            probe++;
+        }
+
+        if (close.Type != TokenType.CloseParen)
+            return null;
+
+        var header = parser.Document.Text.Substring(open.End, close.Start - open.End);
+        var arguments = MixinSourceText.SplitArguments(header);
+
+        if (arguments.Count < 2)
+            return null;
+
+        // The body starts at the next brace after the header and runs to its matching brace.
+        var afterClose = iterator.Peek(probe + 1);
+
+        if (afterClose.Type != TokenType.OpenCurly)
+            return null;
+
+        var bodyOpen = afterClose;
+        var end = MixinSourceText.MatchingBrace(parser.Document.Text, bodyOpen.Start);
+
+        if (end < 0)
+            return null;
+
+        var code = parser.Document.Text.Substring(bodyOpen.Start + 1, end - bodyOpen.Start - 1);
+
+        // Consume the header, the body and the closing brace, so the member loop continues after the rule.
+        while (iterator.Current.Start <= end && !iterator.IsMatch(TokenType.EOF))
+            iterator.NextToken();
+
+        return new MixinRule(arguments[0], [.. arguments.Skip(1)], code);
     }
 
     // Reads `$splice($name)` or `$splice(name)`: the name after `$` has been consumed, so the iterator stands at `(`.

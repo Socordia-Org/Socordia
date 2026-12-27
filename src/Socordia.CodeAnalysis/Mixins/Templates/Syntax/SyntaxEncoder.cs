@@ -1,5 +1,6 @@
 using System.Collections;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Statements;
 
 namespace Socordia.CodeAnalysis.Mixins.Templates.Syntax;
 
@@ -24,7 +25,8 @@ public static class SyntaxEncoder
 
         foreach (var child in node.Children)
         {
-            if (child is AstNode ast)
+            // A `$rule` block is read into the rules of the template; it is no code of the member it stands in.
+            if (child is AstNode ast && ast is not MixinRule)
                 children.Add(Encode(ast, replace));
         }
 

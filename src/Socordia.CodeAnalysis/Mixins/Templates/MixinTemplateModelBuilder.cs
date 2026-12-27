@@ -28,13 +28,27 @@ public static class MixinTemplateModelBuilder
             [.. mixin.Implementations.Select(implementation => implementation.ToString())],
             [.. mixin.Attributes.Select(attribute => MixinSourceText.AttributeText(attribute, documentText))],
             [.. MembersOf(mixin, documentText, names, typeParameters)],
-            [.. MixinSourceText.RulesOf(SourceOf(mixin, documentText))
+            [.. RulesOf(mixin)
                 .Select(rule => new MixinRuleTemplate(rule.Side, rule.Types,
                     MixinFragmenter.Fragmentize(rule.Code, names, inRule: true, typeParameters),
                     RuleGraphOf(rule.Code, names, typeParameters)))],
             [.. mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString())],
             [.. mixin.GenericConstraints.Select(ConstraintText)],
             MixinSourceText.DeclarationSource(mixin, documentText));
+    }
+
+    // The `$rule` blocks of a mixin in source order, including those written inside an `implement` block.
+    // The `$rule` blocks of a mixin, found in source order; a rule is not part of the code of a member.
+    private static IEnumerable<MixinRule> RulesOf(AstNode node)
+    {
+        foreach (var child in node.Children)
+        {
+            if (child is MixinRule rule)
+                yield return rule;
+
+            foreach (var nested in RulesOf(child))
+                yield return nested;
+        }
     }
 
     // `where T : class, IMarker`: one clause as written after the keyword.

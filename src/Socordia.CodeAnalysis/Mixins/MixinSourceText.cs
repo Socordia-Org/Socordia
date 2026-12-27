@@ -168,7 +168,7 @@ public static class MixinSourceText
 
     // Commas inside nested angle brackets, parentheses, brackets or braces belong to a single argument, so a generic
     // type such as `Dictionary<string, i32>` stays one.
-    private static List<string> SplitArguments(string text)
+    public static List<string> SplitArguments(string text)
     {
         var arguments = new List<string>();
         var depth = 0;
