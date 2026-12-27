@@ -8,7 +8,7 @@ import System;
 /// </summary>
 @AttributeUsage(AttributeTargets::Class | AttributeTargets::Method | AttributeTargets::Field | AttributeTargets::Property)
 public class ExperimentalAttribute : Attribute {
-    let mut Message: string;
+    let Message: string;
 
     /// <summary>Marks a declaration as experimental without a message.</summary>
     constructor() {
