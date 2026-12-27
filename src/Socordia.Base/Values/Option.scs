@@ -77,6 +77,15 @@ implement Option<T>
         throw System.InvalidOperationException::new("The option has no value.");
     }
 
+    /// <summary>Unpacks the held value with the postfix <c>?</c>. Throws like <c>Unwrap</c> when the option is empty.</summary>
+    /// <param name="option">The option to unpack.</param>
+    /// <returns>The held value.</returns>
+    /// <exception cref="System.InvalidOperationException">The option is empty.</exception>
+    static operator func unpacking(option: Option<T>) -> T
+    {
+        return option.Unwrap();
+    }
+
     /// <summary>Applies <paramref name="mapper"/> to the held value and keeps an empty option unchanged.</summary>
     /// <typeparam name="U">The type of the mapped value.</typeparam>
     /// <param name="mapper">The function applied to the held value.</param>
