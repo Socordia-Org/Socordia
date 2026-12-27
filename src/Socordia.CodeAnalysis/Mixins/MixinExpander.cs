@@ -948,7 +948,11 @@ public sealed class MixinExpander(List<Message> messages)
                 fields?.Select(field => new TemplateField(field.Name, field.TypeName)).ToList(), template.Rules,
                 properties?.Select(property => new TemplateField(property.Name, property.TypeName)).ToList(),
                 target?.Kind, TargetInterfaces(target), QuoteGraphsOf(template),
-                condition => declaresVariables ? null : TryEvaluate(condition, logicState)));
+                (condition, member, inProperty) => declaresVariables
+                    ? null
+                    : TryEvaluate(condition, logicState,
+                        inProperty ? null : fields?.FirstOrDefault(field => field.Name == member?.Name),
+                        inProperty ? properties?.FirstOrDefault(property => property.Name == member?.Name) : null)));
         var instantiated = new IReadOnlyList<AstNode>?[template.Members.Count];
 
         for (var index = 0; index < template.Members.Count; index++)
@@ -963,13 +967,18 @@ public sealed class MixinExpander(List<Message> messages)
     private static readonly System.Text.RegularExpressions.Regex VariableDeclaration = new(@"\$(let|const)\b");
 
     // The value of a condition, or null when it cannot be read; the text path then reports why.
-    private static bool? TryEvaluate(string condition, MixinLogicState state)
+    private static bool? TryEvaluate(string condition, MixinLogicState state, MixinField? field, MixinField? property)
     {
+        var saved = ApplyMemberVariables(state, field, property);
         var report = state.OnError;
         var failed = false;
         state.OnError = _ => failed = true;
         var holds = MixinLogic.EvaluateCondition(condition, state);
         state.OnError = report;
+        state.Variables.Clear();
+
+        foreach (var pair in saved)
+            state.Variables[pair.Key] = pair.Value;
 
         return failed ? null : holds;
     }
@@ -1205,7 +1214,7 @@ public sealed class MixinExpander(List<Message> messages)
                                                        && (context.SpliceDepth > 0 || context.Field is not null
                                                            || context.Property is not null):
                     var state = context.State;
-                    var savedVariables = ApplyContextVariables(context);
+                    var savedVariables = ApplyMemberVariables(state, context.Field, context.Property);
 
                     if (literal.Text.TrimStart().StartsWith('$'))
                     {
@@ -1336,12 +1345,13 @@ public sealed class MixinExpander(List<Message> messages)
         return text.ToString();
     }
 
-    private static Dictionary<string, string> ApplyContextVariables(RenderContext context)
+    // Sets the variables a compile-time expression reads about the member of a loop, and returns the previous ones.
+    private static Dictionary<string, string> ApplyMemberVariables(MixinLogicState state, MixinField? field,
+        MixinField? property)
     {
-        var state = context.State;
         var savedVariables = new Dictionary<string, string>(state.Variables, StringComparer.Ordinal);
 
-        if (context.Field is { } currentField)
+        if (field is { } currentField)
         {
             state.Variables["field"] = currentField.Name;
             state.Variables["name"] = currentField.Name;
@@ -1351,7 +1361,7 @@ public sealed class MixinExpander(List<Message> messages)
             state.Variables["isStatic"] = currentField.IsStatic.ToString().ToLowerInvariant();
         }
 
-        if (context.Property is { } currentProperty)
+        if (property is { } currentProperty)
         {
             state.Variables["property"] = currentProperty.Name;
             state.Variables["name"] = currentProperty.Name;

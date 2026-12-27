@@ -296,6 +296,8 @@ internal static class MixinLogic
             else if (text[position..].StartsWith("$else", StringComparison.Ordinal))
             {
                 var after = text[(position + 5)..].TrimStart();
+                if (after.StartsWith('$'))
+                    after = after[1..];
                 var skipped = text.Length - after.Length - (position + 5);
 
                 if (after.StartsWith("if", StringComparison.Ordinal) && IdentifierEnd(after, 2))

@@ -2067,9 +2067,11 @@ public class MixinTests
     }
 
     [Theory]
-    [InlineData("true", 2)]
-    [InlineData("false", 1)]
-    public void Condition_WithElseIfInABody_ChoosesByTheSecondCondition(string second, int returns)
+    [InlineData("$else if", "true", 2)]
+    [InlineData("$else if", "false", 1)]
+    [InlineData("$else $if", "true", 2)]
+    [InlineData("$else $if", "false", 1)]
+    public void Condition_WithElseIfInABody_ChoosesByTheSecondCondition(string chain, string second, int returns)
     {
         var unit = Expand("""
             mixin Chained(first: bool = false, second: bool = false) for class
@@ -2078,7 +2080,7 @@ public class MixinTests
                 {
                     func Value() -> i32
                     {
-                        $if $first { return 1; } $else if $second { return 2; }
+                        $if $first { return 1; } CHAIN $second { return 2; }
                         return 3;
                     }
                 }
@@ -2087,7 +2089,7 @@ public class MixinTests
             class Point includes Chained(second: SECOND)
             {
             }
-            """.Replace("SECOND", second));
+            """.Replace("SECOND", second).Replace("CHAIN", chain));
 
         Assert.Empty(unit.Messages);
 

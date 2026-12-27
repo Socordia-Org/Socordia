@@ -113,6 +113,31 @@ public class MixinInstantiatorTests
     public void BaseMixinWithoutArrayField_GraphPathEqualsTheTextPath(string fileName, string arguments) =>
         RoundTrip(fileName, arguments, includeArray: false);
 
+    [Theory]
+    [InlineData("$factory Create(x: i32) { return SELF::new(x, x); }")]
+    [InlineData("$factory Origin { return SELF::new(0, 0); }")]
+    [InlineData("$fields { $if $name == \"Id\" { let Is$name: bool; } $else { let Not$name: bool; } }")]
+    [InlineData("$if $has(field, Nope) { let A: bool; } $else if $has(field, Id) { let B: bool; } $else { let C: bool; }")]
+    [InlineData("$if $has(field, Id) { let A: bool; } $else $if $has(field, Count) { let B: bool; }")]
+    public void CompileTimeMember_IsBuiltFromTheGraphLikeFromText(string member)
+    {
+        var model = ModelOf("mixin Built for class\n{\n    " + member + "\n}\n");
+
+        Assert.All(model.Members, candidate => Assert.NotNull(candidate.Graph));
+
+        var withGraph = ExpandedMembers(model, "Built", string.Empty, includeArray: false);
+        var withText = ExpandedMembers(
+            model with { Members = [.. model.Members.Select(candidate => candidate with { Graph = null })] },
+            "Built", string.Empty, includeArray: false);
+
+        Assert.Equal(withText.Count, withGraph.Count);
+        Assert.True(withGraph.Count > 2);
+
+        for (var index = 0; index < withText.Count; index++)
+            Assert.Null(SyntaxTreeDiff.FirstDifference(SyntaxEncoder.Encode(withText[index]),
+                SyntaxEncoder.Encode(withGraph[index])));
+    }
+
     private static void RoundTrip(string fileName, string arguments, bool includeArray = true)
     {
         var path = Path.Combine(MixinDirectory, fileName);

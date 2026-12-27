@@ -1,4 +1,7 @@
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Mixins;
 using Socordia.CodeAnalysis.Mixins.Templates;
@@ -16,7 +19,7 @@ internal static class PlaceholderParserHelpers
         token.Text is "if" or "when" or "else" or "let" or "const" or "init" or "factory";
 
     // Consumes the token after `$` and the rest of the construct. The caller consumed the `$`.
-    public static EmptyNode Parse(TokenIterator iterator, Parser parser, bool members = false)
+    public static AstNode Parse(TokenIterator iterator, Parser parser, bool members = false)
     {
         var start = iterator.Prev;
         var name = iterator.Current.Text;
@@ -53,6 +56,15 @@ internal static class PlaceholderParserHelpers
             case "let":
             case "const":
                 SkipToSemicolon(iterator);
+                break;
+            case "factory" when members:
+                if (TryParseFactory(iterator, parser) is { } factory)
+                {
+                    parser.RecordSpan(factory, start);
+                    return factory;
+                }
+
+                SkipConditionAndBlock(iterator);
                 break;
             case "init":
             case "factory":
@@ -180,9 +192,9 @@ internal static class PlaceholderParserHelpers
         return new QuoteSplice(name);
     }
 
-    // Reads `$if condition { … } $else { … }`. The branches hold members where the condition stands among members and
+    // Reads `$if condition { … } $else if condition { … } $else { … }`. The branches hold members where the condition stands among members and
     // statements elsewhere; the condition is the text up to the opening brace. Nothing is kept when a branch does not
-    // parse, or when the `$else` is a chain of conditions, so the caller skips the construct as it always did.
+    // parse, so the caller skips the construct as it always did.
     private static MixinCondition? TryParseCondition(TokenIterator iterator, Parser parser, bool members)
     {
         var position = iterator.Position;
@@ -209,13 +221,59 @@ internal static class PlaceholderParserHelpers
         {
             iterator.NextToken();
             iterator.NextToken();
-            otherwise = ParseBranch(iterator, parser, members);
+
+            if (iterator.IsMatch(TokenType.Dollar) && iterator.Peek(1).Text is "if" or "when")
+                iterator.NextToken();
+
+            if (iterator.Current.Text is "if" or "when")
+            {
+                iterator.NextToken();
+                otherwise = TryParseCondition(iterator, parser, members) is { } chained ? [chained] : null;
+            }
+            else
+            {
+                otherwise = ParseBranch(iterator, parser, members);
+            }
 
             if (otherwise is null)
                 return Rollback<MixinCondition>(iterator, parser, position, messages, parserMessages);
         }
 
         return new MixinCondition(condition, new Block(then), otherwise is null ? null : new Block(otherwise));
+    }
+
+    // Reads `$factory Name(parameters) { statements }` as `static func Name(parameters) -> SELF`, which is what the
+    // text path writes. Nothing is kept when a part does not parse, so the caller skips the construct.
+    private static FunctionDefinition? TryParseFactory(TokenIterator iterator, Parser parser)
+    {
+        var position = iterator.Position;
+        var messages = iterator.Messages.Count;
+        var parserMessages = parser.Messages.Count;
+
+        if (!iterator.IsMatch(TokenType.Identifier))
+            return null;
+
+        var name = iterator.NextToken();
+        var parameters = iterator.ConsumeIfMatch(TokenType.OpenParen)
+            ? ParameterDeclarationParser.ParseList(parser)
+            : [];
+
+        if (!iterator.IsMatch(TokenType.OpenCurly) || iterator.Messages.Count != messages
+                                                   || parser.Messages.Count != parserMessages)
+            return Rollback<FunctionDefinition>(iterator, parser, position, messages, parserMessages);
+
+        var body = Statement.ParseBlock(parser);
+
+        if (iterator.Messages.Count != messages || parser.Messages.Count != parserMessages)
+            return Rollback<FunctionDefinition>(iterator, parser, position, messages, parserMessages);
+
+        var signature = new Signature(new Identifier(name.Text), new SimpleTypeName("SELF"), parameters, []);
+
+        var factory = new FunctionDefinition(signature, false, body) { Modifiers = [Modifier.Static], DocComment = null };
+        // Every parsed member carries its list of attributes, also an empty one.
+        factory.Attributes.Clear();
+
+        return factory;
     }
 
     // Reads `$fields { members }` or `$properties { members }` where it stands among members. A loop with options, or

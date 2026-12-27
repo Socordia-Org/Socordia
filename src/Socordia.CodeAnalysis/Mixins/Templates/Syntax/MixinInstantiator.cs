@@ -19,7 +19,7 @@ public sealed record MixinInstantiationContext(
     IReadOnlyCollection<string>? TargetInterfaces = null,
     IReadOnlyDictionary<string, TemplateSyntax>? Quotes = null,
     // Decides the condition of an `$if`; null when it cannot be decided here.
-    Func<string, bool?>? Condition = null);
+    Func<string, TemplateField?, bool, bool?>? Condition = null);
 
 // Builds the syntax tree of a mixin member from its graph: `SELF` becomes the target type, a `$name` placeholder
 // becomes the argument's syntax, and a type parameter becomes the type argument. When the graph names a placeholder
@@ -108,7 +108,6 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         foreach (var child in node.Children)
         {
-
             if (!AppendChild(child, field, inProperty, isList, isMemberList, children))
                 return null;
         }
@@ -188,9 +187,8 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
 
         if (child.Kind == TemplateGraph.ConditionKind)
         {
-            // The chosen branch takes the place of the condition. Inside a loop the condition can read the member of
-            // the loop, which only the text path provides.
-            if (!isList || field is not null || ChooseBranch(child) is not { } chosen)
+            // The chosen branch takes the place of the condition.
+            if (!isList || ChooseBranch(child, field, inProperty) is not { } chosen)
                 return false;
 
             foreach (var item in chosen.Children)
@@ -232,14 +230,11 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
         return true;
     }
 
-    // The quoted fragment of the mixin the splice names, resolved in the context of the splice: the fragment stands
-    // where the splice stands, so a splice inside a loop sees the member of the loop. Null when the mixin has no quote
-    // of that name, the quote has no graph, or quotes splice each other.
     // The block a condition chooses, empty when it has no branch for the outcome.
-    private TemplateSyntax? ChooseBranch(TemplateSyntax condition)
+    private TemplateSyntax? ChooseBranch(TemplateSyntax condition, TemplateField? field, bool inProperty)
     {
         if (TemplateGraph.StringProperty(condition, "Condition") is not { } text
-            || context.Condition?.Invoke(text) is not { } holds)
+            || context.Condition?.Invoke(text, field, inProperty) is not { } holds)
             return null;
 
         var index = holds ? 0 : 1;
@@ -249,6 +244,9 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             : new TemplateSyntax(TemplateGraph.BlockKind, [], []);
     }
 
+    // The quoted fragment of the mixin the splice names, resolved in the context of the splice: the fragment stands
+    // where the splice stands, so a splice inside a loop sees the member of the loop. Null when the mixin has no quote
+    // of that name, the quote has no graph, or quotes splice each other.
     private TemplateSyntax? ResolveQuote(TemplateSyntax node, TemplateField? field, bool inProperty)
     {
         if (TemplateGraph.StringProperty(node, "Name") is not { } name || context.Quotes is not { } quotes
