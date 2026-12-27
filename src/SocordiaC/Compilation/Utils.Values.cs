@@ -554,7 +554,7 @@ public partial class Utils
             NoneLiteral => new Undef(PrimType.Void),
             CastExpression cast => CreateCast(cast, compilation),
             UnitLiteral unitLiteral => CreateUnitLiteral(unitLiteral, compilation),
-            CollectionExpression collection => CreateArrayLiteral(collection, compilation, expected),
+            CollectionExpression collection => CreateCollectionLiteral(collection, compilation, expected),
             MacroCallExpression { Callee.Name: "typeof" } typeOfMacro => CreateTypeOfMacro(typeOfMacro, compilation),
             MacroCallExpression typedMacro => CreateTypedMacroValue(typedMacro, compilation),
             IndexExpression index => CreateArrayAccess(index, compilation),
@@ -975,6 +975,237 @@ public partial class Utils
         return CreateLiteral(value).ResultType;
     }
 
+    private sealed record CollectionTarget(TypeDefOrSpec Type, MethodDesc Constructor, List<MethodDesc> AddMethods);
+
+    private static bool IsSingleValueAdd(MethodDesc method) => method.ParamSig.Count == 2;
+
+    // A collection literal whose target type is a concrete collection with a parameterless constructor and an `Add`
+    // method creates that collection instead of an array. Interfaces such as IEnumerable<T> keep producing an array.
+    private static bool TryGetCollectionTarget(TypeDesc? expected, out CollectionTarget target)
+    {
+        target = null!;
+        if (expected is not TypeDefOrSpec declared || declared.IsInterface)
+        {
+            return false;
+        }
+
+        var constructor = declared.Methods.FirstOrDefault(method =>
+            method.IsConstructor && !method.IsStatic && method.ParamSig.Count == 1);
+        if (constructor is null)
+        {
+            return false;
+        }
+
+        var addMethods = Utils.InstanceMethods(declared)
+            .Where(method => method.Name == "Add" && !method.IsStatic && method.IsPublic
+                && method.ParamSig.Count is 2 or 3)
+            .ToList();
+        if (addMethods.Count == 0)
+        {
+            return false;
+        }
+
+        target = new CollectionTarget(declared, constructor, addMethods);
+        return true;
+    }
+
+    private static Value CreateCollectionLiteral(CollectionExpression collection, BodyCompilation compilation,
+        TypeDesc? expected)
+    {
+        if (TryGetCollectionTarget(expected, out var target))
+        {
+            return CreateTargetCollectionLiteral(collection, compilation, target);
+        }
+
+        return CreateArrayLiteral(collection, compilation, expected);
+    }
+
+    private static Value CreateTargetCollectionLiteral(CollectionExpression collection, BodyCompilation compilation,
+        CollectionTarget target)
+    {
+        var builder = compilation.Builder;
+        var scope = compilation.Method.Body!;
+        var entries = collection.Elements.ToList();
+        var declared = target.Type;
+        var singleValueAdds = target.AddMethods.Where(IsSingleValueAdd).ToList();
+        var pairAdds = target.AddMethods.Where(method => method.ParamSig.Count == 3).ToList();
+        var collectionSlot = scope.CreateVar(declared, Utils.GenerateIdentifier());
+        builder.CreateStore(collectionSlot, builder.CreateNewObj(target.Constructor, []));
+
+        void EmitAdd(MethodDesc method, Value[] arguments)
+        {
+            Emitted(CallOn(compilation, method, collectionSlot, arguments), compilation);
+        }
+
+        Value CompilePairPart(AstNode node, TypeDesc targetType, string part)
+        {
+            var value = CreateValue(node, compilation, expected: targetType);
+            if (value is Undef || value.ResultType is null)
+            {
+                return new Undef(PrimType.Void);
+            }
+
+            if (!ImplicitTypeCastTable.CanAssignTo(value.ResultType, targetType))
+            {
+                node.AddError(
+                    $"The {part} of type '{value.ResultType.Name}' cannot be added to '{declared.Name}'; '{targetType.Name}' is expected");
+                return new Undef(PrimType.Void);
+            }
+
+            return ConvertTo(value, targetType, compilation);
+        }
+
+        foreach (var entry in entries)
+        {
+            if (entry is SpreadExpression spread)
+            {
+                if (singleValueAdds.Count == 0)
+                {
+                    spread.AddError(
+                        $"Cannot spread into the collection type '{declared.Name}'; its Add method takes a key and a value");
+                    return new Undef(PrimType.Void);
+                }
+
+                var spreadAdd = SelectSpreadAdd(singleValueAdds, spread, compilation);
+                var elementType = spreadAdd.ParamSig[1].Type;
+                if (!EmitSpreadEntries(spread, elementType, $"'{declared.Name}'", value => EmitAdd(spreadAdd, [value]),
+                        compilation))
+                {
+                    return new Undef(PrimType.Void);
+                }
+
+                continue;
+            }
+
+            if (entry is TupleLiteral tuple && tuple.Elements.Count() == 2 && pairAdds.Count > 0)
+            {
+                var pairAdd = SelectPairAdd(pairAdds, tuple, compilation);
+                var keyType = pairAdd.ParamSig[1].Type;
+                var valueType = pairAdd.ParamSig[2].Type;
+                var pair = tuple.Elements.ToList();
+
+                var key = CompilePairPart(pair[0], keyType, "key");
+                if (key is Undef)
+                {
+                    return new Undef(PrimType.Void);
+                }
+
+                var value = CompilePairPart(pair[1], valueType, "value");
+                if (value is Undef)
+                {
+                    return new Undef(PrimType.Void);
+                }
+
+                EmitAdd(pairAdd, [key, value]);
+                continue;
+            }
+
+            if (singleValueAdds.Count == 0)
+            {
+                entry.AddError(
+                    $"The collection type '{declared.Name}' needs entries like (key, value) for its Add method");
+                return new Undef(PrimType.Void);
+            }
+
+            var singleAdd = SelectSingleValueAdd(singleValueAdds, entry, compilation);
+            var singleElementType = singleAdd.ParamSig[1].Type;
+            var singleValue = CreateValue(entry, compilation, expected: singleElementType);
+            if (singleValue is Undef || singleValue.ResultType is null)
+            {
+                return new Undef(PrimType.Void);
+            }
+
+            if (!ImplicitTypeCastTable.CanAssignTo(singleValue.ResultType, singleElementType))
+            {
+                entry.AddError(
+                    $"A value of type '{singleValue.ResultType.Name}' cannot be added to '{declared.Name}'; '{singleElementType.Name}' is expected");
+                return new Undef(PrimType.Void);
+            }
+
+            EmitAdd(singleAdd, [ConvertTo(singleValue, singleElementType, compilation)]);
+        }
+
+        return builder.CreateLoad(collectionSlot);
+    }
+
+    // A type may offer several Add overloads. The entry's type picks the one that accepts it, with an exact match
+    // preferred over one that only converts, just like a normal method call.
+    private static MethodDesc SelectSingleValueAdd(List<MethodDesc> candidates, AstNode entry, BodyCompilation compilation)
+    {
+        if (candidates.Count == 1)
+        {
+            return candidates[0];
+        }
+
+        if (entry is CollectionExpression)
+        {
+            return candidates.FirstOrDefault(method => TryGetCollectionTarget(method.ParamSig[1].Type, out _)
+                || ExpectedArrayElementType(method.ParamSig[1].Type) is not null) ?? candidates[0];
+        }
+
+        if (entry is DefaultLiteral)
+        {
+            return candidates[0];
+        }
+
+        var entryType = TypeOf(entry, compilation);
+        if (entryType.Kind == PrimType.Void.Kind)
+        {
+            return candidates[0];
+        }
+
+        var applicable = candidates
+            .Where(method => ImplicitTypeCastTable.CanAssignTo(entryType, method.ParamSig[1].Type))
+            .ToList();
+        return OverloadPicker.PickExactFirst(applicable, method => method.ParamSig[1].Type == entryType)
+            ?? candidates[0];
+    }
+
+    private static MethodDesc SelectPairAdd(List<MethodDesc> candidates, TupleLiteral tuple,
+        BodyCompilation compilation)
+    {
+        if (candidates.Count == 1)
+        {
+            return candidates[0];
+        }
+
+        var parts = tuple.Elements.ToList();
+        if (parts.Any(part => part is CollectionExpression or DefaultLiteral))
+        {
+            return candidates[0];
+        }
+
+        var keyType = TypeOf(parts[0], compilation);
+        var valueType = TypeOf(parts[1], compilation);
+        if (keyType.Kind == PrimType.Void.Kind || valueType.Kind == PrimType.Void.Kind)
+        {
+            return candidates[0];
+        }
+
+        var applicable = candidates
+            .Where(method => ImplicitTypeCastTable.CanAssignTo(keyType, method.ParamSig[1].Type)
+                && ImplicitTypeCastTable.CanAssignTo(valueType, method.ParamSig[2].Type))
+            .ToList();
+        return OverloadPicker.PickExactFirst(applicable, method =>
+                method.ParamSig[1].Type == keyType && method.ParamSig[2].Type == valueType)
+            ?? candidates[0];
+    }
+
+    private static MethodDesc SelectSpreadAdd(List<MethodDesc> candidates, SpreadExpression spread,
+        BodyCompilation compilation)
+    {
+        if (candidates.Count == 1 || !TryInferSpreadElementType(spread, compilation, out var elementType))
+        {
+            return candidates[0];
+        }
+
+        var applicable = candidates
+            .Where(method => ImplicitTypeCastTable.CanAssignTo(elementType, method.ParamSig[1].Type))
+            .ToList();
+        return OverloadPicker.PickExactFirst(applicable, method => method.ParamSig[1].Type == elementType)
+            ?? candidates[0];
+    }
+
     // `[a, b, ..seq, c]`: every entry is evaluated left to right and appended to a growable array. A spread source is
     // evaluated once, enumerated completely, and its enumerator is disposed even when an exception leaves the loop.
     private static Value CreateArrayLiteral(CollectionExpression collection, BodyCompilation compilation,
@@ -1106,98 +1337,11 @@ public partial class Utils
         {
             if (entry is SpreadExpression spread)
             {
-                var source = CreateValue(spread.Source, compilation);
-                if (source is Undef || source.ResultType is null)
+                if (!EmitSpreadEntries(spread, elemType, $"an array of '{elemType.Name}'", AppendValue, compilation))
                 {
                     return new Undef(PrimType.Void);
                 }
 
-                var sourceType = source.ResultType;
-                TypeDesc sourceElement;
-                if (sourceType is ArrayType sourceArray)
-                {
-                    sourceElement = sourceArray.ElemType;
-                }
-                else if (sourceType is MDArrayType)
-                {
-                    spread.AddError(
-                        "Cannot spread a multidimensional array; spread needs a one-dimensional array or IEnumerable<T>");
-                    return new Undef(PrimType.Void);
-                }
-                else if (!TryGetSequenceElementType(sourceType, out sourceElement, out var sourceError))
-                {
-                    spread.AddError(sourceError);
-                    return new Undef(PrimType.Void);
-                }
-
-                if (!ImplicitTypeCastTable.CanAssignTo(sourceElement, elemType))
-                {
-                    spread.AddError(
-                        $"A spread source with elements of type '{sourceElement.Name}' cannot be added to an array of '{elemType.Name}'");
-                    return new Undef(PrimType.Void);
-                }
-
-                var getEnumerator = FindSpreadGetEnumerator(sourceType, compilation);
-                if (getEnumerator is null)
-                {
-                    spread.AddError($"'{sourceType.Name}' cannot be spread because it has no GetEnumerator method");
-                    return new Undef(PrimType.Void);
-                }
-
-                var enumeratorType = getEnumerator.ReturnType;
-                var moveNext = SpreadInterfaceMethod(enumeratorType, "MoveNext");
-                var current = SpreadInterfaceMethod(enumeratorType, "get_Current");
-                if (moveNext is null || current is null)
-                {
-                    spread.AddError($"The enumerator of '{sourceType.Name}' has no MoveNext or Current");
-                    return new Undef(PrimType.Void);
-                }
-
-                var dispose = SpreadInterfaceMethod(enumeratorType, "Dispose");
-                var collectionSlot = scope.CreateVar(sourceType, Utils.GenerateIdentifier());
-                var enumeratorSlot = scope.CreateVar(enumeratorType, Utils.GenerateIdentifier());
-
-                builder.CreateStore(collectionSlot, source);
-                builder.CreateStore(enumeratorSlot, CallOn(compilation, getEnumerator, collectionSlot));
-
-                var after = builder.Method.CreateBlock();
-                after.SetName("spread_after");
-                var finallyHandler = builder.Method.CreateBlock();
-                finallyHandler.SetName("spread_finally");
-                var protectedBlock = builder.Method.CreateBlock();
-                protectedBlock.SetName("spread_try");
-                var cond = builder.Method.CreateBlock();
-                cond.SetName("spread_cond");
-                var body = builder.Method.CreateBlock();
-                body.SetName("spread_body");
-                var exit = builder.Method.CreateBlock();
-                exit.SetName("spread_exit");
-
-                builder.Block.SetBranch(protectedBlock);
-                builder.SetPosition(protectedBlock);
-                builder.Emit(new GuardInst(GuardKind.Finally, finallyHandler, null!, null!));
-                builder.Block.SetBranch(cond);
-
-                builder.SetPosition(cond);
-                var more = CallOn(compilation, moveNext, enumeratorSlot);
-                cond.SetBranch(new BranchInst(more, body, exit));
-
-                builder.SetPosition(body);
-                var element = ConvertTo(CallOn(compilation, current, enumeratorSlot), elemType, compilation);
-                AppendValue(element);
-                builder.Block.SetBranch(cond);
-
-                builder.SetPosition(exit);
-                builder.Emit(new LeaveInst(after));
-
-                builder.SetPosition(finallyHandler);
-                if (dispose is not null)
-                {
-                    Emitted(CallOn(compilation, dispose, enumeratorSlot), compilation);
-                }
-
-                builder.Emit(new ResumeInst(new HashSet<BasicBlock> { after }, null!));
-                builder.SetPosition(after);
                 continue;
             }
 
@@ -1243,6 +1387,109 @@ public partial class Utils
 
         builder.SetPosition(resultDone);
         return builder.CreateLoad(resultSlot);
+    }
+
+    // Emits the loop of a spread entry and hands every converted element to `append`. The source is evaluated once,
+    // enumerated completely, and its enumerator is disposed even when an exception leaves the loop.
+    private static bool EmitSpreadEntries(SpreadExpression spread, TypeDesc elemType, string destination,
+        Action<Value> append, BodyCompilation compilation)
+    {
+        var builder = compilation.Builder;
+        var scope = compilation.Method.Body!;
+
+        var source = CreateValue(spread.Source, compilation);
+        if (source is Undef || source.ResultType is null)
+        {
+            return false;
+        }
+
+        var sourceType = source.ResultType;
+        TypeDesc sourceElement;
+        if (sourceType is ArrayType sourceArray)
+        {
+            sourceElement = sourceArray.ElemType;
+        }
+        else if (sourceType is MDArrayType)
+        {
+            spread.AddError(
+                "Cannot spread a multidimensional array; spread needs a one-dimensional array or IEnumerable<T>");
+            return false;
+        }
+        else if (!TryGetSequenceElementType(sourceType, out sourceElement, out var sourceError))
+        {
+            spread.AddError(sourceError);
+            return false;
+        }
+
+        if (!ImplicitTypeCastTable.CanAssignTo(sourceElement, elemType))
+        {
+            spread.AddError(
+                $"A spread source with elements of type '{sourceElement.Name}' cannot be added to {destination}");
+            return false;
+        }
+
+        var getEnumerator = FindSpreadGetEnumerator(sourceType, compilation);
+        if (getEnumerator is null)
+        {
+            spread.AddError($"'{sourceType.Name}' cannot be spread because it has no GetEnumerator method");
+            return false;
+        }
+
+        var enumeratorType = getEnumerator.ReturnType;
+        var moveNext = SpreadInterfaceMethod(enumeratorType, "MoveNext");
+        var current = SpreadInterfaceMethod(enumeratorType, "get_Current");
+        if (moveNext is null || current is null)
+        {
+            spread.AddError($"The enumerator of '{sourceType.Name}' has no MoveNext or Current");
+            return false;
+        }
+
+        var dispose = SpreadInterfaceMethod(enumeratorType, "Dispose");
+        var collectionSlot = scope.CreateVar(sourceType, Utils.GenerateIdentifier());
+        var enumeratorSlot = scope.CreateVar(enumeratorType, Utils.GenerateIdentifier());
+
+        builder.CreateStore(collectionSlot, source);
+        builder.CreateStore(enumeratorSlot, CallOn(compilation, getEnumerator, collectionSlot));
+
+        var after = builder.Method.CreateBlock();
+        after.SetName("spread_after");
+        var finallyHandler = builder.Method.CreateBlock();
+        finallyHandler.SetName("spread_finally");
+        var protectedBlock = builder.Method.CreateBlock();
+        protectedBlock.SetName("spread_try");
+        var cond = builder.Method.CreateBlock();
+        cond.SetName("spread_cond");
+        var body = builder.Method.CreateBlock();
+        body.SetName("spread_body");
+        var exit = builder.Method.CreateBlock();
+        exit.SetName("spread_exit");
+
+        builder.Block.SetBranch(protectedBlock);
+        builder.SetPosition(protectedBlock);
+        builder.Emit(new GuardInst(GuardKind.Finally, finallyHandler, null!, null!));
+        builder.Block.SetBranch(cond);
+
+        builder.SetPosition(cond);
+        var more = CallOn(compilation, moveNext, enumeratorSlot);
+        cond.SetBranch(new BranchInst(more, body, exit));
+
+        builder.SetPosition(body);
+        var element = ConvertTo(CallOn(compilation, current, enumeratorSlot), elemType, compilation);
+        append(element);
+        builder.Block.SetBranch(cond);
+
+        builder.SetPosition(exit);
+        builder.Emit(new LeaveInst(after));
+
+        builder.SetPosition(finallyHandler);
+        if (dispose is not null)
+        {
+            Emitted(CallOn(compilation, dispose, enumeratorSlot), compilation);
+        }
+
+        builder.Emit(new ResumeInst(new HashSet<BasicBlock> { after }, null!));
+        builder.SetPosition(after);
+        return true;
     }
 
     private static TypeDesc? ExpectedArrayElementType(TypeDesc? expected)
@@ -1379,12 +1626,13 @@ public partial class Utils
         return SpreadInterfaceMethod(collectionType, "GetEnumerator");
     }
 
-    private static Value CallOn(BodyCompilation compilation, MethodDesc method, Value slot)
+    private static Value CallOn(BodyCompilation compilation, MethodDesc method, Value slot, params Value[] args)
     {
         var receiver = method.DeclaringType.IsValueType ? slot : compilation.Builder.CreateLoad(slot);
+        Value[] arguments = [receiver, .. args];
         return method.DeclaringType.IsInterface || method.Attribs.HasFlag(MethodAttributes.Virtual)
-            ? compilation.Builder.CreateCallVirt(method, receiver)
-            : compilation.Builder.CreateCall(method, receiver);
+            ? compilation.Builder.CreateCallVirt(method, arguments)
+            : compilation.Builder.CreateCall(method, arguments);
     }
 
     private static MethodDesc? SpreadInterfaceMethod(TypeDesc type, string name)

@@ -1,0 +1,195 @@
+// `[...]` creates the target collection type: List<T> via Add(value), Dictionary<K, V> via Add(key, value), and an
+// array when there is no collection target type.
+
+import System.Collections.Generic;
+
+func listLiteral() -> List<i32>
+{
+    let numbers: List<i32> = [1, 2, 3];
+    return numbers;
+}
+
+func emptyList() -> i32
+{
+    let numbers: List<i32> = [];
+    return numbers.Count;
+}
+
+func returnedList() -> List<i32>
+{
+    return [4, 5];
+}
+
+func countItems(items: List<i32>) -> i32
+{
+    return items.Count;
+}
+
+func listArgument() -> i32
+{
+    return countItems([1, 2, 3]);
+}
+
+func assignedList() -> i32
+{
+    let mut numbers: List<i32> = [1];
+    numbers = [7, 8];
+    return numbers.Count;
+}
+
+func widenedList() -> i64
+{
+    let numbers: List<i64> = [1, 2, 3];
+    return numbers[0] + numbers[1] + numbers[2];
+}
+
+func dictionaryLiteral() -> i32
+{
+    let names: Dictionary<string, i32> = [("one", 1), ("two", 2)];
+    return names["one"] + names["two"];
+}
+
+func emptyDictionary() -> i32
+{
+    let names: Dictionary<string, i32> = [];
+    return names.Count;
+}
+
+func returnedDictionary() -> Dictionary<string, i32>
+{
+    return [("a", 10), ("b", 20)];
+}
+
+func spreadList() -> List<i32>
+{
+    let source: i32[] = [1, 2];
+    let numbers: List<i32> = [0, ..source, 3];
+    return numbers;
+}
+
+func tupleList() -> i32
+{
+    let pairs: List<(i32, i32)> = [(1, 2), (3, 4)];
+    return pairs.Count;
+}
+
+func arrayFallback() -> i32[]
+{
+    let numbers = [1, 2, 3];
+    return numbers;
+}
+
+func typedArray() -> i32[]
+{
+    let numbers: i32[] = [4, 5];
+    return numbers;
+}
+
+func sequenceFallback() -> IEnumerable<i32>
+{
+    let numbers: IEnumerable<i32> = [6, 7];
+    return numbers;
+}
+
+class Bag
+{
+    let Items: List<i32>;
+}
+
+implement Bag
+{
+    constructor()
+    {
+        Items = List<i32>::new();
+    }
+
+    func Add(value: i32)
+    {
+        Items.Add(value);
+    }
+
+    func Count() -> i32
+    {
+        return Items.Count;
+    }
+}
+
+func customCollection() -> i32
+{
+    let bag: Bag = [1, 2, 3, 4];
+    return bag.Count();
+}
+
+class OverloadedBag
+{
+    let Numbers: List<i32>;
+    let Words: List<string>;
+}
+
+implement OverloadedBag
+{
+    constructor()
+    {
+        Numbers = List<i32>::new();
+        Words = List<string>::new();
+    }
+
+    func Add(value: i32)
+    {
+        Numbers.Add(value);
+    }
+
+    func Add(value: string)
+    {
+        Words.Add(value);
+    }
+
+    func Count() -> i32
+    {
+        return Numbers.Count + Words.Count;
+    }
+}
+
+func overloadedCollection() -> i32
+{
+    let bag: OverloadedBag = [1, "two", 3];
+    return bag.Count();
+}
+
+class MixedBag
+{
+    let Numbers: List<i32>;
+    let Pairs: Dictionary<string, i32>;
+}
+
+implement MixedBag
+{
+    constructor()
+    {
+        Numbers = List<i32>::new();
+        Pairs = Dictionary<string, i32>::new();
+    }
+
+    func Add(value: i32)
+    {
+        Numbers.Add(value);
+    }
+
+    func Add(key: string, value: i32)
+    {
+        Pairs.Add(key, value);
+    }
+
+    func Count() -> i32
+    {
+        return Numbers.Count + Pairs.Count;
+    }
+}
+
+func mixedCollection() -> i32
+{
+    let bag: MixedBag = [1, ("a", 2), 3];
+    return bag.Count();
+}
+
+func main() { }
