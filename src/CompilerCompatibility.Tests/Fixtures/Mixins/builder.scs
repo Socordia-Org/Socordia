@@ -1,28 +1,19 @@
-// The Builder mixin adds one fluent `With<Field>` per field and a `Build` method to the type.
+// The Builder mixin adds a nested `Builder` class to the type, with one `With<Field>` per field and a `Build` method.
 public class Person includes Builder
 {
     let mut Name: string;
     let mut Age: i32;
-}
 
-public mut struct Point includes Builder
-{
-    let mut X: i32;
-    let mut Y: i32;
+    constructor(name: string, age: i32)
+    {
+        self.Name = name;
+        self.Age = age;
+    }
 }
 
 func chainedPerson() -> Person
 {
-    let person = Person::new("old", 0);
-    return person.WithName("Ada").WithAge(36).Build();
-}
-
-func chainedPoint() -> Point
-{
-    let mut point = Point::new(0, 0);
-    point.WithX(4);
-    point.WithY(5);
-    return point.Build();
+    return Person.Builder::new().WithName("Ada").WithAge(36).Build();
 }
 
 func main() { }
