@@ -592,12 +592,13 @@ public static class Formatter
 
     private static readonly HashSet<string> TwoCharOperators = new(StringComparer.Ordinal)
     {
-        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "->", "=>", "..", "::", "|>"
+        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "->", "=>", "..", "::", "|>", "**", "<<", ">>"
     };
 
+    // `>>` is not a binary operator here: it also closes a generic type such as `List<List<i32>>`, and that spacing stays.
     private static readonly HashSet<string> BinaryOperators = new(StringComparer.Ordinal)
     {
-        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "=", "=>", "|>",
+        "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "+", "-", "*", "/", "%", "=", "=>", "|>", "**", "<<",
         "and", "or", "is"
     };
 
@@ -772,7 +773,7 @@ public static class Formatter
             return true;
 
         return previous.Text is "(" or "[" or "{" or "," or ";" or "=" or "+=" or "-=" or "*=" or "/=" or "+" or "-"
-            or "*" or "/" or "%" or "==" or "!=" or "<=" or ">=" or "&&" or "||" or "and" or "or" or "is" or "=>" or "<" or ">"
+            or "*" or "/" or "%" or "**" or "<<" or ">>" or "==" or "!=" or "<=" or ">=" or "&&" or "||" or "and" or "or" or "is" or "=>" or "<" or ">"
             || ExpressionKeywords.Contains(previous.Text);
     }
 
