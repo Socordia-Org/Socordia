@@ -1383,9 +1383,11 @@ Umgesetzt als @SuppressMessage("Kategorie", "ID", Justification = "...") statt @
 unterdrückt einen Befund nur innerhalb der annotierten Deklaration, nur für die genannte ID, und nur mit nichtleerer
 Begründung. Build und LSP nutzen denselben Filter SuppressionFilter (AnalyzerRunner, AnalysisRunner).
 
-- Belege: SuppressMessageTests (Treffer innen, außerhalb, andere ID, leere und fehlende Begründung).
+- Belege: SuppressMessageTests (Treffer innen, außerhalb, andere ID, leere und fehlende Begründung sowie der
+  AnalyzerRunner-Pfad); SuppressMessageCodeFixTests (LSP-Fix schreibt `"SOC"` und den Filter wirkt danach).
 - Offen bleibt die Metadaten-Emission der Begründung: Cilica kann benannte Argumente nicht kodieren
-  (CustomAttrib.EncodeNamedArgs), siehe Proposal suppress-message.md.
+  (CustomAttrib.EncodeNamedArgs), siehe Proposal suppress-message.md. Ein Analyzer für ungenutzte Unterdrückungen und
+  eine Prüfung des Attributziels fehlen noch.
 
 ## Phase 17 – Diagnose-Steuerung im Build (aus ROADMAP.md)
 
@@ -1859,3 +1861,11 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **Array-Fallback:** Ohne passenden Collection-Zieltyp – etwa bei `T[]`, Sequenz-Interfaces oder ohne Zieltyp – entsteht wie bisher ein Array. Spreads werden auch in Collections mit `Add(T)` unterstützt.
 - [x] **Diagnosen:** Falsche Eintragsformen, inkompatible Element-/Schlüssel-/Werttypen und Spreads in Collections mit `Add(K,V)` werden am Eintrag gemeldet.
 - Belege: Fixture `Fixtures/Features/collection-initializer.scs`; Tests `CollectionInitializerTests` (17 Tests).
+
+## Default-Type-Arguments
+
+- [x] **Typparameter mit Standard:** Ein Typparameter kann einen Standard tragen, geschrieben `V = string`. Das geht bei `class`, `struct`, `interface`, Funktionen, Methoden und Mixins. Ein Standard darf einen früheren Typparameter nennen (`Pair<T, U = T>`) und erhält dann dessen aufgelöstes Argument; sonst wird der Name im Namespace des deklarierenden Typs und in den sichtbaren Namespaces aufgelöst.
+- [x] **Verkürzte Typen und Aufrufe:** `Cache<i32>` ist derselbe CLR-Typ wie `Cache<i32, string>`. Bei Aufrufen wird eine vollständige Typargumentliste wie geschrieben verwendet; eine kürzere Liste startet die Inferenz, und nur Parameter, die die Inferenz nicht bindet, nehmen ihren Standard. Nur nachgestellte Parameter können fehlen, und jeder muss einen Standard haben; sonst wird `'<Name>' has no default` gemeldet. Mehrdeutige Treffer über Standards melden `Generic type '…' matches more than one definition; write all type arguments`, ein `Cache::new()` ohne Typargumente meldet `cannot be inferred here; write them explicitly`. Constraints werden auf der vollständigen Argumentliste geprüft.
+- [x] **Metadaten und Mixins:** Standards stehen als `TypeParameterDefaultAttribute(parameter, type)` an Klassen, Strukturen, Schnittstellen und Methoden; Mixin-Standards liegen im vorhandenen Mixin-Template. Bei Mixins wird ein fehlender Standard an der `includes`-Zeile gemeldet. Es entstehen keine zusätzlichen CLR-Aritäten oder Wrappertypen; C#-Aufrufer geben weiterhin alle Typparameter an.
+- Belege: Umsetzung in `TypeParameterDefaultAttribute` (`Socordia.Runtime/CompilerService`), `TypeParameterDefaults` und `TypeNameBinder` (`Socordia.Semantics/Binding`), `Utils` (`MethodTypeParameterDefault`, Mixin-Auflösung, `EmitTypeParameterDefaults`), `CallExpressionListener`, `MixinExpander` sowie `MixinTemplateWriter`/`MixinTemplateReader`; Parser in `ClassDeclarationParser` (`ParseTypeParameters`), `SignatureParser` und `MixinDeclarationParser`; Tests `TypeParameterDefaultTests` (13) und `MixinTypeParameterDefaultTests` (2); Proposal `Proposals/1.0/default-type-arguments.md`; Dokumentation in `learn/src/the-basics/data-1/generics.md`.
+- Grenzen: Ein Standard auf einem nicht nachgestellten Parameter wird angenommen, kann aber nie weggelassen werden, weil ein Parameter ohne Standard folgt. Die Standards sind Text in den Metadaten, daher werden nur einfache Namen und frühere Typparameter aufgelöst, keine zusammengesetzten Typen. Enums bleiben nicht-generisch, generische Unions nehmen keine Standards.

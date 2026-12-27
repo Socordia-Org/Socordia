@@ -4,7 +4,9 @@ using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Parsing;
 using Socordia.CodeAnalysis.Validation;
+using SocordiaC.Analysis;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -58,7 +60,7 @@ public class SuppressMessageTests
         Assert.False(SuppressionFilter.IsSuppressed([declaration], "SOC022", (10, 20)));
     }
 
-    // The proposal requires a reason, so an empty justification does not suppress.
+    // A suppression without a reason is ineffective, so an empty justification does not suppress.
     [Fact]
     public void EmptyJustification_DoesNotSuppress()
     {
@@ -74,5 +76,37 @@ public class SuppressMessageTests
         var declaration = Declared((0, 100), "SOC021", null);
 
         Assert.False(SuppressionFilter.IsSuppressed([declaration], "SOC021", (10, 20)));
+    }
+
+    // The analyzer runner used by the build and the LSP filters a finding through the declaration that carries the
+    // attribute. `let value = 1;` is an unused local, reported as SOC005.
+    [Theory]
+    [InlineData("@SuppressMessage(\"SOC\", \"SOC005\", Justification = \"Generated code\")\n", false)]
+    [InlineData("@SuppressMessage(\"SOC\", \"SOC005\", Justification = \"\")\n", true)]
+    [InlineData("@SuppressMessage(\"SOC\", \"SOC005\")\n", true)]
+    [InlineData("@SuppressMessage(\"SOC\", \"SOC021\", Justification = \"Generated code\")\n", true)]
+    public void AnalyzerRunner_ReportsSoc005_OnlyWhenNotSuppressed(string attributeLine, bool reported)
+    {
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"suppress-{Guid.NewGuid():N}.scs");
+        var source = attributeLine +
+            "func helper() -> i32\n" +
+            "{\n" +
+            "    let value = 1;\n" +
+            "    return 2;\n" +
+            "}\n";
+
+        try
+        {
+            System.IO.File.WriteAllText(path, source);
+            var unit = CompilationUnit.FromFile(path);
+            var messages = AnalyzerRunner.Run([unit], []);
+            var soc005 = messages.Where(message => message.Text.StartsWith("SOC005", StringComparison.Ordinal)).ToList();
+
+            Assert.Equal(reported, soc005.Count > 0);
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
     }
 }
