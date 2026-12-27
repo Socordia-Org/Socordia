@@ -24,6 +24,12 @@ internal static class PlaceholderParserHelpers
         {
             case "if":
             case "when":
+                if (TryParseCondition(iterator, parser) is { } condition)
+                {
+                    parser.RecordSpan(condition, start);
+                    return condition;
+                }
+
                 SkipConditionAndBlock(iterator);
                 SkipElseChain(iterator);
                 break;
@@ -161,6 +167,91 @@ internal static class PlaceholderParserHelpers
         iterator.NextToken();
 
         return new QuoteSplice(name);
+    }
+
+    // Reads `$if condition { statements } $else { statements }` as a condition whose branches are statements. The
+    // condition is the text up to the opening brace. Nothing is kept when a branch does not parse as statements, or
+    // when the `$else` is a chain of conditions, so the caller skips the construct as it always did.
+    private static MixinCondition? TryParseCondition(TokenIterator iterator, Parser parser)
+    {
+        var position = iterator.Position;
+        var messages = iterator.Messages.Count;
+        var parserMessages = parser.Messages.Count;
+
+        var conditionTokens = new List<string>();
+
+        while (!iterator.IsMatch(TokenType.OpenCurly) && !iterator.IsMatch(TokenType.EOF))
+            conditionTokens.Add(iterator.NextToken().Text);
+
+        if (conditionTokens.Count == 0 || !iterator.IsMatch(TokenType.OpenCurly))
+            return Rollback(iterator, parser, position, messages, parserMessages);
+
+        var then = ParseBranch(iterator, parser);
+
+        if (then is null)
+            return Rollback(iterator, parser, position, messages, parserMessages);
+
+        Block? otherwise = null;
+
+        if (iterator.IsMatch(TokenType.Dollar) && iterator.Peek(1).Text == "else")
+        {
+            iterator.NextToken();
+            iterator.NextToken();
+
+            if (iterator.IsMatch(TokenType.If))
+                return Rollback(iterator, parser, position, messages, parserMessages);
+
+            otherwise = ParseBranch(iterator, parser);
+
+            if (otherwise is null)
+                return Rollback(iterator, parser, position, messages, parserMessages);
+        }
+
+        if (iterator.Messages.Count != messages || parser.Messages.Count != parserMessages)
+            return Rollback(iterator, parser, position, messages, parserMessages);
+
+        // The condition is a parameter of the mixin, written with its `$`; the parameter's name is what the graph keeps.
+        var condition = string.Concat(conditionTokens).TrimStart('$');
+
+        return new MixinCondition(condition, then, otherwise);
+    }
+
+    // Reads `{ statements }` as a block. Null when the braces are not there or a statement does not parse.
+    private static Block? ParseBranch(TokenIterator iterator, Parser parser)
+    {
+        if (!iterator.IsMatch(TokenType.OpenCurly))
+            return null;
+
+        var messages = iterator.Messages.Count;
+        var parserMessages = parser.Messages.Count;
+        var statements = new List<AstNode>();
+
+        iterator.NextToken();
+
+        while (!iterator.IsMatch(TokenType.CloseCurly) && !iterator.IsMatch(TokenType.EOF)
+               && iterator.Messages.Count == messages && parser.Messages.Count == parserMessages)
+        {
+            statements.Add(parser.InvokeStatementParsePoint());
+        }
+
+        if (iterator.Messages.Count != messages || parser.Messages.Count != parserMessages
+                                                || !iterator.IsMatch(TokenType.CloseCurly))
+            return null;
+
+        iterator.NextToken();
+
+        return new Block(statements);
+    }
+
+    // Puts the position and the messages back as they were, so the skip path reads the construct from the start.
+    private static MixinCondition? Rollback(TokenIterator iterator, Parser parser, int position, int messages,
+        int parserMessages)
+    {
+        iterator.Position = position;
+        iterator.Messages.RemoveRange(messages, iterator.Messages.Count - messages);
+        parser.Messages.RemoveRange(parserMessages, parser.Messages.Count - parserMessages);
+
+        return null;
     }
 
     private static void SkipElseChain(TokenIterator iterator)

@@ -176,6 +176,19 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             return true;
         }
 
+        if (child.Kind == TemplateGraph.ConditionKind)
+        {
+            // A condition on an argument is decided here, as the text path decides it; the chosen branch takes the place
+            // of the condition. A condition that is not an argument of the mixin cannot be decided, so the member
+            // falls back to text.
+            if (ChooseBranch(child) is not { } chosen || !isList || isMemberList)
+                return false;
+
+            result.AddRange(chosen.Children);
+
+            return true;
+        }
+
         if (child.Kind == TemplateGraph.SpliceKind)
         {
             if (ResolveQuote(child, field, inProperty) is not { } spliced || !isList)
@@ -209,6 +222,26 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
     // The quoted fragment of the mixin the splice names, resolved in the context of the splice: the fragment stands
     // where the splice stands, so a splice inside a loop sees the member of the loop. Null when the mixin has no quote
     // of that name, the quote has no graph, or quotes splice each other.
+    // The branch a condition chooses, read from an argument that is a boolean literal: `$if flag { … }` takes the then
+    // branch when the flag is true. Null when the condition is no argument or the argument is no literal, so the member
+    // is written as text.
+    private TemplateSyntax? ChooseBranch(TemplateSyntax condition)
+    {
+        var name = TemplateGraph.StringProperty(condition, "Condition");
+
+        if (name is null || !context.Arguments.TryGetValue(name, out var argument)
+            || argument.Kind != TemplateGraph.LiteralNodeKind
+            || TemplateGraph.StringProperty(argument, "Value") is not { } value
+            || value is not ("true" or "false"))
+            return null;
+
+        var chosen = value == "true"
+            ? condition.Children.FirstOrDefault()
+            : condition.Children.Count > 1 ? condition.Children[1] : null;
+
+        return chosen ?? new TemplateSyntax(TemplateGraph.BlockKind, [], []);
+    }
+
     private TemplateSyntax? ResolveQuote(TemplateSyntax node, TemplateField? field, bool inProperty)
     {
         if (TemplateGraph.StringProperty(node, "Name") is not { } name || context.Quotes is not { } quotes

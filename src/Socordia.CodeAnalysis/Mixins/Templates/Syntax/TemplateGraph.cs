@@ -24,6 +24,7 @@ public static class TemplateGraph
     public static readonly string ImplementationKind = typeof(ImplementationDeclaration).FullName!;
     public static readonly string EmptyNodeKind = typeof(EmptyNode).FullName!;
     public static readonly string SpliceKind = typeof(QuoteSplice).FullName!;
+    public static readonly string ConditionKind = typeof(MixinCondition).FullName!;
     public static readonly string ArrayTypeNameKind = typeof(ArrayTypeName).FullName!;
     private static readonly string CallKind = typeof(CallExpression).FullName!;
 
@@ -78,6 +79,16 @@ public static class TemplateGraph
         // A splice names a quoted fragment of its mixin; the fragment itself is checked where it is declared.
         if (node.Kind == SpliceKind)
             return StringProperty(node, "Name") is { Length: > 0 } name && !name.Contains('$');
+
+        // A condition is decided by a parameter of the mixin, so the instantiator can choose its branch; both branches
+        // must be usable on their own.
+        if (node.Kind == ConditionKind)
+        {
+            return StringProperty(node, "Condition") is { Length: > 0 } condition
+                   && parameters.Contains(condition)
+                   && node.Children.All(child => IsUsable(child, parameters, typeParameters, inLoop, inRule,
+                       inPropertyLoop));
+        }
 
         if (node.Kind == MemberLoopKind)
         {
@@ -363,14 +374,18 @@ public static class TemplateGraph
         return true;
     }
 
+    // The branches of a condition are kept as text in the template, where the fragmenter reads them as one raw literal.
+    // Their loops and rules are counted the same way on both sides, so a condition counts as nothing here.
     public static int CountLoops(TemplateSyntax node) =>
-        (node.Kind == MemberLoopKind || node.Kind == MemberLoopExpressionKind
-            || node.Kind == MemberLoopParameterKind
-            ? 1
-            : 0) + node.Children.Sum(CountLoops);
+        node.Kind == ConditionKind ? 0
+            : (node.Kind == MemberLoopKind || node.Kind == MemberLoopExpressionKind
+                || node.Kind == MemberLoopParameterKind
+                ? 1
+                : 0) + node.Children.Sum(CountLoops);
 
     public static int CountRuleCodes(TemplateSyntax node) =>
-        (node.Kind == RuleCodeKind ? 1 : 0) + node.Children.Sum(CountRuleCodes);
+        node.Kind == ConditionKind ? 0
+            : (node.Kind == RuleCodeKind ? 1 : 0) + node.Children.Sum(CountRuleCodes);
     public static string? StringProperty(TemplateSyntax node, string key) =>
         node.Properties.FirstOrDefault(pair => pair.Key == key).Value is PrimitiveValue { Value: string text }
             ? text
