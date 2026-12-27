@@ -31,9 +31,19 @@
         <None Include=".\Core\**" Pack="true" PackagePath="Core\"/>
         <None Include=".\Tasks\**" Pack="true" PackagePath="Tasks\"/>
         <None Include=".\Sdk\**" Pack="true" PackagePath="Sdk\"/>
+        <None Include=".\Templates\**" Pack="true" PackagePath="Templates\"/>
         <None Include="bin\$(Configuration)\$(TargetFramework)\*.dll" Exclude="bin\$(Configuration)\$(TargetFramework)\Socordia.Base.dll"
               Pack="true" PackagePath="Tasks\bin\"/>
     </ItemGroup>
+
+    <!-- Packing with stale outputs ships leftover files, such as the nuspec of an older version that names DLLs that are
+         gone. The output of this project is cleaned before it is packed, so a pack takes only the current files. -->
+    <Target Name="CleanBeforePack" BeforeTargets="Pack">
+        <ItemGroup>
+            <_StaleNuspec Include="$(BaseIntermediateOutputPath)$(Configuration)\*.nuspec" Exclude="$(BaseIntermediateOutputPath)$(Configuration)\$(PackageId).$(PackageVersion).nuspec;$(BaseIntermediateOutputPath)$(Configuration)\$(PackageId).$(PackageVersion).symbols.nuspec"/>
+        </ItemGroup>
+        <Delete Files="@(_StaleNuspec)"/>
+    </Target>
 
     <!-- The SDK ships Socordia.Base, which every project references. The library cannot be built with the SDK that
          contains it, so the compiler of this tree builds it before packing. -->
