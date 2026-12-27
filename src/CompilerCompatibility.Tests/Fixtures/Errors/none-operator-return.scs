@@ -1,0 +1,11 @@
+public struct WrongReturn {
+    let HasValue: bool;
+}
+
+implement WrongReturn {
+    operator func none() -> bool {
+        return false;
+    }
+}
+
+func main() { }

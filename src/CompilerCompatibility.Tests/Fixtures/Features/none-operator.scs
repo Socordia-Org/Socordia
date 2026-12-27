@@ -1,0 +1,32 @@
+// A type declares a `none` operator, which a bare `none` calls where a value of the type is expected.
+public struct Box {
+    let Value: i32;
+    let HasValue: bool;
+}
+
+implement Box {
+    operator func none() -> Box {
+        return Box::new(0, false);
+    }
+}
+
+func takes(b: Box) -> bool {
+    return b.HasValue;
+}
+
+func declaredNone() -> bool {
+    let b: Box = none;
+    return b.HasValue;
+}
+
+func assignedNone() -> bool {
+    let mut b: Box = Box::new(1, true);
+    b = none;
+    return b.HasValue;
+}
+
+func argumentNone() -> bool {
+    return takes(none);
+}
+
+func main() { }

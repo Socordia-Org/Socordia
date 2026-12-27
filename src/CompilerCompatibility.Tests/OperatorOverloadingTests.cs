@@ -72,6 +72,39 @@ public class OperatorOverloadingTests
         Assert.Equal(1, globals.GetMethod("builtinRemainder")!.Invoke(null, null));
     }
 
+    // A bare `none` calls the `none` operator of the type it is expected to be, at a declaration, an assignment and an
+    // argument. The operator returns a value without a flag set, so the result of each is false.
+    [Theory]
+    [InlineData("declaredNone")]
+    [InlineData("assignedNone")]
+    [InlineData("argumentNone")]
+    public void None_CallsTheNoneOperatorOfTheExpectedType(string function)
+    {
+        var globals = GlobalsOf("none-operator.scs");
+
+        Assert.Equal(false, globals.GetMethod(function)!.Invoke(null, null));
+    }
+
+    // A `none` operator takes no operands: one with an operand is reported at the declaration.
+    [Fact]
+    public void NoneOperatorWithOperand_IsReported()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory,
+            "Fixtures", "Errors", "none-operator-operand.scs")));
+
+        Assert.Contains("The 'none' operator takes no operands", ex.Message, StringComparison.Ordinal);
+    }
+
+    // A `none` operator returns the type of its implement block, so one that returns another type is reported.
+    [Fact]
+    public void NoneOperatorWithWrongReturn_IsReported()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory,
+            "Fixtures", "Errors", "none-operator-return.scs")));
+
+        Assert.Contains("must return 'WrongReturn'", ex.Message, StringComparison.Ordinal);
+    }
+
     private static Type GlobalsOf(string fixture) =>
         Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
                 fixture)))

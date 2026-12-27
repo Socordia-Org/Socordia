@@ -1,0 +1,11 @@
+public struct WithOperand {
+    let HasValue: bool;
+}
+
+implement WithOperand {
+    operator func none(extra: i32) -> WithOperand {
+        return WithOperand::new(false);
+    }
+}
+
+func main() { }

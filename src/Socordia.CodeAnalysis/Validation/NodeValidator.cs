@@ -10,6 +10,7 @@ public static class NodeValidator
             .Build(
                 builder => {
                     builder.AddStage<OperatorDefinitionValidator>();
+                    builder.AddStage<NoneOperatorValidator>();
                     builder.AddStage<SuperscriptIdentifierValidator>();
                     builder.AddStage<SuperscriptNameValidator>();
                     builder.AddStage<ClassTypenameValidator>();

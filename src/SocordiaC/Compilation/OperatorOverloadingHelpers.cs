@@ -49,7 +49,8 @@ public static class OperatorOverloadingHelpers
 
     private static readonly ImmutableDictionary<string, string> nullaryMap = new Dictionary<string, string>
     {
-        ["default"] = "op_Default"
+        ["default"] = "op_Default",
+        ["none"] = "op_None"
     }.ToImmutableDictionary();
 
     // The operator of the type itself, or else one that an `implement` block of this assembly or an extension class of a

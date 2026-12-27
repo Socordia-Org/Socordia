@@ -570,6 +570,19 @@ public partial class Utils
         return CreateZeroOf(type, compilation);
     }
 
+    // A bare `none` takes the `none` operator of the type it is expected to be. Without an expected type, or a type
+    // that declares no `none` operator, it keeps its value-less form.
+    private static Value CreateNone(TypeDesc? expected, BodyCompilation compilation)
+    {
+        if (expected is not null && expected != PrimType.Void
+            && expected.TryGetOperator("none", out var method))
+        {
+            return compilation.Builder.CreateCall(method!);
+        }
+
+        return new Undef(PrimType.Void);
+    }
+
     // The zeroed value of a type. The runtime gives a reference an untyped null, so it is cast to the type to keep it
     // assignable to that type.
     public static Value CreateZeroOf(TypeDesc type, BodyCompilation compilation)
@@ -642,7 +655,7 @@ public partial class Utils
             SuperExpression super => CreateSuper(super, compilation),
             SelfExpression selfExpression => CreateSelf(selfExpression, compilation),
             // `none` has no value; only a none-returning function may return it.
-            NoneLiteral => new Undef(PrimType.Void),
+            NoneLiteral => CreateNone(expected, compilation),
             CastExpression cast => CreateCast(cast, compilation),
             UnitLiteral unitLiteral => CreateUnitLiteral(unitLiteral, compilation),
             CollectionExpression collection => CreateCollectionLiteral(collection, compilation, expected),

@@ -45,6 +45,7 @@ public static class OperatorNames
         ["addrof"] = "op_AddressOf",
         ["unpacking"] = "op_Unpacking",
         ["default"] = "op_Default",
+        ["none"] = "op_None",
 
         // Casts
         ["implicit"] = "op_Implicit",
