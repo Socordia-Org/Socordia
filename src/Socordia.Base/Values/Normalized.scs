@@ -1,0 +1,31 @@
+module Socordia.Base.Values;
+
+/// `Normalized` is a string in a canonical form: trimmed, lowercase, and in Unicode normalization form C. Two texts that
+/// differ only in case, surrounding whitespace or the Unicode representation of the same characters hold the same value,
+/// so they compare equal and find each other in a dictionary. The conversion from `string` is implicit, because it only
+/// changes the form. The text is normalized with the invariant culture, so the result does not depend on the machine.
+public struct Normalized includes Equality
+{
+    let Value: string;
+}
+
+implement Normalized
+{
+    /// Creates a normalized value from the text.
+    constructor(text: string)
+    {
+        Value = text.Trim().Normalize().ToLowerInvariant();
+    }
+
+    /// A string converts to a normalized value.
+    operator func implicit(text: string) -> Normalized
+    {
+        return Normalized::new(text);
+    }
+
+    /// A normalized value converts to its text.
+    operator func explicit(value: Normalized) -> string
+    {
+        return value.Value;
+    }
+}

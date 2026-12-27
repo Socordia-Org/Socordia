@@ -18,6 +18,21 @@ public class ValueTypeTests
 
         func withinRange(v: i32) -> bool { return Socordia.Base.Values.Bounded<i32>::IsWithin(v, 0, 100); }
 
+        func normalizedAsString(s: string) -> string { let n: Socordia.Base.Values.Normalized = s; return n as string; }
+
+        func normalizedEqual(a: string, b: string) -> bool
+        {
+            let x: Socordia.Base.Values.Normalized = a;
+            let y: Socordia.Base.Values.Normalized = b;
+            return x == y;
+        }
+
+        func redactedMask(s: string, visible: i32) -> string
+        {
+            let r = Socordia.Base.Values.Redacted::new(s, visible);
+            return r.Masked();
+        }
+
         func main() { }
         """;
 
@@ -65,5 +80,28 @@ public class ValueTypeTests
     {
         Assert.True((bool)Call("withinRange", 42)!);
         Assert.False((bool)Call("withinRange", 105)!);
+    }
+
+    // Trimming, lowercasing and Unicode normalization give one canonical text.
+    [Fact]
+    public void Normalized_CanonicalizesTheText()
+    {
+        Assert.Equal("max@example.com", Call("normalizedAsString", "  Max@Example.com "));
+    }
+
+    // Two texts that differ only in case or whitespace are the same value.
+    [Fact]
+    public void Normalized_EqualTextsAreEqual()
+    {
+        Assert.True((bool)Call("normalizedEqual", "Max@Example.com", "max@example.com ")!);
+        Assert.False((bool)Call("normalizedEqual", "max@example.com", "anna@example.com")!);
+    }
+
+    // Masking keeps only the last characters, and a text shorter than that is hidden completely.
+    [Fact]
+    public void Redacted_MasksAllButTheLastCharacters()
+    {
+        Assert.Equal("************4242", Call("redactedMask", "4111111111114242", 4));
+        Assert.Equal("***", Call("redactedMask", "abc", 4));
     }
 }

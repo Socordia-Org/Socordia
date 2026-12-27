@@ -1,0 +1,32 @@
+module Socordia.Base.Values;
+
+/// `Redacted` is a text whose content is hidden for display, such as a card number in a log or a support view. `Masked()`
+/// returns the text with every character replaced by `*` except the last `Visible` characters. The text is kept, so the
+/// value can still be used in code; only the output of `Masked()` is safe to show.
+public struct Redacted
+{
+    let Value: string;
+    let Visible: i32;
+}
+
+implement Redacted
+{
+    /// Creates a redacted value that shows the last `visible` characters of the text.
+    constructor(text: string, visible: i32)
+    {
+        Value = text;
+        Visible = visible;
+    }
+
+    /// Returns the text with all but the last `Visible` characters replaced by `*`. A text no longer than `Visible` is
+    /// masked completely.
+    func Masked() -> string
+    {
+        let hidden = Value.Length - Visible;
+        if (hidden <= 0)
+        {
+            return "".PadLeft(Value.Length, '*');
+        }
+        return "".PadLeft(hidden, '*') + Value.Substring(hidden);
+    }
+}
