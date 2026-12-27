@@ -1,44 +1,59 @@
 module Socordia.Base.Values;
 
-/// `Option<T>` is either a present value of type `T` or no value. It represents an optional result without using
-/// `null`, so the caller has to handle the missing case.
+/// <summary>
+/// An optional value of type <typeparamref name="T"/>: either a value is present or it is empty. It represents an
+/// optional result without <c>null</c>, so the caller has to handle the empty case.
+/// </summary>
+/// <typeparam name="T">The type of the value when the option is present.</typeparam>
 public struct Option<T>
 {
     let Value: T;
     let HasValue: bool;
+}
 
-    /// An option built from its parts. Use `Some` or `None` instead.
+implement Option<T>
+{
+    /// <summary>Creates an option from its value and presence flag. Use <c>Some</c> or <c>None</c> instead.</summary>
+    /// <param name="value">The value the option holds when present.</param>
+    /// <param name="hasValue">Whether the option holds <paramref name="value"/>.</param>
     constructor(value: T, hasValue: bool)
     {
         Value = value;
         HasValue = hasValue;
     }
 
-    /// An option that holds the value.
+    /// <summary>Creates an option that holds a value.</summary>
+    /// <param name="value">The value the option holds.</param>
+    /// <returns>An option with <paramref name="value"/> present.</returns>
     static func Some(value: T) -> Option<T>
     {
         return Option<T>::new(value, true);
     }
 
-    /// An option that holds no value.
+    /// <summary>Creates an option that holds no value.</summary>
+    /// <returns>An empty option.</returns>
     static func None() -> Option<T>
     {
         return Option<T>::new(default, false);
     }
 
-    /// Whether the option holds a value.
+    /// <summary>Whether the option holds a value.</summary>
+    /// <returns><c>true</c> when the option holds a value; otherwise <c>false</c>.</returns>
     func IsSome() -> bool
     {
         return HasValue;
     }
 
-    /// Whether the option holds no value.
+    /// <summary>Whether the option holds no value.</summary>
+    /// <returns><c>true</c> when the option holds no value; otherwise <c>false</c>.</returns>
     func IsNone() -> bool
     {
         return !HasValue;
     }
 
-    /// The value of a present option, or the given fallback when the option is empty.
+    /// <summary>Gets the held value, or the given fallback when the option is empty.</summary>
+    /// <param name="fallback">The value returned when the option is empty.</param>
+    /// <returns>The held value when present; otherwise <paramref name="fallback"/>.</returns>
     func UnwrapOr(fallback: T) -> T
     {
         if (HasValue)
@@ -49,8 +64,9 @@ public struct Option<T>
         return fallback;
     }
 
-    /// The value of a present option. Throws an `InvalidOperationException` when the option is empty, so check with
-    /// `IsSome` first.
+    /// <summary>Gets the held value when present.</summary>
+    /// <returns>The held value.</returns>
+    /// <exception cref="System.InvalidOperationException">The option is empty. Check <c>IsSome</c> first.</exception>
     func Unwrap() -> T
     {
         if (HasValue)
@@ -61,7 +77,10 @@ public struct Option<T>
         throw System.InvalidOperationException::new("The option has no value.");
     }
 
-    /// Applies `mapper` to the value of a present option and keeps an empty option unchanged.
+    /// <summary>Applies <paramref name="mapper"/> to the held value and keeps an empty option unchanged.</summary>
+    /// <typeparam name="U">The type of the mapped value.</typeparam>
+    /// <param name="mapper">The function applied to the held value.</param>
+    /// <returns>An option holding the mapped value, or an empty option.</returns>
     func Map<U>(mapper: System.Func<T, U>) -> Option<U>
     {
         if (HasValue)
@@ -72,7 +91,10 @@ public struct Option<T>
         return Option<U>::None();
     }
 
-    /// Chains a step that can itself have no value. An empty option stops the chain.
+    /// <summary>Chains a step that can itself have no value. An empty option stops the chain.</summary>
+    /// <typeparam name="U">The type of the value returned by <paramref name="next"/>.</typeparam>
+    /// <param name="next">The function called with the held value.</param>
+    /// <returns>The option returned by <paramref name="next"/>, or an empty option.</returns>
     func AndThen<U>(next: System.Func<T, Option<U>>) -> Option<U>
     {
         if (HasValue)
@@ -83,7 +105,9 @@ public struct Option<T>
         return Option<U>::None();
     }
 
-    /// This option when it holds a value, and the given option otherwise.
+    /// <summary>Gets this option when it holds a value, or the given option otherwise.</summary>
+    /// <param name="fallback">The option returned when this option is empty.</param>
+    /// <returns>This option when present; otherwise <paramref name="fallback"/>.</returns>
     func OrElse(fallback: Option<T>) -> Option<T>
     {
         if (HasValue)
