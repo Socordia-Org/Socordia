@@ -922,6 +922,15 @@ public sealed class MixinExpander(List<Message> messages)
         foreach (var (parameter, argument) in ArgumentNodes(template, reference))
             argumentGraphs[parameter.Name] = SyntaxEncoder.Encode(argument);
 
+        // A parameter the reference does not pass takes its default, as the text path writes it. A default that is a
+        // plain literal is kept as a literal node, so a condition on it can be decided.
+        foreach (var parameter in template.Parameters)
+        {
+            if (!argumentGraphs.ContainsKey(parameter.Name) && parameter.Default is [TemplateLiteral literal])
+                argumentGraphs[parameter.Name] = new TemplateSyntax(TemplateGraph.LiteralNodeKind,
+                    [new KeyValuePair<string, SyntaxValue>("Value", new PrimitiveValue(literal.Text.Trim()))], []);
+        }
+
         var typeArgumentGraphs = new Dictionary<string, TemplateSyntax>(StringComparer.Ordinal);
 
         for (var index = 0; index < reference.TypeArguments.Count && index < template.TypeParameters.Count; index++)
