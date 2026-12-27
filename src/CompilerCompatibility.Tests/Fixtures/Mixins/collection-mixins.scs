@@ -1,6 +1,6 @@
 class IntBag includes Collection<i32>(Items)
 {
-    let Items: i32[];
+    let Items: mut i32[];
 }
 
 class IntCursor includes Iterator<i32>(Items)

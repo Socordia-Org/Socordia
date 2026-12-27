@@ -69,7 +69,7 @@ public class MutabilityTests
 
         public mut struct Bag
         {
-            let mut Items: i32[];
+            let mut Items: mut i32[];
         }
 
         implement Bag

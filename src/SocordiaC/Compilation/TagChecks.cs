@@ -5,6 +5,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.Semantics.Binding;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
@@ -202,9 +203,16 @@ public static class TagChecks
             return method.GenericParams.Count == 0 && parameterType == baseType;
         }
 
-        if (tag.BaseTypeName is ArrayTypeName)
+        if (tag.BaseTypeName is ArrayTypeName array)
         {
-            return parameterType is ArrayType;
+            if (array.Dimensions != 1)
+            {
+                return parameterType is MDArrayType multi && multi.Rank == array.Dimensions;
+            }
+
+            return array.IsMutable
+                ? parameterType is ArrayType
+                : ConversionRules.IsImmutableArray(parameterType, out _);
         }
 
         if (tag.BaseTypeName is GenericTypeName generic && parameterType is TypeDefOrSpec parameter)
@@ -226,11 +234,13 @@ public static class TagChecks
                 return builder.CreateEq(value, ConstNull.Create());
 
             case StandardTagKind.NonEmpty:
-                return CallStringIsNullOrEmpty(builder, value, context);
+                return IsEmptyCollection(builder, value, baseType, context)
+                    ?? CallStringIsNullOrEmpty(builder, value, context);
 
             case StandardTagKind.Empty:
             {
-                var isNullOrEmpty = CallStringIsNullOrEmpty(builder, value, context);
+                var isNullOrEmpty = IsEmptyCollection(builder, value, baseType, context)
+                                    ?? CallStringIsNullOrEmpty(builder, value, context);
                 return builder.CreateEq(isNullOrEmpty, ConstInt.Create(PrimType.Bool, 0));
             }
 
@@ -437,6 +447,27 @@ public static class TagChecks
         var typeName = baseType == PrimType.Single ? "Single" : "Double";
         var method = context.Driver.Compilation.Module.Resolver.FindMethod($"System.{typeName}::{name}", [value]);
         return builder.CreateCall(method, value);
+    }
+
+    // Arrays are empty when their length is zero. Returns null for a type that is not an array, so the caller can
+    // fall back to the string check.
+    private static Value? IsEmptyCollection(IRBuilder builder, Value value, TypeDesc baseType, BodyCompilation context)
+    {
+        if (baseType is ArrayType)
+        {
+            var length = builder.Emit(new ConvertInst(builder.CreateArrayLen(value), PrimType.Int32));
+            return builder.CreateEq(length, ConstInt.Create(PrimType.Int32, 0));
+        }
+
+        if (ConversionRules.IsImmutableArray(baseType, out var element))
+        {
+            var helpers = context.Driver.Compilation.Module.Resolver.Import(typeof(ImmutableArray));
+            var length = helpers.Methods.First(method => method.Name == "get_Length");
+            return builder.CreateEq(builder.CreateCall(length.GetSpec(ImmutableArray.Create(element)), value),
+                ConstInt.Create(PrimType.Int32, 0));
+        }
+
+        return null;
     }
 
     internal static Value CallStringIsNullOrEmpty(IRBuilder builder, Value value, BodyCompilation context)

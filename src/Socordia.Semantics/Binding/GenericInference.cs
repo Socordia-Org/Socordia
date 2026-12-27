@@ -126,9 +126,13 @@ public static class GenericInference
 
         if (actual is ArrayType array)
         {
-            return ConversionRules.IsArraySequence(definition)
-                ? definition.GetSpec([array.ElemType]) as TypeSpec
-                : null;
+            if (ConversionRules.IsImmutableArrayDefinition(definition)
+                || ConversionRules.IsArraySequence(definition))
+            {
+                return definition.GetSpec([array.ElemType]) as TypeSpec;
+            }
+
+            return null;
         }
 
         if (actual is not TypeDefOrSpec declared)

@@ -6,11 +6,12 @@ module Socordia.Base.Mixins;
 // The type argument is the element type of the array:
 //
 //   class Bag includes Collection<i32>(Items) {
-//       let Items: i32[];
+//       let Items: mut i32[];
 //   }
 //
-// The field is named by a compile-time argument, so one mixin works for any array field. The array is read through a
-// local, because an index on a `$` placeholder is not parsed.
+// The field is named by a compile-time argument, so one mixin works for any array field. `Put` writes an element, so
+// the array field must be declared `mut T[]`; an immutable `T[]` field is rejected. The array is read through a local,
+// because an index on a `$` placeholder is not parsed.
 public mixin Collection<T>(items: name) for class, struct
 {
     implement SELF

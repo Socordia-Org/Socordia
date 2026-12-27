@@ -348,8 +348,49 @@ public partial class Utils
             return Emitted(compilation.Builder.CreateBox(from, value), compilation);
         }
 
+        if (from is ArrayType && ConversionRules.IsImmutableArray(target, out _))
+        {
+            return WrapImmutableArray(value, target, compilation);
+        }
+
         // A derived reference already fits the base type, and the IR accepts it without an instruction.
         return value;
+    }
+
+    // A mutable CLR array becomes an immutable array by copying its elements into the struct's backing array.
+    private static Value WrapImmutableArray(Value array, TypeDesc target, BodyCompilation compilation)
+    {
+        if (target is not TypeDefOrSpec declared || !ConversionRules.IsImmutableArray(declared, out var element))
+        {
+            return array;
+        }
+
+        var helpers = compilation.Builder.Resolver.Import(typeof(System.Collections.Immutable.ImmutableArray));
+        var factory = helpers.Methods.FirstOrDefault(method =>
+            method.Name == "Create"
+            && method.IsStatic
+            && method.GenericParams.Count == 1
+            && method.ParamSig.Count == 1
+            && method.ParamSig[0].Type is ArrayType);
+        return factory is null
+            ? array
+            : Emitted(compilation.Builder.CreateCall(factory.GetSpec(ImmutableArray.Create(element)), array),
+                compilation);
+    }
+
+    // An array expression becomes an immutable array unless a mutable CLR array is expected.
+    private static Value ArrayExpressionResult(Value array, TypeDesc elementType, TypeDesc? expected,
+        BodyCompilation compilation)
+    {
+        if (expected is ArrayType)
+        {
+            return array;
+        }
+
+        var target = expected is not null && ConversionRules.IsImmutableArray(expected, out _)
+            ? expected
+            : ConversionRules.ImmutableArrayOf(elementType, compilation.Driver.Compilation.Module);
+        return target is null ? array : WrapImmutableArray(array, target, compilation);
     }
 
     // Turns every argument into the type of the parameter it is passed to, once the overload is chosen. The receiver of
@@ -557,7 +598,7 @@ public partial class Utils
             CollectionExpression collection => CreateCollectionLiteral(collection, compilation, expected),
             MacroCallExpression { Callee.Name: "typeof" } typeOfMacro => CreateTypeOfMacro(typeOfMacro, compilation),
             MacroCallExpression typedMacro => CreateTypedMacroValue(typedMacro, compilation),
-            IndexExpression index => CreateArrayAccess(index, compilation),
+            IndexExpression index => CreateArrayAccess(index, compilation, expected),
             LambdaExpression lambda => CreateLambda(lambda, compilation, expected),
             InvokeExpression invoke => CreateInvoke(invoke, compilation),
             InterpolatedStringExpression interpolated => InterpolatedStringLowering.Lower(interpolated, compilation,
@@ -1386,7 +1427,7 @@ public partial class Utils
         builder.Block.SetBranch(resultCond);
 
         builder.SetPosition(resultDone);
-        return builder.CreateLoad(resultSlot);
+        return ArrayExpressionResult(builder.CreateLoad(resultSlot), elemType, expected, compilation);
     }
 
     // Emits the loop of a spread entry and hands every converted element to `append`. The source is evaluated once,
@@ -1499,6 +1540,11 @@ public partial class Utils
             return array.ElemType;
         }
 
+        if (ConversionRules.IsImmutableArray(expected, out var immutableElement))
+        {
+            return immutableElement;
+        }
+
         if (expected is TypeDefOrSpec declared && declared.GenericParams.Count == 1)
         {
             var definition = declared is TypeSpec spec ? spec.Definition : (TypeDef)declared;
@@ -1552,6 +1598,11 @@ public partial class Utils
             return true;
         }
 
+        if (ConversionRules.IsImmutableArray(sourceType, out element))
+        {
+            return true;
+        }
+
         if (!TryGetSequenceElementType(sourceType, out element, out var error))
         {
             spread.AddError(error);
@@ -1565,6 +1616,11 @@ public partial class Utils
     {
         element = null!;
         error = string.Empty;
+
+        if (ConversionRules.IsImmutableArray(type, out element))
+        {
+            return true;
+        }
 
         var hasSync = TryFindSequenceElement(type, "IEnumerable`1", out var syncElement,
             new HashSet<TypeDesc>(ReferenceEqualityComparer.Instance));
@@ -1688,6 +1744,13 @@ public partial class Utils
 
         if (array.ResultType is not ArrayType arrayType)
         {
+            if (ConversionRules.IsImmutableArray(array.ResultType, out _))
+            {
+                index.AddError(
+                    "Cannot assign to an element of an immutable array; declare the array as 'mut T[]' to make it mutable");
+                return;
+            }
+
             // A user type may overload the index operator like C#: a set_Item indexer takes the indices and the value.
             // The receiver and the value are two more parameters than the indices.
             var indexer = FindIndexer(array.ResultType, "set_Item", indices.Count + 2);
@@ -1737,7 +1800,8 @@ public partial class Utils
 
     // `arr[i]` reads one element; `arr[i, j]` reads a multi-dimensional element. `T[n]` creates an array of `n`
     // elements of the type `T`, which is the only way to get an array whose length is only known at runtime.
-    private static Value CreateArrayAccess(IndexExpression index, BodyCompilation compilation)
+    private static Value CreateArrayAccess(IndexExpression index, BodyCompilation compilation,
+        TypeDesc? expected = null)
     {
         var indexNodes = index.Indices.ToList();
 
@@ -1751,7 +1815,8 @@ public partial class Utils
         {
             var length = CreateValue(indexNodes[0], compilation);
 
-            return compilation.Builder.CreateNewArray(elementType, length);
+            return ArrayExpressionResult(compilation.Builder.CreateNewArray(elementType, length), elementType, expected,
+                compilation);
         }
 
         var array = CreateValue(index.Array, compilation);
@@ -2121,10 +2186,10 @@ public partial class Utils
                 return left;
             }
 
-            return CreateBinaryValues(binary, left, converted, compilation);
+            return CreateBinaryValues(binary, left, converted, compilation, expected);
         }
 
-        return CreateBinaryValues(binary, left, right, compilation);
+        return CreateBinaryValues(binary, left, right, compilation, expected);
     }
 
     // `value as <type>`: converts a unit value to the target unit through its rules. Other casts are not supported yet.
@@ -2683,7 +2748,8 @@ public partial class Utils
         return clr is null ? null : module.Resolver.Import(clr);
     }
 
-    private static Value CreateBinaryValues(BinaryOperatorExpression binary, Value left, Value right, BodyCompilation compilation)
+    private static Value CreateBinaryValues(BinaryOperatorExpression binary, Value left, Value right,
+        BodyCompilation compilation, TypeDesc? expected = null)
     {
         if (left.ResultType is TypeDef unit && unit.IsUnitType() && left.ResultType == right.ResultType
             && (binary.Operator == "+" || binary.Operator == "-"))
@@ -2821,7 +2887,7 @@ public partial class Utils
                 return new Undef(PrimType.Void);
             }
 
-            return CreateRangeArray(binary, left, right, compilation, binary.Operator == "..");
+            return CreateRangeArray(binary, left, right, compilation, binary.Operator == "..", expected);
         }
 
         // Two values of the same enum compare by their underlying value, the `value__` field every enum has. Enums
@@ -2960,7 +3026,7 @@ public partial class Utils
     // `a..b` and `a..<b` as a value: an array with the values between the bounds, in the direction they give. Both
     // bounds are read once, the length follows their distance, and the two directions only differ in the step.
     private static Value CreateRangeArray(BinaryOperatorExpression range, Value start, Value end,
-        BodyCompilation compilation, bool inclusive)
+        BodyCompilation compilation, bool inclusive, TypeDesc? expected = null)
     {
         var builder = compilation.Builder;
         var type = start.ResultType!;
@@ -3030,7 +3096,7 @@ public partial class Utils
         // The array is the value of the expression, so following instructions belong to the block after the loop.
         builder.SetPosition(after);
 
-        return builder.CreateLoad(array);
+        return ArrayExpressionResult(builder.CreateLoad(array), type, expected, compilation);
     }
 
     // A decimal literal is built from its digits: the mantissa becomes a `System.Decimal` through its `long`

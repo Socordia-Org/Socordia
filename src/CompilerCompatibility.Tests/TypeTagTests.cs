@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Xunit;
 
@@ -423,14 +424,14 @@ public class TypeTagTests
             requireEmptyList.Invoke(null, [new List<int> { 1 }]));
         Assert.IsType<ArgumentException>(emptyListThrown.InnerException);
 
-        Assert.Equal(2, requireNotEmptyArray.Invoke(null, [new[] { 1, 2 }]));
+        Assert.Equal(2, requireNotEmptyArray.Invoke(null, [ImmutableArray.Create(1, 2)]));
         var notEmptyArrayThrown = Assert.Throws<TargetInvocationException>(() =>
-            requireNotEmptyArray.Invoke(null, [Array.Empty<int>()]));
+            requireNotEmptyArray.Invoke(null, [ImmutableArray<int>.Empty]));
         Assert.IsType<ArgumentException>(notEmptyArrayThrown.InnerException);
 
-        Assert.Equal(0, requireEmptyArray.Invoke(null, [Array.Empty<int>()]));
+        Assert.Equal(0, requireEmptyArray.Invoke(null, [ImmutableArray<int>.Empty]));
         var emptyArrayThrown = Assert.Throws<TargetInvocationException>(() =>
-            requireEmptyArray.Invoke(null, [new[] { 1, 2 }]));
+            requireEmptyArray.Invoke(null, [ImmutableArray.Create(1, 2)]));
         Assert.IsType<ArgumentException>(emptyArrayThrown.InnerException);
     }
 

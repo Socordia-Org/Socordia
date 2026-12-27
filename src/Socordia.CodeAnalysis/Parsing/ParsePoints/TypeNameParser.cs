@@ -64,8 +64,15 @@ public sealed class TypeNameParser
             return new TaggedTypeName(tags, baseType);
         }
 
+        var isMutable = iterator.ConsumeIfMatch(TokenType.Mutable);
+
         if (iterator.ConsumeIfMatch(TokenType.Unit))
         {
+            if (isMutable)
+            {
+                parser.AddError("'mut' is only supported on single-dimensional array types");
+            }
+
             var (units, operators) = UnitExpressionParser.Parse(iterator);
 
             // The canonical name is what the type lookup uses; the written name keeps the case of a prefix for the
@@ -89,6 +96,9 @@ public sealed class TypeNameParser
             {
                 Span = (dollarToken.Start, placeholder.End)
             };
+
+            // A placeholder takes the same array and pointer suffixes as a name, so `mut $elementType[]` is an array.
+            typeNode = ParsePostfix(parser, iterator, typeNode, allowGeneric: false);
         }
         else if (iterator.IsMatch(TokenType.Identifier))
         {
@@ -165,6 +175,16 @@ public sealed class TypeNameParser
             iterator.NextToken();
         }
 
+        if (!isMutable)
+            return typeNode;
+
+        if (typeNode is ArrayTypeName { Dimensions: 1 } array)
+        {
+            array.IsMutable = true;
+            return array;
+        }
+
+        parser.AddError("'mut' is only supported on single-dimensional array types");
         return typeNode;
     }
 
@@ -241,7 +261,8 @@ public sealed class TypeNameParser
     }
 
     private static bool StartsType(TokenType type) =>
-        type is TokenType.Identifier or TokenType.None or TokenType.Dollar or TokenType.OpenParen;
+        type is TokenType.Identifier or TokenType.None or TokenType.Dollar or TokenType.OpenParen
+            or TokenType.Mutable;
 
     // Postfix type constructors after a primary type. A parenthesized group can carry array and pointer suffixes too,
     // for example `(string | i32)[]`.

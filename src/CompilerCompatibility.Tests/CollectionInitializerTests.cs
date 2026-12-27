@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Xunit;
 
@@ -88,13 +89,19 @@ public class CollectionInitializerTests
     [Fact]
     public void Array_StaysTheFallbackWithoutTargetType()
     {
-        Assert.Equal([1, 2, 3], Call<int[]>("arrayFallback"));
+        Assert.Equal([1, 2, 3], Call<ImmutableArray<int>>("arrayFallback").ToArray());
     }
 
     [Fact]
-    public void Array_TargetTypeStillCreatesAnArray()
+    public void Array_TargetTypeCreatesAnImmutableArray()
     {
-        Assert.Equal([4, 5], Call<int[]>("typedArray"));
+        Assert.Equal([4, 5], Call<ImmutableArray<int>>("typedArray").ToArray());
+    }
+
+    [Fact]
+    public void MutableArrayTargetCreatesAClrArray()
+    {
+        Assert.Equal([4, 5], Call<int[]>("mutableArray"));
     }
 
     [Fact]

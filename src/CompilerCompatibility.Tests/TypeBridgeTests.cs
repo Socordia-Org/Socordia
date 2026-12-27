@@ -77,7 +77,7 @@ public class TypeBridgeTests
     [Fact]
     public void ComposesArrayPointerAndByrefSymbolsFromTheirElement()
     {
-        Assert.Equal("i32[]", TypeBridge.ToSymbol(PrimType.Int32.CreateArray()).Display);
+        Assert.Equal("mut i32[]", TypeBridge.ToSymbol(PrimType.Int32.CreateArray()).Display);
         Assert.Equal("i32*", TypeBridge.ToSymbol(PrimType.Int32.CreatePointer()).Display);
         Assert.Equal("i32", TypeBridge.ToSymbol(PrimType.Int32.CreateByref()).Display);
     }
@@ -287,7 +287,12 @@ public class TypeBridgeTests
             [new GenericParamType(0, false, "T", GenericParameterAttributes.None, [])]);
 
         Assert.True(TypeBridge.TryGetType(new TypeSymbol("i32[]"), bridge.Module, out var array));
-        Assert.Equal(PrimType.Int32.CreateArray(), array);
+        Assert.True(ConversionRules.IsImmutableArray(array, out var arrayElement));
+        Assert.Equal(PrimType.Int32, arrayElement);
+        Assert.Equal("i32[]", TypeBridge.ToSymbol(array).Display);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("mut i32[]"), bridge.Module, out var mutableArray));
+        Assert.Equal(PrimType.Int32.CreateArray(), mutableArray);
 
         Assert.True(TypeBridge.TryGetType(new TypeSymbol("i32*"), bridge.Module, out var pointer));
         Assert.Equal(PrimType.Int32.CreatePointer(), pointer);
@@ -298,7 +303,12 @@ public class TypeBridgeTests
         Assert.Equal(PrimType.Int32, mdArray.ElemType);
 
         Assert.True(TypeBridge.TryGetType(new TypeSymbol("Box<i32>[]"), bridge.Module, out var genericArray));
-        var arrayType = Assert.IsType<ArrayType>(genericArray);
+        Assert.True(ConversionRules.IsImmutableArray(genericArray, out var genericElement));
+        Assert.IsType<TypeSpec>(genericElement);
+        Assert.Equal("Box<i32>[]", TypeBridge.ToSymbol(genericArray).Display);
+
+        Assert.True(TypeBridge.TryGetType(new TypeSymbol("mut Box<i32>[]"), bridge.Module, out var genericMutable));
+        var arrayType = Assert.IsType<ArrayType>(genericMutable);
         Assert.IsType<TypeSpec>(arrayType.ElemType);
     }
 

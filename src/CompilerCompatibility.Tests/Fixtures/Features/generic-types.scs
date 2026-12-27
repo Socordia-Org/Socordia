@@ -95,7 +95,7 @@ func nestedGeneric() -> i32
 
 func listArray() -> i32
 {
-    let lists: List<string>[] = List<string>[2];
+    let lists: mut List<string>[] = List<string>[2];
     let first: List<string> = List<string>::new();
     first.Add("array");
     lists[0] = first;

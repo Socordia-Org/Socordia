@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Xunit;
 
@@ -19,25 +20,25 @@ public class SpreadCollectionTests
     [Fact]
     public void Spread_MixesScalarsAndArrays()
     {
-        Assert.Equal([0, 1, 2, 3, 99], Call<int[]>("basic"));
+        Assert.Equal([0, 1, 2, 3, 99], Call<ImmutableArray<int>>("basic").ToArray());
     }
 
     [Fact]
     public void Spread_InferredRangeAndScalar()
     {
-        Assert.Equal([1, 2, 3, 4, 10], Call<int[]>("rangeSpread"));
+        Assert.Equal([1, 2, 3, 4, 10], Call<ImmutableArray<int>>("rangeSpread").ToArray());
     }
 
     [Fact]
     public void Spread_ConvertsElementsImplicitly()
     {
-        Assert.Equal([0L, 1L, 2L, 3L], Call<long[]>("conversion"));
+        Assert.Equal([0L, 1L, 2L, 3L], Call<ImmutableArray<long>>("conversion").ToArray());
     }
 
     [Fact]
     public void Spread_EmptySourceAddsNothing()
     {
-        Assert.Equal([0, 7], Call<int[]>("emptyResult"));
+        Assert.Equal([0, 7], Call<ImmutableArray<int>>("emptyResult").ToArray());
     }
 
     [Fact]
@@ -49,7 +50,7 @@ public class SpreadCollectionTests
     [Fact]
     public void Spread_EvaluatesEachSourceOnceAndFully()
     {
-        var values = Call<int[]>("orderValues");
+        var values = Call<ImmutableArray<int>>("orderValues").ToArray();
 
         Assert.Equal([10, 20, 21, 50, 60, 61], values);
         Assert.Equal(12345678, Call<int>("order"));
@@ -68,7 +69,7 @@ public class SpreadCollectionTests
 
         var result = Spread(source!);
 
-        Assert.Equal([1], result);
+        Assert.Equal([1], result.ToArray());
         Assert.Equal(before + 1, (int)disposedField.GetValue(null)!);
     }
 
@@ -88,6 +89,7 @@ public class SpreadCollectionTests
         Assert.Equal(before + 1, (int)disposedField.GetValue(null)!);
     }
 
-    private static int[] Spread(object source) =>
-        (int[])Globals.GetMethod("spreadOf", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [source])!;
+    private static ImmutableArray<int> Spread(object source) =>
+        (ImmutableArray<int>)Globals.GetMethod("spreadOf", BindingFlags.Public | BindingFlags.Static)!.Invoke(null,
+            [source])!;
 }

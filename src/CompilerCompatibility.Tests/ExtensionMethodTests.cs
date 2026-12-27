@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Xunit;
 
@@ -745,7 +746,7 @@ public class ExtensionMethodTests
     [Fact]
     public void LinqMethods_AreCalledOnAnArray()
     {
-        Assert.Equal(6, Call(Linq.Value, "arraySum", new[] { 1, 2, 3 }));
+        Assert.Equal(6, Call(Linq.Value, "arraySum", ImmutableArray.Create(1, 2, 3)));
     }
 
     [Fact]

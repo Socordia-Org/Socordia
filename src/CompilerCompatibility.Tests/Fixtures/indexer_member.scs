@@ -1,6 +1,6 @@
 class Shelf {
-    let items: i32[];
-    prop Items: i32[] {
+    let items: mut i32[];
+    prop Items: mut i32[] {
         get { return self.items; }
     }
 

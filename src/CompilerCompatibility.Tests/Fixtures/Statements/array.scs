@@ -6,14 +6,14 @@ func readElement() -> i32
 
 func writeElement() -> i32
 {
-    let mut arr = [1, 2];
+    let mut arr: mut i32[] = [1, 2];
     arr[0] = 9;
     return arr[0] * 10 + arr[1];
 }
 
 func swapElements() -> i32
 {
-    let mut arr = [1, 2];
+    let mut arr: mut i32[] = [1, 2];
     arr[0] <-> arr[1];
     return arr[0] * 10 + arr[1];
 }

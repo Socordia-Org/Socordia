@@ -30,7 +30,8 @@ public mixin Packable for class, struct
         }
 
         $rule(write, *) {
-            let __bytes_$field = $value.Pack();
+            // `BinaryWriter` takes a runtime array, so the packed immutable bytes are copied into one first.
+            let mut __bytes_$field: mut u8[] = [..$value.Pack()];
             writer.Write(__bytes_$field.Length);
             writer.Write(__bytes_$field);
         }
@@ -89,7 +90,7 @@ public mixin Packable for class, struct
 
         $rule(read, *[]) {
             let __count_$field = reader.ReadInt32();
-            let mut __array_$field = $elementType[__count_$field];
+            let mut __array_$field: mut $elementType[] = $elementType[__count_$field];
             let mut __index_$field = 0;
             while (__index_$field < __count_$field) {
                 $code(read, __array_$field[__index_$field])
@@ -121,7 +122,9 @@ public mixin Packable for class, struct
 
         mut func Unpack(data: u8[])
         {
-            let stream = System.IO.MemoryStream::new(data);
+            // `MemoryStream` takes a runtime array, so the immutable input is copied into one first.
+            let mut bytes: mut u8[] = [..data];
+            let stream = System.IO.MemoryStream::new(bytes);
             let reader = System.IO.BinaryReader::new(stream);
 
             $fields { $code(read, $field) }

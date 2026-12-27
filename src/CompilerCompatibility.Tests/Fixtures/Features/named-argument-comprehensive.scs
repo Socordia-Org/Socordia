@@ -1,6 +1,6 @@
 // Named arguments bind by name, reorder the call, and are still evaluated in source order.
 
-let trace: i32[] = [0];
+let trace: mut i32[] = [0];
 
 func combine(first: i32, second: i32, third: i32) -> i32
 {

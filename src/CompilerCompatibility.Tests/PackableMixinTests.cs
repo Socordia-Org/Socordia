@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Xunit;
 
@@ -30,7 +31,7 @@ public class PackableMixinTests
             1 // Flag: true
         };
 
-        Assert.Equal(expected, (byte[])Call("packedRecord")!);
+        Assert.Equal(expected, ((ImmutableArray<byte>)Call("packedRecord")!).ToArray());
     }
 
     // What `Pack` wrote reaches the same fields again when `Unpack` reads it.
@@ -55,7 +56,7 @@ public class PackableMixinTests
             9, 0, 0, 0 // Count
         };
 
-        Assert.Equal(expected, (byte[])Call("packedBox")!);
+        Assert.Equal(expected, ((ImmutableArray<byte>)Call("packedBox")!).ToArray());
     }
 
     // The nested value is read back into the fields two levels deep, which for a struct means writing the changed copy
@@ -79,7 +80,7 @@ public class PackableMixinTests
             5, 0, 0, 0 // Ids[1]
         };
 
-        Assert.Equal(expected, (byte[])Call("packedShelf")!);
+        Assert.Equal(expected, ((ImmutableArray<byte>)Call("packedShelf")!).ToArray());
     }
 
     // Both kinds of array keep their length and every element through a round trip.

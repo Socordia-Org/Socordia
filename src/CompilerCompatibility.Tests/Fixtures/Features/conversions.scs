@@ -62,7 +62,7 @@ func widenInConstructor() -> i64
 
 func widenInArrayElement() -> i64
 {
-    let values = i64[1];
+    let values: mut i64[] = i64[1];
     values[0] = 9;
     return values[0];
 }

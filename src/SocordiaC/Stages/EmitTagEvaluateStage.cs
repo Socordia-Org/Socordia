@@ -5,6 +5,7 @@ using Cilica.IR.Utils;
 using Flo;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.Semantics.Binding;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
@@ -62,12 +63,23 @@ public sealed class EmitTagEvaluateStage : IHandler<Driver, Driver>
         method.Body = new MethodBody(method);
         var builder = new IRBuilder(method.Body.CreateBlock());
         var scope = new Scope(null);
-        scope.Add(new ParameterScopeItem
+        if (TagRules.IsValueType(baseType))
         {
-            Name = declaration.ParameterName,
-            Arg = method.Body.Args[0],
-            Parameter = method.Params[0]
-        });
+            // A struct receiver such as `ImmutableArray<T>` reads its members through a reference, so the argument is
+            // copied into a local whose address the member access can use.
+            var local = method.Body.CreateVar(baseType, declaration.ParameterName);
+            builder.CreateStore(local, method.Body.Args[0]);
+            scope.Add(new VariableScopeItem { Name = declaration.ParameterName, Slot = local });
+        }
+        else
+        {
+            scope.Add(new ParameterScopeItem
+            {
+                Name = declaration.ParameterName,
+                Arg = method.Body.Args[0],
+                Parameter = method.Params[0]
+            });
+        }
 
         var bodyCompilation = new BodyCompilation(context, method, builder, scope) { RootScope = scope };
         var result = Utils.CreateValue(definition.Condition!, bodyCompilation, expected: PrimType.Bool);
@@ -84,7 +96,12 @@ public sealed class EmitTagEvaluateStage : IHandler<Driver, Driver>
         if (pattern is ArrayTypeName array)
         {
             var element = ResolvePattern(module, declaringType, array.ElementType, typeParameters);
-            return element is null || array.Dimensions != 1 ? null : element.CreateArray();
+            if (element is null || array.Dimensions != 1)
+            {
+                return null;
+            }
+
+            return array.IsMutable ? element.CreateArray() : ConversionRules.ImmutableArrayOf(element, module);
         }
 
         if (pattern is GenericTypeName generic)

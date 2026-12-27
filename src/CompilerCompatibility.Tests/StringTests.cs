@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Xunit;
 
@@ -40,5 +41,5 @@ public class StringTests
 
     // An array keeps its own `Length`, which counts the elements instead of characters.
     [Fact]
-    public void Length_OfAnArray_IsItsElementCount() => Assert.Equal(3, Call("lengthOfArray", new int[3]));
+    public void Length_OfAnArray_IsItsElementCount() => Assert.Equal(3, Call("lengthOfArray", ImmutableArray.Create(1, 2, 3)));
 }

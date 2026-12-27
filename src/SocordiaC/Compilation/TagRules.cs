@@ -1,5 +1,6 @@
 using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.Semantics.Binding;
 
 namespace SocordiaC.Compilation;
 
@@ -103,10 +104,22 @@ public static class TagRules
         // `GenericTypeName` derives from `SimpleTypeName`, so it is checked before a plain name.
         if (pattern is ArrayTypeName array)
         {
-            if (actual is ArrayType actualArray && array.Dimensions == 1)
+            if (array.Dimensions == 1)
             {
-                return TryUnify(tag, array.ElementType, actualArray.ElemType, contextType, bindings,
-                    traverseHierarchy);
+                if (array.IsMutable)
+                {
+                    return actual is ArrayType actualArray
+                           && TryUnify(tag, array.ElementType, actualArray.ElemType, contextType, bindings,
+                               traverseHierarchy);
+                }
+
+                if (ConversionRules.IsImmutableArray(actual, out var immutableElement))
+                {
+                    return TryUnify(tag, array.ElementType, immutableElement, contextType, bindings,
+                        traverseHierarchy);
+                }
+
+                return false;
             }
 
             if (actual is MDArrayType actualMulti && actualMulti.Rank == array.Dimensions)

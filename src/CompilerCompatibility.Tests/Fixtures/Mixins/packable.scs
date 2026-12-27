@@ -31,8 +31,8 @@ public mut struct Box includes Packable
 // An array field writes its element count and then every element.
 public mut struct Shelf includes Packable
 {
-    let mut Sizes: Size[];
-    let mut Ids: i32[];
+    let mut Sizes: mut Size[];
+    let mut Ids: mut i32[];
 }
 
 func packedRecord() -> u8[]
@@ -84,11 +84,11 @@ func roundTripNested() -> bool
 
 func packedShelf() -> u8[]
 {
-    let ids = i32[2];
+    let ids: mut i32[] = i32[2];
     ids[0] = 4;
     ids[1] = 5;
 
-    let sizes = Size[1];
+    let sizes: mut Size[] = Size[1];
     sizes[0] = Size::new(1, 2);
 
     return Shelf::new(sizes, ids).Pack();
@@ -97,11 +97,11 @@ func packedShelf() -> u8[]
 // An array of a primitive and an array of a packable type both keep their length and every element.
 func roundTripArrays() -> bool
 {
-    let ids = i32[2];
+    let ids: mut i32[] = i32[2];
     ids[0] = 4;
     ids[1] = 5;
 
-    let sizes = Size[2];
+    let sizes: mut Size[] = Size[2];
     sizes[0] = Size::new(1, 2);
     sizes[1] = Size::new(3, 4);
 

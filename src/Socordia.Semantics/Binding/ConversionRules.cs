@@ -12,6 +12,61 @@ namespace Socordia.Semantics.Binding;
 /// </summary>
 public static class ConversionRules
 {
+    public const string ImmutableArrayNamespace = "System.Collections.Immutable";
+    public const string ImmutableArrayMetadataName = "ImmutableArray`1";
+
+    /// <summary>
+    /// Whether a type definition is <c>System.Collections.Immutable.ImmutableArray&lt;T&gt;</c>.
+    /// </summary>
+    /// <param name="definition">The type definition to test.</param>
+    public static bool IsImmutableArrayDefinition(TypeDef definition) =>
+        definition.Namespace == ImmutableArrayNamespace && definition.Name == ImmutableArrayMetadataName;
+
+    /// <summary>
+    /// Recognizes an <c>ImmutableArray&lt;T&gt;</c> specification and returns its element type.
+    /// </summary>
+    /// <param name="type">The type description to inspect.</param>
+    /// <param name="element">The element type when the type is an immutable array.</param>
+    public static bool IsImmutableArray(TypeDesc type, out TypeDesc element)
+    {
+        if (type is TypeSpec { Definition: { } definition } spec
+            && IsImmutableArrayDefinition(definition)
+            && spec.GenericParams.Count == 1)
+        {
+            element = spec.GenericParams[0];
+            return true;
+        }
+
+        element = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// Builds <c>ImmutableArray&lt;T&gt;</c> for an element type, or returns <see langword="null"/> when the BCL
+    /// definition cannot be loaded.
+    /// </summary>
+    /// <param name="element">The element type.</param>
+    /// <param name="module">The module whose resolver imports the BCL definition.</param>
+    public static TypeDesc? ImmutableArrayOf(TypeDesc element, ModuleDef module)
+    {
+        TypeDesc? definition = module.Resolver.FindType($"{ImmutableArrayNamespace}.{ImmutableArrayMetadataName}");
+        if (definition is null)
+        {
+            try
+            {
+                definition = module.Resolver.Import(typeof(System.Collections.Immutable.ImmutableArray<>));
+            }
+            catch (Exception)
+            {
+                definition = null;
+            }
+        }
+
+        return definition is TypeDef generic && generic.GenericParams.Length == 1
+            ? generic.GetSpec([element])
+            : null;
+    }
+
     /// <summary>
     /// Whether a value of <paramref name="from"/> can be stored in a place expecting <paramref name="target"/>.
     /// </summary>
@@ -58,6 +113,13 @@ public static class ConversionRules
             return true;
         }
 
+        // A mutable CLR array is the backing store of an immutable array, so a `mut T[]` value fits `T[]`.
+        if (from is ArrayType backing && IsImmutableArray(target, out var immutableElement)
+            && backing.ElemType == immutableElement)
+        {
+            return true;
+        }
+
         // An array is a sequence of its element type: `i32[]` fits `IEnumerable<i32>`, and a covariant sequence also
         // accepts an array of a derived reference type.
         if (from is ArrayType array && target is TypeSpec sequence && IsArraySequence(sequence.Definition))
@@ -89,8 +151,8 @@ public static class ConversionRules
         // A derived type fits the base it derives from: `MemoryStream` into a `Stream` parameter. An interface is not
         // part of that chain, so it is looked for in the interface list of the type and of its bases. A generic type is
         // a `TypeSpec`, which carries its substituted bases and interfaces itself.
-        return from is TypeDefOrSpec declared && !declared.IsValueType
-               && (declared.Inherits(target) || Implements(declared, target));
+        return from is TypeDefOrSpec declared
+               && ((!declared.IsValueType && declared.Inherits(target)) || Implements(declared, target));
     }
 
     private static bool IsVariantAssignable(TypeDesc source, TypeDesc target, HashSet<(TypeDesc, TypeDesc)> visited)
@@ -241,13 +303,23 @@ public static class ConversionRules
     /// </summary>
     /// <param name="from">The type of the value.</param>
     /// <param name="target">The destination type.</param>
-    public static bool IsBoxing(TypeDesc from, TypeDesc target) =>
-        target == PrimType.Object && from switch
+    public static bool IsBoxing(TypeDesc from, TypeDesc target)
+    {
+        if (target == PrimType.Object)
         {
-            PrimType primitive => primitive.IsValueType,
-            TypeDefOrSpec declared => declared.IsValueType,
-            _ => false
-        };
+            return from switch
+            {
+                PrimType primitive => primitive.IsValueType,
+                TypeDefOrSpec declared => declared.IsValueType,
+                _ => false
+            };
+        }
+
+        return target is TypeDefOrSpec { IsInterface: true } targetInterface
+               && from is TypeDefOrSpec declaredValue
+               && declaredValue.IsValueType
+               && Implements(declaredValue, targetInterface);
+    }
 
     /// <summary>
     /// The numeric type both operands of an arithmetic operator are widened to, or <see langword="null"/> when there

@@ -85,6 +85,12 @@ func typedArray() -> i32[]
     return numbers;
 }
 
+func mutableArray() -> mut i32[]
+{
+    let numbers: mut i32[] = [4, 5];
+    return numbers;
+}
+
 func sequenceFallback() -> IEnumerable<i32>
 {
     let numbers: IEnumerable<i32> = [6, 7];

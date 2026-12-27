@@ -101,6 +101,12 @@ public class Driver
             references.Add(numerics);
         }
 
+        // Default single-dimensional arrays are ImmutableArray<T>, which lives in System.Collections.Immutable.
+        if (FrameworkAssembly("System.Collections.Immutable.dll") is { } immutable && !references.Contains(immutable))
+        {
+            references.Add(immutable);
+        }
+
         var loaded = new List<ModuleDef>();
         foreach (var reference in references)
         {

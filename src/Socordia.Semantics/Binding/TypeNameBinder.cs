@@ -175,11 +175,27 @@ public static class TypeNameBinder
                 return null;
             }
 
-            // `T[]` is a single-dimensional array; `T[,]` and higher need an explicit rank.
-            return arr.Dimensions == 1
-                ? elementType.CreateArray()
-                : new MDArrayType(elementType, arr.Dimensions,
-                    ImmutableArray<int>.Empty, ImmutableArray<int>.Empty, ImmutableArray<TypeModifier>.Empty);
+            // `T[]` is an immutable array by default; `mut T[]` is a mutable CLR array. `T[,]` and higher need an
+            // explicit rank and stay CLR multidimensional arrays.
+            if (arr.Dimensions == 1)
+            {
+                if (arr.IsMutable)
+                {
+                    return elementType.CreateArray();
+                }
+
+                var immutable = ConversionRules.ImmutableArrayOf(elementType, module);
+                if (immutable is null)
+                {
+                    reportNode?.AddError("Immutable array type 'System.Collections.Immutable.ImmutableArray<T>' is not available");
+                    return null;
+                }
+
+                return immutable;
+            }
+
+            return new MDArrayType(elementType, arr.Dimensions,
+                ImmutableArray<int>.Empty, ImmutableArray<int>.Empty, ImmutableArray<TypeModifier>.Empty);
         }
         else if (node is PointerTypeName ptr)
         {

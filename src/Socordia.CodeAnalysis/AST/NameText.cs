@@ -20,8 +20,14 @@ public static class NameText
         return tick < 0 ? name : name[..tick];
     }
 
-    public static string? ArrayElementType(string typeName) =>
-        typeName.EndsWith("[]", StringComparison.Ordinal) && !typeName.Contains(',') ? typeName[..^2] : null;
+    public static string? ArrayElementType(string typeName)
+    {
+        if (!typeName.EndsWith("[]", StringComparison.Ordinal) || typeName.Contains(','))
+            return null;
+
+        var element = typeName[..^2];
+        return element.StartsWith("mut ", StringComparison.Ordinal) ? element[4..] : element;
+    }
 
     public static string WithoutTypeArguments(string name)
     {

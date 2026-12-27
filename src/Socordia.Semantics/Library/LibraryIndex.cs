@@ -411,8 +411,9 @@ public static class LibraryIndex
         if (ToSocordiaTypeName(type) is { } primitive)
             return primitive;
 
+        // A runtime array is the `mut T[]` of the language; the default `T[]` is an immutable array.
         if (type.IsArray)
-            return $"{DisplayOfType(type.GetElementType())}[]";
+            return $"mut {DisplayOfType(type.GetElementType())}[]";
 
         if (type.IsByRef)
             return DisplayOfType(type.GetElementType());

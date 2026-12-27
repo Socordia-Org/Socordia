@@ -696,10 +696,16 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
             return NewNode(TemplateGraph.SimpleTypeNameKind,
                 [new KeyValuePair<string, SyntaxValue>("Name", new PrimitiveValue(text))]);
 
-        if (NameText.ArrayElementType(text) is { } element && IsPlainName(element))
+        var isMutable = text.StartsWith("mut ", StringComparison.Ordinal);
+        var arrayText = isMutable ? text[4..] : text;
+
+        if (NameText.ArrayElementType(arrayText) is { } element && IsPlainName(element))
         {
             return new TemplateSyntax(TemplateGraph.ArrayTypeNameKind,
-                [new KeyValuePair<string, SyntaxValue>("Dimensions", new PrimitiveValue(1))],
+                [
+                    new KeyValuePair<string, SyntaxValue>("Dimensions", new PrimitiveValue(1)),
+                    new KeyValuePair<string, SyntaxValue>("IsMutable", new PrimitiveValue(isMutable))
+                ],
                 [NewNode(TemplateGraph.SimpleTypeNameKind,
                     [new KeyValuePair<string, SyntaxValue>("Name", new PrimitiveValue(element))])]);
         }

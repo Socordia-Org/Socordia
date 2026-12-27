@@ -88,9 +88,11 @@ public static class TypeBridge
             case ByrefType byref:
                 return ToSymbol(byref.ElemType);
             case ArrayType array:
-                return new TypeSymbol($"{ToSymbol(array.ElemType).Display}[]");
+                return new TypeSymbol($"mut {ToSymbol(array.ElemType).Display}[]");
             case MDArrayType array:
                 return new TypeSymbol($"{ToSymbol(array.ElemType).Display}[{new string(',', array.Rank - 1)}]");
+            case TypeSpec spec when ConversionRules.IsImmutableArray(spec, out var immutableElement):
+                return new TypeSymbol($"{ToSymbol(immutableElement).Display}[]");
             case PointerType pointer:
                 return new TypeSymbol($"{ToSymbol(pointer.ElemType).Display}*");
             case GenericParamType parameter:
@@ -151,12 +153,30 @@ public static class TypeBridge
             return true;
         }
 
-        if (TrySplitArraySuffix(display, out var elementDisplay, out var rank))
+        var isMutableArray = display.StartsWith("mut ", StringComparison.Ordinal);
+        var arrayDisplay = isMutableArray ? display["mut ".Length..].TrimStart() : display;
+
+        if (TrySplitArraySuffix(arrayDisplay, out var elementDisplay, out var rank))
         {
             if (!TryGetType(new TypeSymbol(elementDisplay), module, genericParams, out var element) || element is null)
                 return false;
 
-            type = rank == 1 ? element.CreateArray() : new MDArrayType(element, rank, [], [], []);
+            if (rank == 1)
+            {
+                if (isMutableArray)
+                {
+                    type = element.CreateArray();
+                    return true;
+                }
+
+                type = ConversionRules.ImmutableArrayOf(element, module);
+                return type is not null;
+            }
+
+            if (isMutableArray)
+                return false;
+
+            type = new MDArrayType(element, rank, [], [], []);
             return true;
         }
 

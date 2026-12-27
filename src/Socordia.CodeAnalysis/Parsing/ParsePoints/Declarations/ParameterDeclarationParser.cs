@@ -57,8 +57,8 @@ public sealed class ParameterDeclarationParser : IParsePoint
 
         var elementType = TypeNameParser.ParseUnion(parser);
 
-        return new ParameterDeclaration(new ArrayTypeName(elementType, 1), name, null, false, attributes, false,
-            isMutable: false, isParams: true);
+        return new ParameterDeclaration(new ArrayTypeName(elementType, 1, isMutable: true), name, null, false, attributes,
+            false, isMutable: false, isParams: true);
     }
 
     public static List<ParameterDeclaration> ParseList(Parser parser, bool allowFieldLoop = false)
