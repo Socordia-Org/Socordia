@@ -95,7 +95,7 @@ internal sealed class TemplateInstantiator
     // text it names, so the same argument can be used several times. Null when the template or an argument is broken.
     // `hoist` is set for a call in statement position, where the template can start with locals for its arguments.
     internal Block? ParseTemplate(IReadOnlyDictionary<string, MacroInfo> macros, string source, Dictionary<string, string> bindings, string? blockName,
-        string? blockSource, MacroCallExpression call, bool hoist = false)
+        string? blockSource, MacroCallExpression call, bool hoist = false, bool blockIsLambda = false)
     {
         var block = ParseFragment(source, call, "the template");
         if (block is null)
@@ -112,7 +112,7 @@ internal sealed class TemplateInstantiator
             return null;
         }
 
-        if (!Substitute(block, bindings, blockName, blockSource, call))
+        if (!Substitute(block, bindings, blockName, blockSource, call, blockIsLambda))
         {
             return null;
         }
@@ -226,7 +226,7 @@ internal sealed class TemplateInstantiator
     // A block argument used as a statement is spliced in: its statements take the place of the placeholder.
     // Returns false when an argument does not parse.
     private bool Substitute(AstNode node, Dictionary<string, string> bindings, string? blockName,
-        string? blockSource, MacroCallExpression call)
+        string? blockSource, MacroCallExpression call, bool blockIsLambda)
     {
         for (var i = 0; i < node.Children.Count; i++)
         {
@@ -239,6 +239,19 @@ internal sealed class TemplateInstantiator
             if (child is Placeholder placeholder)
             {
                 var name = placeholder.Name.Name;
+
+                if (name == blockName && blockSource is not null && blockIsLambda)
+                {
+                    // A `lambda` parameter takes the block as a zero-argument lambda, so it is one expression.
+                    var lambda = ParseExpression($"() => {{ {blockSource} }}", call);
+                    if (lambda is null)
+                    {
+                        return false;
+                    }
+
+                    node.Children.Replace(child, lambda);
+                    continue;
+                }
 
                 if (name == blockName && blockSource is not null)
                 {
@@ -272,7 +285,7 @@ internal sealed class TemplateInstantiator
                 }
             }
 
-            if (!Substitute(child, bindings, blockName, blockSource, call))
+            if (!Substitute(child, bindings, blockName, blockSource, call, blockIsLambda))
             {
                 return false;
             }

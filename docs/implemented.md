@@ -361,6 +361,9 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
 - `let (a, b) = tuple;` ist Deklarationssyntax, kein Makro (`DeconstructionTests.Deconstruction_OfATupleLiteral_GivesEachNameItsElement`).
 - `#guard` (Block bei wahrer Bedingung), `#swap` (`i32`), `#todo` (Nachricht als Ausdruck) und `#dbg`
   (`i32` unverändert zurückgeben) sind vorhanden; die geplanten Erweiterungen bleiben in der Roadmap.
+- Eine Block-Parameterart `lambda` setzt den Block als parameterloses Lambda (`() => { … }`) ein, statt ihn als
+  Text zu inlinen. `return` verlässt damit nur das Lambda, der Block läuft erst beim Aufruf, und jeder Aufruf
+  erzeugt frische Bindungen. Belege: `MacroCallTests` (Expansion) und `BlockMacroLambdaTests` (Laufzeit).
 
 ## Weitere .NET-Sprachkonstrukte (Phase 12)
 

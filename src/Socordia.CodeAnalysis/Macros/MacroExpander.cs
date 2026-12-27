@@ -583,8 +583,10 @@ public sealed class MacroExpander
             bindings[parameters[i]] = sources[i];
         }
 
+        var blockIsLambda = info.BlockParameter is not null
+            && info.Declaration.Signature.Parameters.Any(p => p.Name == blockName && MacroInfo.IsLambdaParameter(p));
         var block = _templates.ParseTemplate(_infos, quote.Source, bindings, blockName, call.BlockSource, call,
-            hoist: call is { HasParent: true, Parent: Block });
+            hoist: call is { HasParent: true, Parent: Block }, blockIsLambda: blockIsLambda);
         if (block is null)
         {
             return [new EmptyNode()];

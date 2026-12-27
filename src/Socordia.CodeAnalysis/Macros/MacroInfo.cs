@@ -62,7 +62,13 @@ public sealed class MacroInfo
 
     public static bool IsBlockParameter(ParameterDeclaration parameter)
     {
-        return parameter.Type is SimpleTypeName { Name: "block" };
+        return parameter.Type is SimpleTypeName { Name: "block" or "lambda" };
+    }
+
+    // A parameter declared `lambda` takes the trailing block as the body of a zero-argument lambda.
+    public static bool IsLambdaParameter(ParameterDeclaration parameter)
+    {
+        return parameter.Type is SimpleTypeName { Name: "lambda" };
     }
 
     // An attribute is written by its short name (`@Typed`), with the `Attribute` suffix, or by its full name in the

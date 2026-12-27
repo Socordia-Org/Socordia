@@ -644,6 +644,35 @@ public class MacroCallTests : ParserTestBase
     }
 
     [TestMethod]
+    public void LambdaParameter_TakesTrailingBlockAsLambdaBody()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro retry(n: i32, body: lambda) { <[ run($n, $body); ]>; }\n"
+            + "func main() { #retry(3) { let a = 1; } }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        var call = FindOrNull<CallExpression>(body);
+        Assert.IsNotNull(call);
+        Assert.IsInstanceOfType<LambdaExpression>(call.Arguments.Last());
+    }
+
+    [TestMethod]
+    public void BlockParameter_StillInlinesStatements()
+    {
+        var unit = CompilationUnit.FromText(
+            "macro guard(condition: bool, body: block) { <[ if ($condition) { $body; } ]>; }\n"
+            + "func main() { #guard(true) { let a = 1; } }");
+        Expand(unit);
+
+        Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
+        var body = unit.Declarations.Children.OfType<FunctionDefinition>().Single().Body!;
+        Assert.IsNull(FindOrNull<LambdaExpression>(body));
+        Assert.IsNotNull(FindOrNull<IfStatement>(body));
+    }
+
+    [TestMethod]
     public void SystemMacro_Defer_MovesBodyToEndOfBlock()
     {
         var unit = CompilationUnit.FromText(
