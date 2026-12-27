@@ -8,18 +8,18 @@ using Targets as AttributeTargets;
 /// Marks a type, function, field or property as not yet stable. A use of it is reported as a warning, and the
 /// declaration is emitted as <c>ExperimentalAttribute</c> so that C# code sees the same mark.
 /// </summary>
-@AttributeUsage(AttributeTargets::Class)
+@AttributeUsage(AttributeTargets::Class | AttributeTargets::Method | AttributeTargets::Field | AttributeTargets::Property)
 public class ExperimentalAttribute : Attribute {
     let mut Message: string;
 
     /// <summary>Marks a declaration as experimental without a message.</summary>
-    func new() {
+    constructor() {
         self.Message = "";
     }
 
     /// <summary>Marks a declaration as experimental and says why in <paramref name="message"/>.</summary>
     /// <param name="message">The reason the declaration is experimental.</param>
-    func new(message: string) {
+    constructor(message: string) {
         self.Message = message;
     }
 }

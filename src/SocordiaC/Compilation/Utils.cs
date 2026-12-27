@@ -1350,6 +1350,20 @@ public static partial class Utils
                 continue;
             }
 
+            // Flags combined with `|`, as in `AttributeTargets::Class | AttributeTargets::Method`, are one enum value: the
+            // bitwise OR of the raw values of both members.
+            if (child is BinaryOperatorExpression { Operator: "|" } flagChain)
+            {
+                // A chain `A | B | C` nests to the left, so every member is read from the whole chain.
+                if (!TryGetFlagChain(flagChain, containingType, reportTo, out var combinedFlags))
+                {
+                    return;
+                }
+
+                arguments.Add(combinedFlags);
+                continue;
+            }
+
             if (child is BinaryOperatorExpression { Operator: "=", Left: Identifier { Name: var propertyName }, Right: LiteralNode value })
             {
                 // The property's type comes from the attribute type, since the metadata describes that property.
@@ -1419,6 +1433,55 @@ public static partial class Utils
                 simple.Name += "Attribute";
             }
         }
+    }
+
+    /// <summary>
+    /// Reads a chain of enum members joined with <c>|</c> as one raw value: the bitwise OR of every member, in the underlying
+    /// type of the enum.
+    /// </summary>
+    private static bool TryGetFlagChain(BinaryOperatorExpression chain, TypeDef containingType, AstNode reportTo,
+        out object? value)
+    {
+        value = null;
+        var members = new List<BinaryOperatorExpression>();
+        if (!CollectFlagMembers(chain, members))
+        {
+            reportTo.AddError("Attribute arguments must be constants.");
+            return false;
+        }
+
+        object? combined = null;
+        foreach (var member in members)
+        {
+            if (!TryGetEnumConstant(member, containingType, reportTo, out var raw))
+            {
+                return false;
+            }
+
+            combined = combined is null
+                ? raw
+                : Convert.ChangeType(Convert.ToInt64(combined) | Convert.ToInt64(raw), raw!.GetType());
+        }
+
+        value = combined;
+        return true;
+    }
+
+    // Walks a `|` chain and collects its `Enum::Member` leaves in order. A leaf that is not an enum member fails.
+    private static bool CollectFlagMembers(AstNode node, List<BinaryOperatorExpression> members)
+    {
+        if (node is BinaryOperatorExpression { Operator: "|" } branch)
+        {
+            return CollectFlagMembers(branch.Left, members) && CollectFlagMembers(branch.Right, members);
+        }
+
+        if (node is BinaryOperatorExpression { Operator: "::" } member)
+        {
+            members.Add(member);
+            return true;
+        }
+
+        return false;
     }
 
     // Reads `Enum::Member` in an attribute argument as the raw value of the member, boxed in the enum's underlying type.
