@@ -1091,7 +1091,7 @@ public sealed class MixinExpander(List<Message> messages)
             switch (fragment)
             {
                 case TemplateLiteral literal when literal.Text.TrimStart().StartsWith('$')
-                                                       || context.SpliceDepth > 0 && literal.Text.Contains('$'):
+                                                       || (context.SpliceDepth > 0 && literal.Text.Contains('$')):
                     var state = context.State;
                     var savedVariables = ApplyContextVariables(context);
 
