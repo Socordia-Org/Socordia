@@ -75,7 +75,10 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
         context.Builder.CreateStore(end, to);
         context.Builder.CreateStore(step, ConstInt.Create(fromType, 1));
 
-        context.Scope.Add(new VariableScopeItem { Slot = slot, Name = variable.Name, IsMutable = true });
+        // The loop variable lives in a scope of its own, so it is not visible after the loop.
+        var loopScope = context.Scope.CreateChildScope();
+        loopScope.Add(new VariableScopeItem { Slot = slot, Name = variable.Name, IsMutable = true });
+        context = context with { Scope = loopScope };
 
         // `3..1` counts down: the step becomes -1 when the first bound is past the second one. Comparing `x * step` with
         // `end * step` is the same test for both directions, so the loop needs no second body.
@@ -214,7 +217,10 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
             ? context.Builder.CreateCall(extensionEnumerator, context.Builder.CreateLoad(collectionSlot))
             : CallOn(context, getEnumerator, collectionSlot));
 
-        context.Scope.Add(new VariableScopeItem { Slot = slot, Name = variable.Name, IsMutable = true });
+        // The loop variable lives in a scope of its own, so it is not visible after the loop.
+        var loopScope = context.Scope.CreateChildScope();
+        loopScope.Add(new VariableScopeItem { Slot = slot, Name = variable.Name, IsMutable = true });
+        context = context with { Scope = loopScope };
 
         // The loop exits when MoveNext reports no more elements. The next step is the condition itself, so continue
         // goes to it and break leaves the loop.

@@ -1,0 +1,19 @@
+// The variable of a for loop belongs to that loop, so a second loop may use the same name.
+func twoLoops() -> i32
+{
+    let mut total: i32 = 0;
+    for x in 1..3 { total = total + x; }
+    for x in 4..5 { total = total + x; }
+    return total;
+}
+
+func twoCollectionLoops() -> i32
+{
+    let items = [1, 2];
+    let mut total: i32 = 0;
+    for x in items { total = total + x; }
+    for x in items { total = total + x; }
+    return total;
+}
+
+func main() { }

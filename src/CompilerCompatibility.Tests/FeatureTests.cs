@@ -52,6 +52,17 @@ public class FeatureTests
         Assert.Equal(2000.0, raw, 10);
     }
 
+    // The variable of a for loop is only visible in that loop, so two loops may name it the same.
+    [Fact]
+    public void ForLoopVariable_IsScopedToItsLoop()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "for-variable-scope.scs")));
+        var globals = FindType(asm, "Globals");
+
+        Assert.Equal(15, globals.GetMethod("twoLoops")!.Invoke(null, null));
+        Assert.Equal(6, globals.GetMethod("twoCollectionLoops")!.Invoke(null, null));
+    }
+
     // `print` of a unit value prints its number. The overload is chosen for that number, not for the first one with a
     // single parameter, which would be `Write(bool)` and not match the unit.
     [Fact]
