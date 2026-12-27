@@ -1,5 +1,7 @@
 module Socordia.Base.Values;
 
+import System;
+
 /// `Normalized` is a string in a canonical form: trimmed, lowercase, and in Unicode normalization form C. Two texts that
 /// differ only in case, surrounding whitespace or the Unicode representation of the same characters hold the same value,
 /// so they compare equal and find each other in a dictionary. The conversion from `string` is implicit, because it only
@@ -23,9 +25,16 @@ implement Normalized
         return Normalized::new(text);
     }
 
+    /// A read-only span of characters converts to a normalized value.
+    operator func implicit(text: ReadOnlySpan<char>) -> Normalized
+    {
+        return Normalized::new(text.ToString());
+    }
+
     /// A normalized value converts to its text.
     operator func explicit(value: Normalized) -> string
     {
         return value.Value;
     }
 }
+

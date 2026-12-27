@@ -1,5 +1,7 @@
 module Socordia.Base.Values;
 
+import System;
+
 /// `Trimmed` is a string without leading and trailing whitespace. The constructor trims its value, so every `Trimmed`
 /// holds the trimmed text, and an input of only whitespace becomes the empty string. A `string` converts to `Trimmed`
 /// implicitly, because the only change is the trimming. The other way round the conversion is explicit.
@@ -22,9 +24,16 @@ implement Trimmed
         return Trimmed::new(text);
     }
 
+    /// A read-only span of characters converts to a trimmed value, without an intermediate string at the call site.
+    operator func implicit(text: ReadOnlySpan<char>) -> Trimmed
+    {
+        return Trimmed::new(text.ToString());
+    }
+
     /// A trimmed value converts to its text.
     operator func explicit(value: Trimmed) -> string
     {
         return value.Value;
     }
 }
+
