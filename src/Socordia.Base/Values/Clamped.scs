@@ -1,0 +1,31 @@
+module Socordia.Base.Values;
+
+/// `Clamped<T>` is a value that is kept within `Low` and `High`, both included. A value above `High` becomes `High`, and
+/// a value below `Low` becomes `Low`, so the value is always in range and never throws. Use `Bounded<T>` when an
+/// out-of-range value is an error instead.
+public struct Clamped<T>
+{
+    let Value: T;
+    let Low: T;
+    let High: T;
+
+    /// Creates a value moved into the range `low` to `high`.
+    constructor(value: T, low: T, high: T)
+    {
+        Low = low;
+        High = high;
+
+        if (value < low)
+        {
+            Value = low;
+        }
+        else if (value > high)
+        {
+            Value = high;
+        }
+        else
+        {
+            Value = value;
+        }
+    }
+}

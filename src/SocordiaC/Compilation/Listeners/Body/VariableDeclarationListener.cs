@@ -29,7 +29,17 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
                 context.Method.GenericParams)!;
         }
 
-        var value = Utils.CreateValue(node.Initializer, context, expected: declared);
+        // A declaration without a value holds the default of its type, as a field does. Without a type there is nothing to
+        // default to, so the value stays `none` and is reported below.
+        if (node.Initializer is EmptyNode && declared is null)
+        {
+            node.AddError("Cannot infer the type of variable from none; add an explicit type");
+            return;
+        }
+
+        var value = node.Initializer is EmptyNode
+            ? context.Builder.CreateDefaultOf(declared!)
+            : Utils.CreateValue(node.Initializer, context, expected: declared);
         if (value is Instruction { Block: null } instr)
         {
             context.Builder.Emit(instr);

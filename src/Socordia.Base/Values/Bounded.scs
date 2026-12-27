@@ -1,0 +1,31 @@
+module Socordia.Base.Values;
+
+/// `Bounded<T>` is a value that is known to lie within `Low` and `High`, both included. A value outside the range is
+/// rejected: `Bounded<T>::new` throws, and `Bounded<T>::TryCreate` reports it, so the value is never changed silently.
+/// Use `Clamped<T>` when the value should be moved into the range instead.
+public struct Bounded<T>
+{
+    let Value: T;
+    let Low: T;
+    let High: T;
+
+    /// Creates a value within the range, and throws an `ArgumentOutOfRangeException` when it lies outside.
+    constructor(value: T, low: T, high: T)
+    {
+        if (value < low || value > high)
+        {
+            throw System.ArgumentOutOfRangeException::new("value");
+        }
+
+        Value = value;
+        Low = low;
+        High = high;
+    }
+
+    /// Whether the value lies within the range. A `Bounded<T>` made by the constructor always does; the check is for a
+    /// value that is read from outside, which is checked before it is used.
+    static func IsWithin(value: T, low: T, high: T) -> bool
+    {
+        return !(value < low || value > high);
+    }
+}
