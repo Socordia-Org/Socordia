@@ -18,7 +18,7 @@
 
     <PropertyGroup Label="PackageInfo">
         <PackageId>Socordia.Sdk</PackageId>
-        <Version>0.2.1</Version>
+        <Version>0.2.2</Version>
         <PackageType>MSBuildSdk</PackageType>
         <PackageTags>msbuild sdk Socordia</PackageTags>
         <Description>MSBuild SDK for Socordia</Description>
