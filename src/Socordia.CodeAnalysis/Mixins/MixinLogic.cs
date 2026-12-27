@@ -1091,8 +1091,8 @@ internal static class MixinLogic
                  || string.Equals(attribute.Name, name + "Attribute", StringComparison.Ordinal)
                  || attribute.Name.EndsWith(name + "Attribute", StringComparison.Ordinal))
                 && (expected.Count == 0
-                    || attribute.Arguments is { } values && values.Count == expected.Count
-                    && values.SequenceEqual(expected, StringComparer.Ordinal)));
+                    || (attribute.Arguments is { } values && values.Count == expected.Count
+                    && values.SequenceEqual(expected, StringComparer.Ordinal))));
         }
 
         private object HasInterface(List<object> arguments)
