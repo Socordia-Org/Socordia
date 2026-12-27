@@ -1,0 +1,12 @@
+// An array literal passed to a params parameter is the params array itself, not one element of it.
+func first(...values: i32) -> i32
+{
+    return values[0];
+}
+
+func fromLiteral() -> i32
+{
+    return first([7, 8, 9]);
+}
+
+func main() { }

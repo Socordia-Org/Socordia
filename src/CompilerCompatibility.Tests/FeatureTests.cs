@@ -274,6 +274,16 @@ public class FeatureTests
         Assert.Contains("No matching overload of 'speed'", ex.Message);
     }
 
+    // An array literal passed to a params parameter is the params array itself.
+    [Fact]
+    public void ParamsWithArrayLiteral_PassesTheArray()
+    {
+        var asm = Assembly.LoadFrom(CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "params-array-literal.scs")));
+        var globals = FindType(asm, "Globals");
+
+        Assert.Equal(7, globals.GetMethod("fromLiteral")!.Invoke(null, null));
+    }
+
     // An integer converts implicitly to `decimal` and keeps its value and sign.
     [Fact]
     public void IntegerToDecimal_ConvertsImplicitly()

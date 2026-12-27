@@ -1,0 +1,7 @@
+// Calls the params function of another compilation with extra arguments.
+func callAcross() -> i32
+{
+    return sum(3, 4);
+}
+
+func main() { }

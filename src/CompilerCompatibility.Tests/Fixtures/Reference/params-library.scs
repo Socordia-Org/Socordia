@@ -1,0 +1,5 @@
+// A library with a params function, for a consumer in another compilation.
+func sum(...values: i32) -> i32
+{
+    return values[0] + values[1];
+}
