@@ -79,7 +79,8 @@ protected):
 .\scripts\install-socordia-sdk.ps1
 ```
 
-The SDK targets `net11.0`, so the highest installed .NET SDK is used. Without the script, download the
+The SDK targets `net11.0`, so the highest installed .NET SDK is used. The VS Code extension has the command
+**Socordia: Install Socordia SDK**, which does the same as the script. Without the script, download the
 [Socordia.Sdk package](https://www.nuget.org/packages/Socordia.Sdk), extract the `.nupkg` as a zip and copy its content
 into `<dotnet>\sdk\<version>\Sdks\Socordia.Sdk` (the folder that contains `Sdk\Sdk.props`).
 
