@@ -2,8 +2,6 @@ module Socordia.Base.Attributes;
 
 import System;
 
-using Targets as AttributeTargets;
-
 /// <summary>
 /// Marks a type, function, field or property as not yet stable. A use of it is reported as a warning, and the
 /// declaration is emitted as <c>ExperimentalAttribute</c> so that C# code sees the same mark.
