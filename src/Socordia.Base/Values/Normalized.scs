@@ -2,10 +2,12 @@ module Socordia.Base.Values;
 
 import System;
 
-/// `Normalized` is a string in a canonical form: trimmed, lowercase, and in Unicode normalization form C. Two texts that
-/// differ only in case, surrounding whitespace or the Unicode representation of the same characters hold the same value,
-/// so they compare equal and find each other in a dictionary. The conversion from `string` is implicit, because it only
+/// <summary>
+/// A string in a canonical form: trimmed, lowercase, and in Unicode normalization form C. Two texts that differ only in
+/// case, surrounding whitespace or the Unicode representation of the same characters hold the same value, so they
+/// compare equal and find each other in a dictionary. The conversion from <c>string</c> is implicit, because it only
 /// changes the form. The text is normalized with the invariant culture, so the result does not depend on the machine.
+/// </summary>
 public struct Normalized includes Equality
 {
     let Value: string;
@@ -13,28 +15,34 @@ public struct Normalized includes Equality
 
 implement Normalized
 {
-    /// Creates a normalized value from the text.
+    /// <summary>Creates a normalized value from the text.</summary>
+    /// <param name="text">The text to normalize.</param>
     constructor(text: string)
     {
         Value = text.Trim().Normalize().ToLowerInvariant();
     }
 
-    /// A string converts to a normalized value.
+    /// <summary>Converts a string to a normalized value.</summary>
+    /// <param name="text">The text to normalize.</param>
+    /// <returns>A normalized value holding the normalized text.</returns>
     operator func implicit(text: string) -> Normalized
     {
         return Normalized::new(text);
     }
 
-    /// A read-only span of characters converts to a normalized value.
+    /// <summary>Converts a read-only span of characters to a normalized value.</summary>
+    /// <param name="text">The characters to normalize.</param>
+    /// <returns>A normalized value holding the normalized characters.</returns>
     operator func implicit(text: ReadOnlySpan<char>) -> Normalized
     {
         return Normalized::new(text.ToString());
     }
 
-    /// A normalized value converts to its text.
+    /// <summary>Converts a normalized value to its text.</summary>
+    /// <param name="value">The normalized value to convert.</param>
+    /// <returns>The normalized text.</returns>
     operator func explicit(value: Normalized) -> string
     {
         return value.Value;
     }
 }
-

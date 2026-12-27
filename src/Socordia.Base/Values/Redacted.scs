@@ -2,9 +2,11 @@ module Socordia.Base.Values;
 
 import System;
 
-/// `Redacted` is a text whose content is hidden for display, such as a card number in a log or a support view. `Masked()`
-/// returns the text with every character replaced by `*` except the last `Visible` characters. The text is kept, so the
-/// value can still be used in code; only the output of `Masked()` is safe to show.
+/// <summary>
+/// A text whose content is hidden for display, such as a card number in a log or a support view. <c>Masked()</c>
+/// returns the text with every character replaced by <c>*</c> except the last <c>Visible</c> characters. The text is
+/// kept, so the value can still be used in code; only the output of <c>Masked()</c> is safe to show.
+/// </summary>
 public struct Redacted
 {
     let Value: string;
@@ -13,22 +15,26 @@ public struct Redacted
 
 implement Redacted
 {
-    /// Creates a redacted value that shows the last `visible` characters of the text.
+    /// <summary>Creates a redacted value that shows the last <paramref name="visible"/> characters of the text.</summary>
+    /// <param name="text">The text to hide.</param>
+    /// <param name="visible">The number of trailing characters that stay visible.</param>
     constructor(text: string, visible: i32)
     {
         Value = text;
         Visible = visible;
     }
 
-    /// Creates a redacted value from a read-only span of characters that shows the last `visible` characters.
+    /// <summary>Creates a redacted value from a read-only span of characters that shows the last <paramref name="visible"/> characters.</summary>
+    /// <param name="text">The characters to hide.</param>
+    /// <param name="visible">The number of trailing characters that stay visible.</param>
     constructor(text: ReadOnlySpan<char>, visible: i32)
     {
         Value = text.ToString();
         Visible = visible;
     }
 
-    /// Returns the text with all but the last `Visible` characters replaced by `*`. A text no longer than `Visible` is
-    /// masked completely.
+    /// <summary>Returns the text with all but the last <c>Visible</c> characters replaced by <c>*</c>.</summary>
+    /// <returns>The masked text. A text no longer than <c>Visible</c> is masked completely.</returns>
     func Masked() -> string
     {
         let hidden = Value.Length - Visible;
@@ -39,4 +45,3 @@ implement Redacted
         return "".PadLeft(hidden, '*') + Value.Substring(hidden);
     }
 }
-

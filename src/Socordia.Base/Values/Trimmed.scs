@@ -2,9 +2,11 @@ module Socordia.Base.Values;
 
 import System;
 
-/// `Trimmed` is a string without leading and trailing whitespace. The constructor trims its value, so every `Trimmed`
-/// holds the trimmed text, and an input of only whitespace becomes the empty string. A `string` converts to `Trimmed`
+/// <summary>
+/// A string without leading and trailing whitespace. The constructor trims its value, so every <c>Trimmed</c> holds the
+/// trimmed text, and an input of only whitespace becomes the empty string. A <c>string</c> converts to <c>Trimmed</c>
 /// implicitly, because the only change is the trimming. The other way round the conversion is explicit.
+/// </summary>
 public struct Trimmed
 {
     let Value: string;
@@ -12,28 +14,34 @@ public struct Trimmed
 
 implement Trimmed
 {
-    /// Creates a trimmed value from the text, removing the whitespace at both ends.
+    /// <summary>Creates a trimmed value from the text, removing the whitespace at both ends.</summary>
+    /// <param name="text">The text to trim.</param>
     constructor(text: string)
     {
         Value = text.Trim();
     }
 
-    /// A string converts to a trimmed value.
+    /// <summary>Converts a string to a trimmed value.</summary>
+    /// <param name="text">The text to trim.</param>
+    /// <returns>A trimmed value holding the trimmed text.</returns>
     operator func implicit(text: string) -> Trimmed
     {
         return Trimmed::new(text);
     }
 
-    /// A read-only span of characters converts to a trimmed value, without an intermediate string at the call site.
+    /// <summary>Converts a read-only span of characters to a trimmed value, without an intermediate string at the call site.</summary>
+    /// <param name="text">The characters to trim.</param>
+    /// <returns>A trimmed value holding the trimmed characters.</returns>
     operator func implicit(text: ReadOnlySpan<char>) -> Trimmed
     {
         return Trimmed::new(text.ToString());
     }
 
-    /// A trimmed value converts to its text.
+    /// <summary>Converts a trimmed value to its text.</summary>
+    /// <param name="value">The trimmed value to convert.</param>
+    /// <returns>The trimmed text.</returns>
     operator func explicit(value: Trimmed) -> string
     {
         return value.Value;
     }
 }
-
