@@ -113,6 +113,33 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 0, 2, 0 }, Values(Call(globals, "group_join_counts", ImmutableArray.Create(1, 2, 3))));
     }
 
+    // A group query gives one group per key, in the order the keys first appear. The select reads the key of each group.
+    [Fact]
+    public void Query_WithGroup_GivesTheKeysInOrderOfFirstAppearance()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 1, 0 }, Values(Call(globals, "group_keys", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
+    }
+
+    // Each group holds the elements with its key, so counting a group gives the size of that group.
+    [Fact]
+    public void Query_WithGroup_EachGroupHoldsItsElements()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 3, 3 }, Values(Call(globals, "group_counts", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
+    }
+
+    // `into` after a group continues the query over the groups, so a where can read each group.
+    [Fact]
+    public void Query_WithGroupInto_FiltersTheGroups()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 1, 0 }, Values(Call(globals, "group_then_filter", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
+    }
+
     // The variable of the query before `into` is not visible after it, so reading it is an error.
     [Fact]
     public void Query_WithInto_HidesTheVariableOfTheQueryBeforeIt()

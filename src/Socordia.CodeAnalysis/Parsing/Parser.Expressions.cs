@@ -196,8 +196,7 @@ public sealed partial class Parser
 
         var orderings = ParseOrderings();
 
-        Iterator.Match(TokenType.Select);
-        var result = Expression.Parse(this);
+        var result = ParseQueryResult();
 
         var query = new QueryExpression(variable, variableType, source, lets, predicate, result, orderings, joins)
         {
@@ -215,6 +214,24 @@ public sealed partial class Parser
         var intoName = new Identifier(intoToken.Text) { Span = (intoToken.Start, intoToken.End) };
 
         return ParseContinuation(fromToken.Start, query, intoName);
+    }
+
+    // The result of a query: `select value`, or `group element by key`. `group` is a contextual word, so it stays an
+    // ordinary name unless a `by` follows the element.
+    private AstNode ParseQueryResult()
+    {
+        if (!Iterator.IsMatch(TokenType.Identifier) || Iterator.Current.Text != "group")
+        {
+            Iterator.Match(TokenType.Select);
+            return Expression.Parse(this);
+        }
+
+        var groupToken = Iterator.NextToken();
+        var element = Expression.Parse(this);
+        ExpectContextualWord("by");
+        var key = Expression.Parse(this);
+
+        return new GroupClause(element, key) { Span = (groupToken.Start, Iterator.Prev.End) };
     }
 
     // The clauses after `into name`: a query over the query so far that binds `name` to each of its results.
@@ -235,8 +252,7 @@ public sealed partial class Parser
             predicate = Expression.Parse(this);
         }
 
-        Iterator.Match(TokenType.Select);
-        var result = Expression.Parse(this);
+        var result = ParseQueryResult();
 
         var continuation = new QueryExpression(name.Name, null, previous, lets, predicate, result)
         {

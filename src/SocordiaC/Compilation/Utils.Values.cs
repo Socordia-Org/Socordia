@@ -808,7 +808,57 @@ public partial class Utils
             current = CallQueryOperator(name, current, query, streamElement, ordering.Key, compilation, bindings);
         }
 
+        if (query.Result is GroupClause group)
+        {
+            return CallGroupOperator(current, query, streamElement, group, compilation, bindings);
+        }
+
         return CallQueryOperator("Select", current, query, streamElement, query.Result, compilation, bindings);
+    }
+
+    // `group element by key`: `GroupBy(key, element)` over the stream. Each group is an IGrouping of the key and the elements,
+    // and the query's result is the sequence of those groups.
+    private static Value CallGroupOperator(Value receiver, QueryExpression query, TypeDesc streamElement,
+        GroupClause group, BodyCompilation compilation, IReadOnlyList<(string Name, TypeDesc Type)> bindings)
+    {
+        var keyType = TypeOfQueryBody(group.Key, streamElement, query, compilation, bindings);
+        var elementType = TypeOfQueryBody(group.Element, streamElement, query, compilation, bindings);
+        if (keyType is null || elementType is null)
+        {
+            query.AddError("The key and the element of a group could not be inferred");
+            return new Undef(PrimType.Void);
+        }
+
+        var keyDelegate = FuncOf(streamElement, keyType, compilation);
+        var elementDelegate = FuncOf(streamElement, elementType, compilation);
+        if (keyDelegate is null || elementDelegate is null)
+        {
+            query.AddError("The group could not be bound to its selectors");
+            return new Undef(PrimType.Void);
+        }
+
+        // GroupBy(source, keySelector, elementSelector) binds TSource, TKey and TElement. The other three-parameter overload
+        // takes a result selector, whose third parameter is a two-parameter delegate, so it is not taken here.
+        var operands = new[] { receiver.ResultType, keyDelegate, elementDelegate };
+        var method = ExtensionMethods.NamedInScope("GroupBy", query)
+            .Where(candidate => candidate.ParamSig.Count == 3 && TakesOneValueDelegate(candidate)
+                && TakesOneValueDelegateAt(candidate, 2))
+            .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+        if (method is null)
+        {
+            query.AddError($"No 'GroupBy' method was found for '{receiver.ResultType}'");
+            return new Undef(PrimType.Void);
+        }
+
+        var parameterName = bindings.Count > 1 ? "$tuple" : query.Variable;
+        var keyLambda = CompileLambda(query, [parameterName], group.Key, isStatic: false, compilation, keyDelegate,
+            bindings.Count > 1 ? bindings : null);
+        var elementLambda = CompileLambda(query, [parameterName], group.Element, isStatic: false, compilation,
+            elementDelegate, bindings.Count > 1 ? bindings : null);
+
+        return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation),
+            keyLambda, elementLambda);
     }
 
     // `join name in source on outer equals inner`: `Join(inner, outerKey, innerKey, result)` over the stream so far. The
@@ -984,9 +1034,13 @@ public partial class Utils
 
     // Whether the delegate of a LINQ operator takes one value, as a query lambda does. The indexed overloads take two, and
     // a query over them would bind the wrong delegate.
-    private static bool TakesOneValueDelegate(MethodDesc method)
+    private static bool TakesOneValueDelegate(MethodDesc method) => TakesOneValueDelegateAt(method, 1);
+
+    // Whether the delegate parameter at an index of a LINQ operator takes one value.
+    private static bool TakesOneValueDelegateAt(MethodDesc method, int index)
     {
-        if (method.ParamSig[1].Type is not TypeDefOrSpec delegateType)
+        // Only a delegate has an Invoke method to read, so other parameter types, such as IEqualityComparer, are not taken.
+        if (method.ParamSig[index].Type is not TypeDefOrSpec delegateType || !IsDelegateClass(delegateType))
         {
             return false;
         }
