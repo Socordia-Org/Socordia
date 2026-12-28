@@ -136,7 +136,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
 
             if (def.IsConstructor)
             {
-                EmitBaseConstructorCall(def, bodyCompilation);
+                EmitBaseConstructorCall(def, bodyCompilation, node as ConstructorDefinition);
             }
 
             EmitParameterTagChecks(bodyCompilation, node, astParameters, firstParameter);
@@ -316,7 +316,8 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
 
     // A constructor written in the source calls the constructor of its base class first, the way the runtime expects.
     // The base constructor with the same parameter count is used when it exists, so the arguments pass through.
-    private static void EmitBaseConstructorCall(MethodDef def, BodyCompilation compilation)
+    private static void EmitBaseConstructorCall(MethodDef def, BodyCompilation compilation,
+        ConstructorDefinition? declared)
     {
         if (!def.IsConstructor || def.IsStatic || def.IsStaticConstructor)
         {
@@ -336,14 +337,27 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             return;
         }
 
-        var baseCtor = constructors.FirstOrDefault(method => method.ParamSig.Count == def.ParamSig.Count)
-                       ?? constructors.OrderBy(method => Math.Abs(method.ParamSig.Count - def.ParamSig.Count))
+        // Arguments written in the class header decide which base constructor is called: their count plus the receiver.
+        var written = declared?.BaseArguments ?? [];
+        var wantedCount = written.Count > 0 ? written.Count + 1 : def.ParamSig.Count;
+        var baseCtor = constructors.FirstOrDefault(method => method.ParamSig.Count == wantedCount)
+                       ?? constructors.OrderBy(method => Math.Abs(method.ParamSig.Count - wantedCount))
                            .ThenBy(method => method.ParamSig.Count).First();
 
         var arguments = new List<Value> { def.Body.Args[0] };
         for (var index = 1; index < baseCtor.ParamSig.Count; index++)
         {
             var parameterType = baseCtor.ParamSig[index].Type;
+
+            // The arguments written in the class header are evaluated as they are, so `class Audi : Car("Red")` passes
+            // "Red" on. Otherwise the parameters of the constructor pass through.
+            if (written.Count > 0)
+            {
+                var value = Utils.CreateValue(written[index - 1], compilation);
+                arguments.Add(Utils.ConvertTo(value, parameterType, compilation));
+                continue;
+            }
+
             Value argument = index < def.Body.Args.Length
                              && ImplicitTypeCastTable.CanAssignTo(def.Body.Args[index].ResultType, parameterType)
                 ? Utils.ConvertTo(def.Body.Args[index], parameterType, compilation)

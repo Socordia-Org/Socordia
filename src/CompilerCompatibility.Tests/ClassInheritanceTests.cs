@@ -34,4 +34,16 @@ public class ClassInheritanceTests
     {
         Assert.Equal("written:named", Call("writtenDerivedConstructor"));
     }
+
+    [Fact]
+    public void BaseArgumentsInHeader_PassThroughToTheBaseConstructor()
+    {
+        Assert.Equal("from header", Call("headerBaseArguments"));
+    }
+
+    [Fact]
+    public void WrittenConstructorWithHeaderBaseArguments_PassesThemToTheBase()
+    {
+        Assert.Equal("written header:own", Call("writtenHeaderBaseArguments"));
+    }
 }

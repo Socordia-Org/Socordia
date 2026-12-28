@@ -57,7 +57,7 @@ public sealed class IdentifierParser : IParsePoint
 
     // The arguments of a call. `name: value` names the parameter an argument binds to; a plain expression is positional.
     // The name is recognised by the identifier followed by `:`, which no expression starts with, so it is unambiguous.
-    private static List<AstNode> ParseCallArguments(Parser parser)
+    internal static List<AstNode> ParseCallArguments(Parser parser)
     {
         var iterator = parser.Iterator;
         var arguments = new List<AstNode>();

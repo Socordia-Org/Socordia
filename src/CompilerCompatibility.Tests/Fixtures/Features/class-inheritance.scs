@@ -30,6 +30,20 @@ class NamedBox : BaseBox<string>
     let Name: string;
 }
 
+class HeaderBox : BaseBox<string>("from header")
+{
+}
+
+class WrittenHeaderBox : BaseBox<string>("written header")
+{
+    let Label: string;
+
+    constructor(label: string)
+    {
+        Label = label;
+    }
+}
+
 implement NamedBox
 {
     constructor(value: string, name: string)
@@ -60,6 +74,18 @@ func writtenDerivedConstructor() -> string
 {
     let box = NamedBox::new("written", "named");
     return box.Value + ":" + box.Name;
+}
+
+func headerBaseArguments() -> string
+{
+    let box = HeaderBox::new();
+    return box.Value;
+}
+
+func writtenHeaderBaseArguments() -> string
+{
+    let box = WrittenHeaderBox::new("own");
+    return box.Value + ":" + box.Label;
 }
 
 func main() { }

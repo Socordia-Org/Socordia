@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Core;
+using Socordia.CodeAnalysis.Parsing.ParsePoints.Expressions;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 
@@ -25,11 +26,12 @@ public sealed class ClassDeclarationParser : IParsePoint
 
         var inheritances = new List<TypeName>();
         TypeName? baseType = null;
+        var baseArguments = new List<AstNode>();
         var includes = new List<MixinReference>();
 
         if (iterator.ConsumeIfMatch(TokenType.Colon))
         {
-            inheritances = ParsingHelpers.ParseSeperated(parser, TokenType.OpenCurly, TypeNameParser.Parse,
+            inheritances = ParsingHelpers.ParseSeperated(parser, TokenType.OpenCurly, ParseInheritance(baseArguments),
                 TokenType.Comma, false);
         }
 
@@ -42,8 +44,21 @@ public sealed class ClassDeclarationParser : IParsePoint
         var genericConstraints = ParseGenericConstraints(parser);
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
         return new ClassDeclaration(nameToken.Text, baseType, inheritances, members, includes, primaryParameters,
-            typeParameters, genericConstraints, typeParameterDefaults, typeParameterVariances);
+            typeParameters, genericConstraints, typeParameterDefaults, typeParameterVariances, baseArguments);
     }
+
+    // One entry of the inheritance list. A type followed by `(` takes the arguments of the base constructor there,
+    // as in `Car("Red")`; they are stored in `baseArguments` for the class.
+    private static Func<Parser, TypeName> ParseInheritance(List<AstNode> baseArguments) => parser =>
+    {
+        var type = TypeNameParser.Parse(parser);
+        if (parser.Iterator.ConsumeIfMatch(TokenType.OpenParen))
+        {
+            baseArguments.AddRange(IdentifierParser.ParseCallArguments(parser));
+        }
+
+        return type;
+    };
 
     // `<T, U>` between the name of a class or struct and its primary constructor or body.
     internal static List<string> ParseTypeParameters(Parser parser) =>

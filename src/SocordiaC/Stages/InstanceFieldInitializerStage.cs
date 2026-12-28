@@ -27,7 +27,7 @@ public sealed class InstanceFieldInitializerStage : IHandler<Driver, Driver>
                                     && field.Initializer is not null and not EmptyNode)
                     .ToList();
 
-                if (initializers.Count == 0)
+                if (initializers.Count == 0 && type.BaseArguments.Count == 0)
                 {
                     continue;
                 }
@@ -40,13 +40,26 @@ public sealed class InstanceFieldInitializerStage : IHandler<Driver, Driver>
 
                 // A class without a declared constructor still gets the parameterless one the compiler adds, and its
                 // fields must start with their declared values there too. The constructor is written with no parameters
-                // and only the initializers as its body, the way the primary constructor synthesizes its own.
+                // and only the initializers as its body, the way the primary constructor synthesizes its own. The base
+                // arguments of the class header go to it, so the base constructor receives them.
                 if (type is not StructDeclaration && constructors.Count == 0)
                 {
                     var generated = new ConstructorDefinition(
-                        new Signature(new Identifier(type.Name), new SimpleTypeName("none"), [], []), false, new Block([]));
+                        new Signature(new Identifier(type.Name), new SimpleTypeName("none"), [], []), false, new Block([]))
+                    {
+                        BaseArguments = [.. type.BaseArguments]
+                    };
                     type.Children.Add(generated);
                     constructors.Add(generated);
+                }
+
+                // A constructor written in the class takes the base arguments of the header too, unless it writes its own.
+                if (type is not StructDeclaration && type.BaseArguments.Count > 0)
+                {
+                    foreach (var constructor in constructors.Where(constructor => constructor.BaseArguments.Count == 0))
+                    {
+                        constructor.BaseArguments = [.. type.BaseArguments];
+                    }
                 }
 
                 foreach (var constructor in constructors)

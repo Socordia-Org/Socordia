@@ -9,7 +9,7 @@ public class ClassDeclaration : Declaration
         List<AstNode> members, List<MixinReference>? includes = null,
         List<ParameterDeclaration>? primaryParameters = null, List<string>? typeParameters = null,
         List<GenericConstraintClause>? genericConstraints = null, List<TypeName?>? typeParameterDefaults = null,
-        List<TypeParameterVariance>? typeParameterVariances = null)
+        List<TypeParameterVariance>? typeParameterVariances = null, List<AstNode>? baseArguments = null)
     {
         Properties.Set(nameof(Name), name);
         Properties.Set(nameof(Implementations), inheritances);
@@ -20,6 +20,7 @@ public class ClassDeclaration : Declaration
         Properties.Set(nameof(GenericConstraints), genericConstraints ?? []);
         Properties.Set(nameof(TypeParameterDefaults), typeParameterDefaults ?? []);
         Properties.Set(nameof(TypeParameterVariances), typeParameterVariances ?? []);
+        Properties.Set(nameof(BaseArguments), baseArguments ?? []);
         Children.Add(members);
     }
 
@@ -43,6 +44,10 @@ public class ClassDeclaration : Declaration
     public TypeName? BaseType => Properties.GetOrThrow<TypeName>(nameof(BaseType))!;
 
     public List<TypeName> Implementations => Properties.GetOrThrow<List<TypeName>>(nameof(Implementations));
+
+    // The arguments written after the base class, as in `class Audi : Car("Red")`. They are passed to the constructor
+    // of the base class, so they are empty when no base class is given that way.
+    public List<AstNode> BaseArguments => Properties.GetOrDefault<List<AstNode>>(nameof(BaseArguments)) ?? [];
 
     // The parameters of a primary constructor, written between the type's name and its body:
     // `class Point(x: i32)`. They become fields behind read-only properties, unless the parameter is `mut`.
