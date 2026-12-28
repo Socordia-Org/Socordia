@@ -215,7 +215,8 @@ public static class Formatter
     // when the line holds no query.
     private static int QueryStart(string line)
     {
-        var match = System.Text.RegularExpressions.Regex.Match(line, @"(?<![\w])from\s+\w+\s+in\s");
+        // `from item at index in items` also names the position of each element, so the optional `at <name>` is allowed.
+        var match = System.Text.RegularExpressions.Regex.Match(line, @"(?<![\w])from\s+\w+(\s+at\s+\w+)?\s+in\s");
         return match.Success ? match.Index : -1;
     }
 

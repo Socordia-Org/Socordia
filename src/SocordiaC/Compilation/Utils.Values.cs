@@ -757,6 +757,25 @@ public partial class Utils
         var bindings = new List<(string Name, TypeDesc Type)> { (query.Variable, element) };
         var streamElement = element;
 
+        // `from item at index in items` pairs each element with its zero-based position, so the stream is a tuple of both.
+        if (query.IndexVariable is { } indexName)
+        {
+            var indexed = CallIndexOperator(source, query, element, indexName, compilation);
+            if (indexed is null)
+            {
+                return new Undef(PrimType.Void);
+            }
+
+            current = indexed.Value.Call;
+            bindings.Add((indexName, PrimType.Int32));
+            streamElement = TupleOf(bindings.Select(binding => binding.Type).ToList(), compilation);
+            if (streamElement is null)
+            {
+                query.AddError("A query can bind at most 8 variables");
+                return new Undef(PrimType.Void);
+            }
+        }
+
         foreach (var let in query.Lets)
         {
             var valueType = TypeOfQueryBody(let.Value, streamElement, query, compilation, bindings);
@@ -830,6 +849,57 @@ public partial class Utils
         }
 
         return CallQueryOperator("Select", current, query, streamElement, query.Result, compilation, bindings);
+    }
+
+    // `from item at index in source`: `Select((item, index) => (item, index))` over the source, so each element comes with its
+    // zero-based position. The indexed overload takes a two-parameter delegate, which the element-only overload does not.
+    private static (Value Call, TypeDesc Element)? CallIndexOperator(Value source, QueryExpression query, TypeDesc element,
+        string indexName, BodyCompilation compilation)
+    {
+        var resultElement = TupleOf([element, PrimType.Int32], compilation);
+        if (resultElement is null)
+        {
+            query.AddError("A query can bind at most 8 variables");
+            return null;
+        }
+
+        var delegateType = FuncFor2(element, PrimType.Int32, resultElement, compilation);
+        if (delegateType is null)
+        {
+            query.AddError("The indexed query could not be bound to its selector");
+            return null;
+        }
+
+        var operands = new[] { source.ResultType, delegateType };
+        var method = ExtensionMethods.NamedInScope("Select", query)
+            .Where(candidate => candidate.ParamSig.Count == 2 && TakesTwoValueDelegate(candidate))
+            .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+        if (method is null)
+        {
+            query.AddError($"No indexed 'Select' method was found for '{source.ResultType}'");
+            return null;
+        }
+
+        // The body is the tuple of the element and the index, read by name from the lambda's parameters.
+        var body = new TupleLiteral([new Identifier(query.Variable), new Identifier(indexName)]) { Span = query.Span };
+        var lambda = CompileLambda(query, [query.Variable, indexName], body, isStatic: false, compilation, delegateType);
+
+        var call = compilation.Builder.CreateCall(method, ConvertToParameter(source, method.ParamSig[0].Type, compilation),
+            lambda);
+        return (call, resultElement);
+    }
+
+    // Whether the delegate parameter of a LINQ operator takes two values, as the indexed Select does.
+    private static bool TakesTwoValueDelegate(MethodDesc method)
+    {
+        if (method.ParamSig[1].Type is not TypeDefOrSpec delegateType || !IsDelegateClass(delegateType))
+        {
+            return false;
+        }
+
+        var invoke = delegateType.FindMethod("Invoke");
+        return invoke is { ParamSig.Count: 3 };
     }
 
     // `skip count` or `take count`: the overload of Skip or Take that takes an i32 count. The Take overload for a Range has a

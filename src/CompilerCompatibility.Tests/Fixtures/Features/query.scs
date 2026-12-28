@@ -103,6 +103,21 @@ func paging_into(values: i32[]) -> IEnumerable<i32>
     return from x in values select x * 2 into y skip 2 select y;
 }
 
+func from_at_index(values: i32[]) -> IEnumerable<i32>
+{
+    return from x at i in values select x + i;
+}
+
+func from_at_where(values: i32[]) -> IEnumerable<i32>
+{
+    return from x at i in values where i > 0 select x;
+}
+
+func from_named_at(values: i32[]) -> IEnumerable<i32>
+{
+    return from at in values select at + 1;
+}
+
 class Bag
 {
     func Where(keep: Func<i32, bool>) -> Bag { return self; }

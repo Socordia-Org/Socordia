@@ -8,10 +8,11 @@ public class QueryExpression : AstNode
 {
     public QueryExpression(string variable, TypeName? variableType, AstNode source, List<LetClause> lets,
         AstNode? predicate, AstNode result, List<OrderingClause>? orderings = null, List<JoinClause>? joins = null,
-        AstNode? distinctKey = null, List<PagingClause>? paging = null)
+        AstNode? distinctKey = null, List<PagingClause>? paging = null, string? indexVariable = null)
     {
         Properties.Set(nameof(Variable), variable);
         Properties.Set(nameof(VariableType), variableType);
+        Properties.Set(nameof(IndexVariable), indexVariable);
         Properties.Set(nameof(LetCount), lets.Count);
         Properties.Set(nameof(JoinCount), joins?.Count ?? 0);
         Properties.Set(nameof(OrderingCount), orderings?.Count ?? 0);
@@ -58,6 +59,9 @@ public class QueryExpression : AstNode
 
     // The type written after the variable, or null when the type comes from the source.
     public TypeName? VariableType => Properties.GetOrDefault<TypeName?>(nameof(VariableType));
+
+    // The name bound to the zero-based position of each element, from `from item at index in source`, or null.
+    public string? IndexVariable => Properties.GetOrDefault<string?>(nameof(IndexVariable));
 
     private int LetCount => Properties.GetOrDefault<int>(nameof(LetCount));
 

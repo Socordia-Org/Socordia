@@ -90,6 +90,16 @@ public class QueryFormatterTests
     }
 
     [Fact]
+    public void Query_WithIndex_StaysOnTheFromLine()
+    {
+        var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return from x at i in values select x + i;\n}\n";
+
+        Assert.Equal(
+            "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x at i in values\n    select x + i;\n}\n",
+            Formatter.Format(text));
+    }
+
+    [Fact]
     public void Query_AlreadyLaidOut_IsUnchanged()
     {
         var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    let y = x * 10\n    where y > 10\n    select y + x;\n}\n";

@@ -172,6 +172,15 @@ public sealed partial class Parser
             variableType = TypeNameParser.Parse(this);
         }
 
+        // `from item at index in items` also binds the zero-based position of each element. `at` is contextual, so it is
+        // the index marker only when a name and then `in` follow it.
+        string? indexVariable = null;
+        if (IsContextualWord("at") && Iterator.Peek(1).Type == TokenType.Identifier)
+        {
+            Iterator.NextToken();
+            indexVariable = ParsingHelpers.Name(Iterator).Text;
+        }
+
         Iterator.Match(TokenType.In);
 
         var source = Expression.Parse(this);
@@ -179,7 +188,7 @@ public sealed partial class Parser
         var clauses = ParseClauses();
 
         var query = new QueryExpression(variable, variableType, source, clauses.Lets, clauses.Predicate, clauses.Result,
-            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging)
+            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging, indexVariable)
         {
             Span = (fromToken.Start, Iterator.Prev.End)
         };

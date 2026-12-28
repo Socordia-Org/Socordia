@@ -167,6 +167,33 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 6, 8, 10, 12 }, Values(Call(globals, "paging_into", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
     }
 
+    // `at` binds the zero-based position of each element, so `x + i` adds 0, 1 and 2 to the values 10, 20 and 30.
+    [Fact]
+    public void Query_WithFromAtIndex_BindsThePositionOfEachElement()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 10, 21, 32 }, Values(Call(globals, "from_at_index", ImmutableArray.Create(10, 20, 30))));
+    }
+
+    // `at` is only the index marker when a name follows it, so a variable named `at` keeps working.
+    [Fact]
+    public void Query_WithVariableNamedAt_IsNotAnIndex()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 2, 3, 4 }, Values(Call(globals, "from_named_at", ImmutableArray.Create(1, 2, 3))));
+    }
+
+    // The index is an ordinary variable in the clauses after it, so a where can filter on it.
+    [Fact]
+    public void Query_WithFromAtIndex_CanFilterOnTheIndex()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 20, 30 }, Values(Call(globals, "from_at_where", ImmutableArray.Create(10, 20, 30))));
+    }
+
     // The variable of the query before `into` is not visible after it, so reading it is an error.
     [Fact]
     public void Query_WithInto_HidesTheVariableOfTheQueryBeforeIt()
