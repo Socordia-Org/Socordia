@@ -186,6 +186,8 @@ public sealed partial class Parser
             lets.Add(new LetClause(letName, Expression.Parse(this)));
         }
 
+        var joins = ParseJoins();
+
         AstNode? predicate = null;
         if (Iterator.ConsumeIfMatch(TokenType.Where))
         {
@@ -197,7 +199,7 @@ public sealed partial class Parser
         Iterator.Match(TokenType.Select);
         var result = Expression.Parse(this);
 
-        var query = new QueryExpression(variable, variableType, source, lets, predicate, result, orderings)
+        var query = new QueryExpression(variable, variableType, source, lets, predicate, result, orderings, joins)
         {
             Span = (fromToken.Start, Iterator.Prev.End)
         };
@@ -250,6 +252,52 @@ public sealed partial class Parser
         var nextName = new Identifier(nextToken.Text) { Span = (nextToken.Start, nextToken.End) };
 
         return ParseContinuation(start, continuation, nextName);
+    }
+
+    // `join name in source on outer equals inner [into group]`. `join`, `on`, `equals` and `into` are contextual words: a
+    // clause starts only where a join can follow, so `join` stays an ordinary name elsewhere.
+    private List<JoinClause> ParseJoins()
+    {
+        var joins = new List<JoinClause>();
+        while (IsContextualWord("join"))
+        {
+            Iterator.NextToken();
+            var nameToken = ParsingHelpers.Name(Iterator);
+            var variable = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
+            Iterator.Match(TokenType.In);
+            var source = Expression.Parse(this);
+
+            ExpectContextualWord("on");
+            var outerKey = Expression.Parse(this);
+            ExpectContextualWord("equals");
+            var innerKey = Expression.Parse(this);
+
+            Identifier? into = null;
+            if (IsContextualWord("into"))
+            {
+                Iterator.NextToken();
+                var intoToken = ParsingHelpers.Name(Iterator);
+                into = new Identifier(intoToken.Text) { Span = (intoToken.Start, intoToken.End) };
+            }
+
+            joins.Add(new JoinClause(variable, source, outerKey, innerKey, into));
+        }
+
+        return joins;
+    }
+
+    private bool IsContextualWord(string word) =>
+        Iterator.IsMatch(TokenType.Identifier) && Iterator.Current.Text == word;
+
+    private void ExpectContextualWord(string word)
+    {
+        if (IsContextualWord(word))
+        {
+            Iterator.NextToken();
+            return;
+        }
+
+        Iterator.Messages.Add(Message.Error($"Expected '{word}' in a join"));
     }
 
     // `orderby key [ascending | descending], key ...`. The direction is read only right after a key, so `ascending` and

@@ -7,11 +7,12 @@ namespace Socordia.CodeAnalysis.AST.Expressions;
 public class QueryExpression : AstNode
 {
     public QueryExpression(string variable, TypeName? variableType, AstNode source, List<LetClause> lets,
-        AstNode? predicate, AstNode result, List<OrderingClause>? orderings = null)
+        AstNode? predicate, AstNode result, List<OrderingClause>? orderings = null, List<JoinClause>? joins = null)
     {
         Properties.Set(nameof(Variable), variable);
         Properties.Set(nameof(VariableType), variableType);
         Properties.Set(nameof(LetCount), lets.Count);
+        Properties.Set(nameof(JoinCount), joins?.Count ?? 0);
         Properties.Set(nameof(OrderingCount), orderings?.Count ?? 0);
         Properties.Set(nameof(HasPredicate), predicate is not null);
 
@@ -22,6 +23,11 @@ public class QueryExpression : AstNode
         foreach (var let in lets)
         {
             Children.Add(let);
+        }
+
+        foreach (var join in joins ?? [])
+        {
+            Children.Add(join);
         }
 
         if (predicate is not null)
@@ -42,6 +48,8 @@ public class QueryExpression : AstNode
 
     private int LetCount => Properties.GetOrDefault<int>(nameof(LetCount));
 
+    private int JoinCount => Properties.GetOrDefault<int>(nameof(JoinCount));
+
     private int OrderingCount => Properties.GetOrDefault<int>(nameof(OrderingCount));
 
     private bool HasPredicate => Properties.GetOrDefault<bool>(nameof(HasPredicate));
@@ -52,11 +60,14 @@ public class QueryExpression : AstNode
     // The `let` clauses in order. Each one can read the variables of the clauses before it.
     public IEnumerable<LetClause> Lets => Children.Skip(2).Take(LetCount).Cast<LetClause>();
 
-    public AstNode? Predicate => HasPredicate ? Children[2 + LetCount] : null;
+    // The `join` clauses in order, after the lets. Each one can read the variables of the clauses before it.
+    public IEnumerable<JoinClause> Joins => Children.Skip(2 + LetCount).Take(JoinCount).Cast<JoinClause>();
+
+    public AstNode? Predicate => HasPredicate ? Children[2 + LetCount + JoinCount] : null;
 
     // The `orderby` keys in order, after the predicate. Each key sorts the results of the keys before it.
     public IEnumerable<OrderingClause> Orderings =>
-        Children.Skip(2 + LetCount + (HasPredicate ? 1 : 0)).Take(OrderingCount).Cast<OrderingClause>();
+        Children.Skip(2 + LetCount + JoinCount + (HasPredicate ? 1 : 0)).Take(OrderingCount).Cast<OrderingClause>();
 }
 
 // A `let name = value` clause of a query. Its name and value are its children, so it has a span of its own.

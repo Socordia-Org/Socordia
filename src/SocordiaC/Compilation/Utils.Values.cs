@@ -777,6 +777,24 @@ public partial class Utils
             current = CallLetOperator(current, query, bindings, let, compilation);
         }
 
+        foreach (var join in query.Joins)
+        {
+            var joined = CallJoinOperator(current, query, bindings, join, compilation);
+            if (joined is null)
+            {
+                return new Undef(PrimType.Void);
+            }
+
+            current = joined.Value.Call;
+            bindings.Add((join.Variable.Name, joined.Value.Element));
+            streamElement = TupleOf(bindings.Select(binding => binding.Type).ToList(), compilation);
+            if (streamElement is null)
+            {
+                query.AddError("A query can bind at most 8 variables");
+                return new Undef(PrimType.Void);
+            }
+        }
+
         if (query.Predicate is { } predicate)
         {
             current = CallQueryOperator("Where", current, query, streamElement, predicate, compilation, bindings);
@@ -791,6 +809,95 @@ public partial class Utils
         }
 
         return CallQueryOperator("Select", current, query, streamElement, query.Result, compilation, bindings);
+    }
+
+    // `join name in source on outer equals inner`: `Join(inner, outerKey, innerKey, result)` over the stream so far. The
+    // outer key reads the bindings so far, the inner key reads the inner element, and the result is the tuple of the
+    // bindings with the inner element added. The inner source is the one the join reads from.
+    private static (Value Call, TypeDesc Element)? CallJoinOperator(Value outer, QueryExpression query,
+        List<(string Name, TypeDesc Type)> bindings, JoinClause join, BodyCompilation compilation)
+    {
+        var source = CreateValue(join.Source, compilation);
+        var innerElement = ElementTypeOf(source.ResultType) ?? ElementFromInstanceMethod(source.ResultType, "Join");
+        if (innerElement is null)
+        {
+            query.AddError("A join needs a source with a known element type, such as an array or a sequence");
+            return null;
+        }
+
+        var outerElement = bindings.Count == 1
+            ? bindings[0].Type
+            : TupleOf(bindings.Select(binding => binding.Type).ToList(), compilation);
+        if (outerElement is null)
+        {
+            query.AddError("A query can bind at most 8 variables");
+            return null;
+        }
+
+        var keyOuter = TypeOfQueryBody(join.OuterKey, outerElement, query, compilation, bindings);
+        var keyInner = TypeOfQueryBody(join.InnerKey, innerElement, query, compilation,
+            [(join.Variable.Name, innerElement)]);
+        if (keyOuter is null || keyInner is null)
+        {
+            query.AddError("The keys of a join could not be inferred");
+            return null;
+        }
+
+        var resultBindings = new List<(string Name, TypeDesc Type)>(bindings) { (join.Variable.Name, innerElement) };
+        var resultElement = TupleOf(resultBindings.Select(binding => binding.Type).ToList(), compilation);
+        if (resultElement is null)
+        {
+            query.AddError("A query can bind at most 8 variables");
+            return null;
+        }
+
+        var outerKeyDelegate = FuncOf(outerElement, keyOuter, compilation);
+        var innerKeyDelegate = FuncOf(innerElement, keyInner, compilation);
+        var resultDelegate = FuncFor2(outerElement, innerElement, resultElement, compilation);
+        if (outerKeyDelegate is null || innerKeyDelegate is null || resultDelegate is null)
+        {
+            query.AddError("The join could not be bound to its selectors");
+            return null;
+        }
+
+        // Join binds TOuter, TInner, TKey and TResult, so every delegate and both sequences are operands of the call.
+        var operands = new[] { outer.ResultType, source.ResultType, outerKeyDelegate, innerKeyDelegate, resultDelegate };
+        var method = ExtensionMethods.NamedInScope("Join", query)
+            .Where(candidate => candidate.ParamSig.Count == 5)
+            .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+        if (method is null)
+        {
+            query.AddError($"No 'Join' method was found for '{outer.ResultType}'");
+            return null;
+        }
+
+        var outerKeyLambda = CompileLambda(query, [PrimaryJoinName(bindings, query)], join.OuterKey, isStatic: false,
+            compilation, outerKeyDelegate, bindings.Count > 1 ? bindings : null);
+        var innerKeyLambda = CompileLambda(join, [join.Variable.Name], join.InnerKey, isStatic: false, compilation,
+            innerKeyDelegate);
+        // The result is the tuple of the bindings so far and the inner element, read by name from the lambda's scope.
+        var resultBody = new TupleLiteral(resultBindings.Select(binding => (AstNode)new Identifier(binding.Name)).ToList())
+        {
+            Span = join.Span
+        };
+        var resultLambda = CompileLambda(join, [PrimaryJoinName(bindings, query), join.Variable.Name], resultBody,
+            isStatic: false, compilation, resultDelegate, bindings.Count > 1 ? bindings : null);
+
+        var call = compilation.Builder.CreateCall(method, ConvertToParameter(outer, method.ParamSig[0].Type, compilation),
+            ConvertToParameter(source, method.ParamSig[1].Type, compilation), outerKeyLambda, innerKeyLambda, resultLambda);
+        return (call, innerElement);
+    }
+
+    // The name of the outer stream's parameter in a join lambda: the query variable, or the tuple of the bindings.
+    private static string PrimaryJoinName(IReadOnlyList<(string Name, TypeDesc Type)> bindings, QueryExpression query) =>
+        bindings.Count > 1 ? "$tuple" : query.Variable;
+
+    // `Func<A, B, R>` for a two-parameter lambda, such as the result selector of a join.
+    private static TypeDesc? FuncFor2(TypeDesc first, TypeDesc second, TypeDesc result, BodyCompilation compilation)
+    {
+        var definition = compilation.Driver.Compilation.Module.Resolver.Import(typeof(Func<,,>));
+        return definition.GetSpec(ImmutableArray.Create(first, second, result));
     }
 
     // `let name = value`: a Select whose body is a new tuple of every binding so far, followed by the value of the clause.

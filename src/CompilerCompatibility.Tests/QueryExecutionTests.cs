@@ -85,6 +85,24 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 6, 3, 4, 1, 5, 2 }, Values(Call(globals, "orderby_then", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
     }
 
+    // A join keeps each outer element once per match of its key, and the select reads both variables.
+    [Fact]
+    public void Query_WithJoin_PairsElementsWithEqualKeys()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 22, 44 }, Values(Call(globals, "join_matches", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
+    }
+
+    // Each match of a key gives its own result, so an outer element with two matches appears twice.
+    [Fact]
+    public void Query_WithJoin_GivesOneResultPerMatch()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 22, 22, 33 }, Values(Call(globals, "join_many_matches", ImmutableArray.Create(1, 2, 3))));
+    }
+
     // The variable of the query before `into` is not visible after it, so reading it is an error.
     [Fact]
     public void Query_WithInto_HidesTheVariableOfTheQueryBeforeIt()
