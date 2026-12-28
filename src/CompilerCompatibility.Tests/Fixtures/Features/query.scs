@@ -3,233 +3,320 @@ import System.Collections.Generic;
 import System.Linq;
 import System.Collections.Immutable;
 
-func where_select(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values where x > 1 select x * 2;
+func where_select(values: i32[]) -> IEnumerable<i32> {
+    return from x in values
+           where x > 1
+           select x * 2;
 }
 
-func select_only(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values select x * 2;
+func select_only(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    select x * 2;
 }
 
-func identity(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values select x;
+func identity(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    select x;
 }
 
-func typed_select(values: i32[]) -> IEnumerable<i32>
-{
+func typed_select(values: i32[]) -> IEnumerable<i32> {
     return from x: i32 in values select x + 1;
 }
 
-func immutable_select(values: ImmutableArray<i32>) -> IEnumerable<i32>
-{
-    return from x in values where x > 1 select x * 2;
+func immutable_select(values: ImmutableArray<i32>) -> IEnumerable<i32> {
+    return
+    from x in values
+    where x > 1
+    select x * 2;
 }
 
-func sequence_select(values: IEnumerable<i32>) -> IEnumerable<i32>
-{
-    return from x in values where x > 1 select x * 2;
+func sequence_select(values: IEnumerable<i32>) -> IEnumerable<i32> {
+    return
+    from x in values
+    where x > 1
+    select x * 2;
 }
 
-func let_where_select(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values let y = x * 10 where y > 10 select y + x;
+func let_where_select(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    let y = x * 10
+    where y > 10
+    select y + x;
 }
 
-func into_continues(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values select x * 2 into y where y > 2 select y + 1;
+func into_continues(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    select x * 2 into y
+    where y > 2
+    select y + 1;
 }
 
-func orderby_key(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values orderby x % 3 select x;
+func orderby_key(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    orderby x % 3
+    select x;
 }
 
-func orderby_descending(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values orderby x descending select x;
+func orderby_descending(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    orderby x descending
+    select x;
 }
 
-func orderby_then(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values orderby x % 3, x descending select x;
+func orderby_then(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    orderby x % 3, x descending
+    select x;
 }
 
-func join_matches(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values join y in [2, 4] on x equals y select x * 10 + y;
+func join_matches(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    join y in [2, 4] on x equals y
+    select x * 10 + y;
 }
 
-func join_many_matches(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values join y in [2, 2, 3] on x equals y select x * 10 + y;
+func join_many_matches(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    join y in [2, 2, 3] on x equals y
+    select x * 10 + y;
 }
 
-func group_join_counts(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values join y in [2, 2, 4] on x equals y into matches select matches.Count();
+func group_join_counts(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    join y in [2, 2, 4] on x equals y into matches
+    select matches.Count();
 }
 
-func group_keys(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values group x by x % 2 into g select g.Key;
+func group_keys(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    group x by x % 2 into g
+    select g.Key;
 }
 
-func group_counts(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values group x by x % 2 into g select g.Count();
+func group_counts(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    group x by x % 2 into g
+    select g.Count();
 }
 
-func group_then_filter(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values group x by x % 2 into g where g.Count() > 2 select g.Key;
+func group_then_filter(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    group x by x % 2 into g
+    where g.Count() > 2
+    select g.Key;
 }
 
-func distinct_by_key(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values distinct by x % 3 select x;
+func distinct_by_key(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    distinct by x % 3
+    select x;
 }
 
-func paging_skip_take(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values orderby x descending skip 1 take 3 select x;
+func paging_skip_take(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    orderby x descending
+    skip 1
+    take 3
+    select x;
 }
 
-func paging_into(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values select x * 2 into y skip 2 select y;
+func paging_into(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    select x * 2 into y
+    skip 2
+    select y;
 }
 
-func from_at_index(values: i32[]) -> IEnumerable<i32>
-{
-    return from x at i in values select x + i;
+func from_at_index(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x at i in values
+    select x + i;
 }
 
-func from_at_where(values: i32[]) -> IEnumerable<i32>
-{
-    return from x at i in values where i > 0 select x;
+func from_at_where(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x at i in values
+    where i > 0
+    select x;
 }
 
-func from_named_at(values: i32[]) -> IEnumerable<i32>
-{
-    return from at in values select at + 1;
+func from_named_at(values: i32[]) -> IEnumerable<i32> {
+    return
+    from at in values
+    select at + 1;
 }
 
-func nested_from(values: i32[]) -> IEnumerable<i32>
-{
+func nested_from(values: i32[]) -> IEnumerable<i32> {
     let inner: i32[] = [10, 20];
-    return from x in values from y in inner select x + y;
+    return
+    from x in values
+    from y in inner
+    select x + y;
 }
 
-func nested_from_uses_outer(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values from y in values select y * x;
+func nested_from_uses_outer(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    from y in values
+    select y * x;
 }
 
-func nested_from_literal(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values from y in [x, x * 10] select y;
+func nested_from_literal(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    from y in [x, x * 10]
+    select y;
 }
 
-func aggregate_sum(values: i32[]) -> i32
-{
-    return from x in values where x > 1 aggregate sum;
+func aggregate_sum(values: i32[]) -> i32 {
+    return
+    from x in values
+    where x > 1
+    aggregate sum;
 }
 
-func aggregate_count(values: i32[]) -> i32
-{
-    return from x in values where x > 1 aggregate count;
+func aggregate_count(values: i32[]) -> i32 {
+    return
+    from x in values
+    where x > 1
+    aggregate count;
 }
 
-func aggregate_empty(values: i32[]) -> i32
-{
-    return from x in values where x > 10 aggregate sum;
+func aggregate_empty(values: i32[]) -> i32 {
+    return
+    from x in values
+    where x > 10
+    aggregate sum;
 }
 
-func chunk_sizes(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values chunk 2 into batch select batch.Length;
+func chunk_sizes(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    chunk 2 into batch
+    select batch.Length;
 }
 
-func multiple_where(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values where x > 1 where x < 4 select x;
+func multiple_where(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    where x > 1
+    where x < 4
+    select x;
 }
 
-func collect_list(values: i32[]) -> List<i32>
-{
-    return from x in values where x > 1 collect list;
+func collect_list(values: i32[]) -> List<i32> {
+    return
+    from x in values
+    where x > 1
+    collect list;
 }
 
-func collect_array(values: i32[]) -> i32[]
-{
-    return from x in values where x > 1 collect array;
+func collect_array(values: i32[]) -> i32[] {
+    return
+    from x in values
+    where x > 1
+    collect array;
 }
 
-func collect_mut_array(values: i32[]) -> mut i32[]
-{
-    return from x in values where x > 1 collect mut array;
+func collect_mut_array(values: i32[]) -> mut i32[] {
+    return
+    from x in values
+    where x > 1
+    collect mut array;
 }
 
-func reverse_page(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values orderby x take 3 reverse select x;
+func reverse_page(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    orderby x
+    take 3
+    reverse
+    select x;
 }
 
-func aggregate_first(values: i32[]) -> i32
-{
-    return from x in values where x > 1 aggregate first;
+func aggregate_first(values: i32[]) -> i32 {
+    return
+    from x in values
+    where x > 1
+    aggregate first;
 }
 
-func aggregate_last(values: i32[]) -> i32
-{
-    return from x in values where x > 1 aggregate last;
+func aggregate_last(values: i32[]) -> i32 {
+    return
+    from x in values
+    where x > 1
+    aggregate last;
 }
 
-func aggregate_first_empty(values: i32[]) -> i32
-{
-    return from x in values where x > 10 aggregate first;
+func aggregate_first_empty(values: i32[]) -> i32 {
+    return
+    from x in values
+    where x > 10
+    aggregate first;
 }
 
-func chunk_zero(values: i32[]) -> IEnumerable<i32>
-{
-    return from x in values chunk 0 into batch select batch.Length;
+func chunk_zero(values: i32[]) -> IEnumerable<i32> {
+    return
+    from x in values
+    chunk 0 into batch
+    select batch.Length;
 }
 
-func aggregate_min(values: i32[]) -> i32
-{
-    return from x in values where x > 1 aggregate min;
+func aggregate_min(values: i32[]) -> i32 {
+    return
+    from x in values
+    where x > 1
+    aggregate min;
 }
 
-func aggregate_max(values: i32[]) -> i32
-{
-    return from x in values where x > 1 aggregate max;
+func aggregate_max(values: i32[]) -> i32 {
+    return
+    from x in values
+    where x > 1
+    aggregate max;
 }
 
-func aggregate_average(values: i32[]) -> f64
-{
-    return from x in values where x > 1 aggregate average;
+func aggregate_average(values: i32[]) -> f64 {
+    return
+    from x in values
+    where x > 1
+    aggregate average;
 }
 
-func aggregate_min_empty(values: i32[]) -> i32
-{
-    return from x in values where x > 10 aggregate min;
+func aggregate_min_empty(values: i32[]) -> i32 {
+    return
+    from x in values
+    where x > 10
+    aggregate min;
 }
 
-class Bag
-{
-    func Where(keep: Func<i32, bool>) -> Bag { return self; }
-    func Select(map: Func<i32, i32>) -> Bag { return self; }
+class Bag {
+func Where(keep: Func<i32, bool>) -> Bag { return self; }
+func Select(map: Func<i32, i32>) -> Bag { return self; }
 }
 
-func over_bag(bag: Bag) -> Bag
-{
-    return from x in bag where x > 1 select x * 2;
+func over_bag(bag: Bag) -> Bag {
+    return
+    from x in bag
+    where x > 1
+    select x * 2;
 }
 
-func main()
-{
+func main() {
 }
