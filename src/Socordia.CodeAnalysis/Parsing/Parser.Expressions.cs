@@ -277,6 +277,15 @@ public sealed partial class Parser
             return new AggregateClause(kind) { Span = (aggregateToken.Start, Iterator.Prev.End) };
         }
 
+        // `chunk size` ends the query with arrays of at most `size` elements. `chunk` is contextual, so it is the result
+        // marker only when a size follows it, and not when it is a plain name used in an expression.
+        if (IsContextualWord("chunk") && Iterator.Peek(1).Type is TokenType.Number)
+        {
+            var chunkToken = Iterator.NextToken();
+            var size = Expression.Parse(this);
+            return new ChunkClause(size) { Span = (chunkToken.Start, Iterator.Prev.End) };
+        }
+
         if (!Iterator.IsMatch(TokenType.Identifier) || Iterator.Current.Text != "group")
         {
             Iterator.Match(TokenType.Select);

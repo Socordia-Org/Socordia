@@ -149,6 +149,16 @@ func aggregate_empty(values: i32[]) -> i32
     return from x in values where x > 10 aggregate sum;
 }
 
+func chunk_sizes(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values chunk 2 into batch select batch.Length;
+}
+
+func chunk_zero(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values chunk 0 into batch select batch.Length;
+}
+
 func aggregate_min(values: i32[]) -> i32
 {
     return from x in values where x > 1 aggregate min;

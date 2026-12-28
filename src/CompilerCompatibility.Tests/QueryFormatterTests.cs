@@ -109,6 +109,16 @@ public class QueryFormatterTests
             Formatter.Format(text));
     }
 
+    [Fact]
+    public void Format_BreaksBeforeChunk()
+    {
+        var text = "func f(values: i32[]) -> i32 {\n    return from x in values where x > 1 chunk 2;\n}\n";
+
+        Assert.Equal(
+            "func f(values: i32[]) -> i32 {\n    return\n    from x in values\n    where x > 1\n    chunk 2;\n}\n",
+            Formatter.Format(text));
+    }
+
     [Theory]
     [InlineData("min")]
     [InlineData("max")]

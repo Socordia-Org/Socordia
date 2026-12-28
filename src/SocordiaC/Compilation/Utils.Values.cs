@@ -867,6 +867,12 @@ public partial class Utils
             return CallGroupOperator(current, query, streamElement, group, compilation, bindings);
         }
 
+        // `chunk size` is `Chunk(size)`, so the result is a sequence of arrays of the stream's element type.
+        if (query.Result is ChunkClause chunk)
+        {
+            return CallChunkOperator(chunk, current, query, compilation);
+        }
+
         // A scalar result is taken over the stream itself, so there is no selector to bind.
         if (query.Result is AggregateClause aggregate)
         {
@@ -973,6 +979,26 @@ public partial class Utils
 
         var element = ElementTypeOf(candidate.ParamSig[0].Type);
         return element is not null && element == streamElement;
+    }
+
+    // `chunk size`: `Chunk(source, size)`, the overload that takes an i32 size. Each chunk is an array of the stream's elements.
+    private static Value CallChunkOperator(ChunkClause chunk, Value receiver, QueryExpression query,
+        BodyCompilation compilation)
+    {
+        var size = ConvertTo(CreateValue(chunk.Size, compilation), PrimType.Int32, compilation);
+
+        var operands = new[] { receiver.ResultType, PrimType.Int32 };
+        var method = ExtensionMethods.NamedInScope("Chunk", query)
+            .Where(candidate => candidate.ParamSig.Count == 2 && candidate.ParamSig[1].Type == PrimType.Int32)
+            .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+        if (method is null)
+        {
+            query.AddError($"No 'Chunk' method was found for '{receiver.ResultType}'");
+            return new Undef(PrimType.Void);
+        }
+
+        return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation), size);
     }
 
     // `skip count` or `take count`: the overload of Skip or Take that takes an i32 count. The Take overload for a Range has a

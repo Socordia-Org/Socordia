@@ -259,6 +259,25 @@ public class QueryExecutionTests
         Assert.IsType<InvalidOperationException>(error.InnerException);
     }
 
+    // `chunk 2` groups five elements into chunks of 2, 2 and 1: the last, shorter chunk is kept, as in LINQ.
+    [Fact]
+    public void Query_WithChunk_KeepsTheShorterLastChunk()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 2, 2, 1 }, Values(Call(globals, "chunk_sizes", ImmutableArray.Create(1, 2, 3, 4, 5))));
+    }
+
+    // A chunk size of zero is an error, as in LINQ, where `Chunk` throws an ArgumentOutOfRangeException.
+    [Fact]
+    public void Query_WithChunkOfZero_Throws()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        var error = Assert.Throws<TargetInvocationException>(() => Call(globals, "chunk_zero", ImmutableArray.Create(1, 2, 3)));
+        Assert.IsType<ArgumentOutOfRangeException>(error.InnerException);
+    }
+
     // `at` is only the index marker when a name follows it, so a variable named `at` keeps working.
     [Fact]
     public void Query_WithVariableNamedAt_IsNotAnIndex()
