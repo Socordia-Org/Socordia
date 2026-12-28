@@ -45,8 +45,12 @@ public sealed class ExperimentalUseAnalyzer : IDiagnosticAnalyzer
     }
 
     /// <summary>The text of the first argument when it is a string literal, otherwise null.</summary>
-    private static string? MessageOf(Socordia.CodeAnalysis.AST.Attribute attribute) =>
+    public static string? MessageOf(Socordia.CodeAnalysis.AST.Attribute attribute) =>
         attribute.Children.OfType<AstNode>().FirstOrDefault() is LiteralNode { Value: string text } ? text : null;
+
+    /// <summary>The experimental attribute of a declaration, or null when it is not experimental.</summary>
+    public static Socordia.CodeAnalysis.AST.Attribute? ExperimentalOf(Declaration declaration) =>
+        declaration.Attributes.FirstOrDefault(a => a.Is("Experimental"));
 
     private static bool IsInsideExperimental(CompilationUnit unit, (int Start, int End) span) =>
         AstTraversal.DescendantsAndSelfDistinct(unit.Declarations).OfType<Declaration>()
