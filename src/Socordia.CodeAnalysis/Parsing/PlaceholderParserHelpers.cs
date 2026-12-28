@@ -305,6 +305,20 @@ internal static class PlaceholderParserHelpers
         while (!iterator.IsMatch(TokenType.CloseCurly) && !iterator.IsMatch(TokenType.EOF)
                && iterator.Messages.Count == messages && parser.Messages.Count == parserMessages)
         {
+            if (members)
+            {
+                parser.SkipDanglingDocComment();
+            }
+            else
+            {
+                parser.SkipDocComments();
+            }
+
+            if (iterator.IsMatch(TokenType.CloseCurly))
+            {
+                break;
+            }
+
             items.Add(members ? TypeMemberParser.Parse(iterator, parser) : parser.InvokeStatementParsePoint());
         }
 

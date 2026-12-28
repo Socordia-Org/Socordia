@@ -83,6 +83,12 @@ public sealed class PlaceholderStatementParser : IParsePoint
         while (!iterator.IsMatch(TokenType.CloseCurly) && !iterator.IsMatch(TokenType.EOF)
                && iterator.Messages.Count == messages && parser.Messages.Count == parserMessages)
         {
+            parser.SkipDocComments();
+            if (iterator.IsMatch(TokenType.CloseCurly))
+            {
+                break;
+            }
+
             body.Add(parser.InvokeStatementParsePoint());
         }
 

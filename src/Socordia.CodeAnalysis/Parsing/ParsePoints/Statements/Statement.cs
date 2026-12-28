@@ -9,6 +9,7 @@ public static class Statement
         var openCurlyToken = parser.Iterator.Match(TokenType.OpenCurly);
 
         var body = new List<AstNode>();
+        parser.SkipDocComments();
         while (!parser.Iterator.IsMatch(TokenType.CloseCurly) && !parser.Iterator.IsMatch(TokenType.EOF))
         {
             var errorsBefore = parser.Messages.Count;
@@ -19,6 +20,8 @@ public static class Statement
             {
                 parser.SkipToRecoveryPoint();
             }
+
+            parser.SkipDocComments();
         }
 
         parser.Iterator.Match(TokenType.CloseCurly);

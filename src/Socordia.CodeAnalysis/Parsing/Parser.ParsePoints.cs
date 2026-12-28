@@ -100,8 +100,20 @@ public sealed partial class Parser
         // consume anything.
         while (Iterator.Current.Type != terminator && !Iterator.AtEnd)
         {
+            SkipDanglingDocComment();
+            if (Iterator.Current.Type == terminator || Iterator.AtEnd)
+            {
+                break;
+            }
+
             _ = DocCommentParser.TryParse(this, out var docComment);
             _ = AttributeParser.TryParse(this, out var attributes);
+            // The comment may also stand between the attributes and the declaration.
+            if (DocCommentParser.TryParse(this, out var lateDocComment))
+            {
+                docComment ??= lateDocComment;
+            }
+
             _ = ModifierParser.TryParse(this, out var modifiers);
 
             var errorsBefore = Messages.Count;
@@ -126,6 +138,24 @@ public sealed partial class Parser
         }
 
         return declarations;
+    }
+
+    // A doc comment with no declaration after it documents nothing, so it is ignored like any other comment.
+    internal void SkipDanglingDocComment()
+    {
+        if (Iterator.IsMatch(TokenType.DocComment)
+            && Iterator.Peek(1).Type is TokenType.CloseCurly or TokenType.EOF)
+        {
+            Iterator.NextToken();
+        }
+    }
+
+    // Skips the doc comments at a place where no declaration can follow, such as between statements.
+    internal void SkipDocComments()
+    {
+        while (Iterator.ConsumeIfMatch(TokenType.DocComment))
+        {
+        }
     }
 
     public AstNode? InvokeParsePoint(ParsePointCollection parsePoints)

@@ -93,6 +93,12 @@ internal static class ParsingHelpers
         var members = new List<T>();
         while (!parser.Iterator.IsMatch(TokenType.CloseCurly) && !parser.Iterator.IsMatch(TokenType.EOF))
         {
+            parser.SkipDanglingDocComment();
+            if (parser.Iterator.IsMatch(TokenType.CloseCurly))
+            {
+                break;
+            }
+
             members.Add((T)TypeMemberParser.Parse(parser.Iterator, parser));
         }
 

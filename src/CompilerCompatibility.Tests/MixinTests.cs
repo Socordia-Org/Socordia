@@ -1305,6 +1305,38 @@ public class MixinTests
             field.DocCommentOrDefault!.Document.DocumentElement!.InnerXml);
     }
 
+    [Theory]
+    [InlineData("implement SELF { func F() -> i32 { return 1; }\n/// end\n }")]
+    [InlineData("implement SELF { func F() -> i32 {\n/// inner\nreturn 1;\n/// end\n } }")]
+    [InlineData("implement SELF { $fields { func Get$field() -> i32 { return 1; }\n/// end\n } }")]
+    [InlineData("let A: i32;\n/// end\n")]
+    [InlineData("@Obsolete\n/// late\nlet A: i32;")]
+    public void DocComment_WithoutFollowingDeclaration_IsAccepted(string body)
+    {
+        Expand("mixin M for class {\n" + body + "\n}\nclass Point includes M { let X: i32; }\n/// end\n");
+    }
+
+    [Fact]
+    public void MemberDocInMixinBody_WinsOverMixinDescription()
+    {
+        var unit = Expand("""
+            /// Mixin description.
+            mixin Counted for class
+            {
+                /// Member description.
+                let Count: i32;
+            }
+
+            class Point includes Counted
+            {
+            }
+            """);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var field = Assert.Single(point.Children.OfType<VariableStatement>());
+        Assert.Contains("Member description.", field.DocCommentOrDefault!.Document.DocumentElement!.InnerXml);
+    }
+
     [Fact]
     public void MixinDescription_GeneratesDocsForMembers()
     {
