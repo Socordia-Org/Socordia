@@ -12,8 +12,11 @@ public class QueryExpression : AstNode
         Properties.Set(nameof(Variable), variable);
         Properties.Set(nameof(VariableType), variableType);
         Properties.Set(nameof(LetCount), lets.Count);
-        Children.Add(source);
-        Children.Add(result);
+
+        // An incomplete query has no source or no result yet, so only the parts that were parsed are kept as children.
+        // The positions of the children stay fixed, so a missing source or result is left as a placeholder node.
+        Children.Add(source ?? new EmptyNode());
+        Children.Add(result ?? new EmptyNode());
         foreach (var let in lets)
         {
             Children.Add(let);

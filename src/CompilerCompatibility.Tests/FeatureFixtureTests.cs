@@ -12,6 +12,9 @@ public class FeatureFixtureTests
     {
     };
 
+    // Fixtures that compile only with an assembly passed as a reference, so they are tested by their own fixture class.
+    private static readonly HashSet<string> ExternalAssemblyFixtures = ["linq-to-xml"];
+
     public static IEnumerable<object[]> Features()
     {
         var dir = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features");
@@ -36,6 +39,11 @@ public class FeatureFixtureTests
 
         // A fixture that names a base library type reads it through an explicit reference. Others compile on their own,
         // because a fixture may declare a name, such as the macro `defer`, that the base library also declares.
+        // A fixture that needs an assembly the compiler does not load by default is covered by its own test with that
+        // reference, such as LinqFixtureTests for System.Xml.Linq.
+        if (ExternalAssemblyFixtures.Contains(feature))
+            return;
+
         var text = File.ReadAllText(fixture);
         var usesBase = text.Contains("Socordia.Base", StringComparison.Ordinal)
                        || text.Contains("Option<", StringComparison.Ordinal)

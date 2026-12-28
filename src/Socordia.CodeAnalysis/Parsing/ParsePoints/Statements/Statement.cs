@@ -24,9 +24,13 @@ public static class Statement
             parser.SkipDocComments();
         }
 
+        // A block that is still open at the end of the input runs to the end of the input, so the text the user is
+        // typing at the end of the file stays inside it.
+        var closed = parser.Iterator.IsMatch(TokenType.CloseCurly);
         parser.Iterator.Match(TokenType.CloseCurly);
+        var end = closed ? parser.Iterator.Prev.End : parser.Iterator.Current.End;
 
-        return new Block(body) { Span = (openCurlyToken.Start, parser.Iterator.Prev.End) };
+        return new Block(body) { Span = (openCurlyToken.Start, end) };
     }
 
     public static Block ParseOneOrBlock(Parser parser)
