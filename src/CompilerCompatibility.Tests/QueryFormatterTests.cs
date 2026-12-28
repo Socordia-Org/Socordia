@@ -1,0 +1,39 @@
+using Socordia.Formatting;
+using Xunit;
+
+namespace CompilerCompatibility.Tests;
+
+// The query clauses `from`, `let`, `where` and `select` stand one under the other, one step in from the line that opens
+// the query. A query that is already on one line keeps its layout.
+public class QueryFormatterTests
+{
+    [Fact]
+    public void Query_ClausesStandUnderEachOther()
+    {
+        var text = "func f(values: i32[]) -> IEnumerable<i32>\n{\n    return from x in values let y = x * 10 where y > 10 select y + x;\n}\n";
+
+        var formatted = Formatter.Format(text);
+
+        Assert.Equal(
+            "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    let y = x * 10\n    where y > 10\n    select y + x;\n}\n",
+            formatted);
+    }
+
+    [Fact]
+    public void Query_AsVariableValue_ClausesStandUnderEachOther()
+    {
+        var text = "func f(values: i32[]) -> none {\n    let r = from x in values where x > 1 select x;\n}\n";
+
+        Assert.Equal(
+            "func f(values: i32[]) -> none {\n    let r = from x in values\n    where x > 1\n    select x;\n}\n",
+            Formatter.Format(text));
+    }
+
+    [Fact]
+    public void Query_AlreadyLaidOut_IsUnchanged()
+    {
+        var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    let y = x * 10\n    where y > 10\n    select y + x;\n}\n";
+
+        Assert.Equal(text, Formatter.Format(text));
+    }
+}

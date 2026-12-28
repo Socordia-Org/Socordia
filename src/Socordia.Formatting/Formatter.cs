@@ -23,6 +23,7 @@ public static class Formatter
         lines = ApplySingleLineBlocks(lines, formatting);
         lines = PlaceOpenBraces(lines, formatting);
         lines = BreakWhereClauses(lines);
+        lines = BreakQueryClauses(lines);
         lines = TidyEmptyLines(lines, formatting);
 
         var output = Layout(lines, formatting, startDepth);
@@ -164,6 +165,92 @@ public static class Formatter
     private static bool HasQuoteOrComment(string line) => line.Contains('"') || line.Contains('\'') || line.Contains("//");
 
     // `where` clauses of a declaration always stand on their own lines; Layout indents them one level under the header.
+    // A query `return from x in values let y = x * 10 where y > 10 select y + x;` is laid out with the clauses under each
+    // other, one step in from the `return` line: `return`, then `from`, `let`, `where` and `select` in one column. Only a
+    // query that starts a `return` line is laid out, so other uses of the words are left as they are.
+    private static List<string> BreakQueryClauses(List<string> lines)
+    {
+        var result = new List<string>(lines.Count);
+
+        foreach (var line in lines)
+        {
+            var fromAt = QueryStart(line);
+            if (fromAt < 0 || QuoteOrComment(line))
+            {
+                result.Add(line);
+                continue;
+            }
+
+            var lead = LeadingWhitespace(line);
+            var starts = QueryClausePositions(line, fromAt);
+            var head = line[..starts[0]].Trim();
+
+            // A `return` keeps its own line, and the query goes under it one step in. Otherwise the query starts on the line
+            // that holds its head, and the clauses after the first sit one step in from that line.
+            var clauseIndent = lead + "    ";
+            if (head is "return" or "")
+            {
+                if (head.Length > 0)
+                    result.Add(lead + head);
+            }
+            else
+            {
+                result.Add(lead + head + " " + line[starts[0]..(starts.Count > 1 ? starts[1] : line.Length)].Trim());
+                starts = starts.Skip(1).ToList();
+            }
+
+            for (var index = 0; index < starts.Count; index++)
+            {
+                var end = index + 1 < starts.Count ? starts[index + 1] : line.Length;
+                var clause = line[starts[index]..end].Trim();
+                if (clause.Length > 0)
+                    result.Add(clauseIndent + clause);
+            }
+        }
+
+        return result;
+    }
+
+    // The position of a query's `from` on the line: a `from <name> in` as a whole word, wherever it stands. Returns -1
+    // when the line holds no query.
+    private static int QueryStart(string line)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(line, @"(?<![\w])from\s+\w+\s+in\s");
+        return match.Success ? match.Index : -1;
+    }
+
+    // The positions of the query clause keywords from `from` on, as whole words outside strings and comments.
+    private static List<int> QueryClausePositions(string line, int from)
+    {
+        var positions = new List<int>();
+
+        for (var index = from; index < line.Length; index++)
+        {
+            if (index > 0 && IsWordChar(line[index - 1]))
+                continue;
+
+            foreach (var keyword in QueryKeywords)
+            {
+                var after = index + keyword.Length;
+                if (after <= line.Length && string.CompareOrdinal(line, index, keyword, 0, keyword.Length) == 0
+                    && (after == line.Length || !IsWordChar(line[after])))
+                {
+                    positions.Add(index);
+                    index = after - 1;
+                    break;
+                }
+            }
+        }
+
+        return positions;
+    }
+
+    private static readonly string[] QueryKeywords = ["from", "let", "where", "select"];
+
+    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+
+    private static bool QuoteOrComment(string line) => line.Contains('"') || line.Contains("//");
+
     private static List<string> BreakWhereClauses(List<string> lines)
     {
         var result = new List<string>(lines.Count);
@@ -246,6 +333,8 @@ public static class Formatter
 
     private static bool IsWhereClauseLine(string line) =>
         FirstWord(line) == "where" && line.Contains(':');
+
+    // A query clause on a line of its own, directly under a `return` line, sits one step in from that line.
 
     // Moves the opening brace of each block onto the line the setting asks for. A header whose category is listed gets
     // its brace on a line of its own; a lone brace whose header is not listed is joined back onto that header. Other
