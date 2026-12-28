@@ -156,7 +156,9 @@ public sealed partial class Parser
             return node;
         }
 
-        var pos = Document.SafePosition(oldPos,
+        // The error belongs to the token that cannot start the construct, so it is placed on that token and not on the
+        // start of the declaration.
+        var pos = Document.SafePosition(Iterator.Position,
             Iterator.Current.Text.Length, Iterator.Current.Line, Iterator.Current.Column);
 
         AddError("Unexpected Expression " + Iterator.Current.Text, pos);

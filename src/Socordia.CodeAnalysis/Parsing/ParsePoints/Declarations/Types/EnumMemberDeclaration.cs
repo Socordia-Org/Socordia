@@ -14,7 +14,7 @@ public class EnumMemberDeclarationParser : IParsePoint
 
         if (iterator.ConsumeIfMatch(TokenType.EqualsToken))
         {
-            value = parser.ParsePrimary();
+            value = Expression.Parse(parser);
         }
 
         return new EnumMemberDeclaration(memberName, value)

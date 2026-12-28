@@ -28,7 +28,7 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
         type.SetBaseType(null!);
         Mappings.Types[node] = type;
 
-        Utils.EmitAttributesLater(node, type);
+        Utils.EmitAttributesLater(context, node, type);
         Utils.EmitTypeParameterDefaults(node, type, context.Compilation.Module);
         EmitMembers(node, type, context.Compilation);
     }

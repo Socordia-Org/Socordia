@@ -31,6 +31,10 @@ public class Driver
     public List<CompilationUnit> Trees { get; set; } = [];
     public List<(FieldDef Field, Value Value)> GlobalInitializers { get; } = [];
 
+    // Immutable globals with an initializer, keyed by namespace and name. An attribute argument folds a name from here.
+    public Dictionary<(string Namespace, string Name), AstNode> ConstantInitializers { get; } = new();
+
+
     // Globals whose initializer is not a literal. They are compiled into the type initializer once all methods exist.
     public List<(FieldDef Field, Socordia.CodeAnalysis.AST.Statements.VariableStatement Node)> GlobalInitializerNodes { get; } = [];
 

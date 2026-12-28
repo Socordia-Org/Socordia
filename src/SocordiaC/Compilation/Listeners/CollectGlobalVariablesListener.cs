@@ -29,6 +29,11 @@ public class CollectGlobalVariablesListener : Listener<Driver, AstNode, Variable
 
         var field = type.CreateField(node.Name, varType, attributes);
 
+        if (!node.IsMutable && node.Initializer is not EmptyNode)
+        {
+            context.ConstantInitializers[(context.GetNamespaceOf(node), node.Name)] = node.Initializer;
+        }
+
         // Initialized immutable static fields only get their value from the type initializer (.cctor),
         // so the value is recorded here and stored there once all globals are known.
         if (node.Initializer is LiteralNode literal && Utils.TryCreateLiteral(literal.Value, out var value))

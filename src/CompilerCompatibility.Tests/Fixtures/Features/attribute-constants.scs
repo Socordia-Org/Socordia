@@ -1,0 +1,46 @@
+import System;
+
+@Flags
+enum Access { Read = 1, Write = 2, Execute = 4 }
+
+let Limit: i32 = 10;
+let Mask: i32 = 0x0F;
+
+class PermissionAttribute : Attribute {
+    let mut Value: i32;
+
+    func new(value: i32) {
+        self.Value = value;
+    }
+}
+
+@Permission(Access::Read | Access::Write)
+class FlagsEnum {}
+
+@Permission(Limit * 2 + 1)
+class Arithmetic {}
+
+@Permission(~Mask & 0xFF)
+class Bitwise {}
+
+@Permission(Limit > 5 ? 7 : 9)
+class Conditional {}
+
+@Permission(Access::Execute << 1)
+class Shifted {}
+
+@Permission(22 >> 5)
+class RightShifted {}
+
+@Permission(Limit << 4)
+class ConstantShifted {}
+
+enum Shifts { Small = 22 >> 5, Big = 1 << 4, Mixed = 3 | 4 }
+
+let Read: Access = Access::Read;
+
+@Permission((Read << 4) | Access::Write)
+class ShiftedFlags {}
+
+func main() {
+}

@@ -1318,216 +1318,6 @@ public static partial class Utils
         return FieldAttributes.Public | (parameter.IsMutable ? 0 : FieldAttributes.InitOnly);
     }
 
-    public static void EmitAttribute(Attribute attribute, ModuleEntity entity, TypeDef containingType,
-        AstNode reportTo)
-    {
-        AppendAttributeToName();
-
-        // The declaration is the lookup context, so an import in its document makes the attribute's namespace visible.
-        var type = TryGetTypeFromNode(attribute.Name, containingType, reportTo);
-        if (type == null)
-        {
-            // The attribute is held in the declaration's properties, not among its children, so an error on the
-            // attribute itself would never reach the message list: it goes on the declaration.
-            reportTo.AddError($"Attribute type '{attribute.Name}' not found");
-            return;
-        }
-
-        // A positional argument is a constant passed to the constructor. A named argument `Name = constant` sets the
-        // property of that name after the constructor has run, as C# does for attribute properties.
-        List<object?> arguments = [];
-        List<CustomAttribProp> properties = [];
-        foreach (var child in attribute.Children)
-        {
-            if (child is LiteralNode literal)
-            {
-                arguments.Add(literal.Value);
-                continue;
-            }
-
-            // An enum constant `Enum::Member` is passed as its raw value, which is how the blob stores an enum argument.
-            if (child is BinaryOperatorExpression { Operator: "::" } enumReference)
-            {
-                if (!TryGetEnumConstant(enumReference, containingType, reportTo, out var enumValue))
-                {
-                    return;
-                }
-
-                arguments.Add(enumValue);
-                continue;
-            }
-
-            // Flags combined with `|`, as in `AttributeTargets::Class | AttributeTargets::Method`, are one enum value: the
-            // bitwise OR of the raw values of both members.
-            if (child is BinaryOperatorExpression { Operator: "|" } flagChain)
-            {
-                // A chain `A | B | C` nests to the left, so every member is read from the whole chain.
-                if (!TryGetFlagChain(flagChain, containingType, reportTo, out var combinedFlags))
-                {
-                    return;
-                }
-
-                arguments.Add(combinedFlags);
-                continue;
-            }
-
-            if (child is BinaryOperatorExpression { Operator: "=", Left: Identifier { Name: var propertyName }, Right: LiteralNode value })
-            {
-                // The property's type comes from the attribute type, since the metadata describes that property.
-                var setter = type.Methods.FirstOrDefault(method => method.Name == $"set_{propertyName}");
-                var propertyType = setter is null || setter.ParamSig.Count == 0 ? null : setter.ParamSig[^1].Type;
-                if (propertyType is null)
-                {
-                    reportTo.AddError($"Attribute '{attribute.Name}' has no property '{propertyName}'");
-                    return;
-                }
-
-                properties.Add(new CustomAttribProp
-                {
-                    Name = propertyName,
-                    Type = propertyType,
-                    Value = value.Value,
-                    IsField = false
-                });
-                continue;
-            }
-
-            reportTo.AddError("Attribute arguments must be constants.");
-            return;
-        }
-
-        // Every constructor is an instance method, so its first signature parameter is the receiver.
-        const int ConstructorReceiver = 1;
-
-        var constructor = type.Methods
-            .Where(method => method.IsConstructor && !method.IsStatic)
-            .FirstOrDefault(method => AcceptsArgumentCount(method, arguments.Count, ConstructorReceiver));
-
-        if (constructor is null)
-        {
-            reportTo.AddError($"No constructor of '{type.Name}' matches the attribute arguments");
-            return;
-        }
-
-        // A parameter the attribute leaves out takes its default, so `@TestMethod` works although the constructor of
-        // MSTest's attribute declares its caller info as optional parameters.
-        for (var index = arguments.Count; index + ConstructorReceiver < constructor.ParamSig.Count; index++)
-        {
-            if (!TryGetDefaultValue(constructor, index + ConstructorReceiver, out var fallback))
-            {
-                reportTo.AddError($"No constructor of '{type.Name}' matches the attribute arguments");
-                return;
-            }
-
-            arguments.Add(fallback);
-        }
-
-        // Cilica cannot write named arguments into the metadata yet (CustomAttrib.EncodeNamedArgs is not implemented), so an
-        // attribute with a named argument is not emitted. Its meaning still applies at compile time; see SuppressMessage.
-        if (properties.Count > 0)
-        {
-            return;
-        }
-
-        var attrib = new CustomAttrib(constructor, [.. arguments]);
-        entity.GetCustomAttribs(false).Add(attrib);
-        return;
-
-        void AppendAttributeToName()
-        {
-            if (LastNameSegment(attribute) is SimpleTypeName simple && !simple.Name.EndsWith("Attribute"))
-            {
-                simple.Name += "Attribute";
-            }
-        }
-    }
-
-    /// <summary>
-    /// Reads a chain of enum members joined with <c>|</c> as one raw value: the bitwise OR of every member, in the underlying
-    /// type of the enum.
-    /// </summary>
-    private static bool TryGetFlagChain(BinaryOperatorExpression chain, TypeDef containingType, AstNode reportTo,
-        out object? value)
-    {
-        value = null;
-        var members = new List<BinaryOperatorExpression>();
-        if (!CollectFlagMembers(chain, members))
-        {
-            reportTo.AddError("Attribute arguments must be constants.");
-            return false;
-        }
-
-        object? combined = null;
-        foreach (var member in members)
-        {
-            if (!TryGetEnumConstant(member, containingType, reportTo, out var raw))
-            {
-                return false;
-            }
-
-            combined = combined is null
-                ? raw
-                : Convert.ChangeType(Convert.ToInt64(combined) | Convert.ToInt64(raw), raw!.GetType());
-        }
-
-        value = combined;
-        return true;
-    }
-
-    // Walks a `|` chain and collects its `Enum::Member` leaves in order. A leaf that is not an enum member fails.
-    private static bool CollectFlagMembers(AstNode node, List<BinaryOperatorExpression> members)
-    {
-        if (node is BinaryOperatorExpression { Operator: "|" } branch)
-        {
-            return CollectFlagMembers(branch.Left, members) && CollectFlagMembers(branch.Right, members);
-        }
-
-        if (node is BinaryOperatorExpression { Operator: "::" } member)
-        {
-            members.Add(member);
-            return true;
-        }
-
-        return false;
-    }
-
-    // Reads `Enum::Member` in an attribute argument as the raw value of the member, boxed in the enum's underlying type.
-    private static bool TryGetEnumConstant(BinaryOperatorExpression reference, TypeDef containingType, AstNode reportTo,
-        out object? value)
-    {
-        value = null;
-
-        // The name is looked up from the declaration, whose imports and aliases apply to the attribute.
-        var enumType = TypeNameOf(reference.Left) is { } enumName
-            ? TryGetTypeFromNode(enumName, containingType, reportTo)
-            : null;
-
-        if (enumType is not TypeDef { IsEnum: true } enumDef
-            || reference.Right is not Identifier member
-            || enumDef.Fields.SingleOrDefault(field => field.Name == member.Name) is not { HasDefaultValue: true } literal)
-        {
-            reportTo.AddError("Attribute arguments must be constants.");
-            return false;
-        }
-
-        // The enum stores its raw value in `value__`; the literal already holds that value, so only the boxing type matters.
-        var underlying = enumDef.Fields.Single(field => field.Name == "value__").Type;
-        value = Convert.ChangeType(literal.DefaultValue,
-            underlying.Kind switch
-            {
-                TypeKind.SByte => TypeCode.SByte,
-                TypeKind.Byte => TypeCode.Byte,
-                TypeKind.Int16 => TypeCode.Int16,
-                TypeKind.UInt16 => TypeCode.UInt16,
-                TypeKind.UInt32 => TypeCode.UInt32,
-                TypeKind.Int64 => TypeCode.Int64,
-                TypeKind.UInt64 => TypeCode.UInt64,
-                _ => TypeCode.Int32
-            },
-            System.Globalization.CultureInfo.InvariantCulture);
-        return true;
-    }
-
     // Writes each default type of a generic declaration as a TypeParameterDefaultAttribute, so a consumer in another
     // assembly can fill the missing type arguments. A parameter without a default has no attribute.
     public static void EmitTypeParameterDefaults(ClassDeclaration declaration, ModuleEntity entity,
@@ -1562,10 +1352,11 @@ public static partial class Utils
     // down the file, or in the same file after the type carrying the attribute, is already complete when it is read.
     public static readonly List<Action> DeferredAttributes = [];
 
-    public static void EmitAttributesLater(Declaration declaration, ModuleEntity entity) =>
-        DeferredAttributes.Add(() => EmitAttributes(declaration, entity));
+    public static void EmitAttributesLater(Driver driver, Declaration declaration, ModuleEntity entity) =>
+        DeferredAttributes.Add(() => EmitAttributes(driver, declaration, entity));
 
-    public static void EmitAttributes(Declaration declaration, ModuleEntity entity, bool isModuleInitializerTarget = false)
+    public static void EmitAttributes(Driver driver, Declaration declaration, ModuleEntity entity,
+        bool isModuleInitializerTarget = false)
     {
         var containingType = entity switch
         {
@@ -1592,7 +1383,7 @@ public static partial class Utils
                 continue;
             }
 
-            EmitAttribute(attribute, entity, containingType, declaration);
+            EmitAttribute(driver, attribute, entity, containingType, declaration);
         }
     }
 

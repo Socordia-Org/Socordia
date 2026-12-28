@@ -163,7 +163,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             return;
         }
 
-        EmitMembers(target, members, context.Compilation);
+        EmitMembers(context, target, members, context.Compilation);
     }
 
     // `implement Foreign { func Name(...) }` declares static methods in a holder class of this assembly. The target is
@@ -361,7 +361,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                 ExtensionMethods.Register(method);
             }
 
-            Utils.EmitAttributes(function, method);
+            Utils.EmitAttributes(context, function, method);
 
             if (generics.Length > 0)
             {
@@ -485,20 +485,21 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     }
 
     // Declares the members written in an `implement` block or directly in a class/struct body on the target type.
-    internal static void EmitMembers(TypeDef target, IEnumerable<AstNode> members, Cilica.Compilation compilation)
+    internal static void EmitMembers(Driver driver, TypeDef target, IEnumerable<AstNode> members,
+        Cilica.Compilation compilation)
     {
         foreach (var member in members)
         {
             if (member is FunctionDefinition function)
             {
-                CreateMethod(target, function, function.Signature.Name.Name, compilation);
+                CreateMethod(driver, target, function, function.Signature.Name.Name, compilation);
             }
             else if (member is IndexerDeclaration indexer)
             {
                 // Accessors are already named get_Item and set_Item and carry their index parameters.
                 if (indexer.Getter is not null)
                 {
-                    CreateMethod(target, indexer.Getter, "get_Item", compilation);
+                    CreateMethod(driver, target, indexer.Getter, "get_Item", compilation);
                 }
 
                 if (indexer.Setter is not null)
@@ -692,7 +693,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
     // Declares one member on the target. Its receiver is the first parameter, as the unit members do. An operator is
     // static and takes its operands as parameters; a constructor, destructor and finalizer get their runtime shape.
-    private static void CreateMethod(TypeDef target, FunctionDefinition function, string name,
+    private static void CreateMethod(Driver driver, TypeDef target, FunctionDefinition function, string name,
         Cilica.Compilation compilation)
     {
         var isOperator = function.HasModifier(Modifier.Operator);
@@ -854,7 +855,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         // An attribute on a member method, such as `@TestMethod` of MSTest or `@TestInitialize`, has to reach the
         // emitted method. A free function gets its attributes from CollectFunctionsListener.
-        Utils.EmitAttributes(function, method);
+        Utils.EmitAttributes(driver, function, method);
 
         if (genericParams.Length > 0)
         {

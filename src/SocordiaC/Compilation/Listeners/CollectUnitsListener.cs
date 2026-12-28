@@ -28,6 +28,6 @@ public class CollectUnitsListener : Listener<Driver, AstNode, UnitDeclaration>
             type.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<UnitGroupAttribute>(groupName));
         }
 
-        Utils.EmitAttributesLater(node, type);
+        Utils.EmitAttributesLater(context, node, type);
     }
 }

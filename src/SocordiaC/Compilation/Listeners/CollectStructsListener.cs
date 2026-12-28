@@ -38,7 +38,7 @@ public class CollectStructsListener : Listener<Driver, AstNode, StructDeclaratio
             Mappings.InterpolatedStringHandlers.Add(type);
         }
 
-        Utils.EmitAttributesLater(node, type);
+        Utils.EmitAttributesLater(context, node, type);
         Utils.EmitTypeParameterDefaults(node, type, context.Compilation.Module);
     }
 }

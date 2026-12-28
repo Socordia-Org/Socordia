@@ -3,6 +3,7 @@ using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.TypeNames;
 using System.Reflection;
 
 namespace SocordiaC.Compilation.Listeners;
@@ -19,6 +20,15 @@ public class CollectEnumListener : Listener<Driver, AstNode, EnumDeclaration>
             ? outerType.CreateNestedType(node.Name, GetModifiers(node), null!, baseType)
             : context.Compilation.Module.CreateType(ns, node.Name, GetModifiers(node), baseType);
         Mappings.Enums[node] = type;
+
+        // `@Flags` marks the enum as a flags enum for every consumer, as `FlagsAttribute` does in C#.
+        if (node.Attributes.Any(attribute => attribute.Name is SimpleTypeName { Name: "Flags" or "FlagsAttribute" }))
+        {
+            type.GetCustomAttribs(false).Add(new CustomAttrib(
+                context.Compilation.Module.Resolver.Import(typeof(FlagsAttribute)).FindMethod(".ctor",
+                    new MethodSig(PrimType.Void, [])), []));
+        }
+
 
         var valueType = Utils.GetTypeFromNode(node.BaseType, type);
         if (!valueType.IsInt())
@@ -54,10 +64,10 @@ public class CollectEnumListener : Listener<Driver, AstNode, EnumDeclaration>
 
             type.CreateField(member.Name.Name, new TypeSig(type),
                 FieldAttributes.Public | FieldAttributes.Literal | FieldAttributes.Static | FieldAttributes.HasDefault,
-                Utils.GetLiteralValue(member.Value));
+                Utils.EnumMemberValue(context, member.Value, type));
         }
 
-        Utils.EmitAttributesLater(node, type);
+        Utils.EmitAttributesLater(context, node, type);
     }
 
     private bool ValidateEnumMembers(EnumDeclaration node)

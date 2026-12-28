@@ -12,7 +12,7 @@ public class CollectStructMembersListener : Listener<Driver, AstNode, StructDecl
     {
         if (Mappings.Types.TryGetValue(node, out var target))
         {
-            CollectImplementationsListener.EmitMembers(target, CollectClassMembersListener.MembersOf(node),
+            CollectImplementationsListener.EmitMembers(context, target, CollectClassMembersListener.MembersOf(node),
                 context.Compilation);
             CollectClassMembersListener.QueueStaticInitializers(context, node, target);
         }

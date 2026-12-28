@@ -80,7 +80,7 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
 
         Mappings.Functions.Add(node, method);
 
-        Utils.EmitAttributes(node, method, isModuleInitializerTarget: true);
+        Utils.EmitAttributes(context, node, method, isModuleInitializerTarget: true);
 
         if (node.Attributes.Any(Utils.IsModuleInitializer))
         {

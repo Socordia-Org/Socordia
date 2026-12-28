@@ -20,7 +20,7 @@ public class CollectClassMembersListener : Listener<Driver, AstNode, ClassDeclar
 
         if (Mappings.Types.TryGetValue(node, out var target))
         {
-            CollectImplementationsListener.EmitMembers(target, MembersOf(node), context.Compilation);
+            CollectImplementationsListener.EmitMembers(context, target, MembersOf(node), context.Compilation);
             QueueStaticInitializers(context, node, target);
         }
     }
