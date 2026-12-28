@@ -1,10 +1,6 @@
 import System;
-import 
 
 module TestSuite;
-
-type Expr = | Literal(value: obj)
-            | Binary(left: Expr, op: string, right: Expr);
 
 func main(): none  {
     let myFlag = true;
