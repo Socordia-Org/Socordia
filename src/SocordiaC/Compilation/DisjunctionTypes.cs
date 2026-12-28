@@ -54,7 +54,7 @@ public static class DisjunctionTypes
         created.GetCustomAttribs(false).Add(new CustomAttrib(
             module.Resolver.Import(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute)).FindMethod(".ctor")));
         created.GetCustomAttribs(false).Add(new CustomAttrib(
-            module.Resolver.Import(typeof(System.Runtime.CompilerServices.UnionAttribute)).FindMethod(".ctor")));
+            module.Resolver.Import(typeof(Socordia.Core.CompilerService.UnionAttribute)).FindMethod(".ctor")));
 
         var value = created.CreateField("<Value>k__BackingField", new TypeSig(objectType), FieldAttributes.Private);
 

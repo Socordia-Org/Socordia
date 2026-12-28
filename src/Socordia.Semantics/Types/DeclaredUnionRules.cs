@@ -20,7 +20,72 @@ public static class DeclaredUnionRules
             return false;
         }
 
-        return CaseConstructors(declared).Any(method => method.ParamSig[1].Type == from);
+        return CaseConstructors(declared).Any(method => CaseType(declared, method.ParamSig[1].Type) == from);
+    }
+
+    /// <summary>
+    /// The case types of a declared union as the given type sees them. A specialization binds the type parameters of
+    /// its definition, so its case <c>Payload&lt;T&gt;</c> of <c>Maybe&lt;T&gt;</c> is <c>Payload&lt;i32&gt;</c> for
+    /// <c>Maybe&lt;i32&gt;</c>. A non-generic union or its definition gives its case types unchanged.
+    /// </summary>
+    public static IEnumerable<TypeDesc> CaseTypesOf(TypeDefOrSpec declared) =>
+        CaseConstructors(declared).Select(method => CaseType(declared, method.ParamSig[1].Type));
+
+    // A case of a specialization names the type parameters of the definition, such as `Payload<T>` in `Maybe<T>`. The
+    // specialization `Maybe<i32>` binds `T` to `i32`, so the case type it accepts is `Payload<i32>`.
+    private static TypeDesc CaseType(TypeDefOrSpec declared, TypeDesc caseType)
+    {
+        if (declared is not TypeSpec spec)
+        {
+            return caseType;
+        }
+
+        var parameters = spec.Definition.GenericParams;
+
+        return Substitute(caseType, parameters, spec.GenericParams);
+    }
+
+    private static TypeDesc Substitute(TypeDesc type, IReadOnlyList<TypeDesc> parameters, IReadOnlyList<TypeDesc> arguments)
+    {
+        switch (type)
+        {
+            case GenericParamType parameter:
+            {
+                var index = IndexOf(parameters, parameter);
+                return index >= 0 && index < arguments.Count ? arguments[index] : type;
+            }
+
+            case TypeSpec nested:
+            {
+                var changed = false;
+                var replaced = new List<TypeDesc>(nested.GenericParams.Count);
+
+                foreach (var argument in nested.GenericParams)
+                {
+                    var substituted = Substitute(argument, parameters, arguments);
+                    changed |= !ReferenceEquals(substituted, argument);
+                    replaced.Add(substituted);
+                }
+
+                return changed ? nested.Definition.GetSpec([.. replaced]) : nested;
+            }
+
+            default:
+                return type;
+        }
+    }
+
+    private static int IndexOf(IReadOnlyList<TypeDesc> parameters, TypeDesc parameter)
+    {
+        for (var index = 0; index < parameters.Count; index++)
+        {
+            if (ReferenceEquals(parameters[index], parameter))
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>

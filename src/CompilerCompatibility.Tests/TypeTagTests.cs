@@ -11,6 +11,12 @@ public class TypeTagTests
         CompilerRunner.CompileWith(CompilerRunner.BaseLibrarySources, "--root-namespace", "Socordia.Base",
             "--output-type", "Library"));
 
+    // Loaded once into a context of its own, so it never clashes with a base library another test loads into the default
+    // context.
+    private static readonly Lazy<Assembly> LoadedBaseLibrary = new(() =>
+        new System.Runtime.Loader.AssemblyLoadContext($"base-{Guid.NewGuid():N}", isCollectible: true)
+            .LoadFromAssemblyPath(BaseLibrary.Value));
+
     private static string Source(string text)
     {
         var path = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
@@ -21,8 +27,6 @@ public class TypeTagTests
     private static Assembly CompileProgram(string text)
     {
         var dll = CompilerRunner.CompileWith([Source(text)], "--reference", BaseLibrary.Value);
-        // Loaded first so the program's reference to Socordia.Base resolves when a collection tag is evaluated.
-        Assembly.LoadFrom(BaseLibrary.Value);
         return Assembly.LoadFrom(dll);
     }
 
@@ -287,7 +291,7 @@ public class TypeTagTests
     [Fact]
     public void StandardTags_AreEmittedInBaseLibrary()
     {
-        var library = Assembly.LoadFrom(BaseLibrary.Value);
+        var library = LoadedBaseLibrary.Value;
         var names = library.GetTypes()
             .Where(type => type.GetCustomAttributesData()
                 .Any(data => data.AttributeType.Name == "TagAttribute"))

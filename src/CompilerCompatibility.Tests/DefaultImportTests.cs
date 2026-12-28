@@ -13,6 +13,12 @@ public class DefaultImportTests
         CompilerRunner.CompileWith(CompilerRunner.BaseLibrarySources, "--root-namespace", "Socordia.Base",
             "--output-type", "Library"));
 
+    // Loaded once into a context of its own, so it never clashes with a base library another test loads into the default
+    // context.
+    private static readonly Lazy<Assembly> LoadedBaseLibrary = new(() =>
+        new System.Runtime.Loader.AssemblyLoadContext($"base-{Guid.NewGuid():N}", isCollectible: true)
+            .LoadFromAssemblyPath(BaseLibrary.Value));
+
     private static string Source(string text)
     {
         var path = Path.Combine(Path.GetTempPath(), $"scs_{Guid.NewGuid():N}.scs");
@@ -201,7 +207,7 @@ public class DefaultImportTests
     {
         _ = CompilerRunner.CompileWith([Source("func main() { let size = 12<px>; }")], "--reference", BaseLibrary.Value);
 
-        var pixel = Assembly.LoadFrom(BaseLibrary.Value).GetTypes().Single(type => type.Name == "Px");
+        var pixel = LoadedBaseLibrary.Value.GetTypes().Single(type => type.Name == "Px");
 
         Assert.Contains(pixel.GetCustomAttributesData(), data => data.AttributeType.Name == "MeasureAttribute");
     }
@@ -298,7 +304,7 @@ public class DefaultImportTests
     [Fact]
     public void BaseLibrary_EveryMixinCarriesATemplate()
     {
-        var mixins = Assembly.LoadFrom(BaseLibrary.Value).GetTypes()
+        var mixins = LoadedBaseLibrary.Value.GetTypes()
             .Where(type => type.GetCustomAttributesData()
                 .Any(data => data.AttributeType.Name == "MixinAttribute"))
             .ToList();

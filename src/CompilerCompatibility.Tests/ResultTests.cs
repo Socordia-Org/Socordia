@@ -9,12 +9,13 @@ public class ResultTests
     private static readonly string Base =
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Result.scs");
     private static readonly string BaseFunctions =
-        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "ResultFunctions.scs");
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Result.implementation.scs");
 
     private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(
         CompilerRunner.CompileWith([
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "result.scs"),
-            Base
+            Base,
+            BaseFunctions
         ], "--root-namespace", "ResultTestOut")));
 
     private static object? Call(string name) =>
@@ -52,4 +53,5 @@ public class ResultTests
         Assert.Equal("first", Call("chainedFailure"));
     }
 }
+
 

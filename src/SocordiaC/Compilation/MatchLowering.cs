@@ -765,13 +765,26 @@ public static partial class Utils
             return subject;
         }
 
+        // A method of a union receives `self` by reference, so the subject can be a byref to the union. It holds its
+        // payload the same way as a value, so the byref is looked through first.
+        var subjectType = Mutability.UnwrapType(subject.Type);
+
         Value source;
-        if (subject.Type is TypeDef union
+        if (subjectType is TypeDef union
             && IsTaggedUnion(union)
-            && !TypeCovers(subject.Type, target)
+            && !TypeCovers(subjectType, target)
             && UnionVariants(union).Any(variant => TypeCovers(variant, target)))
         {
             source = LoadUnionPayload(subject, union, compilation);
+        }
+        // A specialization of a generic union, such as `Maybe<i32>`, holds its payload the same way. Its case types are
+        // the substituted ones, so `Payload<i32>` is found in `Maybe<i32>`.
+        else if (subjectType is TypeSpec specialized
+            && IsTaggedUnion(specialized.Definition)
+            && !TypeCovers(subjectType, target)
+            && DeclaredUnionRules.CaseTypesOf(specialized).Any(variant => TypeCovers(variant, target)))
+        {
+            source = LoadUnionPayload(subject, specialized.Definition, compilation);
         }
         else if (IsReference(subject.Type))
         {
@@ -797,9 +810,47 @@ public static partial class Utils
         return new MatchSubject(slot, target);
     }
 
+    // Whether the subject is a tagged union that holds the target as one of its cases, so a cast to the target reads the
+    // payload. A subject that already is the target, or one the union does not cover, is not a union case.
+    internal static bool IsUnionCase(TypeDesc subjectType, TypeDesc target, BodyCompilation compilation)
+    {
+        if (subjectType == target)
+        {
+            return false;
+        }
+
+        // The cases are compared by identity, not by assignability: a union is assignable to its own case, which is the
+        // opposite question from whether the union holds that case.
+        if (subjectType is TypeDef union && IsTaggedUnion(union))
+        {
+            return UnionVariants(union).Any(variant => variant == target);
+        }
+
+        return subjectType is TypeSpec specialized && IsTaggedUnion(specialized.Definition)
+            && DeclaredUnionRules.CaseTypesOf(specialized).Any(variant => variant == target);
+    }
+
+    // The payload of a union value, for a cast that names one of its cases: `self as Some<T>` reads the case the union
+    // holds, not the union itself. The value is stored in a slot, so the payload loader can take it as a subject.
+    internal static Value UnionPayloadOf(Value value, TypeDesc type, BodyCompilation compilation)
+    {
+        var slot = compilation.Method.Body!.CreateVar(type, GenerateIdentifier());
+        compilation.Builder.CreateStore(slot, value);
+        var subject = new MatchSubject(slot, type);
+
+        return Mutability.UnwrapType(type) is TypeSpec specialized
+            ? LoadUnionPayload(subject, specialized.Definition, compilation)
+            : LoadUnionPayload(subject, (TypeDef)Mutability.UnwrapType(type), compilation);
+    }
+
     private static Value LoadUnionPayload(MatchSubject subject, TypeDef union, BodyCompilation compilation)
     {
-        var getter = union.Methods.FirstOrDefault(method =>
+        // The getter of the definition is open, so a specialization calls its own getter. The field is private, and only
+        // the public getter may read it from outside the union.
+        IEnumerable<MethodDesc> members = Mutability.UnwrapType(subject.Type) is TypeSpec specialized
+            ? specialized.Methods
+            : union.Methods;
+        var getter = members.FirstOrDefault(method =>
             method.Name == "get_Value" && !method.IsStatic && !method.IsConstructor && method.ParamSig.Count == 1);
         if (getter is not null)
         {
@@ -1459,3 +1510,4 @@ public static partial class Utils
         }
     }
 }
+

@@ -23,7 +23,7 @@ public class UnionTests
         Assert.True(shape.IsValueType);
         Assert.True(shape.IsSealed);
         Assert.Contains(shape.GetCustomAttributesData(),
-            a => a.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute");
+            a => a.AttributeType.FullName == "Socordia.Core.CompilerService.UnionAttribute");
     }
 
     // One constructor per case type; the case types are the types the declaration names, not generated subtypes.

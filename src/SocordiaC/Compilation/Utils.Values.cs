@@ -2340,6 +2340,24 @@ public partial class Utils
             return value;
         }
 
+        // A tagged union held in a variable or a `self` reference, cast to one of its cases: the cast reads the case the
+        // union holds, the same as an `is` test does.
+        var unionType = Mutability.UnwrapType(value.ResultType);
+        if (target is not null && IsUnionCase(unionType, target, compilation))
+        {
+            // The payload is held as an object. A case that is a value type is unboxed to its type, as a value-type cast
+            // does; a reference case keeps the type test.
+            var payload = UnionPayloadOf(value, value.ResultType, compilation);
+            if (payload.ResultType == target)
+            {
+                return payload;
+            }
+
+            return IsReference(target)
+                ? Emitted(compilation.Builder.CreateAsInstance(target, payload), compilation)
+                : Emitted(compilation.Builder.CreateUnboxObj(target, payload), compilation);
+        }
+
         // A user-defined conversion, `explicit` or `implicit`, is a call to its operator.
         if (ConversionRules.FindUserConversion(value.ResultType, target, allowExplicit: true) is { } userConversion)
         {
@@ -3291,3 +3309,4 @@ public partial class Utils
         };
     }
 }
+

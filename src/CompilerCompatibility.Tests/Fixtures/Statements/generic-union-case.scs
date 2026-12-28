@@ -1,0 +1,35 @@
+// A value of a generic payload case, held by a generic union, is that case.
+module GenericUnionCase;
+
+struct Payload<T>
+{
+    let Value: T;
+
+    constructor(value: T)
+    {
+        Value = value;
+    }
+}
+
+struct Empty
+{
+    constructor()
+    {
+    }
+}
+
+union Maybe<T>(Payload<T>, Empty);
+
+func holdsPayload() -> bool
+{
+    let held: Maybe<i32> = Payload<i32>::new(3);
+    return held is Payload<i32>;
+}
+
+func holdsEmpty() -> bool
+{
+    let held: Maybe<i32> = Empty::new();
+    return held is Empty;
+}
+
+func main() { }

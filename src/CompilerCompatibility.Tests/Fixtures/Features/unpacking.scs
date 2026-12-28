@@ -2,15 +2,25 @@ module Unpacking;
 
 import Socordia.Base.Values;
 
-// Option and Result are unions, so they unwrap through the free Unwrap function, not the postfix `?`.
+// Option and Result are unions with member functions, so they unwrap through Unwrap, not the postfix `?`.
 func someValue() -> i32 {
-    let option = Some<i32>::new(7);
-    return Unwrap(option);
+    let option = Option<i32>::Some(7);
+    return option.Unwrap();
 }
 
 func okValue() -> i32 {
-    let result = Ok<i32>::new(5);
-    return Unwrap(result);
+    let result = Result<i32, string>::Ok(5);
+    return result.Unwrap();
+}
+
+func noneUnpack() -> i32 {
+    let option = Option<i32>::None();
+    return option.Unwrap();
+}
+
+func errUnpack() -> i32 {
+    let result = Result<i32, string>::Err("failed");
+    return result.Unwrap();
 }
 
 func main() { }

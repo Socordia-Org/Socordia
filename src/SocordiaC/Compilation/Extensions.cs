@@ -22,7 +22,7 @@ public static class Extensions
     {
         entity.GetCustomAttribs(false)
             .Add(new CustomAttrib(
-                    compilation.Resolver.Import(typeof(System.Runtime.CompilerServices.UnionAttribute))
+                    compilation.Resolver.Import(typeof(Socordia.Core.CompilerService.UnionAttribute))
                         .FindMethod(".ctor")
                 )
             );

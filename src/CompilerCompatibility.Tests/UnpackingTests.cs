@@ -3,21 +3,29 @@ using Xunit;
 
 namespace CompilerCompatibility.Tests;
 
-// The postfix `?` unpacks an option or a result through its `unpacking` operator from Socordia.Base. An empty option or
-// a failed result throws, as `Unwrap` does.
+// Option and Result hold their methods in an implement block, and unwrap through `Unwrap`. An empty option or a failed
+// result throws, as `Unwrap` does.
 public class UnpackingTests
 {
     private static readonly string Base =
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Option.scs");
 
+    private static readonly string OptionMethods =
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Option.implementation.scs");
+
     private static readonly string ResultBase =
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Result.scs");
+
+    private static readonly string ResultMethods =
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Result.implementation.scs");
 
     private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(
         CompilerRunner.CompileWith([
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "unpacking.scs"),
             Base,
-            ResultBase
+            OptionMethods,
+            ResultBase,
+            ResultMethods
         ], "--root-namespace", "UnpackingTestOut")));
 
     private static object? Call(string name) =>

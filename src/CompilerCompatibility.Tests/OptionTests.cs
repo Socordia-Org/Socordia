@@ -9,12 +9,13 @@ public class OptionTests
     private static readonly string Base =
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Option.scs");
     private static readonly string BaseFunctions =
-        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "OptionFunctions.scs");
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Option.implementation.scs");
 
     private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(
         CompilerRunner.CompileWith([
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "option.scs"),
-            Base
+            Base,
+            BaseFunctions
         ], "--root-namespace", "OptionTestOut")));
 
     private static object? Call(string name) =>
@@ -89,4 +90,5 @@ public class OptionTests
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
 }
+
 
