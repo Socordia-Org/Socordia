@@ -246,6 +246,8 @@ public enum TokenType
 
     [Keyword("select")] Select,
 
+    [Keyword("into")] Into,
+
     [Keyword("if")] If,
 
     [Keyword("else")] Else,

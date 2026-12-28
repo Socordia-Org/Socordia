@@ -1,0 +1,13 @@
+// `into` starts a new query scope, so the variable of the first query is not visible after it.
+import System;
+import System.Collections.Generic;
+import System.Linq;
+
+func run(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values select x * 2 into y select x + y;
+}
+
+func main()
+{
+}

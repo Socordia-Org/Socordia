@@ -30,6 +30,16 @@ public class QueryFormatterTests
     }
 
     [Fact]
+    public void Query_WithInto_ContinuationStandsUnderTheSelect()
+    {
+        var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return from x in values select x * 2 into y where y > 2 select y + 1;\n}\n";
+
+        Assert.Equal(
+            "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    select x * 2 into y\n    where y > 2\n    select y + 1;\n}\n",
+            Formatter.Format(text));
+    }
+
+    [Fact]
     public void Query_AlreadyLaidOut_IsUnchanged()
     {
         var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    let y = x * 10\n    where y > 10\n    select y + x;\n}\n";

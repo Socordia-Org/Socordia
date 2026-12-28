@@ -195,10 +195,59 @@ public sealed partial class Parser
         Iterator.Match(TokenType.Select);
         var result = Expression.Parse(this);
 
-        return new QueryExpression(variable, variableType, source, lets, predicate, result)
+        var query = new QueryExpression(variable, variableType, source, lets, predicate, result)
         {
             Span = (fromToken.Start, Iterator.Prev.End)
         };
+
+        // `select r into name` continues the query over its result: the clauses after it see only `name`, as the
+        // query starts a new scope. The continuation is a query whose source is the query so far.
+        if (!Iterator.ConsumeIfMatch(TokenType.Into))
+        {
+            return query;
+        }
+
+        var intoToken = ParsingHelpers.Name(Iterator);
+        var intoName = new Identifier(intoToken.Text) { Span = (intoToken.Start, intoToken.End) };
+
+        return ParseContinuation(fromToken.Start, query, intoName);
+    }
+
+    // The clauses after `into name`: a query over the query so far that binds `name` to each of its results.
+    private AstNode ParseContinuation(int start, AstNode previous, Identifier name)
+    {
+        var lets = new List<LetClause>();
+        while (Iterator.ConsumeIfMatch(TokenType.Let))
+        {
+            var nameToken = ParsingHelpers.Name(Iterator);
+            var letName = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
+            Iterator.Match(TokenType.EqualsToken);
+            lets.Add(new LetClause(letName, Expression.Parse(this)));
+        }
+
+        AstNode? predicate = null;
+        if (Iterator.ConsumeIfMatch(TokenType.Where))
+        {
+            predicate = Expression.Parse(this);
+        }
+
+        Iterator.Match(TokenType.Select);
+        var result = Expression.Parse(this);
+
+        var continuation = new QueryExpression(name.Name, null, previous, lets, predicate, result)
+        {
+            Span = (start, Iterator.Prev.End)
+        };
+
+        if (!Iterator.ConsumeIfMatch(TokenType.Into))
+        {
+            return continuation;
+        }
+
+        var nextToken = ParsingHelpers.Name(Iterator);
+        var nextName = new Identifier(nextToken.Text) { Span = (nextToken.Start, nextToken.End) };
+
+        return ParseContinuation(start, continuation, nextName);
     }
 
     private AstNode ParseDiscard()

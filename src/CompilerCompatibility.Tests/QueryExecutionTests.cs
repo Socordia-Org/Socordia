@@ -49,6 +49,25 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 22, 33 }, Values(Call(globals, "let_where_select", ImmutableArray.Create(1, 2, 3))));
     }
 
+    // `into` continues the query over the results: y is x * 2, and the second select runs over y alone.
+    [Fact]
+    public void Query_WithInto_ContinuesOverTheResults()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 5, 7 }, Values(Call(globals, "into_continues", ImmutableArray.Create(1, 2, 3))));
+    }
+
+    // The variable of the query before `into` is not visible after it, so reading it is an error.
+    [Fact]
+    public void Query_WithInto_HidesTheVariableOfTheQueryBeforeIt()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "query-into-scope.scs")]));
+
+        Assert.Contains("x not found", ex.Message);
+    }
+
     // A type with its own Where and Select is queried through those instance methods, not through extension methods.
     [Fact]
     public void Query_OverTypeWithInstanceMethods_CallsThem()

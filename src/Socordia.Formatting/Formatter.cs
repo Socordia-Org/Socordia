@@ -245,6 +245,7 @@ public static class Formatter
         return positions;
     }
 
+    // `into` is not a break point: it stays on the line of the `select` it continues.
     private static readonly string[] QueryKeywords = ["from", "let", "where", "select"];
 
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
