@@ -154,6 +154,21 @@ func chunk_sizes(values: i32[]) -> IEnumerable<i32>
     return from x in values chunk 2 into batch select batch.Length;
 }
 
+func collect_list(values: i32[]) -> List<i32>
+{
+    return from x in values where x > 1 collect list;
+}
+
+func collect_array(values: i32[]) -> i32[]
+{
+    return from x in values where x > 1 collect array;
+}
+
+func collect_mut_array(values: i32[]) -> mut i32[]
+{
+    return from x in values where x > 1 collect mut array;
+}
+
 func reverse_page(values: i32[]) -> IEnumerable<i32>
 {
     return from x in values orderby x take 3 reverse select x;

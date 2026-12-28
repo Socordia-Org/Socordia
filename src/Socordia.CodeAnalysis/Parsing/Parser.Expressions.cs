@@ -282,6 +282,23 @@ public sealed partial class Parser
             return new AggregateClause(kind) { Span = (aggregateToken.Start, Iterator.Prev.End) };
         }
 
+        // `collect name` or `collect mut name` ends the query by materialising its results. `collect` is contextual, so it is
+        // the result marker only when a name follows it. `mut` is a keyword, so `collect mut array` reads it as a prefix.
+        var collectIsMutable = Iterator.Peek(1).Type == TokenType.Mutable;
+        var collectNameOffset = collectIsMutable ? 2 : 1;
+        if (IsContextualWord("collect") && Iterator.Peek(collectNameOffset).Type == TokenType.Identifier)
+        {
+            var collectToken = Iterator.NextToken();
+            var kind = collectIsMutable ? "mut " : "";
+            if (collectIsMutable)
+            {
+                Iterator.NextToken();
+            }
+
+            kind += Iterator.NextToken().Text;
+            return new CollectClause(kind) { Span = (collectToken.Start, Iterator.Prev.End) };
+        }
+
         // `chunk size` ends the query with arrays of at most `size` elements. `chunk` is contextual, so it is the result
         // marker only when a size follows it, and not when it is a plain name used in an expression.
         if (IsContextualWord("chunk") && Iterator.Peek(1).Type is TokenType.Number)
@@ -432,7 +449,7 @@ public sealed partial class Parser
     // Whether a token can start the result of a query: `select`, `group`, or a result word of `aggregate` or `chunk`.
     private static bool IsResultStart(Token token) =>
         token.Type == TokenType.Select
-        || token.Type == TokenType.Identifier && token.Text is "group" or "aggregate" or "chunk";
+        || token.Type == TokenType.Identifier && token.Text is "group" or "aggregate" or "chunk" or "collect";
 
     // `orderby key [ascending | descending], key ...`. The direction is read only right after a key, so `ascending` and
     // `descending` stay ordinary names everywhere else.

@@ -268,6 +268,34 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 2, 2, 1 }, Values(Call(globals, "chunk_sizes", ImmutableArray.Create(1, 2, 3, 4, 5))));
     }
 
+    // `collect list` materialises the elements that pass the where into a List<T>: 2, 3, 4.
+    [Fact]
+    public void Query_WithCollectList_MaterialisesAList()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        var list = Assert.IsAssignableFrom<System.Collections.IEnumerable>(Call(globals, "collect_list", ImmutableArray.Create(1, 2, 3, 4)));
+        Assert.Equal(new[] { 2, 3, 4 }, list.Cast<int>());
+    }
+
+    // `collect array` materialises the same elements into an immutable array, as ToImmutableArray does.
+    [Fact]
+    public void Query_WithCollectArray_MaterialisesAnImmutableArray()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 2, 3, 4 }, ((ImmutableArray<int>)Call(globals, "collect_array", ImmutableArray.Create(1, 2, 3, 4))!).ToArray());
+    }
+
+    // `collect mut array` materialises the same elements into a mutable array, as ToArray does.
+    [Fact]
+    public void Query_WithCollectMutArray_MaterialisesAMutableArray()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 2, 3, 4 }, (int[])Call(globals, "collect_mut_array", ImmutableArray.Create(1, 2, 3, 4))!);
+    }
+
     // `reverse` runs after the paging: sorting [4, 1, 3, 2] and taking 3 gives 1, 2, 3, which reversed is 3, 2, 1.
     [Fact]
     public void Query_WithReverse_ReversesThePageAfterPaging()

@@ -883,6 +883,12 @@ public partial class Utils
             return CallChunkOperator(chunk, current, query, compilation);
         }
 
+        // `collect list` and `collect array` materialise the stream with ToList and ToArray. Other kinds are not implemented.
+        if (query.Result is CollectClause collect)
+        {
+            return CallCollectOperator(collect, current, query, compilation);
+        }
+
         // A scalar result is taken over the stream itself, so there is no selector to bind.
         if (query.Result is AggregateClause aggregate)
         {
@@ -991,6 +997,29 @@ public partial class Utils
 
         var element = ElementTypeOf(candidate.ParamSig[0].Type);
         return element is not null && element == streamElement;
+    }
+
+    // `collect list` is `ToList(source)`, `collect array` is `ToImmutableArray(source)` and `collect mut array` is
+    // `ToArray(source)`, the mutable array. A collection named any other way needs a constructor lookup that is not
+    // implemented yet, so it is reported instead of guessed.
+    private static Value CallCollectOperator(CollectClause collect, Value receiver, QueryExpression query,
+        BodyCompilation compilation)
+    {
+        var method = collect.Kind switch
+        {
+            "list" => "ToList",
+            "array" => "ToImmutableArray",
+            "mut array" => "ToArray",
+            _ => null
+        };
+        if (method is null)
+        {
+            query.AddError($"'collect {collect.Kind}' is not implemented yet. Use 'collect list', 'collect array' or " +
+                "'collect mut array'");
+            return new Undef(PrimType.Void);
+        }
+
+        return CallNoArgumentOperator(method, receiver, query, compilation);
     }
 
     // `reverse`: `Reverse(source)` over the stream. The overload must return a sequence, which rules out the in-place Span
