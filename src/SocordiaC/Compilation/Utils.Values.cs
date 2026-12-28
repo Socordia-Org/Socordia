@@ -800,6 +800,12 @@ public partial class Utils
             current = CallQueryOperator("Where", current, query, streamElement, predicate, compilation, bindings);
         }
 
+        // `distinct by` keeps the first element of each key, so it runs before the sorting and sees the input order.
+        if (query.DistinctKey is { } distinctKey)
+        {
+            current = CallQueryOperator("DistinctBy", current, query, streamElement, distinctKey, compilation, bindings);
+        }
+
         // The first key sorts the stream, and each later key breaks the ties of the keys before it, as in C#.
         for (var index = 0; index < query.Orderings.Count(); index++)
         {
@@ -808,12 +814,47 @@ public partial class Utils
             current = CallQueryOperator(name, current, query, streamElement, ordering.Key, compilation, bindings);
         }
 
+        // `skip` and `take` page the sorted stream, in the order they are written.
+        foreach (var page in query.Paging)
+        {
+            current = CallPagingOperator(page, current, query, compilation, bindings);
+            if (current is Undef)
+            {
+                return current;
+            }
+        }
+
         if (query.Result is GroupClause group)
         {
             return CallGroupOperator(current, query, streamElement, group, compilation, bindings);
         }
 
         return CallQueryOperator("Select", current, query, streamElement, query.Result, compilation, bindings);
+    }
+
+    // `skip count` or `take count`: the overload of Skip or Take that takes an i32 count. The Take overload for a Range has a
+    // different second parameter, so it is not taken.
+    private static Value CallPagingOperator(PagingClause page, Value receiver, QueryExpression query,
+        BodyCompilation compilation, IReadOnlyList<(string Name, TypeDesc Type)> bindings)
+    {
+        var name = page.Kind == PagingKind.Skip ? "Skip" : "Take";
+        var count = ConvertTo(CreateValue(page.Count, compilation), PrimType.Int32, compilation);
+
+        // The count is an operand too, so every parameter has one: SpecializeForOperands needs the operands to match the
+        // parameters one for one.
+        var operands = new[] { receiver.ResultType, PrimType.Int32 };
+        var method = ExtensionMethods.NamedInScope(name, query)
+            .Where(candidate => candidate.ParamSig.Count == 2 && candidate.ParamSig[1].Type == PrimType.Int32)
+            .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+        if (method is null)
+        {
+            query.AddError($"No '{name}' method was found for '{receiver.ResultType}'");
+            return new Undef(PrimType.Void);
+        }
+
+        return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation),
+            count);
     }
 
     // `group element by key`: `GroupBy(key, element)` over the stream. Each group is an IGrouping of the key and the elements,

@@ -176,6 +176,31 @@ public sealed partial class Parser
 
         var source = Expression.Parse(this);
 
+        var clauses = ParseClauses();
+
+        var query = new QueryExpression(variable, variableType, source, clauses.Lets, clauses.Predicate, clauses.Result,
+            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging)
+        {
+            Span = (fromToken.Start, Iterator.Prev.End)
+        };
+
+        // `select r into name` continues the query over its result: the clauses after it see only `name`, as the
+        // query starts a new scope. The continuation is a query whose source is the query so far.
+        if (!Iterator.ConsumeIfMatch(TokenType.Into))
+        {
+            return query;
+        }
+
+        var intoToken = ParsingHelpers.Name(Iterator);
+        var intoName = new Identifier(intoToken.Text) { Span = (intoToken.Start, intoToken.End) };
+
+        return ParseContinuation(fromToken.Start, query, intoName);
+    }
+
+    // The clauses between the source and the result, in the order they are lowered: lets, joins, where, distinct by, orderby,
+    // skip and take, then the result. Both a query and a continuation read them this way.
+    private QueryClauses ParseClauses()
+    {
         // `let name = value` clauses bind a name for the clauses after them. Each value is an expression.
         var lets = new List<LetClause>();
         while (Iterator.ConsumeIfMatch(TokenType.Let))
@@ -194,26 +219,21 @@ public sealed partial class Parser
             predicate = Expression.Parse(this);
         }
 
+        var distinctKey = ParseDistinct();
         var orderings = ParseOrderings();
-
+        var paging = ParsePagingClauses();
         var result = ParseQueryResult();
 
-        var query = new QueryExpression(variable, variableType, source, lets, predicate, result, orderings, joins)
+        return new QueryClauses
         {
-            Span = (fromToken.Start, Iterator.Prev.End)
+            Lets = lets,
+            Joins = joins,
+            Predicate = predicate,
+            DistinctKey = distinctKey,
+            Orderings = orderings,
+            Paging = paging,
+            Result = result
         };
-
-        // `select r into name` continues the query over its result: the clauses after it see only `name`, as the
-        // query starts a new scope. The continuation is a query whose source is the query so far.
-        if (!Iterator.ConsumeIfMatch(TokenType.Into))
-        {
-            return query;
-        }
-
-        var intoToken = ParsingHelpers.Name(Iterator);
-        var intoName = new Identifier(intoToken.Text) { Span = (intoToken.Start, intoToken.End) };
-
-        return ParseContinuation(fromToken.Start, query, intoName);
     }
 
     // The result of a query: `select value`, or `group element by key`. `group` is a contextual word, so it stays an
@@ -234,27 +254,14 @@ public sealed partial class Parser
         return new GroupClause(element, key) { Span = (groupToken.Start, Iterator.Prev.End) };
     }
 
-    // The clauses after `into name`: a query over the query so far that binds `name` to each of its results.
+    // The clauses after `into name`: a query over the query so far that binds `name` to each of its results. It reads the
+    // same clauses as a query, so the joins, sorting, distinct and paging work after `into` too.
     private AstNode ParseContinuation(int start, AstNode previous, Identifier name)
     {
-        var lets = new List<LetClause>();
-        while (Iterator.ConsumeIfMatch(TokenType.Let))
-        {
-            var nameToken = ParsingHelpers.Name(Iterator);
-            var letName = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
-            Iterator.Match(TokenType.EqualsToken);
-            lets.Add(new LetClause(letName, Expression.Parse(this)));
-        }
+        var clauses = ParseClauses();
 
-        AstNode? predicate = null;
-        if (Iterator.ConsumeIfMatch(TokenType.Where))
-        {
-            predicate = Expression.Parse(this);
-        }
-
-        var result = ParseQueryResult();
-
-        var continuation = new QueryExpression(name.Name, null, previous, lets, predicate, result)
+        var continuation = new QueryExpression(name.Name, null, previous, clauses.Lets, clauses.Predicate, clauses.Result,
+            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging)
         {
             Span = (start, Iterator.Prev.End)
         };
@@ -314,6 +321,47 @@ public sealed partial class Parser
         }
 
         Iterator.Messages.Add(Message.Error($"Expected '{word}' in a join"));
+    }
+
+    // `distinct by key`: keeps the first element of each key, in input order. `distinct` is a contextual word, so it
+    // stays an ordinary name unless a `by` follows it.
+    private AstNode? ParseDistinct()
+    {
+        if (!IsContextualWord("distinct") || Iterator.Peek(1).Type != TokenType.Identifier
+            || Iterator.Peek(1).Text != "by")
+        {
+            return null;
+        }
+
+        Iterator.NextToken();
+        ExpectContextualWord("by");
+        return Expression.Parse(this);
+    }
+
+    // The `skip count` and `take count` clauses in the order they are written. Each count is an expression. The words are
+    // contextual, so they stay ordinary names unless a count follows them.
+    private List<PagingClause> ParsePagingClauses()
+    {
+        var paging = new List<PagingClause>();
+        while (true)
+        {
+            PagingKind kind;
+            if (IsContextualWord("skip"))
+            {
+                kind = PagingKind.Skip;
+            }
+            else if (IsContextualWord("take"))
+            {
+                kind = PagingKind.Take;
+            }
+            else
+            {
+                return paging;
+            }
+
+            Iterator.NextToken();
+            paging.Add(new PagingClause(kind, Expression.Parse(this)));
+        }
     }
 
     // `orderby key [ascending | descending], key ...`. The direction is read only right after a key, so `ascending` and

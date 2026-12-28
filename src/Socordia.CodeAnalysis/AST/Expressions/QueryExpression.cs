@@ -7,14 +7,17 @@ namespace Socordia.CodeAnalysis.AST.Expressions;
 public class QueryExpression : AstNode
 {
     public QueryExpression(string variable, TypeName? variableType, AstNode source, List<LetClause> lets,
-        AstNode? predicate, AstNode result, List<OrderingClause>? orderings = null, List<JoinClause>? joins = null)
+        AstNode? predicate, AstNode result, List<OrderingClause>? orderings = null, List<JoinClause>? joins = null,
+        AstNode? distinctKey = null, List<PagingClause>? paging = null)
     {
         Properties.Set(nameof(Variable), variable);
         Properties.Set(nameof(VariableType), variableType);
         Properties.Set(nameof(LetCount), lets.Count);
         Properties.Set(nameof(JoinCount), joins?.Count ?? 0);
         Properties.Set(nameof(OrderingCount), orderings?.Count ?? 0);
+        Properties.Set(nameof(PagingCount), paging?.Count ?? 0);
         Properties.Set(nameof(HasPredicate), predicate is not null);
+        Properties.Set(nameof(HasDistinct), distinctKey is not null);
 
         // An incomplete query has no source or no result yet, so only the parts that were parsed are kept as children.
         // The positions of the children stay fixed, so a missing source or result is left as a placeholder node.
@@ -35,9 +38,19 @@ public class QueryExpression : AstNode
             Children.Add(predicate);
         }
 
+        if (distinctKey is not null)
+        {
+            Children.Add(distinctKey);
+        }
+
         foreach (var ordering in orderings ?? [])
         {
             Children.Add(ordering);
+        }
+
+        foreach (var page in paging ?? [])
+        {
+            Children.Add(page);
         }
     }
 
@@ -52,7 +65,19 @@ public class QueryExpression : AstNode
 
     private int OrderingCount => Properties.GetOrDefault<int>(nameof(OrderingCount));
 
+    private int PagingCount => Properties.GetOrDefault<int>(nameof(PagingCount));
+
     private bool HasPredicate => Properties.GetOrDefault<bool>(nameof(HasPredicate));
+
+    private bool HasDistinct => Properties.GetOrDefault<bool>(nameof(HasDistinct));
+
+    // The children after the source and the result, in the order the clauses are lowered: lets, joins, the predicate, the
+    // distinct key, the orderings, then the paging clauses.
+    private int JoinStart => 2 + LetCount;
+    private int PredicateIndex => JoinStart + JoinCount;
+    private int DistinctIndex => PredicateIndex + (HasPredicate ? 1 : 0);
+    private int OrderingStart => DistinctIndex + (HasDistinct ? 1 : 0);
+    private int PagingStart => OrderingStart + OrderingCount;
 
     public AstNode Source => Children[0];
     public AstNode Result => Children[1];
@@ -61,13 +86,19 @@ public class QueryExpression : AstNode
     public IEnumerable<LetClause> Lets => Children.Skip(2).Take(LetCount).Cast<LetClause>();
 
     // The `join` clauses in order, after the lets. Each one can read the variables of the clauses before it.
-    public IEnumerable<JoinClause> Joins => Children.Skip(2 + LetCount).Take(JoinCount).Cast<JoinClause>();
+    public IEnumerable<JoinClause> Joins => Children.Skip(JoinStart).Take(JoinCount).Cast<JoinClause>();
 
-    public AstNode? Predicate => HasPredicate ? Children[2 + LetCount + JoinCount] : null;
+    public AstNode? Predicate => HasPredicate ? Children[PredicateIndex] : null;
 
-    // The `orderby` keys in order, after the predicate. Each key sorts the results of the keys before it.
+    // The key of `distinct by`. Each element is kept once per key, the first one in input order.
+    public AstNode? DistinctKey => HasDistinct ? Children[DistinctIndex] : null;
+
+    // The `orderby` keys in order. Each key sorts the results of the keys before it.
     public IEnumerable<OrderingClause> Orderings =>
-        Children.Skip(2 + LetCount + JoinCount + (HasPredicate ? 1 : 0)).Take(OrderingCount).Cast<OrderingClause>();
+        Children.Skip(OrderingStart).Take(OrderingCount).Cast<OrderingClause>();
+
+    // The `skip` and `take` clauses in the order they are written, after the sorting.
+    public IEnumerable<PagingClause> Paging => Children.Skip(PagingStart).Take(PagingCount).Cast<PagingClause>();
 }
 
 // A `let name = value` clause of a query. Its name and value are its children, so it has a span of its own.

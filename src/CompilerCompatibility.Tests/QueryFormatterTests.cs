@@ -80,6 +80,16 @@ public class QueryFormatterTests
     }
 
     [Fact]
+    public void Query_WithPaging_StandsOnItsOwnLines()
+    {
+        var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return from x in values distinct by x % 3 orderby x skip 1 take 2 select x;\n}\n";
+
+        Assert.Equal(
+            "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    distinct by x % 3\n    orderby x\n    skip 1\n    take 2\n    select x;\n}\n",
+            Formatter.Format(text));
+    }
+
+    [Fact]
     public void Query_AlreadyLaidOut_IsUnchanged()
     {
         var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    let y = x * 10\n    where y > 10\n    select y + x;\n}\n";

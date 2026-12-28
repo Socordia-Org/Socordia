@@ -140,6 +140,33 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 1, 0 }, Values(Call(globals, "group_then_filter", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
     }
 
+    // `distinct by` keeps the first element of each key in input order, so 1, 2 and 3 are the first of their remainders.
+    [Fact]
+    public void Query_WithDistinctBy_KeepsTheFirstElementOfEachKey()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 1, 2, 3 }, Values(Call(globals, "distinct_by_key", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
+    }
+
+    // `skip` and `take` page the sorted results: the descending sort gives 6..1, skip drops the 6 and take keeps three.
+    [Fact]
+    public void Query_WithSkipAndTake_PagesTheSortedResults()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 5, 4, 3 }, Values(Call(globals, "paging_skip_take", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
+    }
+
+    // Paging after an `into` continuation applies to the results of the continuation.
+    [Fact]
+    public void Query_WithSkipAfterInto_PagesTheContinuation()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 6, 8, 10, 12 }, Values(Call(globals, "paging_into", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
+    }
+
     // The variable of the query before `into` is not visible after it, so reading it is an error.
     [Fact]
     public void Query_WithInto_HidesTheVariableOfTheQueryBeforeIt()
