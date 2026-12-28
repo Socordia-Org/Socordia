@@ -16,4 +16,12 @@
         <ProjectReference Include="..\Socordia.Analyzers.Api\Socordia.Analyzers.Api.csproj"/>
     </ItemGroup>
 
+  <PropertyGroup>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
 </Project>
