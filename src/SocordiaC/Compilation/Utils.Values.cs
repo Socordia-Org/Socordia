@@ -848,6 +848,12 @@ public partial class Utils
             return CallGroupOperator(current, query, streamElement, group, compilation, bindings);
         }
 
+        // A scalar result is taken over the stream itself, so there is no selector to bind.
+        if (query.Result is AggregateClause aggregate)
+        {
+            return CallAggregateOperator(aggregate, current, query, streamElement, compilation);
+        }
+
         return CallQueryOperator("Select", current, query, streamElement, query.Result, compilation, bindings);
     }
 
@@ -900,6 +906,40 @@ public partial class Utils
 
         var invoke = delegateType.FindMethod("Invoke");
         return invoke is { ParamSig.Count: 3 };
+    }
+
+    // `aggregate sum` or `aggregate count`: the scalar of the stream. Sum is taken for the exact element type of the stream, so
+    // a nullable or wider overload cannot win. Count takes the stream alone.
+    private static Value CallAggregateOperator(AggregateClause aggregate, Value receiver, QueryExpression query,
+        TypeDesc streamElement, BodyCompilation compilation)
+    {
+        var name = aggregate.Kind == AggregateKind.Sum ? "Sum" : "Count";
+        var operands = new[] { receiver.ResultType };
+
+        var method = ExtensionMethods.NamedInScope(name, query)
+            .Where(candidate => candidate.ParamSig.Count == 1 && ElementMatches(candidate, streamElement, aggregate))
+            .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+        if (method is null)
+        {
+            query.AddError($"No '{name}' method was found for the elements of '{receiver.ResultType}'");
+            return new Undef(PrimType.Void);
+        }
+
+        return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation));
+    }
+
+    // Whether the sequence parameter of an aggregate reads the elements of the stream. Count has a generic parameter, so any
+    // sequence fits it; Sum needs its element type to be the element of the stream.
+    private static bool ElementMatches(MethodDesc candidate, TypeDesc streamElement, AggregateClause aggregate)
+    {
+        if (aggregate.Kind == AggregateKind.Count)
+        {
+            return true;
+        }
+
+        var element = ElementTypeOf(candidate.ParamSig[0].Type);
+        return element is not null && element == streamElement;
     }
 
     // `skip count` or `take count`: the overload of Skip or Take that takes an i32 count. The Take overload for a Range has a

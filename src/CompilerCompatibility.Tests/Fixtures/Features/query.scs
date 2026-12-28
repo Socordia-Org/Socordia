@@ -118,6 +118,21 @@ func from_named_at(values: i32[]) -> IEnumerable<i32>
     return from at in values select at + 1;
 }
 
+func aggregate_sum(values: i32[]) -> i32
+{
+    return from x in values where x > 1 aggregate sum;
+}
+
+func aggregate_count(values: i32[]) -> i32
+{
+    return from x in values where x > 1 aggregate count;
+}
+
+func aggregate_empty(values: i32[]) -> i32
+{
+    return from x in values where x > 10 aggregate sum;
+}
+
 class Bag
 {
     func Where(keep: Func<i32, bool>) -> Bag { return self; }

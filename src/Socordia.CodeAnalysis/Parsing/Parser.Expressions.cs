@@ -249,6 +249,16 @@ public sealed partial class Parser
     // ordinary name unless a `by` follows the element.
     private AstNode ParseQueryResult()
     {
+        // `aggregate sum` and `aggregate count` end the query with a single value. `aggregate` is contextual, so it is the
+        // result marker only when `sum` or `count` follows it.
+        if (IsContextualWord("aggregate") && Iterator.Peek(1).Type == TokenType.Identifier
+            && (Iterator.Peek(1).Text is "sum" or "count"))
+        {
+            var aggregateToken = Iterator.NextToken();
+            var kind = Iterator.NextToken().Text == "sum" ? AggregateKind.Sum : AggregateKind.Count;
+            return new AggregateClause(kind) { Span = (aggregateToken.Start, Iterator.Prev.End) };
+        }
+
         if (!Iterator.IsMatch(TokenType.Identifier) || Iterator.Current.Text != "group")
         {
             Iterator.Match(TokenType.Select);

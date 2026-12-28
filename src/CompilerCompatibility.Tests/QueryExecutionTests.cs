@@ -176,6 +176,33 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 10, 21, 32 }, Values(Call(globals, "from_at_index", ImmutableArray.Create(10, 20, 30))));
     }
 
+    // `aggregate sum` ends the query with the sum of the elements that pass the where: 2 + 3 + 4.
+    [Fact]
+    public void Query_WithAggregateSum_EndsWithTheSum()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(9, (int)Call(globals, "aggregate_sum", ImmutableArray.Create(1, 2, 3, 4))!);
+    }
+
+    // `aggregate count` ends the query with the number of elements that pass the where.
+    [Fact]
+    public void Query_WithAggregateCount_EndsWithTheCount()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(3, (int)Call(globals, "aggregate_count", ImmutableArray.Create(1, 2, 3, 4))!);
+    }
+
+    // The sum of no elements is zero, as in LINQ.
+    [Fact]
+    public void Query_WithAggregateSum_OfNoElementsIsZero()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(0, (int)Call(globals, "aggregate_empty", ImmutableArray.Create(1, 2, 3, 4))!);
+    }
+
     // `at` is only the index marker when a name follows it, so a variable named `at` keeps working.
     [Fact]
     public void Query_WithVariableNamedAt_IsNotAnIndex()
