@@ -132,10 +132,13 @@ public class CollectTypesStage : IHandler<Driver, Driver>
                 }
             }
 
-            // A parameterless constructor declares only the receiver, so it is the one with a single parameter here. A
-            // class or struct without a declared constructor gets one, as in C#, so `Type::new()` works even when the type
-            // also has a constructor that takes the fields.
+            // A class or struct gets a parameterless constructor unless it declares a constructor that takes parameters
+            // other than its own type. A constructor that takes the type itself, like a copy constructor, does not block
+            // it, so `Type::new()` still works next to it.
+            // A class with field initializers already got its parameterless constructor from InstanceFieldInitializerStage,
+            // as a syntax constructor that carries the initializers. Adding another one here would duplicate it.
             if (declaration is StructDeclaration or ClassDeclaration
+                && !BlocksImplicitConstructor(type, context)
                 && !type.Methods.Any(method => method.IsConstructor && method.Params.Length == 1))
             {
                 CommonIR.GenerateEmptyCtor(type);
@@ -166,6 +169,40 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         }
 
         return depth;
+    }
+
+    // True when the type declares a constructor that takes parameters other than the type itself, which replaces the
+    // implicit parameterless one. A constructor that takes only its own type, like a copy constructor, does not.
+    private static bool BlocksImplicitConstructor(TypeDef type, Driver context)
+    {
+        var name = TypeNameSyntax.StripArity(type.Name);
+
+        foreach (var tree in context.Trees)
+        {
+            foreach (var constructor in AstTraversal.Descendants(tree.Declarations).OfType<ConstructorDefinition>())
+            {
+                if (constructor.Span is null)
+                    continue;
+
+                var target = constructor.Parent switch
+                {
+                    ClassDeclaration declared => declared.Name,
+                    ImplementationDeclaration implementation => implementation.Target.ToString(),
+                    _ => null
+                };
+
+                if (target is not { Length: > 0 } || TypeNameSyntax.LastSegment(target) != name)
+                    continue;
+
+                var parameters = constructor.Signature.Parameters.ToList();
+                var takesOnlyItsOwnType = parameters.Count == 1 && parameters[0].Type.ToString() == name;
+
+                if (!takesOnlyItsOwnType)
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     // The names of the types whose constructor is written in the source. A constructor a mixin generated carries no
