@@ -9,6 +9,7 @@ using Socordia.Core.CompilerService.Templates;
 using Socordia.LSP.Core;
 using Socordia.Semantics.Binding;
 using Socordia.Semantics.Library;
+using Socordia.Semantics.Modules;
 using Socordia.Semantics.Symbols;
 using ClrType = System.Type;
 
@@ -84,13 +85,9 @@ public sealed class SemanticModel
         {
             case CallExpression call:
             {
-                var callee = GetSymbolInfo(call.Callee);
                 var result = _overloads.ResolveAt(call, Unit, call.Arguments.Count(),
                     OverloadResolver.ArgumentNames(call));
-
-                var selected = result.Selected ?? callee.Symbol;
-                var candidates = result.Candidates.Count > 0 ? result.Candidates : callee.Candidates;
-                return new SymbolInfo(selected, candidates, result.Result);
+                return new SymbolInfo(result.Selected, result.Candidates, result.Result);
             }
             case Declaration declaration:
             {
@@ -168,11 +165,51 @@ public sealed class SemanticModel
 
         if (node is Declaration declaration)
         {
+            if (declaration is VariableStatement variable && AstShapes.TypeDisplay(variable.Type) is null)
+            {
+                var inferred = TypeOfExpression(variable.Initializer, out var inferenceResult);
+                return new TypeInfo(inferred, inferred, inferenceResult);
+            }
+
             var bound = new BoundNode(Unit, declaration, DeclarationNames.Of(declaration) ?? string.Empty);
             return TypeInfo.Of(_resolver.CreateSymbolOrNull(_binder.DeclaredTypeOf(bound), Unit));
         }
 
-        return TypeInfo.Of(_resolver.CreateSymbolOrNull(_binder.TypeOf(node, Unit), Unit));
+        var type = TypeOfExpression(node, out var bindingResult);
+        if (type is null)
+            return new TypeInfo(null, null, bindingResult);
+
+        var expected = ContextualTypes.Expected(node, Unit, _binder, _resolver, call => GetOverloads(call));
+        return TypeInfo.Of(type, bindingResult, expected is not null && SemanticTypeRules.CanAssignTo(type, expected)
+            ? expected : null);
+    }
+
+    private TypeSymbol? TypeOfExpression(AstNode node, out BindingResult result)
+    {
+        var call = node switch
+        {
+            CallExpression direct => direct,
+            BinaryOperatorExpression { Operator: "." or "::", Right: CallExpression memberCall } => memberCall,
+            _ => null
+        };
+        if (call is not null)
+        {
+            var binding = GetOverloads(call);
+            if (binding.Selected?.Type is { } returnType && binding.Result == BindingResult.Success)
+            {
+                result = BindingResult.Success;
+                return returnType;
+            }
+            if (binding.Candidates.Count != 0 && binding.Result != BindingResult.Success)
+            {
+                result = binding.Result;
+                return null;
+            }
+        }
+
+        var fallback = _resolver.CreateSymbolOrNull(_binder.TypeOf(node, Unit), Unit);
+        result = fallback is null ? BindingResult.Error : BindingResult.Success;
+        return fallback;
     }
 
     /// <summary>
@@ -216,12 +253,19 @@ public sealed class SemanticModel
 
         var typeName = receiver.Display;
         var simple = AstShapes.SimpleTypeNameOf(typeName);
-        var found = _resolver.FindTypeInDocuments(typeName) ?? _resolver.FindTypeDeclaration(Unit, typeName);
-        var inImplement = Matchings.OfType<ImplementationDeclaration>()
-            .Any(implementation => TypeNameSyntax.LastSegment(implementation.Target.ToString()) == simple);
+        var found = receiver.IsLibrary ? null : receiver.Declaration is Declaration bound && _resolver.UnitOf(bound) is { } owner
+            ? new BoundNode(owner, bound, simple) : _resolver.FindTypeDeclaration(Unit, typeName);
+        var implementations = TypeMembers.ImplementationsOf(_resolver.Units, typeName)
+            .Where(implementation =>
+            {
+                var context = _resolver.UnitOf(implementation);
+                var target = _resolver.CreateSymbol(implementation.Target.ToString(), context);
+                return found is not null ? ReferenceEquals(target.Declaration, found.Node)
+                    : receiver.IsLibrary && target.Equals(receiver);
+            }).ToList();
+        var inImplement = Matchings.OfType<ImplementationDeclaration>().Any(implementations.Contains);
 
         var members = new List<MemberSymbol>();
-        var implementations = TypeMembers.ImplementationsOf(_resolver.Units, typeName).ToList();
         var typeIsStatic = found?.Node is ClassDeclaration classDeclaration
                            && classDeclaration.HasModifier(Modifier.Static);
 
@@ -260,7 +304,7 @@ public sealed class SemanticModel
         MemberAccessKind access = MemberAccessKind.All)
     {
         _cancellation.ThrowIfCancellationRequested();
-        return _overloads.MemberOverloads(receiverTypeName, name, access);
+        return _overloads.MemberOverloads(receiverTypeName, name, access, Unit);
     }
 
     /// <summary>
@@ -389,7 +433,7 @@ public sealed class SemanticModel
     public IReadOnlyList<Symbol> GetConstructorOverloads(string typeName)
     {
         _cancellation.ThrowIfCancellationRequested();
-        return _overloads.ConstructorOverloads(typeName);
+        return _overloads.ConstructorOverloads(typeName, Unit);
     }
 
     /// <summary>
@@ -408,6 +452,50 @@ public sealed class SemanticModel
                 OverloadResolver.ArgumentNames(call));
 
         return _overloads.ResolveAt(node, Unit, argumentCount);
+    }
+
+    /// <summary>
+    /// Resolves a call expression strictly against the supplied candidate symbols using the shared argument-binding,
+    /// applicability, exactness and ranking rules.
+    /// </summary>
+    /// <param name="call">The call expression to resolve.</param>
+    /// <param name="candidates">The candidate symbols in scope for the call.</param>
+    /// <param name="preferCurrentModule">
+    /// Whether applicable candidates declared in the current module shadow imported applicable candidates.
+    /// </param>
+    public OverloadResult GetOverloads(CallExpression call, IEnumerable<Symbol> candidates,
+        bool preferCurrentModule = false)
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        return _overloads.ResolveCall(call, candidates, Unit, preferCurrentModule);
+    }
+
+    /// <summary>
+    /// Gets the explicit module declaration of this document, or <see langword="null"/> when it declares none.
+    /// </summary>
+    public ModuleSymbol? GetDeclaredModule()
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        return ModuleResolution.GetDeclaredModule(Unit);
+    }
+
+    /// <summary>
+    /// Gets the explicit import directives of this document in source order.
+    /// </summary>
+    public IReadOnlyList<ModuleImportInfo> GetImports()
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        return ModuleResolution.GetImports(Unit);
+    }
+
+    /// <summary>
+    /// Resolves the single document declaring an exact import path, or <see langword="null"/> if wildcard, missing, or ambiguous.
+    /// </summary>
+    /// <param name="import">The import directive to resolve.</param>
+    public CompilationUnit? ResolveImportTarget(ModuleImportInfo import)
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        return ModuleResolution.ResolveUniqueImportTarget(import.Path, import.Wildcard, Compilation.Units);
     }
 
     /// <summary>
@@ -500,7 +588,7 @@ public sealed class SemanticModel
                     continue;
 
                 var kind = properties?.Contains(name) == true ? SymbolKind.Property : SymbolKind.Field;
-                var valueType = _resolver.CreateSymbolOrNull(LibraryIndex.ValueType(typeName, name), Unit);
+                var valueType = _resolver.CreateSymbolOrNull(LibraryIndex.ValueType(typeName, name, _resolver.Assemblies), Unit);
                 members.Add(new MemberSymbol(name, kind, current, receiver, type: valueType, clrType: libraryType));
             }
         }

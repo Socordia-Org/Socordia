@@ -4,7 +4,7 @@ namespace Socordia.Semantics.Symbols;
 /// The result of asking for the type of an expression or declaration.
 /// </summary>
 /// <param name="Type">The type as written, or <see langword="null"/> when it is unknown.</param>
-/// <param name="ConvertedType">The type after any implicit conversion, if one was applied.</param>
+/// <param name="ConvertedType">The type after a recognized implicit conversion, or the expression's type otherwise.</param>
 /// <param name="Result">Whether the type query succeeded, was incomplete, or failed.</param>
 public sealed record TypeInfo(TypeSymbol? Type, TypeSymbol? ConvertedType, BindingResult Result)
 {
@@ -23,6 +23,7 @@ public sealed record TypeInfo(TypeSymbol? Type, TypeSymbol? ConvertedType, Bindi
     /// </summary>
     /// <param name="type">The resolved type.</param>
     /// <param name="result">The binding result to report when a type is present.</param>
-    public static TypeInfo Of(TypeSymbol? type, BindingResult result = BindingResult.Success) =>
-        type is null ? new TypeInfo(null, null, BindingResult.Error) : new TypeInfo(type, type, result);
+    /// <param name="convertedType">The destination type of a known implicit conversion.</param>
+    public static TypeInfo Of(TypeSymbol? type, BindingResult result = BindingResult.Success, TypeSymbol? convertedType = null) =>
+        type is null ? None : new TypeInfo(type, convertedType ?? type, result);
 }

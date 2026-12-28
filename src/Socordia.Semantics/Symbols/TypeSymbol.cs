@@ -7,8 +7,7 @@ namespace Socordia.Semantics.Symbols;
 
 /// <summary>
 /// A type as the source writes it: a primitive (<c>i32</c>), a declared type (<c>Point</c>, <c>List&lt;Point&gt;</c>), a
-/// library type or a unit (<c>unit mA</c>). Equality is by the display text, so symbols compare across documents of
-/// one snapshot.
+/// library type or a unit (<c>unit mA</c>). Resolved types compare by definition and type arguments, not presentation.
 /// </summary>
 public sealed class TypeSymbol : IEquatable<TypeSymbol>
 {
@@ -23,23 +22,40 @@ public sealed class TypeSymbol : IEquatable<TypeSymbol>
     /// <param name="clrType">The reflected library type this symbol represents.</param>
     /// <param name="units">The unit names of a unit type.</param>
     /// <param name="members">The member types of a disjunction type.</param>
+    /// <param name="declaration">The source definition, when bound to a declaration.</param>
+    /// <param name="definitionName">The metadata name for a definition that has no source or reflection object.</param>
     public TypeSymbol(string display, TypeSymbolKind kind = TypeSymbolKind.Unknown, string? @namespace = null,
         string? assembly = null, IReadOnlyList<TypeSymbol>? typeArguments = null, ClrType? clrType = null,
-        IReadOnlyList<string>? units = null, IReadOnlyList<TypeSymbol>? members = null)
+        IReadOnlyList<string>? units = null, IReadOnlyList<TypeSymbol>? members = null, AstNode? declaration = null,
+        string? definitionName = null)
     {
         Display = display;
         Kind = kind;
         Namespace = @namespace;
         Assembly = assembly;
-        TypeArguments = typeArguments ?? [];
+        TypeArguments = typeArguments?.ToArray() ?? [];
         ClrType = clrType;
-        Units = units ?? [];
+        Units = units?.ToArray() ?? [];
+        Declaration = declaration;
+        DefinitionName = definitionName;
+        if (kind == TypeSymbolKind.Primitive)
+            PrimitiveName = clrType is not null && PrimitiveTypeNames.TryGetName(clrType, out var name) ? name : display;
+        else if (PrimitiveTypeNames.IsPrimitive(display) && kind == TypeSymbolKind.Unknown)
+            PrimitiveName = display;
 
         if (members is null && DisjunctionTypeNames.TryParse(display, out var memberNames))
             members = memberNames.Select(name => new TypeSymbol(DisjunctionTypeNames.StripParentheses(name))).ToList();
 
-        Members = members ?? [];
+        Members = members?.ToArray() ?? [];
     }
+
+    /// <summary>The source node that defines this type, when it is bound to one.</summary>
+    public AstNode? Declaration { get; }
+
+    private string? DefinitionName { get; }
+    private string? PrimitiveName { get; }
+
+    private ClrType? ClrDefinition => ClrType is { IsGenericType: true } type ? type.GetGenericTypeDefinition() : ClrType;
 
     /// <summary>
     /// The type name as source writes it.
@@ -99,10 +115,28 @@ public sealed class TypeSymbol : IEquatable<TypeSymbol>
     public static TypeSymbol FromName(string display, TypeSymbolKind kind = TypeSymbolKind.Unknown) => new(display, kind);
 
     /// <summary>
-    /// Compares two type symbols by their display text.
+    /// Compares type identities. Unbound types can only be compared using their available name and context.
     /// </summary>
     /// <param name="other">The other type symbol.</param>
-    public bool Equals(TypeSymbol? other) => other is not null && string.Equals(Display, other.Display, StringComparison.Ordinal);
+    public bool Equals(TypeSymbol? other)
+    {
+        if (ReferenceEquals(this, other))
+            return true;
+        if (other is null)
+            return false;
+        if (PrimitiveName is not null || other.PrimitiveName is not null)
+            return PrimitiveName == other.PrimitiveName;
+        if (Members.Count != 0 || other.Members.Count != 0)
+            return Members.ToHashSet().SetEquals(other.Members);
+        if (!TypeArguments.SequenceEqual(other.TypeArguments))
+            return false;
+        if (Declaration is not null || other.Declaration is not null)
+            return ReferenceEquals(Declaration, other.Declaration);
+        if (ClrType is not null || other.ClrType is not null)
+            return ClrDefinition == other.ClrDefinition;
+        return Kind == other.Kind && Namespace == other.Namespace && Assembly == other.Assembly &&
+               (DefinitionName ?? Display) == (other.DefinitionName ?? other.Display) && Units.SequenceEqual(other.Units);
+    }
 
     /// <summary>
     /// Compares this type symbol with another object.
@@ -111,9 +145,38 @@ public sealed class TypeSymbol : IEquatable<TypeSymbol>
     public override bool Equals(object? obj) => obj is TypeSymbol other && Equals(other);
 
     /// <summary>
-    /// Returns a hash code based on the display text.
+    /// Returns a hash code consistent with the type identity.
     /// </summary>
-    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Display);
+    public override int GetHashCode()
+    {
+        if (PrimitiveName is not null)
+            return StringComparer.Ordinal.GetHashCode(PrimitiveName);
+
+        var hash = new HashCode();
+        if (Members.Count != 0)
+        {
+            foreach (var memberHash in Members.Distinct().Select(member => member.GetHashCode()).Order())
+                hash.Add(memberHash);
+            return hash.ToHashCode();
+        }
+
+        if (Declaration is not null)
+            hash.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Declaration));
+        else if (ClrDefinition is { } clr)
+            hash.Add(clr);
+        else
+        {
+            hash.Add(Kind);
+            hash.Add(Namespace, StringComparer.Ordinal);
+            hash.Add(Assembly, StringComparer.Ordinal);
+            hash.Add(DefinitionName ?? Display, StringComparer.Ordinal);
+            foreach (var unit in Units)
+                hash.Add(unit, StringComparer.Ordinal);
+        }
+        foreach (var argument in TypeArguments)
+            hash.Add(argument);
+        return hash.ToHashCode();
+    }
 
     /// <summary>
     /// Returns the display text of the type.

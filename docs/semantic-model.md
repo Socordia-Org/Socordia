@@ -54,15 +54,24 @@ names) belong in `Socordia.Semantics`. Lowering, IR construction and Cilica-spec
 
 ## Language server boundary
 
-`WorkspaceSemanticModel` implements the LSP adapter. It caches one `SemanticCompilation` while the workspace
-version and primary document stay unchanged; every buffer change bumps `Workspace.Version` and invalidates the
-snapshot. Each `Workspace` exposes one shared instance through `Workspace.Semantics`, so completion, hover,
-signature help, inlay hints, semantic tokens and analysis reuse the same warm compilation instead of compiling again
-per request.
+`WorkspaceSemanticModel` implements the LSP adapter. It caches a `SemanticCompilation` per project or loose-file
+scope for the current workspace version. Projects reuse the reflected library data, but a lookup sees only the core
+libraries and the assemblies included in its own reference set.
 
-Handlers call `workspace.Semantics.ModelFor(...)` with the current syntax node and offset. Queries must stay
-answerable on incomplete or malformed documents: return `BindingResult.Incomplete`/`Error` (or an empty result) with
-no exception, and do not fall back to scanning source text for names or types.
+Bound type symbols compare their declaration or CLR definition and type arguments, not their display spelling.
+`GetTypeInfo` separates the expression type from its destination type when it recognizes an implicit conversion,
+for example from `i32` to the `i64` expected by a variable, return statement or resolved call. Unknown or unsupported
+conversions do not overwrite the expression type.
+
+Handlers call `workspace.Semantics.ModelFor(...)` with the current syntax node and offset. Call binding retains
+candidates for signature help, but selects no symbol for incomplete, inapplicable or ambiguous calls. The strict
+selection path shares the compiler's parameter binding and exact-match preference. The editor does not guess
+when candidates still tie; the compiler continues to use its existing lowering-specific selection behavior.
+
+Module queries expose explicit declarations and import spans. The language server uses them for import links;
+renaming a file does not rename a module. Type queries narrow stable bindings in positive `is` branches and typed
+`match` arms. They keep the declared type where narrowing cannot be justified, including after a possible write.
+The flow model is lexical; it does not perform general control-flow or definite-assignment analysis.
 
 ## Adding a query
 

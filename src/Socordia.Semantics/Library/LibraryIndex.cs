@@ -14,14 +14,19 @@ namespace Socordia.Semantics.Library;
 /// </summary>
 public static class LibraryIndex
 {
-    private static readonly Dictionary<string, HashSet<string>> TypeNamespaces = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, HashSet<string>> NamespaceTypeNames = new(StringComparer.Ordinal);
-    private static readonly HashSet<string> IndexedAssemblies = new(StringComparer.OrdinalIgnoreCase);
+    private sealed record IndexedNamespaceType(string Name, Assembly Assembly, string? AssemblyPath);
+
+    private static readonly Dictionary<string, HashSet<IndexedNamespaceType>> NamespaceTypeNames = new(StringComparer.Ordinal);
+    private static readonly StringComparer Paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private static readonly HashSet<string> IndexedAssemblies = new(Paths);
+    private static readonly HashSet<Assembly> CoreAssemblies = [];
+    private static readonly HashSet<string> CoreAssemblyPaths = new(Paths);
     private static readonly Dictionary<string, List<ClrType>> TypesByName = new(StringComparer.Ordinal);
     private static readonly Dictionary<ClrType, LibraryMembers> MembersByType = new();
     private static readonly List<LibraryMixinInfo> Mixins = [];
     private static readonly List<LibraryUnitInfo> Units = [];
     private static readonly object IndexLock = new();
+    private static bool _coreIndexed;
 
     /// <summary>
     /// Gets the path of the base library every document references without an import. Defaults to the copy beside the
@@ -43,9 +48,11 @@ public static class LibraryIndex
     {
         lock (IndexLock)
         {
-            TypeNamespaces.Clear();
             NamespaceTypeNames.Clear();
             IndexedAssemblies.Clear();
+            CoreAssemblies.Clear();
+            CoreAssemblyPaths.Clear();
+            _coreIndexed = false;
             TypesByName.Clear();
             MembersByType.Clear();
             Mixins.Clear();
@@ -68,7 +75,8 @@ public static class LibraryIndex
         {
             EnsureIndexed(requested);
 
-            return includeImplicit ? Mixins.ToList() : FromAssemblies(Mixins, requested);
+            var visible = VisibleAssemblies(requested, includeImplicit);
+            return FromAssemblies(Mixins, visible);
         }
     }
 
@@ -85,11 +93,12 @@ public static class LibraryIndex
         {
             EnsureIndexed(requested);
 
-            return includeImplicit ? Units.ToList() : FromAssemblies(Units, requested);
+            var visible = VisibleAssemblies(requested, includeImplicit);
+            return FromAssemblies(Units, visible);
         }
     }
 
-    private static List<T> FromAssemblies<T>(List<T> items, IEnumerable<string> assemblies) where T : notnull =>
+    private static List<T> FromAssemblies<T>(List<T> items, HashSet<string> assemblies) where T : notnull =>
         items.Where(item => item switch
         {
             LibraryMixinInfo mixin => Matches(mixin.AssemblyPath, assemblies),
@@ -97,25 +106,77 @@ public static class LibraryIndex
             _ => false
         }).ToList();
 
-    private static bool Matches(string? assemblyPath, IEnumerable<string> assemblies)
+    private static bool Matches(string? assemblyPath, HashSet<string> assemblies)
     {
-        if (string.IsNullOrEmpty(assemblyPath))
-            return false;
+        var normalized = NormalizePath(assemblyPath);
+        return normalized is not null && assemblies.Contains(normalized);
+    }
 
-        foreach (var path in assemblies)
+    private static string? NormalizePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        try
         {
-            try
-            {
-                if (string.Equals(Path.GetFullPath(path), assemblyPath, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-            catch (Exception)
-            {
-                // An invalid path cannot match a loaded assembly.
-            }
+            return Path.GetFullPath(path);
+        }
+        catch (Exception)
+        {
+            // An invalid path cannot match a loaded assembly.
+            return null;
+        }
+    }
+
+    private static HashSet<string> VisibleAssemblies(IEnumerable<string> projectAssemblies, bool includeImplicit = true)
+    {
+        var visible = new HashSet<string>(Paths);
+
+        if (includeImplicit)
+        {
+            foreach (var path in CoreAssemblyPaths)
+                visible.Add(path);
+
+            if (NormalizePath(BaseLibraryPath) is { } basePath)
+                visible.Add(basePath);
         }
 
-        return false;
+        foreach (var path in projectAssemblies)
+        {
+            if (NormalizePath(path) is { } normalized)
+                visible.Add(normalized);
+        }
+
+        return visible;
+    }
+
+    private static bool IsVisible(ClrType type, HashSet<string> visible, bool includeImplicit = true) =>
+        (includeImplicit && CoreAssemblies.Contains(type.Assembly)) || Matches(type.Assembly.Location, visible);
+
+    private static bool IsVisible(IndexedNamespaceType entry, HashSet<string> visible, bool includeImplicit = true) =>
+        (includeImplicit && CoreAssemblies.Contains(entry.Assembly)) || Matches(entry.AssemblyPath, visible);
+
+    private static List<ClrType> VisibleTypesNamedLocked(string typeName, IReadOnlyList<string> requested)
+    {
+        var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(typeName);
+        if (!TypesByName.TryGetValue(IndexedTypeName(simple), out var types))
+            return [];
+
+        var visible = VisibleAssemblies(requested);
+        return types
+            .Where(type => IsVisible(type, visible) && (@namespace is null || type.Namespace == @namespace))
+            .ToList();
+    }
+
+    private static ClrType? SelectType(List<ClrType> types)
+    {
+        if (types.Count == 0)
+            return null;
+
+        // Several libraries can declare a type with the same simple name, and an internal type of the runtime may be
+        // indexed first. The public type of a namespace the user can name is the one whose members are offered.
+        return types.FirstOrDefault(type => type.IsPublic && type.Namespace?.StartsWith("Internal", StringComparison.Ordinal) != true)
+               ?? types[0];
     }
 
     /// <summary>
@@ -126,11 +187,15 @@ public static class LibraryIndex
     /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IEnumerable<string> NamespacesDeclaring(string typeName, IEnumerable<string> projectAssemblies)
     {
+        var requested = projectAssemblies.ToList();
         lock (IndexLock)
         {
-            EnsureIndexed(projectAssemblies);
+            EnsureIndexed(requested);
 
-            return TypeNamespaces.TryGetValue(IndexedTypeName(typeName), out var found) ? found.ToList() : [];
+            return VisibleTypesNamedLocked(typeName, requested)
+                .Select(type => type.Namespace!)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
         }
     }
 
@@ -141,25 +206,39 @@ public static class LibraryIndex
     /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IEnumerable<string> KnownNamespaces(IEnumerable<string> projectAssemblies)
     {
+        var requested = projectAssemblies.ToList();
         lock (IndexLock)
         {
-            EnsureIndexed(projectAssemblies);
+            EnsureIndexed(requested);
 
-            return NamespaceTypeNames.Keys.ToList();
+            var visible = VisibleAssemblies(requested);
+            return NamespaceTypeNames
+                .Where(pair => pair.Value.Any(entry => IsVisible(entry, visible)))
+                .Select(pair => pair.Key)
+                .ToList();
         }
     }
 
     private static void IndexCoreAssemblies()
     {
-        // Console, Path and File live outside CoreLib, so their assemblies are listed with it.
-        foreach (var assembly in new[]
-                 {
-                     typeof(int).Assembly, typeof(MacroLibAttribute).Assembly, typeof(List<>).Assembly,
-                     typeof(Console).Assembly, typeof(System.IO.File).Assembly
-                 }.DistinctBy(candidate => candidate.FullName))
+        if (!_coreIndexed)
         {
-            IndexedAssemblies.Add(assembly.FullName ?? assembly.GetName().Name!);
-            IndexLoaded(assembly);
+            _coreIndexed = true;
+
+            // Console, Path and File live outside CoreLib, so their assemblies are listed with it.
+            foreach (var assembly in new[]
+                     {
+                         typeof(int).Assembly, typeof(MacroLibAttribute).Assembly, typeof(List<>).Assembly,
+                         typeof(Console).Assembly, typeof(System.IO.File).Assembly
+                     }.DistinctBy(candidate => candidate.FullName))
+            {
+                CoreAssemblies.Add(assembly);
+                if (NormalizePath(assembly.Location) is { } location)
+                    CoreAssemblyPaths.Add(location);
+
+                if (IndexedAssemblies.Add(assembly.FullName ?? assembly.GetName().Name!))
+                    IndexLoaded(assembly);
+            }
         }
 
         // The base library is available to every document without a reference, so its types and members are part of
@@ -170,12 +249,14 @@ public static class LibraryIndex
 
     private static void IndexAssembly(string path)
     {
-        if (!IndexedAssemblies.Add(path))
+        var normalized = NormalizePath(path);
+        if (normalized is null || !IndexedAssemblies.Add(normalized))
             return;
 
         try
         {
-            IndexLoaded(Assembly.LoadFrom(path));
+            var assembly = Assembly.LoadFrom(normalized);
+            IndexLoaded(assembly, normalized);
         }
         catch (Exception)
         {
@@ -183,8 +264,10 @@ public static class LibraryIndex
         }
     }
 
-    private static void IndexLoaded(Assembly assembly)
+    private static void IndexLoaded(Assembly assembly, string? assemblyPath = null)
     {
+        var normalizedPath = NormalizePath(assemblyPath ?? assembly.Location);
+
         foreach (var type in assembly.GetExportedTypes())
         {
             if (type.Namespace is null)
@@ -192,22 +275,19 @@ public static class LibraryIndex
 
             // Generic types carry an arity suffix, such as List`1. The lookup uses the name without it.
             var name = TypeNameSyntax.StripArity(type.Name);
-            if (!TypeNamespaces.TryGetValue(name, out var namespaces))
-                TypeNamespaces[name] = namespaces = new HashSet<string>(StringComparer.Ordinal);
-            namespaces.Add(type.Namespace);
 
             if (!NamespaceTypeNames.TryGetValue(type.Namespace, out var typeNames))
-                NamespaceTypeNames[type.Namespace] = typeNames = new HashSet<string>(StringComparer.Ordinal);
+                NamespaceTypeNames[type.Namespace] = typeNames = new HashSet<IndexedNamespaceType>();
 
-            typeNames.Add(name);
+            typeNames.Add(new IndexedNamespaceType(name, assembly, normalizedPath));
             if (name.EndsWith("Attribute", StringComparison.Ordinal) && name.Length > "Attribute".Length)
-                typeNames.Add(name[..^"Attribute".Length]);
+                typeNames.Add(new IndexedNamespaceType(name[..^"Attribute".Length], assembly, normalizedPath));
 
             if (!TypesByName.TryGetValue(name, out var types))
                 TypesByName[name] = types = [];
             types.Add(type);
 
-            IndexMetadata(type, assembly.Location);
+            IndexMetadata(type, normalizedPath ?? string.Empty);
         }
     }
 
@@ -259,8 +339,7 @@ public static class LibraryIndex
 
     private static void EnsureIndexed(IEnumerable<string> projectAssemblies)
     {
-        if (IndexedAssemblies.Count == 0)
-            IndexCoreAssemblies();
+        IndexCoreAssemblies();
 
         foreach (var path in projectAssemblies)
             IndexAssembly(path);
@@ -273,11 +352,12 @@ public static class LibraryIndex
     /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static bool DeclaresType(string typeName, IEnumerable<string> projectAssemblies)
     {
+        var requested = projectAssemblies.ToList();
         lock (IndexLock)
         {
-            EnsureIndexed(projectAssemblies);
+            EnsureIndexed(requested);
 
-            return TypesByName.ContainsKey(IndexedTypeName(typeName));
+            return VisibleTypesNamedLocked(typeName, requested).Count > 0;
         }
     }
 
@@ -288,11 +368,12 @@ public static class LibraryIndex
     /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IReadOnlyList<ClrType> LibraryTypesNamed(string typeName, IEnumerable<string> projectAssemblies)
     {
+        var requested = projectAssemblies.ToList();
         lock (IndexLock)
         {
-            EnsureIndexed(projectAssemblies);
+            EnsureIndexed(requested);
 
-            return TypesByName.TryGetValue(IndexedTypeName(typeName), out var types) ? [.. types] : [];
+            return VisibleTypesNamedLocked(typeName, requested);
         }
     }
 
@@ -304,17 +385,12 @@ public static class LibraryIndex
     /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static ClrType? LibraryTypeNamed(string typeName, IEnumerable<string> projectAssemblies)
     {
+        var requested = projectAssemblies.ToList();
         lock (IndexLock)
         {
-            EnsureIndexed(projectAssemblies);
+            EnsureIndexed(requested);
 
-            if (!TypesByName.TryGetValue(IndexedTypeName(typeName), out var types) || types.Count == 0)
-                return null;
-
-            // Several libraries can declare a type with the same simple name, and an internal type of the runtime may be
-            // indexed first. The public type of a namespace the user can name is the one whose members are offered.
-            return types.FirstOrDefault(type => type.IsPublic && type.Namespace?.StartsWith("Internal", StringComparison.Ordinal) != true)
-                   ?? types[0];
+            return SelectType(VisibleTypesNamedLocked(typeName, requested));
         }
     }
 
@@ -335,7 +411,18 @@ public static class LibraryIndex
     /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
     /// <param name="functionName">The function name.</param>
     public static string? StaticReturnType(string qualifiedTypeName, string functionName) =>
-        MethodReturnType(qualifiedTypeName, functionName, isStatic: true);
+        MethodReturnType(qualifiedTypeName, functionName, isStatic: true, []);
+
+    /// <summary>
+    /// Gets the type a static library function returns, scoped to the core libraries, the base library and the
+    /// project's referenced assemblies.
+    /// </summary>
+    /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
+    /// <param name="functionName">The function name.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
+    public static string? StaticReturnType(string qualifiedTypeName, string functionName,
+        IEnumerable<string> projectAssemblies) =>
+        MethodReturnType(qualifiedTypeName, functionName, isStatic: true, projectAssemblies);
 
     /// <summary>
     /// Gets the type an instance or static library method returns, written the way Socordia writes it.
@@ -343,13 +430,23 @@ public static class LibraryIndex
     /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
     /// <param name="methodName">The method name.</param>
     /// <param name="isStatic">Whether to look at static rather than instance methods.</param>
-    public static string? MethodReturnType(string qualifiedTypeName, string methodName, bool isStatic)
+    public static string? MethodReturnType(string qualifiedTypeName, string methodName, bool isStatic) =>
+        MethodReturnType(qualifiedTypeName, methodName, isStatic, []);
+
+    /// <summary>
+    /// Gets the type an instance or static library method returns, scoped to the core libraries, the base library and
+    /// the project's referenced assemblies.
+    /// </summary>
+    /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
+    /// <param name="methodName">The method name.</param>
+    /// <param name="isStatic">Whether to look at static rather than instance methods.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
+    public static string? MethodReturnType(string qualifiedTypeName, string methodName, bool isStatic,
+        IEnumerable<string> projectAssemblies)
     {
-        var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(qualifiedTypeName);
         var flags = BindingFlags.Public | (isStatic ? BindingFlags.Static : BindingFlags.Instance);
 
-        var returnTypes = LibraryTypesNamed(simple, [])
-            .Where(type => @namespace is null || type.Namespace == @namespace)
+        var returnTypes = LibraryTypesNamed(qualifiedTypeName, projectAssemblies)
             .SelectMany(type => type.GetMethods(flags))
             .Where(method => method.Name == methodName)
             .Select(method => method.ReturnType)
@@ -365,13 +462,22 @@ public static class LibraryIndex
     /// </summary>
     /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
     /// <param name="memberName">The property or field name.</param>
-    public static string? ValueType(string qualifiedTypeName, string memberName)
+    public static string? ValueType(string qualifiedTypeName, string memberName) =>
+        ValueType(qualifiedTypeName, memberName, []);
+
+    /// <summary>
+    /// Gets the type of a library property or field, scoped to the core libraries, the base library and the project's
+    /// referenced assemblies.
+    /// </summary>
+    /// <param name="qualifiedTypeName">The qualified name of the declaring type.</param>
+    /// <param name="memberName">The property or field name.</param>
+    /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
+    public static string? ValueType(string qualifiedTypeName, string memberName,
+        IEnumerable<string> projectAssemblies)
     {
-        var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(qualifiedTypeName);
         const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
-        var types = LibraryTypesNamed(simple, [])
-            .Where(type => @namespace is null || type.Namespace == @namespace)
+        var types = LibraryTypesNamed(qualifiedTypeName, projectAssemblies)
             .SelectMany(type => type.GetProperties(flags).Where(property => property.Name == memberName)
                 .Select(property => property.PropertyType)
                 .Concat(type.GetFields(flags).Where(field => field.Name == memberName)
@@ -434,11 +540,16 @@ public static class LibraryIndex
     /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IReadOnlyList<ClrType> KnownLibraryTypes(IEnumerable<string> projectAssemblies)
     {
+        var requested = projectAssemblies.ToList();
         lock (IndexLock)
         {
-            EnsureIndexed(projectAssemblies);
+            EnsureIndexed(requested);
 
-            return [.. TypesByName.Values.SelectMany(types => types)];
+            var visible = VisibleAssemblies(requested);
+            return TypesByName.Values
+                .SelectMany(types => types)
+                .Where(type => IsVisible(type, visible))
+                .ToList();
         }
     }
 
@@ -449,9 +560,12 @@ public static class LibraryIndex
     /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static LibraryMembers? MembersOf(string typeName, IEnumerable<string> projectAssemblies)
     {
+        var requested = projectAssemblies.ToList();
         lock (IndexLock)
         {
-            var type = LibraryTypeNamed(TypeNameSyntax.LastSegment(typeName), projectAssemblies);
+            EnsureIndexed(requested);
+
+            var type = SelectType(VisibleTypesNamedLocked(typeName, requested));
             return type is null ? null : MembersOfType(type);
         }
     }
@@ -477,18 +591,13 @@ public static class LibraryIndex
     public static IReadOnlyList<MethodInfo> MethodsOf(string qualifiedTypeName, string methodName, bool isStatic,
         IEnumerable<string> projectAssemblies)
     {
+        var requested = projectAssemblies.ToList();
         lock (IndexLock)
         {
-            EnsureIndexed(projectAssemblies);
+            EnsureIndexed(requested);
 
-            var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(qualifiedTypeName);
             var flags = BindingFlags.Public | (isStatic ? BindingFlags.Static : BindingFlags.Instance);
-
-            if (!TypesByName.TryGetValue(IndexedTypeName(simple), out var types))
-                return [];
-
-            return types
-                .Where(type => @namespace is null || type.Namespace == @namespace)
+            return VisibleTypesNamedLocked(qualifiedTypeName, requested)
                 .SelectMany(type => type.GetMethods(flags))
                 .Where(method => method.Name == methodName)
                 .ToList();
@@ -513,15 +622,17 @@ public static class LibraryIndex
     /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IReadOnlyList<MethodInfo> FreeFunctionsIn(string @namespace, IEnumerable<string> projectAssemblies)
     {
+        var requested = projectAssemblies.ToList();
         lock (IndexLock)
         {
-            EnsureIndexed(projectAssemblies);
+            EnsureIndexed(requested);
 
             if (!TypesByName.TryGetValue("Globals", out var types))
                 return [];
 
+            var visible = VisibleAssemblies(requested);
             return types
-                .Where(type => type.Namespace == @namespace)
+                .Where(type => IsVisible(type, visible) && type.Namespace == @namespace)
                 .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static
                                                     | BindingFlags.DeclaredOnly))
                 .Where(method => !method.IsSpecialName && !method.IsAbstract && !method.Name.StartsWith('<'))
@@ -537,13 +648,14 @@ public static class LibraryIndex
     /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IReadOnlyList<ConstructorInfo> ConstructorsOf(string typeName, IEnumerable<string> projectAssemblies)
     {
-        var (simple, @namespace) = TypeNameSyntax.SplitQualifiedName(typeName);
-        var types = LibraryTypesNamed(simple, projectAssemblies);
-        var type = @namespace is null
-            ? LibraryTypeNamed(simple, projectAssemblies)
-            : types.FirstOrDefault(candidate => candidate.Namespace == @namespace);
+        var requested = projectAssemblies.ToList();
+        lock (IndexLock)
+        {
+            EnsureIndexed(requested);
 
-        return type is null ? [] : type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+            var type = SelectType(VisibleTypesNamedLocked(typeName, requested));
+            return type is null ? [] : type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        }
     }
 
     private static LibraryMembers MembersOfType(ClrType type)
@@ -594,11 +706,18 @@ public static class LibraryIndex
     /// <param name="projectAssemblies">The paths of the project's referenced assemblies.</param>
     public static IEnumerable<string> TypeNamesInNamespace(string @namespace, IEnumerable<string> projectAssemblies)
     {
+        var requested = projectAssemblies.ToList();
         lock (IndexLock)
         {
-            EnsureIndexed(projectAssemblies);
+            EnsureIndexed(requested);
 
-            return NamespaceTypeNames.TryGetValue(@namespace, out var names) ? names.ToList() : [];
+            var visible = VisibleAssemblies(requested);
+            return NamespaceTypeNames.TryGetValue(@namespace, out var names)
+                ? names.Where(entry => IsVisible(entry, visible))
+                    .Select(entry => entry.Name)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList()
+                : [];
         }
     }
 }

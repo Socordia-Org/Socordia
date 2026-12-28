@@ -105,53 +105,110 @@ public static class ArgumentTypeRules
         var paramsIndex = ParameterRules.ParamsParameter(method) is null ? -1 : method.ParamSig.Count - receiverCount - 1;
         var paramsParameterType = paramsIndex >= 0 ? method.ParamSig[receiverCount + paramsIndex].Type : null;
 
-        for (var source = 0; source < sourceTypes.Count; source++)
-        {
-            var index = binding.ParameterOf[source];
-            if (index < 0 || index + receiverCount >= method.ParamSig.Count)
+        return AcceptsBoundArguments(
+            binding,
+            sourceTypes.Count,
+            source =>
             {
-                return false;
-            }
+                var index = binding.ParameterOf[source];
+                if (index < 0 || index + receiverCount >= method.ParamSig.Count)
+                    return null;
 
-            var parameterType = method.ParamSig[index + receiverCount].Type;
-            var target = parameterType;
+                var target = method.ParamSig[index + receiverCount].Type;
+                return target is ByrefType byref ? byref.ElemType : target;
+            },
+            paramsParameterType,
+            source => sourceTypes[source],
+            ConversionRules.CanAssignTo,
+            TryGetParamsElementType);
+    }
+
+    /// <summary>
+    /// Checks whether every bound source argument matches its target parameter (or the <c>params</c> array / element
+    /// type) using the supplied type predicates. Shared by the compiler over Cilica metadata and the semantic model
+    /// over source and reflected symbols.
+    /// </summary>
+    /// <typeparam name="TType">The type representation (<c>TypeDesc</c> or <c>TypeSymbol</c>).</typeparam>
+    /// <param name="binding">The binding of the source arguments.</param>
+    /// <param name="sourceCount">The number of source arguments.</param>
+    /// <param name="targetTypeOf">Returns the parameter type bound to the source argument, or <see langword="null"/> if out of range.</param>
+    /// <param name="paramsParameterType">The trailing <c>params</c> parameter type, when the candidate declares one.</param>
+    /// <param name="sourceTypeOf">Returns the source argument type at the given index.</param>
+    /// <param name="canAssign">Assignability predicate from source type to target type.</param>
+    /// <param name="tryGetParamsElement">Extracts the element type of a <c>params</c> array type.</param>
+    public static bool AcceptsBoundArguments<TType>(ArgumentBinding binding, int sourceCount,
+        Func<int, TType?> targetTypeOf, TType? paramsParameterType, Func<int, TType> sourceTypeOf,
+        Func<TType, TType, bool> canAssign, ParamsElementSelector<TType> tryGetParamsElement)
+        where TType : class
+    {
+        if (binding.Kinds.Length != sourceCount)
+            return false;
+
+        for (var source = 0; source < sourceCount; source++)
+        {
+            if (binding.ParameterOf[source] < 0)
+                return false;
+
+            var target = targetTypeOf(source);
+            if (target is null)
+                return false;
 
             if (binding.Kinds[source] == ArgumentBindingKind.ParamsElement)
             {
-                if (!TryGetParamsElementType(parameterType, out _))
-                {
+                if (!tryGetParamsElement(target, out _))
                     return false;
-                }
 
                 continue;
             }
 
-            if (target is ByrefType byref)
-            {
-                target = byref.ElemType;
-            }
-
-            if (!ConversionRules.CanAssignTo(sourceTypes[source], target))
-            {
+            if (!canAssign(sourceTypeOf(source), target))
                 return false;
-            }
         }
 
         var elementSources = ArgumentBinder.ParamsElementSources(binding);
         if (elementSources.Count > 0 && paramsParameterType is not null)
         {
             if (ArgumentBinder.SingleParamsArraySource(binding, source =>
-                    ConversionRules.CanAssignTo(sourceTypes[source], paramsParameterType)) >= 0)
+                    canAssign(sourceTypeOf(source), paramsParameterType)) >= 0)
             {
                 return true;
             }
 
-            if (!TryGetParamsElementType(paramsParameterType, out var elementType))
-            {
+            if (!tryGetParamsElement(paramsParameterType, out var elementType))
                 return false;
-            }
 
-            return elementSources.All(source => ConversionRules.CanAssignTo(sourceTypes[source], elementType));
+            return elementSources.All(source => canAssign(sourceTypeOf(source), elementType));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Extracts the element type of a <c>params</c> parameter type.
+    /// </summary>
+    /// <typeparam name="TType">The type representation.</typeparam>
+    /// <param name="type">The parameter type.</param>
+    /// <param name="element">The element type when <paramref name="type"/> is an array.</param>
+    public delegate bool ParamsElementSelector<TType>(TType type, out TType element) where TType : class;
+
+    /// <summary>
+    /// Whether every bound source argument exactly matches its target type according to the supplied equality
+    /// predicate. Shared by the compiler and the semantic model.
+    /// </summary>
+    /// <typeparam name="TType">The type representation (<c>TypeDesc</c> or <c>TypeSymbol</c>).</typeparam>
+    /// <param name="sourceCount">The number of source arguments.</param>
+    /// <param name="targetTypeOf">Returns the target type for the source argument, or <see langword="null"/> if unavailable.</param>
+    /// <param name="sourceTypeOf">Returns the source argument type.</param>
+    /// <param name="isExact">Exact-match predicate from source type to target type.</param>
+    public static bool IsExactBoundArguments<TType>(int sourceCount, Func<int, TType?> targetTypeOf,
+        Func<int, TType> sourceTypeOf, Func<TType, TType, bool> isExact)
+        where TType : class
+    {
+        for (var source = 0; source < sourceCount; source++)
+        {
+            var type = targetTypeOf(source);
+            if (type is null || !isExact(sourceTypeOf(source), type))
+                return false;
         }
 
         return true;
@@ -177,15 +234,10 @@ public static class ArgumentTypeRules
             }
         }
 
-        for (var source = 0; source < sourceTypes.Count; source++)
-        {
-            var type = GetArgumentTargetType(method, binding, source, receiverCount, unwrapByref: false);
-            if (type is null || type != sourceTypes[source])
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return IsExactBoundArguments(
+            sourceTypes.Count,
+            source => GetArgumentTargetType(method, binding, source, receiverCount, unwrapByref: false),
+            source => sourceTypes[source],
+            static (source, target) => target == source);
     }
 }

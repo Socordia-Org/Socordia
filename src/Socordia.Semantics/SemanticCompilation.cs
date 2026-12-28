@@ -13,6 +13,7 @@ public sealed class SemanticCompilation : ISemanticCompilation
 {
     private readonly IReadOnlyList<CompilationUnit> _units;
     private readonly IReadOnlyList<string> _assemblies;
+    private readonly string? _baseLibraryPath;
     private readonly Dictionary<string, CompilationUnit> _byName = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -20,18 +21,40 @@ public sealed class SemanticCompilation : ISemanticCompilation
     /// </summary>
     /// <param name="units">The parsed compilation units.</param>
     /// <param name="assemblies">The paths of the referenced assemblies.</param>
-    /// <param name="baseLibraryPath">The path of the base library, when it should be configured.</param>
+    /// <param name="baseLibraryPath">The path of the base library for this compilation, when specified.</param>
     public SemanticCompilation(IEnumerable<CompilationUnit> units, IEnumerable<string>? assemblies = null,
         string? baseLibraryPath = null)
     {
-        if (baseLibraryPath is not null)
-            LibraryIndex.ConfigureBaseLibrary(baseLibraryPath);
-
+        _baseLibraryPath = baseLibraryPath;
         _units = units.ToList();
-        _assemblies = (assemblies ?? []).ToList();
+
+        var assemblyList = (assemblies ?? []).ToList();
+        if (baseLibraryPath is not null
+            && !assemblyList.Any(path => SamePath(path, baseLibraryPath)))
+            assemblyList.Add(baseLibraryPath);
+
+        _assemblies = assemblyList;
 
         foreach (var unit in _units)
             _byName[unit.Document.Name] = unit;
+    }
+
+    /// <summary>
+    /// Gets the explicit base library path configured for this compilation, if any.
+    /// </summary>
+    public string? BaseLibraryPath => _baseLibraryPath;
+
+    private static bool SamePath(string left, string right)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        try
+        {
+            return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), comparison);
+        }
+        catch (Exception)
+        {
+            return string.Equals(left, right, comparison);
+        }
     }
 
     /// <inheritdoc />

@@ -13,5 +13,8 @@ public enum BindingResult
     Incomplete,
 
     /// <summary>The query failed to bind the construct.</summary>
-    Error
+    Error,
+
+    /// <summary>More than one candidate matched equally well.</summary>
+    Ambiguous
 }

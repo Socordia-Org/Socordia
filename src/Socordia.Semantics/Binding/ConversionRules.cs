@@ -1,5 +1,7 @@
 using Cilica.AsmIO;
 using System.Reflection;
+using Socordia.CodeAnalysis.AST;
+using Socordia.Semantics.Bridging;
 using Socordia.Semantics.Types;
 
 namespace Socordia.Semantics.Binding;
@@ -285,8 +287,16 @@ public static class ConversionRules
     /// <param name="definition">The type definition to test.</param>
     public static bool IsArraySequence(TypeDef definition) =>
         definition.Namespace == "System.Collections.Generic"
-        && definition.Name is "IEnumerable`1" or "ICollection`1" or "IList`1" or "IReadOnlyCollection`1"
-            or "IReadOnlyList`1";
+        && IsArraySequenceName(definition.Name);
+
+    /// <summary>
+    /// Whether a metadata or simple interface name is one of the generic sequence interfaces a one-dimensional array
+    /// implements through its element type.
+    /// </summary>
+    /// <param name="name">The metadata or simple interface name.</param>
+    public static bool IsArraySequenceName(string name) =>
+        NameText.StripArity(name) is "IEnumerable" or "ICollection" or "IList" or "IReadOnlyCollection"
+            or "IReadOnlyList";
 
     /// <summary>
     /// Whether the type or one of its bases declares the target interface, directly or through an inherited interface.
@@ -331,12 +341,85 @@ public static class ConversionRules
             && Widens(src.Kind, dst.Kind))
         || IsIntegerIntoDecimal(from, target);
 
+    /// <summary>
+    /// Whether a primitive number fits a wider primitive numeric type without losing information, using the implicit
+    /// numeric conversions of C#.
+    /// </summary>
+    /// <param name="from">The source primitive kind.</param>
+    /// <param name="target">The destination primitive kind.</param>
+    public static bool IsWidening(PrimitiveTypeKind from, PrimitiveTypeKind target) =>
+        (IsNumeric(from) && IsNumeric(target) && Widens(from, target))
+        || (target == PrimitiveTypeKind.Decimal && IsDecimalWideningInteger(from));
+
+    /// <summary>
+    /// Whether a widening primitive conversion can be emitted by the runtime backend. Unsigned source types only widen
+    /// to floating-point types because the backend does not emit a zero extension into a wider integer.
+    /// </summary>
+    /// <param name="from">The source primitive kind.</param>
+    /// <param name="target">The destination primitive kind.</param>
+    public static bool CanEmitWidening(PrimitiveTypeKind from, PrimitiveTypeKind target) =>
+        !IsUnsigned(from) || target is PrimitiveTypeKind.F32 or PrimitiveTypeKind.F64;
+
+    /// <summary>
+    /// Whether a primitive kind represents a numeric type that participates in implicit numeric widening.
+    /// </summary>
+    /// <param name="kind">The primitive kind to inspect.</param>
+    public static bool IsNumeric(PrimitiveTypeKind kind) => kind is PrimitiveTypeKind.I8 or PrimitiveTypeKind.U8
+        or PrimitiveTypeKind.I16 or PrimitiveTypeKind.U16 or PrimitiveTypeKind.I32 or PrimitiveTypeKind.U32
+        or PrimitiveTypeKind.I64 or PrimitiveTypeKind.U64 or PrimitiveTypeKind.F32 or PrimitiveTypeKind.F64;
+
+    /// <summary>
+    /// Whether a primitive kind is an unsigned integer that widens with a zero extension.
+    /// </summary>
+    /// <param name="kind">The primitive kind to inspect.</param>
+    public static bool IsUnsigned(PrimitiveTypeKind kind) =>
+        kind is PrimitiveTypeKind.U8 or PrimitiveTypeKind.U16 or PrimitiveTypeKind.U32 or PrimitiveTypeKind.U64;
+
+    /// <summary>
+    /// Whether a primitive kind is a reference type (<c>obj</c> or <c>string</c>).
+    /// </summary>
+    /// <param name="kind">The primitive kind to inspect.</param>
+    public static bool IsReference(PrimitiveTypeKind kind) =>
+        kind is PrimitiveTypeKind.Object or PrimitiveTypeKind.String;
+
+    /// <summary>
+    /// Whether a primitive kind can be implicitly converted to another primitive kind with exact parity to
+    /// <see cref="CanAssignTo(TypeDesc, TypeDesc)"/>. Mapped <see cref="PrimType"/> pairs delegate directly to
+    /// <see cref="CanAssignTo(TypeDesc, TypeDesc)"/>; unmapped kinds (such as <c>f16</c> and <c>decimal</c>) return
+    /// <see langword="false"/> unless identical.
+    /// </summary>
+    /// <param name="from">The source primitive kind.</param>
+    /// <param name="target">The destination primitive kind.</param>
+    public static bool CanAssignPrimitiveTo(PrimitiveTypeKind from, PrimitiveTypeKind target)
+    {
+        if (from == target)
+            return true;
+
+        if (from == PrimitiveTypeKind.None)
+            return false;
+
+        if (PrimitiveTypeNames.TryGetName(from, out var fromName)
+            && PrimitiveTypeNames.TryGetName(target, out var targetName)
+            && TypeBridge.TryGetPrimType(fromName, out var fromType)
+            && TypeBridge.TryGetPrimType(targetName, out var targetType))
+        {
+            return CanAssignTo(fromType, targetType);
+        }
+
+        return false;
+    }
+
     // An integer fits a `decimal` without losing information, as in C#. The way back is explicit only. `decimal` is a
     // runtime type rather than a primitive, so it is recognized by its definition.
     private static bool IsIntegerIntoDecimal(TypeDesc from, TypeDesc target) =>
         target is TypeDefOrSpec { Namespace: "System", Name: "Decimal" }
-        && from is PrimType { Kind: TypeKind.SByte or TypeKind.Byte or TypeKind.Int16 or TypeKind.UInt16
-            or TypeKind.Int32 or TypeKind.UInt32 or TypeKind.Int64 };
+        && from is PrimType source
+        && TryToPrimitiveKind(source.Kind, out var kind)
+        && IsDecimalWideningInteger(kind);
+
+    private static bool IsDecimalWideningInteger(PrimitiveTypeKind from) =>
+        from is PrimitiveTypeKind.I8 or PrimitiveTypeKind.U8 or PrimitiveTypeKind.I16 or PrimitiveTypeKind.U16
+            or PrimitiveTypeKind.I32 or PrimitiveTypeKind.U32 or PrimitiveTypeKind.I64;
 
     /// <summary>
     /// Whether a widening numeric conversion can be emitted by the runtime backend. Unsigned source types only widen
@@ -458,19 +541,48 @@ public static class ConversionRules
         kind is TypeKind.Byte or TypeKind.UInt16 or TypeKind.UInt32 or TypeKind.UInt64;
 
     // `char` is left out on purpose: it is not one of the numeric types of the language, so it is not converted.
-    private static bool Widens(TypeKind from, TypeKind to) => to switch
+    private static bool Widens(TypeKind from, TypeKind to) =>
+        TryToPrimitiveKind(from, out var src) && TryToPrimitiveKind(to, out var dst) && Widens(src, dst);
+
+    private static bool Widens(PrimitiveTypeKind from, PrimitiveTypeKind to) => to switch
     {
-        TypeKind.Int16 => from is TypeKind.SByte or TypeKind.Byte,
-        TypeKind.UInt16 => from is TypeKind.Byte,
-        TypeKind.Int32 => from is TypeKind.SByte or TypeKind.Byte or TypeKind.Int16 or TypeKind.UInt16,
-        TypeKind.UInt32 => from is TypeKind.Byte or TypeKind.UInt16,
-        TypeKind.Int64 => from is TypeKind.SByte or TypeKind.Byte or TypeKind.Int16 or TypeKind.UInt16
-            or TypeKind.Int32 or TypeKind.UInt32,
-        TypeKind.UInt64 => from is TypeKind.Byte or TypeKind.UInt16 or TypeKind.UInt32,
-        TypeKind.Single => from is TypeKind.SByte or TypeKind.Byte or TypeKind.Int16 or TypeKind.UInt16
-            or TypeKind.Int32 or TypeKind.UInt32 or TypeKind.Int64 or TypeKind.UInt64,
-        TypeKind.Double => from is TypeKind.SByte or TypeKind.Byte or TypeKind.Int16 or TypeKind.UInt16
-            or TypeKind.Int32 or TypeKind.UInt32 or TypeKind.Int64 or TypeKind.UInt64 or TypeKind.Single,
+        PrimitiveTypeKind.I16 => from is PrimitiveTypeKind.I8 or PrimitiveTypeKind.U8,
+        PrimitiveTypeKind.U16 => from is PrimitiveTypeKind.U8,
+        PrimitiveTypeKind.I32 => from is PrimitiveTypeKind.I8 or PrimitiveTypeKind.U8 or PrimitiveTypeKind.I16
+            or PrimitiveTypeKind.U16,
+        PrimitiveTypeKind.U32 => from is PrimitiveTypeKind.U8 or PrimitiveTypeKind.U16,
+        PrimitiveTypeKind.I64 => from is PrimitiveTypeKind.I8 or PrimitiveTypeKind.U8 or PrimitiveTypeKind.I16
+            or PrimitiveTypeKind.U16 or PrimitiveTypeKind.I32 or PrimitiveTypeKind.U32,
+        PrimitiveTypeKind.U64 => from is PrimitiveTypeKind.U8 or PrimitiveTypeKind.U16 or PrimitiveTypeKind.U32,
+        PrimitiveTypeKind.F32 => from is PrimitiveTypeKind.I8 or PrimitiveTypeKind.U8 or PrimitiveTypeKind.I16
+            or PrimitiveTypeKind.U16 or PrimitiveTypeKind.I32 or PrimitiveTypeKind.U32 or PrimitiveTypeKind.I64
+            or PrimitiveTypeKind.U64,
+        PrimitiveTypeKind.F64 => from is PrimitiveTypeKind.I8 or PrimitiveTypeKind.U8 or PrimitiveTypeKind.I16
+            or PrimitiveTypeKind.U16 or PrimitiveTypeKind.I32 or PrimitiveTypeKind.U32 or PrimitiveTypeKind.I64
+            or PrimitiveTypeKind.U64 or PrimitiveTypeKind.F32,
         _ => false
     };
+
+    private static bool TryToPrimitiveKind(TypeKind kind, out PrimitiveTypeKind primitive)
+    {
+        switch (kind)
+        {
+            case TypeKind.SByte: primitive = PrimitiveTypeKind.I8; return true;
+            case TypeKind.Byte: primitive = PrimitiveTypeKind.U8; return true;
+            case TypeKind.Int16: primitive = PrimitiveTypeKind.I16; return true;
+            case TypeKind.UInt16: primitive = PrimitiveTypeKind.U16; return true;
+            case TypeKind.Int32: primitive = PrimitiveTypeKind.I32; return true;
+            case TypeKind.UInt32: primitive = PrimitiveTypeKind.U32; return true;
+            case TypeKind.Int64: primitive = PrimitiveTypeKind.I64; return true;
+            case TypeKind.UInt64: primitive = PrimitiveTypeKind.U64; return true;
+            case TypeKind.Single: primitive = PrimitiveTypeKind.F32; return true;
+            case TypeKind.Double: primitive = PrimitiveTypeKind.F64; return true;
+            case TypeKind.Char: primitive = PrimitiveTypeKind.Char; return true;
+            case TypeKind.String: primitive = PrimitiveTypeKind.String; return true;
+            case TypeKind.Bool: primitive = PrimitiveTypeKind.Bool; return true;
+            case TypeKind.Object: primitive = PrimitiveTypeKind.Object; return true;
+            case TypeKind.Void: primitive = PrimitiveTypeKind.None; return true;
+            default: primitive = default; return false;
+        }
+    }
 }

@@ -226,9 +226,12 @@ internal sealed class ExpressionBinder
                 case TupleLiteral tuple:
                     return TupleTypeOf(tuple, unit, visiting);
                 case Identifier identifier:
-                    return ResolveIdentifier(identifier, unit) is { } symbol
-                        ? DeclaredTypeOf(symbol, symbol.Unit, visiting)
-                        : null;
+                    if (ResolveIdentifier(identifier, unit) is not { } symbol)
+                        return null;
+
+                    var declaredType = DeclaredTypeOf(symbol, symbol.Unit, visiting);
+                    return FlowTyping.NarrowedType(identifier, symbol.Node, unit,
+                        node => ResolveIdentifier(node, unit)?.Node, _resolver) ?? declaredType;
                 case CallExpression call:
                     return ResolveIdentifier(call.Callee, unit) is { } function
                         ? DeclaredTypeOf(function, function.Unit, visiting)
@@ -266,7 +269,7 @@ internal sealed class ExpressionBinder
                 var type = _resolver.FindTypeDeclaration(unit, typeName);
                 var member = type is null ? null : FindMember(type, memberName);
                 return member is null
-                    ? LibraryIndex.StaticReturnType(typeName, memberName)
+                    ? LibraryIndex.StaticReturnType(typeName, memberName, _resolver.Assemblies)
                     : DeclaredTypeOf(member, member.Unit, visiting);
 
             // `receiver.member`: the type of the member on the receiver's type.
@@ -404,7 +407,7 @@ internal sealed class ExpressionBinder
 
                     var memberType = effectiveType is null
                         ? null
-                        : MemberValueType(effectiveType, subpattern.Name.Name);
+                        : MemberValueType(unit, effectiveType, subpattern.Name.Name);
                     return PatternBindingType(target, subpattern.Pattern, memberType, unit, visiting);
                 }
 
@@ -537,6 +540,11 @@ internal sealed class ExpressionBinder
                 && PatternScopes.DeclaringPatternOf(patternBinding) is { } declaringPattern)
                 return PatternBindingType(patternBinding, declaringPattern, unit, new HashSet<AstNode>());
 
+            if (cursorNode is not null
+                && FlowTyping.NarrowedReceiverType(cursorNode, receiver, unit,
+                    node => ResolveIdentifier(node, unit)?.Node, _resolver) is { } narrowedReceiver)
+                return narrowedReceiver;
+
             for (var i = matchings.Count - 1; i >= 0; i--)
             {
                 switch (matchings[i])
@@ -576,9 +584,9 @@ internal sealed class ExpressionBinder
     private string? ReceiverExpressionType(CompilationUnit unit, AstNode? node, IReadOnlyList<AstNode> matchings,
         int offset, HashSet<string> seen) => node switch
     {
-        BinaryOperatorExpression { Operator: "::" } binary => ReceiverStaticMemberType(binary, matchings, offset, seen),
+        BinaryOperatorExpression { Operator: "::" } binary => ReceiverStaticMemberType(unit, binary),
         BinaryOperatorExpression { Operator: "." } binary => ReceiverMemberType(
-            ReceiverExpressionType(unit, binary.Left, matchings, offset, seen), binary.Right),
+            unit, ReceiverExpressionType(unit, binary.Left, matchings, offset, seen), binary.Right),
         CallExpression call => ReturnTypeOf(call.Callee.Name),
         CastExpression cast => AstShapes.SimpleName(cast.Type),
         Identifier identifier => ReceiverType(unit, identifier.Name, matchings, offset, seen),
@@ -586,8 +594,7 @@ internal sealed class ExpressionBinder
         _ => null
     };
 
-    private string? ReceiverStaticMemberType(BinaryOperatorExpression binary, IReadOnlyList<AstNode> matchings,
-        int offset, HashSet<string> seen)
+    private string? ReceiverStaticMemberType(CompilationUnit unit, BinaryOperatorExpression binary)
     {
         var typeName = AstShapes.DottedTypeNameText(binary.Left);
         if (typeName is null)
@@ -599,28 +606,28 @@ internal sealed class ExpressionBinder
         {
             // `Type::new(...)` produces an instance of the type, which is the type itself.
             CallExpression call when call.Callee.Name == "new" => typeName,
-            CallExpression call => StaticReturnTypeOf(typeName, call.Callee.Name),
-            Identifier member => MemberValueType(typeName, member.Name),
+            CallExpression call => StaticReturnTypeOf(unit, typeName, call.Callee.Name),
+            Identifier member => MemberValueType(unit, typeName, member.Name),
             _ => null
         };
     }
 
-    private string? ReceiverMemberType(string? receiverType, AstNode member)
+    private string? ReceiverMemberType(CompilationUnit unit, string? receiverType, AstNode member)
     {
         if (receiverType is null)
             return null;
 
         return member switch
         {
-            CallExpression call => MemberReturnTypeOf(receiverType, call.Callee.Name),
-            Identifier identifier => MemberValueType(receiverType, identifier.Name),
+            CallExpression call => MemberReturnTypeOf(unit, receiverType, call.Callee.Name),
+            Identifier identifier => MemberValueType(unit, receiverType, identifier.Name),
             _ => null
         };
     }
 
-    private string? StaticReturnTypeOf(string typeName, string name)
+    private string? StaticReturnTypeOf(CompilationUnit unit, string typeName, string name)
     {
-        var type = _resolver.FindTypeInDocuments(typeName);
+        var type = _resolver.FindTypeDeclaration(unit, typeName);
         if (type?.Node is Declaration declaration)
         {
             return TypeMembers.FunctionsOf(declaration, _units, typeName)
@@ -630,12 +637,12 @@ internal sealed class ExpressionBinder
                 .FirstOrDefault(result => result is not null);
         }
 
-        return LibraryIndex.StaticReturnType(typeName, name);
+        return LibraryIndex.StaticReturnType(typeName, name, _resolver.Assemblies);
     }
 
-    private string? MemberReturnTypeOf(string typeName, string name)
+    private string? MemberReturnTypeOf(CompilationUnit unit, string typeName, string name)
     {
-        var type = _resolver.FindTypeInDocuments(typeName);
+        var type = _resolver.FindTypeDeclaration(unit, typeName);
         if (type?.Node is Declaration declaration)
         {
             return TypeMembers.FunctionsOf(declaration, _units, typeName)
@@ -646,12 +653,12 @@ internal sealed class ExpressionBinder
                 .FirstOrDefault(result => result is not null);
         }
 
-        return LibraryIndex.MethodReturnType(typeName, name, isStatic: false);
+        return LibraryIndex.MethodReturnType(typeName, name, isStatic: false, _resolver.Assemblies);
     }
 
-    private string? MemberValueType(string typeName, string name)
+    private string? MemberValueType(CompilationUnit unit, string typeName, string name)
     {
-        var type = _resolver.FindTypeInDocuments(typeName);
+        var type = _resolver.FindTypeDeclaration(unit, typeName);
         if (type?.Node is Declaration declaration)
         {
             var field = declaration.Children.OfType<VariableStatement>().FirstOrDefault(candidate => candidate.Name == name);
@@ -663,7 +670,7 @@ internal sealed class ExpressionBinder
             return property is null ? null : AstShapes.SimpleName(property.Type);
         }
 
-        return LibraryIndex.ValueType(typeName, name);
+        return LibraryIndex.ValueType(typeName, name, _resolver.Assemblies);
     }
 
     private string? ReturnTypeOf(string name)
