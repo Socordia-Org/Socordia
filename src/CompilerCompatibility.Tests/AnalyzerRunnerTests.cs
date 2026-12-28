@@ -33,6 +33,67 @@ public class AnalyzerRunnerTests
         Assert.Contains(duplicates, m => m.Text.Contains("'Add'", StringComparison.Ordinal));
     }
 
+    // A constructor that only stores its parameters is reported by SOC048; one that does more is not.
+    [Fact]
+    public void PrimaryConstructor_ReportsOnlyAConstructorThatStoresItsParameters()
+    {
+        var stores = Parse(
+            "class Point {\n" +
+            "    let X: i32;\n" +
+            "    let Y: i32;\n" +
+            "    constructor(X: i32, Y: i32) {\n" +
+            "        X = X;\n" +
+            "        Y = Y;\n" +
+            "    }\n" +
+            "}\n");
+
+        var doesMore = Parse(
+            "class Point {\n" +
+            "    let X: i32;\n" +
+            "    constructor(X: i32) {\n" +
+            "        X = X + 1;\n" +
+            "    }\n" +
+            "}\n");
+
+        var storeMessages = AnalyzerRunner.Run([stores], []);
+        Assert.Contains(storeMessages, m => m.Text.StartsWith("SOC048", StringComparison.Ordinal));
+
+        var moreMessages = AnalyzerRunner.Run([doesMore], []);
+        Assert.DoesNotContain(moreMessages, m => m.Text.StartsWith("SOC048", StringComparison.Ordinal));
+    }
+
+    // The quick fix moves the parameters of a storing constructor into the class header and removes the constructor.
+    [Fact]
+    public void PrimaryConstructorFix_MovesTheParametersIntoTheHeader()
+    {
+        const string text = "class Point {\n" +
+                            "    let X: i32;\n" +
+                            "    constructor(X: i32) {\n" +
+                            "        X = X;\n" +
+                            "    }\n" +
+                            "}\n";
+        var unit = Parse(text);
+        var type = unit.Declarations.Children.OfType<Socordia.CodeAnalysis.AST.Declarations.ClassDeclaration>().Single();
+        var constructor = type.Children.OfType<Socordia.CodeAnalysis.AST.Declarations.ConstructorDefinition>().Single();
+
+        var finding = new Socordia.LSP.Analysis.Finding(Socordia.LSP.Analysis.PrimaryConstructorAnalyzer.Descriptor,
+            "msg", constructor.Span!.Value, type.Name, constructor, type);
+
+        var fix = Assert.Single(new Socordia.LSP.Analysis.PrimaryConstructorFix().Fix(finding, text));
+
+        var result = ApplyEdits(text, fix.Changes);
+        Assert.Contains("class Point(X: i32) {", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("constructor", result, StringComparison.Ordinal);
+    }
+
+    private static string ApplyEdits(string text, IEnumerable<Socordia.LSP.Analysis.TextChange> changes)
+    {
+        // Applied from the end, so the offsets of the earlier edits stay valid.
+        foreach (var change in changes.OrderByDescending(change => change.Start))
+            text = text.Remove(change.Start, change.End - change.Start).Insert(change.Start, change.NewText);
+        return text;
+    }
+
     // A doc comment whose param names a parameter the function no longer has, and a parameter it does not describe,
     // are both reported by SOC029.
     [Fact]

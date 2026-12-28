@@ -47,5 +47,6 @@ public static class BuiltIn
         new ExhaustivenessAnalyzer(),
         new RawFloatEqualityAnalyzer(),
         new ApproxKeyAnalyzer(),
+        new PrimaryConstructorAnalyzer(),
     ];
 }
