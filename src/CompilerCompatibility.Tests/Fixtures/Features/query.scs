@@ -149,6 +149,26 @@ func aggregate_empty(values: i32[]) -> i32
     return from x in values where x > 10 aggregate sum;
 }
 
+func aggregate_min(values: i32[]) -> i32
+{
+    return from x in values where x > 1 aggregate min;
+}
+
+func aggregate_max(values: i32[]) -> i32
+{
+    return from x in values where x > 1 aggregate max;
+}
+
+func aggregate_average(values: i32[]) -> f64
+{
+    return from x in values where x > 1 aggregate average;
+}
+
+func aggregate_min_empty(values: i32[]) -> i32
+{
+    return from x in values where x > 10 aggregate min;
+}
+
 class Bag
 {
     func Where(keep: Func<i32, bool>) -> Bag { return self; }

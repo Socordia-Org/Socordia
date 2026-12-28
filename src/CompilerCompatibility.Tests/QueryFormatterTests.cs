@@ -109,6 +109,19 @@ public class QueryFormatterTests
             Formatter.Format(text));
     }
 
+    [Theory]
+    [InlineData("min")]
+    [InlineData("max")]
+    [InlineData("average")]
+    public void Format_BreaksBeforeAggregate(string kind)
+    {
+        var text = $"func f(values: i32[]) -> i32 {{\n    return from x in values where x > 1 aggregate {kind};\n}}\n";
+
+        Assert.Equal(
+            $"func f(values: i32[]) -> i32 {{\n    return\n    from x in values\n    where x > 1\n    aggregate {kind};\n}}\n",
+            Formatter.Format(text));
+    }
+
     [Fact]
     public void Query_WithNestedFrom_StandsOnItsOwnLine()
     {

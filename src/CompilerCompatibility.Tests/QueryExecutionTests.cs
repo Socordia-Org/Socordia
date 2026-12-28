@@ -230,6 +230,35 @@ public class QueryExecutionTests
         Assert.Equal(0, (int)Call(globals, "aggregate_empty", ImmutableArray.Create(1, 2, 3, 4))!);
     }
 
+    // `aggregate min` and `aggregate max` pick the smallest and largest of the elements that pass the where: 2 and 4.
+    [Fact]
+    public void Query_WithAggregateMinAndMax_EndWithTheExtremes()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(2, (int)Call(globals, "aggregate_min", ImmutableArray.Create(1, 2, 3, 4))!);
+        Assert.Equal(4, (int)Call(globals, "aggregate_max", ImmutableArray.Create(1, 2, 3, 4))!);
+    }
+
+    // `aggregate average` ends the query with the mean as a f64: (2 + 3 + 4) / 3.
+    [Fact]
+    public void Query_WithAggregateAverage_EndsWithTheMeanAsDouble()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(3.0, (double)Call(globals, "aggregate_average", ImmutableArray.Create(1, 2, 3, 4))!);
+    }
+
+    // Like LINQ, min of no elements throws instead of returning a value.
+    [Fact]
+    public void Query_WithAggregateMin_OfNoElementsThrows()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        var error = Assert.Throws<TargetInvocationException>(() => Call(globals, "aggregate_min_empty", ImmutableArray.Create(1, 2, 3, 4)));
+        Assert.IsType<InvalidOperationException>(error.InnerException);
+    }
+
     // `at` is only the index marker when a name follows it, so a variable named `at` keeps working.
     [Fact]
     public void Query_WithVariableNamedAt_IsNotAnIndex()

@@ -260,13 +260,20 @@ public sealed partial class Parser
     // ordinary name unless a `by` follows the element.
     private AstNode ParseQueryResult()
     {
-        // `aggregate sum` and `aggregate count` end the query with a single value. `aggregate` is contextual, so it is the
-        // result marker only when `sum` or `count` follows it.
+        // `aggregate sum`, `count`, `min`, `max` and `average` end the query with a single value. `aggregate` is contextual, so
+        // it is the result marker only when one of those words follows it.
         if (IsContextualWord("aggregate") && Iterator.Peek(1).Type == TokenType.Identifier
-            && (Iterator.Peek(1).Text is "sum" or "count"))
+            && Iterator.Peek(1).Text is "sum" or "count" or "min" or "max" or "average")
         {
             var aggregateToken = Iterator.NextToken();
-            var kind = Iterator.NextToken().Text == "sum" ? AggregateKind.Sum : AggregateKind.Count;
+            var kind = Iterator.NextToken().Text switch
+            {
+                "sum" => AggregateKind.Sum,
+                "count" => AggregateKind.Count,
+                "min" => AggregateKind.Min,
+                "max" => AggregateKind.Max,
+                _ => AggregateKind.Average
+            };
             return new AggregateClause(kind) { Span = (aggregateToken.Start, Iterator.Prev.End) };
         }
 

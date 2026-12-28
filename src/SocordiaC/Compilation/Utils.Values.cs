@@ -927,12 +927,20 @@ public partial class Utils
         return invoke is { ParamSig.Count: 3 };
     }
 
-    // `aggregate sum` or `aggregate count`: the scalar of the stream. Sum is taken for the exact element type of the stream, so
-    // a nullable or wider overload cannot win. Count takes the stream alone.
+    // `aggregate sum`, `min`, `max` or `average`, or `aggregate count`: the scalar of the stream. The overload is taken for the
+    // exact element type of the stream, so a nullable or wider overload cannot win. Count takes the stream alone. Average
+    // always yields f64, so the result of the overload is converted when it is another numeric type.
     private static Value CallAggregateOperator(AggregateClause aggregate, Value receiver, QueryExpression query,
         TypeDesc streamElement, BodyCompilation compilation)
     {
-        var name = aggregate.Kind == AggregateKind.Sum ? "Sum" : "Count";
+        var name = aggregate.Kind switch
+        {
+            AggregateKind.Sum => "Sum",
+            AggregateKind.Count => "Count",
+            AggregateKind.Min => "Min",
+            AggregateKind.Max => "Max",
+            _ => "Average"
+        };
         var operands = new[] { receiver.ResultType };
 
         var method = ExtensionMethods.NamedInScope(name, query)
@@ -945,11 +953,17 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
-        return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation));
+        var call = compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation));
+        if (aggregate.Kind == AggregateKind.Average && method.ReturnType != PrimType.Double)
+        {
+            return ConvertTo(call, PrimType.Double, compilation);
+        }
+
+        return call;
     }
 
     // Whether the sequence parameter of an aggregate reads the elements of the stream. Count has a generic parameter, so any
-    // sequence fits it; Sum needs its element type to be the element of the stream.
+    // sequence fits it. The others need their element type to be the element of the stream.
     private static bool ElementMatches(MethodDesc candidate, TypeDesc streamElement, AggregateClause aggregate)
     {
         if (aggregate.Kind == AggregateKind.Count)
