@@ -53,6 +53,10 @@ und nicht über Phasen hinweg vermischt.
   `SocordiaC/Compilation`). Wird ein Feature umgesetzt, wird es dort mit der Stufe eingetragen, die `docs/ROADMAP.md`
   für es vorsieht; ist es noch in Arbeit, mit `Experimental` markieren. Wird ein Feature geplant, nennt der Abschnitt
   in der Roadmap die Sprachstufe direkt, etwa „Sprachstufe: 2".
+- **Proposal-Status nach vollständiger Umsetzung:** Ist ein Sprachfeature vollständig implementiert (Compiler,
+  Semantik, LSP, Tests), wird das zugehörige Proposal im Ordner der Sprachversion (zum Beispiel `Proposals/1.0/`)
+  auf `Status: Implemented` gesetzt — nicht auf `Accepted`. `Accepted` bleibt für beschlossene, noch nicht
+  vollständig umgesetzte Features und für `experimental/`.
 - Lokale Variablen beginnen mit `let`, nicht mit `var`.
 - Die aktuelle Instanz heißt `self` (wie `this` in C#); ein Parameter verdeckt ein gleichnamiges Feld des Typs.
 - Ein Programm nutzt die freien Funktionen einer Bibliothek über `--reference-namespace <NS>`; der
