@@ -130,7 +130,6 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     // place in the document.
     private static void EmitBlock(Driver context, ImplementationDeclaration node, List<AstNode> members)
     {
-
         // A primitive such as `i32` is not a type definition, so its extension methods get a holder named after it.
         if (node.Target is SimpleTypeName primitiveName && TypeDeducer.TryGetPrimType(primitiveName.Name, out var primitive))
         {
@@ -373,7 +372,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     private static void EmitExtensionProperty(Driver context, TypeDef holder, TypeDesc receiver,
         IReadOnlyList<TypeName> targetArguments, List<string> introduced, PropertyDeclaration property)
     {
-        if (property.Type is null || property.Getter?.Body is null && property.Setter?.Body is null)
+        if (property.Type is null || (property.Getter?.Body is null && property.Setter?.Body is null))
         {
             property.AddError($"The property '{property.Name}' needs accessors with a body: "
                               + "a type of another assembly has no field to store a value in");
