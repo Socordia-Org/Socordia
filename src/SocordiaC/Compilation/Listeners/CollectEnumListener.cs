@@ -29,7 +29,6 @@ public class CollectEnumListener : Listener<Driver, AstNode, EnumDeclaration>
                     new MethodSig(PrimType.Void, [])), []));
         }
 
-
         var valueType = Utils.GetTypeFromNode(node.BaseType, type);
         if (!valueType.IsInt())
         {
