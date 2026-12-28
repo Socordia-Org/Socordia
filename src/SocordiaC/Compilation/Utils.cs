@@ -88,6 +88,13 @@ public static partial class Utils
         AstNode? reportNode = null, IReadOnlyList<GenericParamType>? methodParams = null)
     {
         lookupNode ??= node;
+
+        // `SELF` in a copy of an `implement ... with` block is the type of that copy, not a name to look up.
+        if (node is SimpleTypeName { Name: "SELF" } && Mappings.CurrentSelf is { } selfType)
+        {
+            return selfType;
+        }
+
         methodParams ??= MethodGenericParamsOf(lookupNode);
 
         var context = CompilerTypeNameContext.Create(containingType, lookupNode, reportNode, methodParams);

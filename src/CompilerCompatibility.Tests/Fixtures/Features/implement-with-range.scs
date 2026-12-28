@@ -1,0 +1,22 @@
+import System.Numerics;
+
+implement BigInteger with i8..i16 {
+    operator func greater_equal(lhs: BigInteger, rhs: SELF) -> bool
+    {
+        return lhs >= BigInteger::new(rhs);
+    }
+}
+
+func fromSmall(value: i16) -> bool
+{
+    let big = BigInteger::new(5);
+    return big >= value;
+}
+
+func fromTiny(value: i8) -> bool
+{
+    let big = BigInteger::new(5);
+    return big >= value;
+}
+
+func main() { }

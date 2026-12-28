@@ -28,6 +28,22 @@ public sealed class ImplementationDeclarationParser : IParsePoint
             }
         }
 
+        // `implement BigInteger with i8..i64, string { ... }`: the block is applied once for each type of the list. An
+        // item is a type name or a range of types, and the items are separated by commas.
+        var withTypes = new List<TypeName>();
+        if (iterator.ConsumeIfMatch(TokenType.With))
+        {
+            do
+            {
+                var start = TypeNameParser.Parse(parser);
+
+                withTypes.Add(iterator.ConsumeIfMatch(TokenType.RangeOperator)
+                    ? new RangeTypeName(start, TypeNameParser.Parse(parser))
+                    : start);
+            }
+            while (iterator.ConsumeIfMatch(TokenType.Comma));
+        }
+
         var includes = new List<MixinReference>();
 
         while (iterator.ConsumeIfMatch(TokenType.Includes))
@@ -35,10 +51,10 @@ public sealed class ImplementationDeclarationParser : IParsePoint
 
         // `implement Point includes Equality;` names mixins and adds no members of its own.
         if (iterator.ConsumeIfMatch(TokenType.Semicolon))
-            return new ImplementationDeclaration(target, [], includes);
+            return new ImplementationDeclaration(target, [], includes, withTypes);
 
         var members = ParsingHelpers.ParseDeclarationMembers<AstNode>(parser);
 
-        return new ImplementationDeclaration(target, members, includes);
+        return new ImplementationDeclaration(target, members, includes, withTypes);
     }
 }

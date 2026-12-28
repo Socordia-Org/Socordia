@@ -39,6 +39,13 @@ public class ExtensionMethodTests
             BigIntegerOperators],
         "--root-namespace", "BigIntegerOperatorsOut")));
 
+    // Compiled on its own: Socordia.Base already declares the `>=` operators of i8 and i16 by hand, so compiling it
+    // alongside would make every call ambiguous.
+    private static readonly Lazy<Assembly> ImplementWithRange = new(() => Assembly.LoadFrom(
+        CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "implement-with-range.scs")],
+            "--root-namespace", "ImplementWithRangeOut")));
+
     private static readonly Lazy<Assembly> EnumExtensions = new(() => Assembly.LoadFrom(
         CompilerRunner.CompileWith(
             [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "extension-enum.scs")],
@@ -405,6 +412,44 @@ public class ExtensionMethodTests
     public void BigIntegerComparisons_AcceptPlainIntegers(string function, bool expected)
     {
         Assert.Equal(expected, Call(BigIntegers.Value, function));
+    }
+
+    // `implement BigInteger with i8..i16` copies the operator once per type, so the `i16` copy takes an `i16` operand.
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(5, true)]
+    [InlineData(7, false)]
+    public void ImplementWithRange_CopiesTheOperatorForEachType(short value, bool expected)
+    {
+        Assert.Equal(expected, Call(ImplementWithRange.Value, "fromSmall", value));
+    }
+
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(5, true)]
+    [InlineData(7, false)]
+    public void ImplementWithRange_CopiesTheOperatorForI8(sbyte value, bool expected)
+    {
+        Assert.Equal(expected, Call(ImplementWithRange.Value, "fromTiny", value));
+    }
+
+    // A range runs over the integer types in their order, and each of its ends must be one of them.
+    [Theory]
+    [InlineData("implement BigInteger with i16..i8 { }", "Range end 'i8' comes before 'i16' in the integer order.")]
+    [InlineData("implement BigInteger with string..i64 { }", "'string' is not an integer type in the range.")]
+    [InlineData("implement BigInteger with Unknown { }", "Type 'Unknown' not found")]
+    public void ImplementWithRange_ReportsAnInvalidItem(string source, string expected)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith([WithSource(source)]));
+
+        Assert.Contains(expected, error.Message);
+    }
+
+    private static string WithSource(string implement)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"with-{Guid.NewGuid():N}.scs");
+        File.WriteAllText(path, "import System.Numerics;\n" + implement + "\nfunc main() { }\n");
+        return path;
     }
 
     [Fact]

@@ -20,13 +20,16 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
     public async Task<Driver> HandleAsync(Driver context, Func<Driver, Task<Driver>> next)
     {
         Mappings.FunctionNodes.Clear();
-        foreach (var (mappedNode, mappedMethod) in Mappings.Functions)
+        foreach (var (mappedNode, mappedMethod) in Mappings.AllFunctions())
         {
             Mappings.FunctionNodes[mappedMethod] = mappedNode;
         }
 
-        foreach (var (node, def) in Mappings.Functions)
+        foreach (var (node, def) in Mappings.AllFunctions())
         {
+            // A copy of an `implement ... with` block compiles its body with `SELF` set to the type of that copy.
+            Mappings.CurrentSelf = Mappings.SelfTypes.TryGetValue(def, out var copySelf) ? copySelf : null;
+
             if (node.HasModifier(Modifier.Async) && node.Body is not null
                 && RuntimeAsync.TryGetResultType(def.ReturnType, out _))
             {
@@ -204,6 +207,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             sequencePoints?.BuildAndReplace();
         }
 
+        Mappings.CurrentSelf = null;
         EmitGlobalInitializers(context);
 
         return await next.Invoke(context);

@@ -10,6 +10,32 @@ public static class Mappings
     // The reverse lookup of Functions, filled when a body is compiled, so a call can find the parameter and return
     // tags of the function that was called.
     public static readonly Dictionary<MethodDef, FunctionDefinition> FunctionNodes = [];
+    // The extra methods of a function that an `implement ... with` block compiles once per type of its list. Functions
+    // keeps the single method of every other function, so a node stays mapped to one method there.
+    public static readonly Dictionary<FunctionDefinition, List<MethodDef>> FunctionCopies = [];
+
+    // The type that `SELF` stands for in a copy, by its method.
+    public static readonly Dictionary<MethodDef, TypeDesc> SelfTypes = [];
+
+    // The type `SELF` stands for while a copy is emitted or its body is compiled, or null outside a copy.
+    public static TypeDesc? CurrentSelf;
+
+    // Every function with the method compiled from it, including the copies of `implement ... with`.
+    public static IEnumerable<(FunctionDefinition Node, MethodDef Method)> AllFunctions()
+    {
+        foreach (var (node, method) in Functions)
+        {
+            yield return (node, method);
+        }
+
+        foreach (var (node, methods) in FunctionCopies)
+        {
+            foreach (var method in methods)
+            {
+                yield return (node, method);
+            }
+        }
+    }
     public static readonly Dictionary<ClassDeclaration, TypeDef> Types = [];
     public static readonly Dictionary<EnumDeclaration, TypeDef> Enums = [];
     public static readonly Dictionary<DelegateDeclaration, TypeDef> Delegates = [];
@@ -23,6 +49,9 @@ public static class Mappings
     {
         Functions.Clear();
         FunctionNodes.Clear();
+        FunctionCopies.Clear();
+        SelfTypes.Clear();
+        CurrentSelf = null;
         Types.Clear();
         Enums.Clear();
         Delegates.Clear();

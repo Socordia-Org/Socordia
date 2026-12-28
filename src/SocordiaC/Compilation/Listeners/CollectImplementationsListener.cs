@@ -9,6 +9,7 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Macros;
 using Socordia.CodeAnalysis.Operators;
 using Socordia.Compilation;
 using Socordia.Semantics.Binding;
@@ -21,8 +22,115 @@ namespace SocordiaC.Compilation.Listeners;
 // there becomes a method of that type.
 public class CollectImplementationsListener : Listener<Driver, AstNode, ImplementationDeclaration>
 {
+    // The integer types in the order a range `a..b` runs over, from `a` to `b` inclusive.
+    private static readonly string[] IntegerOrder = ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64"];
+
+    // Resolves the items of a `with` clause to the type names they stand for, in written order. A range expands to the
+    // integer types between its ends.
+    private static List<string> ExpandWithTypes(ImplementationDeclaration node)
+    {
+        var names = new List<string>();
+
+        foreach (var item in node.WithTypes)
+        {
+            if (item is RangeTypeName range)
+            {
+                var startName = ((SimpleTypeName)range.Start).Name;
+                var endName = ((SimpleTypeName)range.End).Name;
+                var start = Array.IndexOf(IntegerOrder, startName);
+                var end = Array.IndexOf(IntegerOrder, endName);
+
+                if (start < 0 || end < 0)
+                {
+                    var unknown = start < 0 ? startName : endName;
+                    node.AddError($"'{unknown}' is not an integer type in the range.");
+                    continue;
+                }
+
+                if (end < start)
+                {
+                    node.AddError($"Range end '{endName}' comes before '{startName}' in the integer order.");
+                    continue;
+                }
+
+                names.AddRange(IntegerOrder[start..(end + 1)]);
+            }
+            else if (item is SimpleTypeName simple)
+            {
+                names.Add(simple.Name);
+            }
+        }
+
+        return names;
+    }
+
     protected override void ListenToNode(Driver context, ImplementationDeclaration node)
     {
+        // `implement Target with <items> { ... }` is compiled once per type of the items, each copy with `SELF` set to
+        // that type. The copies share the target, so each one adds its members to it.
+        if (node.WithTypes.Count > 0)
+        {
+            // The members are the original ones, not clones: each copy registers its own method for the same function
+            // node with its own `SELF` type. The original node keeps its parent and scope.
+            // Properties and events are not copied yet; a copy would declare them twice.
+            foreach (var unsupported in node.Members.Where(member => member is PropertyDeclaration or EventDeclaration))
+            {
+                unsupported.AddError("Properties and events are not supported in 'implement ... with' yet");
+            }
+
+            foreach (var typeName in ExpandWithTypes(node))
+            {
+                var selfType = Utils.TryGetTypeFromNode(new SimpleTypeName(typeName), context.Compilation.Module,
+                    context.GetNamespaceOf(node), node);
+
+                if (selfType is null)
+                {
+                    node.AddError($"Type '{typeName}' not found");
+                    continue;
+                }
+
+                var previous = Mappings.CurrentSelf;
+                Mappings.CurrentSelf = selfType;
+                try
+                {
+                    EmitBlock(context, node, node.Members.ToList());
+                }
+                finally
+                {
+                    Mappings.CurrentSelf = previous;
+                }
+            }
+            return;
+        }
+
+        EmitBlock(context, node, node.Members.ToList());
+    }
+
+    // A method compiled from a function. Inside a copy of a `with` block it is one of the copies of that function, with
+    // the type of the copy recorded for `SELF`; otherwise it is the single method of the function.
+    private static void RegisterFunction(FunctionDefinition function, MethodDef method)
+    {
+        if (Mappings.CurrentSelf is not { } selfType)
+        {
+            Mappings.Functions.Add(function, method);
+            return;
+        }
+
+        if (!Mappings.FunctionCopies.TryGetValue(function, out var copies))
+        {
+            copies = [];
+            Mappings.FunctionCopies[function] = copies;
+        }
+
+        copies.Add(method);
+        Mappings.SelfTypes[method] = selfType;
+    }
+
+    // Emits one block whose members are given explicitly. The target is resolved from the original node, which keeps its
+    // place in the document.
+    private static void EmitBlock(Driver context, ImplementationDeclaration node, List<AstNode> members)
+    {
+
         // A primitive such as `i32` is not a type definition, so its extension methods get a holder named after it.
         if (node.Target is SimpleTypeName primitiveName && TypeDeducer.TryGetPrimType(primitiveName.Name, out var primitive))
         {
@@ -51,17 +159,18 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         // cannot have methods in the runtime either, so it is handled the same way, also when it is declared here.
         if (!ReferenceEquals(target.Module, context.Compilation.Module) || target.IsEnum)
         {
-            EmitExtensions(context, node, target);
+            EmitExtensions(context, node, target, members);
             return;
         }
 
-        EmitMembers(target, node.Members, context.Compilation);
+        EmitMembers(target, members, context.Compilation);
     }
 
     // `implement Foreign { func Name(...) }` declares static methods in a holder class of this assembly. The target is
     // the first parameter, so a call `value.Name(...)` reaches them as in C#. A name in the written type arguments that
     // is not a type (`T1` in `ValueTuple<T1, T2>`) becomes a type parameter of the method.
-    private static void EmitExtensions(Driver context, ImplementationDeclaration node, TypeDef target)
+    private static void EmitExtensions(Driver context, ImplementationDeclaration node, TypeDef target,
+        List<AstNode> members)
     {
         var targetArguments = node.Target is GenericTypeName generic ? generic.GenericArguments : [];
 
@@ -84,7 +193,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             CollectTypeParameterNames(argument, holder, node, introduced);
         }
 
-        EmitExtensionFunctions(context, node, holder, target, targetArguments, introduced);
+        EmitExtensionFunctions(context, node, holder, target, targetArguments, introduced, members);
     }
 
     // A mixin applied to a type of another assembly must name the kind of that type in its `for` clause. A union is a
@@ -117,7 +226,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     {
         var holder = PrimitiveHolder(context, node, written);
 
-        EmitExtensionFunctions(context, node, holder, primitive, [], []);
+        EmitExtensionFunctions(context, node, holder, primitive, [], [], node.Members.ToList());
     }
 
     private static TypeDef PrimitiveHolder(Driver context, ImplementationDeclaration node, string written)
@@ -143,9 +252,9 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     // The functions of an `implement` block on a foreign type or a primitive, each as a static method of the holder.
     // `receiver` is the type the first parameter takes; `introduced` are the names that are type parameters of the methods.
     private static void EmitExtensionFunctions(Driver context, ImplementationDeclaration node, TypeDef holder,
-        TypeDesc receiver, IReadOnlyList<TypeName> targetArguments, List<string> introduced)
+        TypeDesc receiver, IReadOnlyList<TypeName> targetArguments, List<string> introduced, List<AstNode> members)
     {
-        foreach (var member in node.Members)
+        foreach (var member in members)
         {
             // A property of a foreign type is a pair of extension methods named like the accessors of a real property, so
             // `value.Name` finds the getter and `value.Name = x` the setter.
@@ -237,7 +346,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
             method.Body = new MethodBody(method);
 
-            Mappings.Functions.Add(function, method);
+            RegisterFunction(function, method);
 
             if (isOperator)
             {
