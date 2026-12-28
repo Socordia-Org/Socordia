@@ -90,6 +90,15 @@ implement Option<T>
         return Option<U>::None();
     }
 
+    /// <summary>Unpacks the held value with the postfix <c>?</c>. Throws like <c>Unwrap</c> when the option is empty.</summary>
+    /// <param name="option">The option to unpack.</param>
+    /// <returns>The held value.</returns>
+    /// <exception cref="System.InvalidOperationException">The option is empty.</exception>
+    static operator func unpacking(option: Option<T>) -> T
+    {
+        return option.Unwrap();
+    }
+
     /// <summary>Gets this option when it holds a value, or the given option otherwise.</summary>
     /// <param name="fallback">The option returned when this option is empty.</param>
     /// <returns>This option when present; otherwise <paramref name="fallback"/>.</returns>

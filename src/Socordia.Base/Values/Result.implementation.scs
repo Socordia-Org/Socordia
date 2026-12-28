@@ -60,6 +60,15 @@ implement Result<T, E>
         throw System.InvalidOperationException::new("The result is an error, so it has no value.");
     }
 
+    /// <summary>Unpacks the value of a success with the postfix <c>?</c>. Throws like <c>Unwrap</c> for a failure.</summary>
+    /// <param name="result">The result to unpack.</param>
+    /// <returns>The value of the success.</returns>
+    /// <exception cref="System.InvalidOperationException">The result is a failure.</exception>
+    static operator func unpacking(result: Result<T, E>) -> T
+    {
+        return result.Unwrap();
+    }
+
     /// <summary>Gets the error of a failure.</summary>
     /// <returns>The error of the failure.</returns>
     /// <exception cref="System.InvalidOperationException">The result is a success. Check <c>IsFailure</c> first.</exception>
