@@ -9,7 +9,7 @@ public class QueryExpression : AstNode
     public QueryExpression(string variable, TypeName? variableType, AstNode source, List<LetClause> lets,
         AstNode? predicate, AstNode result, List<OrderingClause>? orderings = null, List<JoinClause>? joins = null,
         AstNode? distinctKey = null, List<PagingClause>? paging = null, string? indexVariable = null,
-        List<NestedFromClause>? nestedFroms = null)
+        List<NestedFromClause>? nestedFroms = null, bool reverse = false)
     {
         Properties.Set(nameof(Variable), variable);
         Properties.Set(nameof(VariableType), variableType);
@@ -21,6 +21,7 @@ public class QueryExpression : AstNode
         Properties.Set(nameof(PagingCount), paging?.Count ?? 0);
         Properties.Set(nameof(HasPredicate), predicate is not null);
         Properties.Set(nameof(HasDistinct), distinctKey is not null);
+        Properties.Set(nameof(Reverse), reverse);
 
         // An incomplete query has no source or no result yet, so only the parts that were parsed are kept as children.
         // The positions of the children stay fixed, so a missing source or result is left as a placeholder node.
@@ -117,6 +118,9 @@ public class QueryExpression : AstNode
 
     // The `skip` and `take` clauses in the order they are written, after the sorting.
     public IEnumerable<PagingClause> Paging => Children.Skip(PagingStart).Take(PagingCount).Cast<PagingClause>();
+
+    // `reverse` turns the results around after the paging. It is a flag, so it adds no child and no position shifts.
+    public bool Reverse => Properties.GetOrDefault<bool>(nameof(Reverse));
 }
 
 // A `let name = value` clause of a query. Its name and value are its children, so it has a span of its own.

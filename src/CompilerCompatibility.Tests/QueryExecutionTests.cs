@@ -268,6 +268,35 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 2, 2, 1 }, Values(Call(globals, "chunk_sizes", ImmutableArray.Create(1, 2, 3, 4, 5))));
     }
 
+    // `reverse` runs after the paging: sorting [4, 1, 3, 2] and taking 3 gives 1, 2, 3, which reversed is 3, 2, 1.
+    [Fact]
+    public void Query_WithReverse_ReversesThePageAfterPaging()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 3, 2, 1 }, Values(Call(globals, "reverse_page", ImmutableArray.Create(4, 1, 3, 2))));
+    }
+
+    // `aggregate first` and `aggregate last` take the first and the last of the elements that pass the where: 2 and 4.
+    [Fact]
+    public void Query_WithAggregateFirstAndLast_TakeTheEnds()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(2, (int)Call(globals, "aggregate_first", ImmutableArray.Create(1, 2, 3, 4))!);
+        Assert.Equal(4, (int)Call(globals, "aggregate_last", ImmutableArray.Create(1, 2, 3, 4))!);
+    }
+
+    // As with min and max, first of no elements throws, as LINQ's First does.
+    [Fact]
+    public void Query_WithAggregateFirst_OfNoElementsThrows()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        var error = Assert.Throws<TargetInvocationException>(() => Call(globals, "aggregate_first_empty", ImmutableArray.Create(1, 2, 3, 4)));
+        Assert.IsType<InvalidOperationException>(error.InnerException);
+    }
+
     // A chunk size of zero is an error, as in LINQ, where `Chunk` throws an ArgumentOutOfRangeException.
     [Fact]
     public void Query_WithChunkOfZero_Throws()

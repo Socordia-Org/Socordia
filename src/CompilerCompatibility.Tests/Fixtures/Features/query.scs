@@ -154,6 +154,26 @@ func chunk_sizes(values: i32[]) -> IEnumerable<i32>
     return from x in values chunk 2 into batch select batch.Length;
 }
 
+func reverse_page(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values orderby x take 3 reverse select x;
+}
+
+func aggregate_first(values: i32[]) -> i32
+{
+    return from x in values where x > 1 aggregate first;
+}
+
+func aggregate_last(values: i32[]) -> i32
+{
+    return from x in values where x > 1 aggregate last;
+}
+
+func aggregate_first_empty(values: i32[]) -> i32
+{
+    return from x in values where x > 10 aggregate first;
+}
+
 func chunk_zero(values: i32[]) -> IEnumerable<i32>
 {
     return from x in values chunk 0 into batch select batch.Length;

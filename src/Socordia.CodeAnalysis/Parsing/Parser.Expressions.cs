@@ -188,7 +188,8 @@ public sealed partial class Parser
         var clauses = ParseClauses();
 
         var query = new QueryExpression(variable, variableType, source, clauses.Lets, clauses.Predicate, clauses.Result,
-            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging, indexVariable, clauses.NestedFroms)
+            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging, indexVariable, clauses.NestedFroms,
+            clauses.Reverse)
         {
             Span = (fromToken.Start, Iterator.Prev.End)
         };
@@ -241,6 +242,7 @@ public sealed partial class Parser
         var distinctKey = ParseDistinct();
         var orderings = ParseOrderings();
         var paging = ParsePagingClauses();
+        var reverse = ParseReverse();
         var result = ParseQueryResult();
 
         return new QueryClauses
@@ -252,6 +254,7 @@ public sealed partial class Parser
             DistinctKey = distinctKey,
             Orderings = orderings,
             Paging = paging,
+            Reverse = reverse,
             Result = result
         };
     }
@@ -263,7 +266,7 @@ public sealed partial class Parser
         // `aggregate sum`, `count`, `min`, `max` and `average` end the query with a single value. `aggregate` is contextual, so
         // it is the result marker only when one of those words follows it.
         if (IsContextualWord("aggregate") && Iterator.Peek(1).Type == TokenType.Identifier
-            && Iterator.Peek(1).Text is "sum" or "count" or "min" or "max" or "average")
+            && Iterator.Peek(1).Text is "sum" or "count" or "min" or "max" or "average" or "first" or "last")
         {
             var aggregateToken = Iterator.NextToken();
             var kind = Iterator.NextToken().Text switch
@@ -272,6 +275,8 @@ public sealed partial class Parser
                 "count" => AggregateKind.Count,
                 "min" => AggregateKind.Min,
                 "max" => AggregateKind.Max,
+                "first" => AggregateKind.First,
+                "last" => AggregateKind.Last,
                 _ => AggregateKind.Average
             };
             return new AggregateClause(kind) { Span = (aggregateToken.Start, Iterator.Prev.End) };
@@ -307,7 +312,8 @@ public sealed partial class Parser
         var clauses = ParseClauses();
 
         var continuation = new QueryExpression(name.Name, null, previous, clauses.Lets, clauses.Predicate, clauses.Result,
-            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging, nestedFroms: clauses.NestedFroms)
+            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging, nestedFroms: clauses.NestedFroms,
+            reverse: clauses.Reverse)
         {
             Span = (start, Iterator.Prev.End)
         };
@@ -409,6 +415,24 @@ public sealed partial class Parser
             paging.Add(new PagingClause(kind, Expression.Parse(this)));
         }
     }
+
+    // `reverse` turns the results around after the paging. It is contextual, so it is the clause only when a result form
+    // follows it. Otherwise it stays an ordinary name.
+    private bool ParseReverse()
+    {
+        if (!IsContextualWord("reverse") || !IsResultStart(Iterator.Peek(1)))
+        {
+            return false;
+        }
+
+        Iterator.NextToken();
+        return true;
+    }
+
+    // Whether a token can start the result of a query: `select`, `group`, or a result word of `aggregate` or `chunk`.
+    private static bool IsResultStart(Token token) =>
+        token.Type == TokenType.Select
+        || token.Type == TokenType.Identifier && token.Text is "group" or "aggregate" or "chunk";
 
     // `orderby key [ascending | descending], key ...`. The direction is read only right after a key, so `ascending` and
     // `descending` stay ordinary names everywhere else.

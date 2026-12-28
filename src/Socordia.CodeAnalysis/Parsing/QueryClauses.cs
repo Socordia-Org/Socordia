@@ -14,5 +14,6 @@ public class QueryClauses
     public AstNode? DistinctKey { get; init; }
     public List<OrderingClause> Orderings { get; init; } = [];
     public List<PagingClause> Paging { get; init; } = [];
+    public bool Reverse { get; init; }
     public AstNode Result { get; init; } = null!;
 }

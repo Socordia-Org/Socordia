@@ -862,6 +862,16 @@ public partial class Utils
             }
         }
 
+        // `reverse` turns the page around, after the paging, so it reverses the results the query selects.
+        if (query.Reverse)
+        {
+            current = CallNoArgumentOperator("Reverse", current, query, compilation);
+            if (current is Undef)
+            {
+                return current;
+            }
+        }
+
         if (query.Result is GroupClause group)
         {
             return CallGroupOperator(current, query, streamElement, group, compilation, bindings);
@@ -945,6 +955,8 @@ public partial class Utils
             AggregateKind.Count => "Count",
             AggregateKind.Min => "Min",
             AggregateKind.Max => "Max",
+            AggregateKind.First => "First",
+            AggregateKind.Last => "Last",
             _ => "Average"
         };
         var operands = new[] { receiver.ResultType };
@@ -968,17 +980,36 @@ public partial class Utils
         return call;
     }
 
-    // Whether the sequence parameter of an aggregate reads the elements of the stream. Count has a generic parameter, so any
-    // sequence fits it. The others need their element type to be the element of the stream.
+    // Whether the sequence parameter of an aggregate reads the elements of the stream. Count, First and Last have a generic
+    // parameter, so any sequence fits it. The others need their element type to be the element of the stream.
     private static bool ElementMatches(MethodDesc candidate, TypeDesc streamElement, AggregateClause aggregate)
     {
-        if (aggregate.Kind == AggregateKind.Count)
+        if (aggregate.Kind is AggregateKind.Count or AggregateKind.First or AggregateKind.Last)
         {
             return true;
         }
 
         var element = ElementTypeOf(candidate.ParamSig[0].Type);
         return element is not null && element == streamElement;
+    }
+
+    // `reverse`: `Reverse(source)` over the stream. The overload must return a sequence, which rules out the in-place Span
+    // overload that returns void.
+    private static Value CallNoArgumentOperator(string name, Value receiver, QueryExpression query,
+        BodyCompilation compilation)
+    {
+        var operands = new[] { receiver.ResultType };
+        var method = ExtensionMethods.NamedInScope(name, query)
+            .Where(candidate => candidate.ParamSig.Count == 1 && candidate.ReturnType != PrimType.Void)
+            .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+        if (method is null)
+        {
+            query.AddError($"No '{name}' method was found for '{receiver.ResultType}'");
+            return new Undef(PrimType.Void);
+        }
+
+        return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation));
     }
 
     // `chunk size`: `Chunk(source, size)`, the overload that takes an i32 size. Each chunk is an array of the stream's elements.
