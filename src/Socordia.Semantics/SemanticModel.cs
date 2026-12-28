@@ -251,6 +251,39 @@ public sealed class SemanticModel
     }
 
     /// <summary>
+    /// Whether a type is a sequence a query can read. A type is one when it has the `Where` and `Select` methods a query
+    /// calls, or when it is one of the known sequence types, such as an array, an ImmutableArray or an IEnumerable.
+    /// </summary>
+    /// <param name="type">The type to check.</param>
+    public bool IsSequenceType(TypeSymbol? type)
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        if (type is null)
+            return false;
+
+        if (KnownSequenceTypes.Contains(SequenceTypeName(type.Display)))
+            return true;
+
+        var members = GetMembers(type).Members;
+        return members.Any(member => member.Kind == SymbolKind.Method && member.Name == "Where")
+               && members.Any(member => member.Kind == SymbolKind.Method && member.Name == "Select");
+    }
+
+    // The known sequence types by their generic name, without the type arguments and the namespace.
+    private static readonly HashSet<string> KnownSequenceTypes =
+        ["[]", "IEnumerable", "IEnumerator", "List", "IList", "ICollection", "IReadOnlyList", "IReadOnlyCollection", "ImmutableArray"];
+
+    // The name of a display type without its type arguments, so `List<i32>` is `List`. An array `i32[]` is an array.
+    private static string SequenceTypeName(string display)
+    {
+        if (display.EndsWith("[]", StringComparison.Ordinal))
+            return "[]";
+
+        var open = display.IndexOf('<', StringComparison.Ordinal);
+        return open < 0 ? display : display[..open];
+    }
+
+    /// <summary>
     /// Gets the members a receiver of that type offers: fields, properties, events and methods of a source type
     /// together with the extension members an implement block adds to it, or the reflected members of a library type.
     /// </summary>
