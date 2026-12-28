@@ -21,21 +21,28 @@ public static class Mappings
     public static TypeDesc? CurrentSelf;
 
     // Every function with the method compiled from it, including the copies of `implement ... with`.
-    public static IEnumerable<(FunctionDefinition Node, MethodDef Method)> AllFunctions()
+    // A snapshot, so a caller can compile bodies while it goes through the list: compiling a body may register more
+    // functions, which would otherwise change the dictionaries during the enumeration.
+    public static List<(FunctionDefinition Node, MethodDef Method)> AllFunctions()
     {
+        var all = new List<(FunctionDefinition Node, MethodDef Method)>();
+
         foreach (var (node, method) in Functions)
         {
-            yield return (node, method);
+            all.Add((node, method));
         }
 
         foreach (var (node, methods) in FunctionCopies)
         {
             foreach (var method in methods)
             {
-                yield return (node, method);
+                all.Add((node, method));
             }
         }
+
+        return all;
     }
+
     public static readonly Dictionary<ClassDeclaration, TypeDef> Types = [];
     public static readonly Dictionary<EnumDeclaration, TypeDef> Enums = [];
     public static readonly Dictionary<DelegateDeclaration, TypeDef> Delegates = [];
