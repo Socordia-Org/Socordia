@@ -105,7 +105,7 @@ public static class GenericInference
         {
             var parameter = specialized.ParamSig[index].Type;
             var fits = parameter == operands[index]
-                || !exact && parameter is TypeSpec parameterSpec && ViewAs(operands[index], parameterSpec.Definition) is not null;
+                || (!exact && parameter is TypeSpec parameterSpec && ViewAs(operands[index], parameterSpec.Definition) is not null);
             if (!fits)
             {
                 return null;
