@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Macros;
 
 namespace SocordiaC.Stages;
@@ -36,6 +37,17 @@ public sealed class InstanceFieldInitializerStage : IHandler<Driver, Driver>
                         .Where(implementation => Targets(implementation, type))
                         .SelectMany(implementation => implementation.Members.OfType<ConstructorDefinition>()))
                     .ToList();
+
+                // A class without a declared constructor still gets the parameterless one the compiler adds, and its
+                // fields must start with their declared values there too. The constructor is written with no parameters
+                // and only the initializers as its body, the way the primary constructor synthesizes its own.
+                if (type is not StructDeclaration && constructors.Count == 0)
+                {
+                    var generated = new ConstructorDefinition(
+                        new Signature(new Identifier(type.Name), new SimpleTypeName("none"), [], []), false, new Block([]));
+                    type.Children.Add(generated);
+                    constructors.Add(generated);
+                }
 
                 foreach (var constructor in constructors)
                 {

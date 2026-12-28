@@ -1,0 +1,31 @@
+// A class without a declared constructor gets a public parameterless one. Its fields take their declared defaults,
+// or the type's default value, and an inherited class uses the base's parameterless constructor.
+public class Counter
+{
+    let Count: i32 = 5;
+    let Name: string;
+}
+
+public class Base
+{
+    let Seed: i32 = 3;
+}
+
+public class Derived : Base
+{
+    let Total: i32 = 9;
+}
+
+func countOf() -> i32
+{
+    let counter = Counter::new();
+    return counter.Count;
+}
+
+func seedOf() -> i32
+{
+    let derived = Derived::new();
+    return derived.Seed;
+}
+
+func main() { }
