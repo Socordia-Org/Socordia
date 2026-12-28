@@ -1,6 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Configuration;
 using Socordia.LSP.Core;
@@ -23,9 +24,17 @@ public sealed class ExperimentalUseAnalyzer : IDiagnosticAnalyzer
         if (context.Semantic is not { } semantic)
             return;
 
+        // A module marked experimental makes every declaration in it experimental, with the module's message. A declaration
+        // with its own attribute keeps that one, so it overrides the module default. The module default is not emitted.
+        var moduleAttribute = context.Unit.Declarations.Children.OfType<ModuleDeclaration>()
+            .SelectMany(module => module.Attributes)
+            .FirstOrDefault(a => a.Is("Experimental"));
+
         foreach (var declaration in AstTraversal.DescendantsAndSelfDistinct(context.Unit.Declarations).OfType<Declaration>())
         {
-            var attribute = declaration.Attributes.FirstOrDefault(a => a.Is("Experimental"));
+            // A local variable cannot carry an attribute, so the module default does not reach it.
+            var own = declaration.Attributes.FirstOrDefault(a => a.Is("Experimental"));
+            var attribute = own ?? (declaration is VariableStatement ? null : moduleAttribute);
             if (attribute is null || DeclarationNames.Of(declaration) is not { Length: > 0 } name)
                 continue;
 
