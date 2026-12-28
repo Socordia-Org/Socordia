@@ -28,7 +28,11 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
                 continue;
 
             // The name is already reachable through an import, so there is nothing to report.
-            var providers = context.NamespacesOf(typeName.Name).ToList();
+            // A generic name is looked up with its arity, so `IEnumerable<i32>` does not match the non-generic `IEnumerable`.
+            var lookup = typeName is GenericTypeName generic
+                ? $"{typeName.Name}`{generic.GenericArguments.Count}"
+                : typeName.Name;
+            var providers = context.NamespacesOf(lookup).ToList();
             if (providers.Count == 0 || providers.Any(provider => imports.Any(import => ModuleNames.Covers(import, provider))))
                 continue;
 

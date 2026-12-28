@@ -82,4 +82,15 @@ public static class TypeNameSyntax
     /// </summary>
     /// <param name="name">The metadata name.</param>
     public static string StripArity(string name) => NameText.StripArity(name);
+
+    /// <summary>
+    /// Reads the generic arity from a name carrying an arity suffix such as <c>IEnumerable`1</c>.
+    /// </summary>
+    /// <param name="name">The name to inspect.</param>
+    /// <returns>The number of type parameters, or <see langword="null"/> when the name has no arity suffix.</returns>
+    public static int? ArityOf(string name)
+    {
+        var tick = name.IndexOf('`');
+        return tick >= 0 && int.TryParse(name.AsSpan(tick + 1), out var arity) ? arity : null;
+    }
 }

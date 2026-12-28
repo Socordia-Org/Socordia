@@ -188,11 +188,18 @@ public static class LibraryIndex
     public static IEnumerable<string> NamespacesDeclaring(string typeName, IEnumerable<string> projectAssemblies)
     {
         var requested = projectAssemblies.ToList();
+        var arity = TypeNameSyntax.ArityOf(typeName);
         lock (IndexLock)
         {
             EnsureIndexed(requested);
 
-            return VisibleTypesNamedLocked(typeName, requested)
+            var types = VisibleTypesNamedLocked(typeName, requested);
+            if (arity is { } count)
+                types = types.Where(type => type.IsGenericTypeDefinition && type.GetGenericArguments().Length == count).ToList();
+            else if (types.Any(type => !type.IsGenericTypeDefinition))
+                types = types.Where(type => !type.IsGenericTypeDefinition).ToList();
+
+            return types
                 .Select(type => type.Namespace!)
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
