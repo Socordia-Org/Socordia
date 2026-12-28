@@ -248,6 +248,8 @@ public enum TokenType
 
     [Keyword("into")] Into,
 
+    [Keyword("orderby")] OrderBy,
+
     [Keyword("if")] If,
 
     [Keyword("else")] Else,

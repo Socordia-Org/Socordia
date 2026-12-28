@@ -58,6 +58,33 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 5, 7 }, Values(Call(globals, "into_continues", ImmutableArray.Create(1, 2, 3))));
     }
 
+    // `orderby` sorts stably by its key: keys 1,2,0,1,2,0 keep the input order inside each key.
+    [Fact]
+    public void Query_WithOrderby_SortsStablyByTheKey()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 3, 6, 1, 4, 2, 5 }, Values(Call(globals, "orderby_key", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
+    }
+
+    // `descending` reverses the order of its key.
+    [Fact]
+    public void Query_WithOrderbyDescending_SortsFromTheLargest()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 3, 2, 1 }, Values(Call(globals, "orderby_descending", ImmutableArray.Create(1, 2, 3))));
+    }
+
+    // A second key breaks ties of the first: within key 0 the larger value comes first.
+    [Fact]
+    public void Query_WithTwoOrderbyKeys_BreaksTiesWithTheSecond()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 6, 3, 4, 1, 5, 2 }, Values(Call(globals, "orderby_then", ImmutableArray.Create(1, 2, 3, 4, 5, 6))));
+    }
+
     // The variable of the query before `into` is not visible after it, so reading it is an error.
     [Fact]
     public void Query_WithInto_HidesTheVariableOfTheQueryBeforeIt()

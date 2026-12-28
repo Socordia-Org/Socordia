@@ -782,6 +782,14 @@ public partial class Utils
             current = CallQueryOperator("Where", current, query, streamElement, predicate, compilation, bindings);
         }
 
+        // The first key sorts the stream, and each later key breaks the ties of the keys before it, as in C#.
+        for (var index = 0; index < query.Orderings.Count(); index++)
+        {
+            var ordering = query.Orderings.ElementAt(index);
+            var name = (index == 0 ? "OrderBy" : "ThenBy") + (ordering.Descending ? "Descending" : "");
+            current = CallQueryOperator(name, current, query, streamElement, ordering.Key, compilation, bindings);
+        }
+
         return CallQueryOperator("Select", current, query, streamElement, query.Result, compilation, bindings);
     }
 

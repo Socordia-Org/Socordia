@@ -192,10 +192,12 @@ public sealed partial class Parser
             predicate = Expression.Parse(this);
         }
 
+        var orderings = ParseOrderings();
+
         Iterator.Match(TokenType.Select);
         var result = Expression.Parse(this);
 
-        var query = new QueryExpression(variable, variableType, source, lets, predicate, result)
+        var query = new QueryExpression(variable, variableType, source, lets, predicate, result, orderings)
         {
             Span = (fromToken.Start, Iterator.Prev.End)
         };
@@ -248,6 +250,33 @@ public sealed partial class Parser
         var nextName = new Identifier(nextToken.Text) { Span = (nextToken.Start, nextToken.End) };
 
         return ParseContinuation(start, continuation, nextName);
+    }
+
+    // `orderby key [ascending | descending], key ...`. The direction is read only right after a key, so `ascending` and
+    // `descending` stay ordinary names everywhere else.
+    private List<OrderingClause> ParseOrderings()
+    {
+        var orderings = new List<OrderingClause>();
+        if (!Iterator.ConsumeIfMatch(TokenType.OrderBy))
+        {
+            return orderings;
+        }
+
+        do
+        {
+            var key = Expression.Parse(this);
+            var descending = false;
+            if (Iterator.IsMatch(TokenType.Identifier) && Iterator.Current.Text is ("ascending" or "descending"))
+            {
+                descending = Iterator.Current.Text == "descending";
+                Iterator.NextToken();
+            }
+
+            orderings.Add(new OrderingClause(key, descending));
+        }
+        while (Iterator.ConsumeIfMatch(TokenType.Comma));
+
+        return orderings;
     }
 
     private AstNode ParseDiscard()
