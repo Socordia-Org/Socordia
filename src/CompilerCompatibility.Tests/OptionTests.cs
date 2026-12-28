@@ -8,6 +8,8 @@ public class OptionTests
 {
     private static readonly string Base =
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Option.scs");
+    private static readonly string BaseFunctions =
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "OptionFunctions.scs");
 
     private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(
         CompilerRunner.CompileWith([
@@ -87,3 +89,4 @@ public class OptionTests
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
 }
+

@@ -3,73 +3,74 @@ module OptionUse;
 
 func someValue() -> i32
 {
-    let option = Socordia.Base.Values.Option<i32>::Some(7);
-    return option.Unwrap();
+    let option = Socordia.Base.Values.Some<i32>::new(7);
+    return Socordia.Base.Values::Unwrap<i32>(option);
 }
 
 func noneCheck() -> bool
 {
-    let option = Socordia.Base.Values.Option<i32>::None();
-    return option.IsNone();
+    let option = Socordia.Base.Values.Unit::new();
+    return Socordia.Base.Values::IsNone<i32>(option);
 }
 
 func noneUnwrapOr() -> i32
 {
-    let option = Socordia.Base.Values.Option<i32>::None();
-    return option.UnwrapOr(42);
+    let option = Socordia.Base.Values.Unit::new();
+    return Socordia.Base.Values::UnwrapOr<i32>(option, 42);
 }
 
 func mappedValue() -> i32
 {
-    let option = Socordia.Base.Values.Option<i32>::Some(5);
-    let doubled = option.Map((x: i32) => x * 2);
-    return doubled.Unwrap();
+    let option = Socordia.Base.Values.Some<i32>::new(5);
+    let doubled = Socordia.Base.Values::Map<i32, i32>(option, (x: i32) => x * 2);
+    return Socordia.Base.Values::Unwrap<i32>(doubled);
 }
 
 func mappedNone() -> bool
 {
-    let option = Socordia.Base.Values.Option<i32>::None();
-    let mapped = option.Map((x: i32) => x * 2);
-    return mapped.IsNone();
+    let option = Socordia.Base.Values.Unit::new();
+    let mapped = Socordia.Base.Values::Map<i32, i32>(option, (x: i32) => x * 2);
+    return Socordia.Base.Values::IsNone<i32>(mapped);
 }
 
 func chainedSome() -> i32
 {
-    let option = Socordia.Base.Values.Option<i32>::Some(5);
-    let next = option.AndThen((x: i32) => Socordia.Base.Values.Option<i32>::Some(x + 1));
-    return next.Unwrap();
+    let option = Socordia.Base.Values.Some<i32>::new(5);
+    let next = Socordia.Base.Values::AndThen<i32, i32>(option, (x: i32) => Socordia.Base.Values.Some<i32>::new(x + 1));
+    return Socordia.Base.Values::Unwrap<i32>(next);
 }
 
 func chainedNone() -> bool
 {
-    let option = Socordia.Base.Values.Option<i32>::None();
-    let next = option.AndThen((x: i32) => Socordia.Base.Values.Option<i32>::Some(x + 1));
-    return next.IsNone();
+    let option = Socordia.Base.Values.Unit::new();
+    let next = Socordia.Base.Values::AndThen<i32, i32>(option, (x: i32) => Socordia.Base.Values.Some<i32>::new(x + 1));
+    return Socordia.Base.Values::IsNone<i32>(next);
 }
 
 func orElseFallback() -> i32
 {
-    let option = Socordia.Base.Values.Option<i32>::None();
-    let fallback = option.OrElse(Socordia.Base.Values.Option<i32>::Some(9));
-    return fallback.Unwrap();
+    let option = Socordia.Base.Values.Unit::new();
+    let fallback = Socordia.Base.Values::OrElse<i32>(option, Socordia.Base.Values.Some<i32>::new(9));
+    return Socordia.Base.Values::Unwrap<i32>(fallback);
 }
 
 func someReference() -> string
 {
-    let option = Socordia.Base.Values.Option<string>::Some("value");
-    return option.Unwrap();
+    let option = Socordia.Base.Values.Some<string>::new("value");
+    return Socordia.Base.Values::Unwrap<string>(option);
 }
 
 func noneReference() -> bool
 {
-    let option = Socordia.Base.Values.Option<string>::None();
-    return option.IsNone();
+    let option = Socordia.Base.Values.Unit::new();
+    return Socordia.Base.Values::IsNone<string>(option);
 }
 
 func unwrapNone() -> i32
 {
-    let option = Socordia.Base.Values.Option<i32>::None();
-    return option.Unwrap();
+    let option = Socordia.Base.Values.Unit::new();
+    return Socordia.Base.Values::Unwrap<i32>(option);
 }
 
 func main() { }
+

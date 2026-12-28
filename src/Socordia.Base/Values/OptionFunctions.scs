@@ -1,0 +1,110 @@
+module Socordia.Base.Values;
+
+/// <summary>
+/// Returns <c>true</c> when the option holds a value.
+/// </summary>
+/// <typeparam name="T">The type of the held value.</typeparam>
+/// <param name="option">The option to test.</param>
+/// <returns><c>true</c> when the option holds a value; otherwise <c>false</c>.</returns>
+public func IsSome<T>(option: Option<T>) -> bool
+{
+    return option is Some<T>;
+}
+
+/// <summary>
+/// Returns <c>true</c> when the option holds no value.
+/// </summary>
+/// <typeparam name="T">The type of the held value.</typeparam>
+/// <param name="option">The option to test.</param>
+/// <returns><c>true</c> when the option holds no value; otherwise <c>false</c>.</returns>
+public func IsNone<T>(option: Option<T>) -> bool
+{
+    return option is Unit;
+}
+
+/// <summary>
+/// Gets the held value, or the given fallback when the option holds no value.
+/// </summary>
+/// <typeparam name="T">The type of the held value.</typeparam>
+/// <param name="option">The option to read.</param>
+/// <param name="fallback">The value returned when the option holds no value.</param>
+/// <returns>The held value when present; otherwise <paramref name="fallback"/>.</returns>
+public func UnwrapOr<T>(option: Option<T>, fallback: T) -> T
+{
+    if (option is Some<T> held)
+    {
+        return held.Value;
+    }
+
+    return fallback;
+}
+
+/// <summary>
+/// Gets the held value when present.
+/// </summary>
+/// <typeparam name="T">The type of the held value.</typeparam>
+/// <param name="option">The option to read.</param>
+/// <returns>The held value.</returns>
+/// <exception cref="System.InvalidOperationException">The option holds no value. Check <c>IsSome</c> first.</exception>
+public func Unwrap<T>(option: Option<T>) -> T
+{
+    if (option is Some<T> held)
+    {
+        return held.Value;
+    }
+
+    throw System.InvalidOperationException::new("The option has no value.");
+}
+
+/// <summary>
+/// Applies <paramref name="mapper"/> to the held value and keeps an empty option unchanged.
+/// </summary>
+/// <typeparam name="T">The type of the held value.</typeparam>
+/// <typeparam name="U">The type of the mapped value.</typeparam>
+/// <param name="option">The option to map.</param>
+/// <param name="mapper">The function applied to the held value.</param>
+/// <returns>An option holding the mapped value, or an empty option.</returns>
+public func Map<T, U>(option: Option<T>, mapper: System.Func<T, U>) -> Option<U>
+{
+    if (option is Some<T> held)
+    {
+        return Some<U>::new(mapper(held.Value));
+    }
+
+    return Unit::new();
+}
+
+/// <summary>
+/// Chains a step that can itself have no value. An empty option stops the chain.
+/// </summary>
+/// <typeparam name="T">The type of the held value.</typeparam>
+/// <typeparam name="U">The type of the value returned by <paramref name="next"/>.</typeparam>
+/// <param name="option">The option to chain from.</param>
+/// <param name="next">The function called with the held value.</param>
+/// <returns>The option returned by <paramref name="next"/>, or an empty option.</returns>
+public func AndThen<T, U>(option: Option<T>, next: System.Func<T, Option<U>>) -> Option<U>
+{
+    if (option is Some<T> held)
+    {
+        return next(held.Value);
+    }
+
+    return Unit::new();
+}
+
+/// <summary>
+/// Gets this option when it holds a value, or the given option otherwise.
+/// </summary>
+/// <typeparam name="T">The type of the held value.</typeparam>
+/// <param name="option">The option to test.</param>
+/// <param name="fallback">The option returned when <paramref name="option"/> holds no value.</param>
+/// <returns><paramref name="option"/> when present; otherwise <paramref name="fallback"/>.</returns>
+public func OrElse<T>(option: Option<T>, fallback: Option<T>) -> Option<T>
+{
+    if (option is Some<T>)
+    {
+        return option;
+    }
+
+    return fallback;
+}

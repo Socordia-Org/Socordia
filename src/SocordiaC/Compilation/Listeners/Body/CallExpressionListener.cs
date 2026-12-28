@@ -157,7 +157,17 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
                 var type = ResolveType(access.Left, context);
                 if (type is null)
                 {
-                    return null;
+                    // `module::function(...)`: the left names a module, so its free functions give the expected types.
+                    var moduleName = Utils.TypeNameOf(access.Left)?.ToString();
+                    if (moduleName is null)
+                    {
+                        return null;
+                    }
+
+                    var moduleCandidates = ModuleStaticMethods(context, moduleName)
+                        .Where(m => m.Name == node.Callee.Name && Utils.AcceptsArgumentCount(m, count, 0));
+
+                    return ExpectedParameters(ExpectedCandidates(node, moduleCandidates, context), count, 0);
                 }
 
                 // A primitive such as `string` has no member list of its own; its statics can only be extension methods.
@@ -438,6 +448,44 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         return true;
     }
 
+    // The `Globals` types of a module: its own in this compilation, and those of referenced libraries.
+    private static IEnumerable<TypeDef> ModuleGlobals(BodyCompilation context, string moduleName)
+    {
+        var module = context.Driver.Compilation.Module;
+        return module.TypeDefs
+            .Where(type => type.Name == "Globals" && type.Namespace == moduleName)
+            .Concat(Utils.ReferencedGlobalsTypes(module, [moduleName]));
+    }
+
+    private static IEnumerable<MethodDesc> ModuleStaticMethods(BodyCompilation context, string moduleName) =>
+        ModuleGlobals(context, moduleName).SelectMany(type => type.Methods.Where(m => m.IsStatic));
+
+    // A free function of a module is a static function of the `Globals` type of the module's namespace, so the call
+    // looks there for a static function of the callee's name. The module is named by the dotted path on the left.
+    private bool CreateModuleFunctionCall(BodyCompilation context, CallExpression node, BinaryOperatorExpression access,
+        Value[] args)
+    {
+        var moduleName = Utils.TypeNameOf(access.Left)?.ToString();
+        if (moduleName is null)
+        {
+            return false;
+        }
+
+        var candidates = ModuleGlobals(context, moduleName)
+            .SelectMany(type => GetStaticMethodCandidates(node, args, type, context))
+            .ToArray();
+
+        if (candidates.Length == 0)
+        {
+            return false;
+        }
+
+        var method = candidates[0];
+        CallInstruction = context.Builder.CreateCall(method,
+            Utils.ConvertArguments(method, FillCallerArguments(method, node, args, context), 0, context));
+        return true;
+    }
+
     private bool CreateStaticExternalCall(BodyCompilation context, CallExpression node, Value[] args)
     {
         // `Type::new(...)` and `Type::Function(...)`: the call happens on the type on the left of `::`.
@@ -451,6 +499,13 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         if (type is null && node.Callee.Name == "new" && Utils.TypeNameOf(access.Left) is not GenericTypeName)
         {
             type = Utils.ResolveUnboundGenericType(access.Left, context, expected, args);
+        }
+
+        // `module::function(...)`: no type is named on the left, so the left names a module and the function is a free
+        // function of that module. A type of the same name wins, so `Type::Function` is unchanged.
+        if (type is null && CreateModuleFunctionCall(context, node, access, args))
+        {
+            return true;
         }
 
         if (type is null)
