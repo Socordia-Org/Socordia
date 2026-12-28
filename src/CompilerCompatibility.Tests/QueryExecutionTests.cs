@@ -194,6 +194,15 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 1, 2, 2, 4 }, Values(Call(globals, "nested_from_uses_outer", ImmutableArray.Create(1, 2))));
     }
 
+    // A nested source written as an array literal reads the outer variable like any other source.
+    [Fact]
+    public void Query_WithNestedFrom_LiteralSourceCanReadTheOuterVariable()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 1, 10, 2, 20 }, Values(Call(globals, "nested_from_literal", ImmutableArray.Create(1, 2))));
+    }
+
     // `aggregate sum` ends the query with the sum of the elements that pass the where: 2 + 3 + 4.
     [Fact]
     public void Query_WithAggregateSum_EndsWithTheSum()

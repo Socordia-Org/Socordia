@@ -129,6 +129,11 @@ func nested_from_uses_outer(values: i32[]) -> IEnumerable<i32>
     return from x in values from y in values select y * x;
 }
 
+func nested_from_literal(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values from y in [x, x * 10] select y;
+}
+
 func aggregate_sum(values: i32[]) -> i32
 {
     return from x in values where x > 1 aggregate sum;

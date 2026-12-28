@@ -1405,6 +1405,16 @@ public partial class Utils
         }
 
         var scratch = new BodyCompilation(compilation.Driver, compilation.Method, compilation.Builder, scope);
+
+        // An array literal is typed from its first element alone. Compiling the whole literal into a scratch block leaves
+        // its temporaries behind in the method, so the literal is not compiled just to learn its type.
+        // The sequence of the element type is what SelectMany takes, so it is built directly from that type.
+        if (source is CollectionExpression { Elements: var elements } && elements.FirstOrDefault() is { } first)
+        {
+            var elementType = TypeOf(first, scratch);
+            return elementType.Kind == PrimType.Void.Kind ? null : SequenceOf(elementType, compilation);
+        }
+
         return TypeOf(source, scratch);
     }
 
