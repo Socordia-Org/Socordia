@@ -89,6 +89,17 @@ public static class Extensions
             );
     }
 
+    // A parameter of a named tuple type carries the element names in TupleElementNamesAttribute, so a caller in another
+    // assembly checks a named tuple literal against them.
+    public static void AddTupleElementNamesAttribute(this ParamDef parameter, IReadOnlyList<string?> names,
+        Cilica.Compilation compilation)
+    {
+        var ctor = compilation.Resolver.Import(typeof(System.Runtime.CompilerServices.TupleElementNamesAttribute))
+            .FindMethod(".ctor");
+        parameter.GetCustomAttribs(false)
+            .Add(new CustomAttrib(ctor, [names.Select(name => name ?? "").ToArray()]));
+    }
+
     // Marks a string parameter whose omitted value is the written name of the argument named by `argumentName`. C# does
     // not fill it, so the marker is Socordia metadata: a Socordia caller in another assembly reads it back from here.
     public static void AddCallerArgumentNameAttribute(this ParamDef parameter, string argumentName,

@@ -1,0 +1,29 @@
+func sumOfNamedElements() -> i32 {
+    let point: (x: i32, y: i32) = (1, 2);
+    return point.x + point.y;
+}
+
+func firstNamedElement() -> i32 {
+    let pair: (first: i32, second: i32) = (7, 9);
+    return pair.second;
+}
+
+func differenceOfParameter(p: (x: i32, y: i32)) -> i32 {
+    return p.x - p.y;
+}
+
+func parameterFromCaller() -> i32 {
+    let point: (x: i32, y: i32) = (10, 4);
+    return differenceOfParameter(point);
+}
+
+func makePoint() -> (x: i32, y: i32) {
+    return (3, 5);
+}
+
+func readReturnedElement() -> i32 {
+    let made = makePoint();
+    return made.y;
+}
+
+func main() { }

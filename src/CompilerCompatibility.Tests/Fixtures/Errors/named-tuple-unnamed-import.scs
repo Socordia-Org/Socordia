@@ -1,0 +1,11 @@
+// The library returns an unnamed tuple, so `made.x` must not compile: the imported value carries no element names.
+func unnamedLibraryPoint() -> (i32, i32) {
+    return (8, 2);
+}
+
+func readUnnamed() -> i32 {
+    let made = unnamedLibraryPoint();
+    return made.x;
+}
+
+func main() { }

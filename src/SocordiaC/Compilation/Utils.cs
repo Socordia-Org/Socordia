@@ -1248,7 +1248,19 @@ public static partial class Utils
             }
 
             var fieldType = GetFieldType(field, type);
-            type.CreateField(field.Name, fieldType, attributes);
+            var created = type.CreateField(field.Name, fieldType, attributes);
+
+            // A field declared with a named tuple type keeps its element names, so `this.point.x` can read them. The names
+            // also go into the assembly as TupleElementNamesAttribute, so a consumer in another assembly reads them back.
+            if (field.Type is Socordia.CodeAnalysis.AST.TypeNames.TupleTypeName { ElementNames.Count: > 0 } tuple)
+            {
+                Mappings.FieldElementNames[created] = [.. tuple.ElementNames];
+
+                var names = tuple.ElementNames.Select(name => name ?? "").ToArray();
+                var ctor = type.Module.Resolver.Import(
+                    typeof(System.Runtime.CompilerServices.TupleElementNamesAttribute)).FindMethod(".ctor")!;
+                created.GetCustomAttribs(false).Add(new Cilica.AsmIO.CustomAttrib(ctor, [names]));
+            }
         }
     }
 

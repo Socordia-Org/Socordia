@@ -15,10 +15,14 @@ public class TupleTypeName : TypeName
 
     public IEnumerable<TypeName> Elements => Children.OfType<TypeName>();
 
+    // The name of each element in order, or null for an element written without one: `(x: i32, i32)`.
+    public List<string?> ElementNames { get; } = [];
+
     public override string ToString()
     {
         var builder = new StringBuilder("(");
-        builder.Append(string.Join(", ", Elements));
+        builder.Append(string.Join(", ", Elements.Select((element, index) =>
+            ElementNames.Count > index && ElementNames[index] is { } name ? $"{name}: {element}" : element.ToString())));
         builder.Append(')');
         return builder.ToString();
     }

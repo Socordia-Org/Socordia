@@ -13,6 +13,9 @@ public class VariableScopeItem : ScopeItem
 
     public override TypeDesc Type => BoxField?.Type ?? Slot.Type;
 
+    // The element names of a declared tuple type, in order, or null when the variable is not a named tuple.
+    public List<string?>? ElementNames { get; set; }
+
     public void Deconstruct(out string name, out bool isMutable)
     {
         name = Name;

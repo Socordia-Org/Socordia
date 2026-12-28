@@ -3,6 +3,7 @@ using Cilica.IR;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.Semantics.Binding;
 using Socordia.Semantics.Library;
@@ -55,6 +56,9 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
             var parameterIndex = binding[source].Parameter;
             evaluated[source] = Utils.CreateValue(binding[source].Node, context,
                 expected: expectedArguments is { } expected && parameterIndex < expected.Length ? expected[parameterIndex] : null);
+
+            // A named tuple literal passed to a parameter of a named tuple type must use that type's element names.
+            CheckTupleArgumentNames(binding[source].Node, binding[source].Parameter, node, context);
         }
 
         // The values go to their parameters; a parameter the call leaves out is not in the list, so it is filled later.
@@ -409,6 +413,46 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
     {
         var last = Array.FindLastIndex(values, value => value is not null);
         return last < 0 ? [] : values[..(last + 1)];
+    }
+
+    // A named tuple literal passed to a parameter declared as a named tuple must use that tuple's element names. Only a
+    // call to a function of this compilation that has one overload of the name is checked; otherwise the call could mean
+    // another overload, so it is left alone.
+    private static void CheckTupleArgumentNames(AstNode argument, int parameterIndex, CallExpression call,
+        BodyCompilation context)
+    {
+        if (argument is not TupleLiteral { ElementNames: var literalNames } || literalNames.All(name => name is null))
+        {
+            return;
+        }
+
+        if (call.Callee is not Identifier callee)
+        {
+            return;
+        }
+
+        var overloads = Mappings.AllFunctions()
+            .Where(entry => entry.Node.Signature.Name.Name == callee.Name)
+            .Select(entry => entry.Node)
+            .ToList();
+        if (overloads.Count != 1)
+        {
+            return;
+        }
+
+        var parameters = overloads[0].Signature.Parameters.ToList();
+        if (parameterIndex >= parameters.Count
+            || parameters[parameterIndex].Type is not TupleTypeName { ElementNames.Count: > 0 } declared)
+        {
+            return;
+        }
+
+        if (!literalNames.SequenceEqual(declared.ElementNames))
+        {
+            argument.AddError(
+                $"Tuple element names ({string.Join(", ", literalNames.Select(n => n ?? "_"))}) do not match " +
+                $"the declared names ({string.Join(", ", declared.ElementNames.Select(n => n ?? "_"))})");
+        }
     }
 
     // The static functions a referenced library brings stand in the `Globals` type of its namespace. Referenced types

@@ -1947,6 +1947,43 @@ public partial class Utils
         return compilation.Builder.CreateArrayLoad(array, indices[0], elemType, false);
     }
 
+    // The 1-based position of an element name in a named tuple variable, or null when the receiver is not one.
+    private static int? TupleElementIndex(AstNode receiver, string name, BodyCompilation compilation)
+    {
+        // `holder.Pair.x`: the receiver is a field of the variable `holder`, and the field's element names decide.
+        if (receiver is BinaryOperatorExpression { Operator: ".", Left: Identifier owner, Right: Identifier fieldName }
+            && compilation.Scope.TryGet<ScopeItem>(owner.Name, out var ownerItem)
+            && ownerItem.Type is TypeDefOrSpec ownerType
+            && FindFieldInHierarchy(ownerType, fieldName.Name) is { } ownerField)
+        {
+            var fieldNames = FieldScopeItem.FieldElementNamesFromAttribute(ownerField)
+                             ?? (Mappings.FieldElementNames.TryGetValue(ownerField, out var local) ? local : null);
+            var fieldIndex = fieldNames?.IndexOf(name) ?? -1;
+            return fieldIndex < 0 ? null : fieldIndex + 1;
+        }
+
+        if (receiver is not Identifier id || !compilation.Scope.TryGet<ScopeItem>(id.Name, out var item))
+        {
+            return null;
+        }
+
+        var names = item switch
+        {
+            VariableScopeItem variable => variable.ElementNames,
+            ParameterScopeItem parameter => parameter.ElementNames,
+            FieldScopeItem field => field.ElementNames,
+            _ => null
+        };
+
+        if (names is null)
+        {
+            return null;
+        }
+
+        var index = names.IndexOf(name);
+        return index < 0 ? null : index + 1;
+    }
+
     // The name at the left end of a dotted chain, which is the part that can be a variable.
     private static string? LeftmostName(AstNode node) => node switch
     {
@@ -2212,6 +2249,14 @@ public partial class Utils
             var memberValue = CreateMemberAccess(binary, instance, elementMember, compilation);
 
             return CreateArrayElementAccess(element, memberValue, element.Indices.ToList(), compilation, binary);
+        }
+
+        // `tuple.name` reads the element a named tuple gives that name, which is the `ItemN` field of the ValueTuple.
+        if (binary.Operator == "." && binary.Right is Identifier namedElement
+            && TupleElementIndex(binary.Left, namedElement.Name, compilation) is { } elementIndex)
+        {
+            return CreateMemberAccess(binary, CreateValue(binary.Left, compilation), new Identifier($"Item{elementIndex}"),
+                compilation);
         }
 
         // `instance.Field` reads a field of that instance.

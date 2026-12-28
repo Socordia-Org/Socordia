@@ -14,6 +14,9 @@ public static class Mappings
     // keeps the single method of every other function, so a node stays mapped to one method there.
     public static readonly Dictionary<FunctionDefinition, List<MethodDef>> FunctionCopies = [];
 
+    // The element names of a field declared with a named tuple type, by the field. Filled when the field is created.
+    public static readonly Dictionary<FieldDesc, List<string?>> FieldElementNames = [];
+
     // The type that `SELF` stands for in a copy, by its method.
     public static readonly Dictionary<MethodDef, TypeDesc> SelfTypes = [];
 
@@ -58,6 +61,7 @@ public static class Mappings
         FunctionNodes.Clear();
         FunctionCopies.Clear();
         SelfTypes.Clear();
+        FieldElementNames.Clear();
         CurrentSelf = null;
         Types.Clear();
         Enums.Clear();

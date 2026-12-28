@@ -10,6 +10,9 @@ public class ParameterScopeItem : ScopeItem
 
     public override TypeDesc Type => Arg.ResultType;
 
+    // The element names of a declared tuple type, in order, or null when the parameter is not a named tuple.
+    public List<string?>? ElementNames { get; init; }
+
     public bool IsOut => Parameter.Attribs.HasFlag(ParameterAttributes.Out);
     public required ParamDef Parameter { get; init; }
 

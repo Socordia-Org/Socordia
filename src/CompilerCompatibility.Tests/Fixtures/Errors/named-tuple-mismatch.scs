@@ -1,0 +1,3 @@
+func main() {
+    let point: (x: i32, y: i32) = (a: 1, b: 2);
+}

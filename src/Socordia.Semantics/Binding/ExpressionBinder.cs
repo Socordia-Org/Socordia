@@ -280,6 +280,10 @@ internal sealed class ExpressionBinder
                 if (rightName is null)
                     return null;
 
+                // `tuple.name` on a named tuple is the element of that name, typed from the tuple's type text.
+                if (TupleElementTypeNamed(receiverType, rightName) is { } elementType)
+                    return elementType;
+
                 // `WithCancellation` is an extension on an async sequence that keeps its element type, so a loop over
                 // the result still knows the loop variable's type.
                 if (rightName == "WithCancellation" && receiverType is not null)
@@ -336,9 +340,15 @@ internal sealed class ExpressionBinder
     private string? TupleTypeOf(TupleLiteral tuple, CompilationUnit unit, HashSet<AstNode> visiting)
     {
         var elementTypes = tuple.Elements.Select(element => TypeOf(element, unit, visiting)).ToList();
-        return elementTypes.Any(type => type is null)
-            ? null
-            : $"({string.Join(", ", elementTypes)})";
+        if (elementTypes.Any(type => type is null))
+        {
+            return null;
+        }
+
+        // A named element keeps its name in the type text, so the type reads `(x: i32, y: i32)`.
+        var parts = elementTypes.Select((type, index) =>
+            index < tuple.ElementNames.Count && tuple.ElementNames[index] is { } name ? $"{name}: {type}" : type);
+        return $"({string.Join(", ", parts)})";
     }
 
     private string? DeclaredTypeOfIdentifier(Identifier identifier, CompilationUnit unit, HashSet<AstNode> visiting)
@@ -455,6 +465,102 @@ internal sealed class ExpressionBinder
         }
 
         parts.Add(trimmed[start..].Trim());
+
+        // A part `name: type` names its element; the element's type is what follows the name.
+        return parts.Select(part => StripElementName(part)).ToList();
+    }
+
+    // The type of an element written `name: type`, or the part itself when the element has no name.
+    private static string StripElementName(string part)
+    {
+        var colon = part.IndexOf(':');
+        return colon > 0 && part[..colon].Trim() is { Length: > 0 } name && name.All(c => char.IsLetterOrDigit(c) || c == '_')
+            ? part[(colon + 1)..].Trim()
+            : part;
+    }
+
+    // The named elements of a tuple type text such as `(x: i32, y: i32)`, in order. A tuple without names gives none.
+    public static IReadOnlyList<(string Name, string Type)> NamedTupleElements(string? type)
+    {
+        if (type is null)
+        {
+            return [];
+        }
+
+        var trimmed = type.Trim();
+        if (!trimmed.StartsWith("(", StringComparison.Ordinal) || !trimmed.EndsWith(")", StringComparison.Ordinal))
+        {
+            return [];
+        }
+
+        var rawParts = SplitRawTupleParts(trimmed[1..^1]);
+        var types = SplitTupleTypes(type);
+        var named = new List<(string Name, string Type)>();
+        for (var i = 0; i < rawParts.Count && i < types.Count; i++)
+        {
+            var colon = rawParts[i].IndexOf(':');
+            if (colon > 0 && rawParts[i][..colon].Trim() is { Length: > 0 } name
+                && name.All(c => char.IsLetterOrDigit(c) || c == '_'))
+            {
+                named.Add((name, types[i]));
+            }
+        }
+
+        return named;
+    }
+
+    // The type of the element `name` in a tuple type text such as `(x: i32, y: i32)`, or null when there is none.
+    private static string? TupleElementTypeNamed(string? type, string name)
+    {
+        if (type is null)
+        {
+            return null;
+        }
+
+        var trimmed = type.Trim();
+        if (!trimmed.StartsWith("(", StringComparison.Ordinal) || !trimmed.EndsWith(")", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var parts = SplitTupleTypes(type);
+        var rawParts = SplitRawTupleParts(trimmed[1..^1]);
+        for (var i = 0; i < rawParts.Count; i++)
+        {
+            var colon = rawParts[i].IndexOf(':');
+            if (colon > 0 && rawParts[i][..colon].Trim() == name)
+            {
+                return i < parts.Count ? parts[i] : null;
+            }
+        }
+
+        return null;
+    }
+
+    // The parts of a tuple type text, without splitting inside nested brackets, keeping each part's name.
+    private static List<string> SplitRawTupleParts(string inner)
+    {
+        var parts = new List<string>();
+        var depth = 0;
+        var start = 0;
+        for (var i = 0; i < inner.Length; i++)
+        {
+            switch (inner[i])
+            {
+                case '(' or '[' or '{' or '<':
+                    depth++;
+                    break;
+                case ')' or ']' or '}' or '>':
+                    depth--;
+                    break;
+                case ',' when depth == 0:
+                    parts.Add(inner[start..i].Trim());
+                    start = i + 1;
+                    break;
+            }
+        }
+
+        parts.Add(inner[start..].Trim());
         return parts;
     }
 

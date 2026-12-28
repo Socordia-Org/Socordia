@@ -189,13 +189,26 @@ public sealed class TypeNameParser
     }
 
     // (T1, T2): a tuple of at least two types. (T) groups a type, including a disjunction, and is not a tuple.
+    // `(x: i32, y: i32)` names an element; a plain type is positional. The name is an identifier followed by `:`, which
+    // no type starts with, so it is unambiguous.
     private static TypeName ParseTupleType(TokenIterator iterator, Parser parser)
     {
         iterator.Match(TokenType.OpenParen);
 
         var elements = new List<TypeName>();
+        var names = new List<string?>();
         do
         {
+            if (iterator.IsMatch(TokenType.Identifier) && iterator.Peek(1).Type == TokenType.Colon)
+            {
+                names.Add(iterator.NextToken().Text);
+                iterator.NextToken();
+            }
+            else
+            {
+                names.Add(null);
+            }
+
             elements.Add(ParseUnion(parser));
         }
         while (iterator.IsMatch(TokenType.Comma) && iterator.NextToken().Type != TokenType.CloseParen);
@@ -212,7 +225,23 @@ public sealed class TypeNameParser
             parser.AddError("A tuple type needs at least two element types");
         }
 
-        return new TupleTypeName(elements);
+        CheckDuplicateElementNames(names, parser);
+
+        var tuple = new TupleTypeName(elements);
+        tuple.ElementNames.AddRange(names);
+        return tuple;
+    }
+
+    private static void CheckDuplicateElementNames(List<string?> names, Parser parser)
+    {
+        var seen = new HashSet<string>();
+        foreach (var name in names.OfType<string>())
+        {
+            if (!seen.Add(name))
+            {
+                parser.AddError($"Tuple element name '{name}' is used more than once");
+            }
+        }
     }
     public static bool TryParse(Parser parser, out TypeName node)
     {

@@ -1,0 +1,4 @@
+// The library side: a function that returns a named tuple. Its return value carries the element names.
+func makeImportedPoint() -> (x: i32, y: i32) {
+    return (8, 2);
+}

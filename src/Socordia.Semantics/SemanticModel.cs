@@ -240,6 +240,17 @@ public sealed class SemanticModel
     }
 
     /// <summary>
+    /// Gets the named elements of a tuple type, in order, with the type of each element. The list is empty for a type
+    /// that is not a tuple, and for a tuple whose elements have no names.
+    /// </summary>
+    /// <param name="tupleType">The type to read the element names from.</param>
+    public IReadOnlyList<(string Name, string Type)> GetTupleElements(TypeSymbol? tupleType)
+    {
+        _cancellation.ThrowIfCancellationRequested();
+        return ExpressionBinder.NamedTupleElements(tupleType?.Display);
+    }
+
+    /// <summary>
     /// Gets the members a receiver of that type offers: fields, properties, events and methods of a source type
     /// together with the extension members an implement block adds to it, or the reflected members of a library type.
     /// </summary>

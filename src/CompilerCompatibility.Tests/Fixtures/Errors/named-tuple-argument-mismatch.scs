@@ -1,0 +1,7 @@
+func takePoint(point: (x: i32, y: i32)) -> i32 {
+    return point.x;
+}
+
+func main() {
+    let v = takePoint((a: 1, b: 2));
+}

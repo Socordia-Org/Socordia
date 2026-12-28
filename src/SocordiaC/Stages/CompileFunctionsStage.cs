@@ -5,6 +5,7 @@ using Cilica.IR.Utils;
 using Flo;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.Compilation;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Iterators;
@@ -76,9 +77,14 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                     : [];
                 var isMutable = astParameter?.IsMutable ?? false;
 
+                List<string?>? elementNames = astParameter?.Type is TupleTypeName { ElementNames.Count: > 0 } tupleType
+                    ? new List<string?>(tupleType.ElementNames)
+                    : null;
+
                 var parameter = new ParameterScopeItem
                 {
-                    Name = arg.Name, Arg = arg, Parameter = param, Tags = tags, IsMutable = isMutable
+                    Name = arg.Name, Arg = arg, Parameter = param, Tags = tags, IsMutable = isMutable,
+                    ElementNames = elementNames
                 };
 
                 // A struct that is passed by value has no storage of its own in the callee: the argument is the value
@@ -91,7 +97,10 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 {
                     var slot = def.Body.CreateVar(arg.ResultType, arg.Name);
                     builder.CreateStore(slot, arg);
-                    scope.Add(new VariableScopeItem { Name = arg.Name, Slot = slot, IsMutable = isMutable, Tags = tags });
+                    scope.Add(new VariableScopeItem
+                    {
+                        Name = arg.Name, Slot = slot, IsMutable = isMutable, Tags = tags, ElementNames = elementNames
+                    });
                     continue;
                 }
 

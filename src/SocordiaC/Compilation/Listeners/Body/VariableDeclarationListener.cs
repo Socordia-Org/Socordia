@@ -2,6 +2,8 @@ using Cilica.AsmIO;
 using Cilica.IR;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using SocordiaC.Compilation;
@@ -42,6 +44,21 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
         {
             node.AddError("Cannot infer the type of variable from none; add an explicit type");
             return;
+        }
+
+        // A tuple literal written with names must use the names of a declared tuple type. Without names it takes them.
+        if (node.Type is TupleTypeName { ElementNames.Count: > 0 } declaredTuple
+            && node.Initializer is TupleLiteral { ElementNames: var literalNames }
+            && literalNames.Any(name => name is not null))
+        {
+            var declaredNames = declaredTuple.ElementNames;
+            if (!literalNames.SequenceEqual(declaredNames))
+            {
+                node.Initializer.AddError(
+                    $"Tuple element names ({string.Join(", ", literalNames.Select(n => n ?? "_"))}) do not match " +
+                    $"the declared names ({string.Join(", ", declaredNames.Select(n => n ?? "_"))})");
+                return;
+            }
         }
 
         var value = node.Initializer is EmptyNode
@@ -148,7 +165,8 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
         // reported instead; a nested block still shadows the name of the outer one.
         if (!context.Scope.Add(new VariableScopeItem
             {
-                Slot = slot, Name = node.Name, IsMutable = node.IsMutable, Tags = tags
+                Slot = slot, Name = node.Name, IsMutable = node.IsMutable, Tags = tags,
+                ElementNames = ElementNamesOf(node, value)
             }))
         {
             node.AddError($"The name '{node.Name}' is already declared");
@@ -161,5 +179,62 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
     protected override bool ShouldListenToChildren(BodyCompilation context, VariableStatement node)
     {
         return false;
+    }
+
+    // The element names a variable carries: those of its written tuple type, or, for `let p = make()`, those of the
+    // return type of the function `make` declared in this compilation. A name shared by two functions is not used,
+    // because the call could mean either of them.
+    private static List<string?>? ElementNamesOf(VariableStatement node, Value value)
+    {
+        if (node.Type is TupleTypeName { ElementNames.Count: > 0 } written)
+        {
+            return [.. written.ElementNames];
+        }
+
+        if (node.Type is not NoTypeName)
+        {
+            return null;
+        }
+
+        // A function of this compilation: its declared return type names the elements.
+        if (node.Initializer is CallExpression { Callee: Identifier callee })
+        {
+            var candidates = Mappings.AllFunctions()
+                .Where(entry => entry.Node.Signature.Name.Name == callee.Name)
+                .Select(entry => entry.Node.Signature.ReturnType)
+                .Distinct()
+                .ToList();
+
+            if (candidates.Count == 1 && candidates[0] is TupleTypeName { ElementNames.Count: > 0 } returned)
+            {
+                return [.. returned.ElementNames];
+            }
+        }
+
+        // A function of another assembly: its return value carries TupleElementNamesAttribute, which names the elements.
+        if (value is Instruction { } call && call is CallInst { Method: { } method })
+        {
+            return ImportedTupleElementNames(method);
+        }
+
+        return null;
+    }
+
+    // The element names the TupleElementNamesAttribute of a method's return value gives, or null when it has none.
+    private static List<string?>? ImportedTupleElementNames(MethodDesc method)
+    {
+        var definition = method switch
+        {
+            MethodDef def => def,
+            MethodSpec spec => spec.Definition,
+            _ => null
+        };
+
+        var attribute = definition?.ReturnParam?.GetCustomAttribs(false)
+            .FirstOrDefault(data => data.Type.Name == "TupleElementNamesAttribute");
+
+        return attribute?.Args.FirstOrDefault() is string[] names && names.Length > 0
+            ? [.. names.Select(name => string.IsNullOrEmpty(name) ? null : name)]
+            : null;
     }
 }

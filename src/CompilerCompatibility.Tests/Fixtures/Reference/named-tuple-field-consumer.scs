@@ -1,0 +1,7 @@
+// The consumer side: an imported field of a named tuple type is read by element name.
+func importedFieldDifference() -> i32 {
+    let holder = HolderLib::new((10, 4));
+    return holder.Pair.x - holder.Pair.y;
+}
+
+func main() { }

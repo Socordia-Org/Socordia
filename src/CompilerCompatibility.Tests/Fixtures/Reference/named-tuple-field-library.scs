@@ -1,0 +1,13 @@
+// The library side: a class with a field of a named tuple type. The field's element names go into the assembly.
+public class HolderLib
+{
+    let Pair: (x: i32, y: i32);
+}
+
+implement HolderLib
+{
+    constructor(pair: (x: i32, y: i32))
+    {
+        Pair = pair;
+    }
+}

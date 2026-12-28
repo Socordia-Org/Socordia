@@ -1,0 +1,7 @@
+// The consumer side: a call to a library function returns a named tuple, and its element is read by name.
+func importedDifference() -> i32 {
+    let made = makeImportedPoint();
+    return made.x - made.y;
+}
+
+func main() { }

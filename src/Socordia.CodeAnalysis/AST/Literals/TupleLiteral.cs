@@ -12,4 +12,7 @@ public class TupleLiteral : AstNode
     }
 
     public IEnumerable<AstNode> Elements => Children;
+
+    // The name of each element in order, or null for an element written without one: `(x: 1, 2)`.
+    public List<string?> ElementNames { get; } = [];
 }

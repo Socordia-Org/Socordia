@@ -1,0 +1,28 @@
+// A field declared with a named tuple type keeps its element names, so a member reads an element by name.
+public class Holder
+{
+    let Pair: (x: i32, y: i32);
+}
+
+implement Holder
+{
+    constructor(pair: (x: i32, y: i32))
+    {
+        Pair = pair;
+    }
+
+    func Difference() -> i32
+    {
+        return Pair.x - Pair.y;
+    }
+}
+
+func fieldDifference() -> i32
+{
+    let holder = Holder::new((10, 4));
+    return holder.Difference();
+}
+
+func main()
+{
+}

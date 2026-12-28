@@ -80,6 +80,17 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
 
         Mappings.Functions.Add(node, method);
 
+        // As in C#, a return value of a named tuple type carries its element names in TupleElementNamesAttribute, so a
+        // caller in another assembly reads the names back.
+        if (node.Signature.ReturnType is TupleTypeName { ElementNames.Count: > 0 } tuple && method.ReturnParam is not null)
+        {
+            // The names are one array argument, so they are passed as a single value, not spread over the constructor.
+            var names = tuple.ElementNames.Select(name => name ?? "").ToArray();
+            var ctor = context.Compilation.Module.Resolver.Import(
+                typeof(System.Runtime.CompilerServices.TupleElementNamesAttribute)).FindMethod(".ctor")!;
+            method.ReturnParam.GetCustomAttribs(false).Add(new CustomAttrib(ctor, [names]));
+        }
+
         Utils.EmitAttributes(context, node, method, isModuleInitializerTarget: true);
 
         if (node.Attributes.Any(Utils.IsModuleInitializer))
@@ -151,6 +162,11 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
             if (param.IsParams)
             {
                 paramDef.AddParamArrayAttribute(context.Compilation);
+            }
+
+            if (param.Type is TupleTypeName { ElementNames.Count: > 0 } tupleType)
+            {
+                paramDef.AddTupleElementNamesAttribute(tupleType.ElementNames, context.Compilation);
             }
 
             ValidateCallerArgumentMarker(node, param, "CallerArgumentExpression");

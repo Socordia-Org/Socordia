@@ -1,0 +1,13 @@
+func takeMatching(point: (x: i32, y: i32)) -> i32 {
+    return point.x + point.y;
+}
+
+func takeUnnamed(point: (x: i32, y: i32)) -> i32 {
+    return point.y;
+}
+
+func argumentSum() -> i32 {
+    return takeMatching((x: 2, y: 3));
+}
+
+func main() { }
