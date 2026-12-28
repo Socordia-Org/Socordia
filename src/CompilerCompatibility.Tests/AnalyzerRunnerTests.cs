@@ -54,6 +54,20 @@ public class AnalyzerRunnerTests
             && m.Text.Contains("'right'", StringComparison.Ordinal));
     }
 
+    // A use of an @Experimental function is reported by SOC047 at the use, with the message the attribute gives.
+    [Fact]
+    public void ExperimentalUse_ReportsSOC047WithTheAttributeMessage()
+    {
+        var unit = Parse(
+            "@Experimental(\"The signature may change\")\n" +
+            "func parse() -> i32 { return 1; }\n" +
+            "func main() { let x = parse(); }\n");
+
+        var messages = AnalyzerRunner.Run([unit], []);
+        var message = Assert.Single(messages, m => m.Text.StartsWith("SOC047", StringComparison.Ordinal));
+        Assert.Contains("The signature may change", message.Text, StringComparison.Ordinal);
+    }
+
     private static CompilationUnit Parse(string text)
     {
         var path = Path.Combine(Path.GetTempPath(), $"analyzer_{Guid.NewGuid():N}.scs");
