@@ -141,12 +141,31 @@ internal static class ScopeBuilder
         if (imported is not null)
             symbols.AddRange(imported(unit));
 
+        // An attribute argument is a constant, so only enum members and immutable global values are offered there.
+        var inAttribute = IsInAttribute(unit, offset);
+
         return symbols
             .Where(symbol => Matches(symbol, filter))
+            .Where(symbol => !inAttribute || IsAttributeConstant(symbol))
             .GroupBy(symbol => symbol.Name)
             .Select(group => group.First())
             .ToList();
     }
+
+    // An enum member, or an immutable value declared at the top of a document: the constants an attribute argument reads.
+    private static bool IsAttributeConstant(Symbol symbol) => symbol.Kind switch
+    {
+        SymbolKind.EnumMember => true,
+        SymbolKind.Local => symbol.Declaration is VariableStatement { IsMutable: false, Parent: RootBlock },
+        _ => false
+    };
+
+    // Whether the offset lies inside an attribute, such as `@Permission(...)`. Only the attribute's own span counts, so the
+    // declaration it decorates does not make its body an attribute argument.
+    public static bool IsInAttribute(CompilationUnit unit, int offset) =>
+        unit.Declarations.Children.OfType<Declaration>()
+            .SelectMany(declaration => declaration.Attributes)
+            .Any(attribute => attribute.Span is { } span && offset >= span.Start && offset <= span.End);
 
     private static void AddPatternBindings(List<Symbol> symbols, IEnumerable<Identifier> bindings, CompilationUnit unit)
     {
