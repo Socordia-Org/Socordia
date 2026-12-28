@@ -786,7 +786,7 @@ public partial class Utils
             }
 
             current = joined.Value.Call;
-            bindings.Add((join.Variable.Name, joined.Value.Element));
+            bindings.Add((join.Into?.Name ?? join.Variable.Name, joined.Value.Element));
             streamElement = TupleOf(bindings.Select(binding => binding.Type).ToList(), compilation);
             if (streamElement is null)
             {
@@ -843,7 +843,17 @@ public partial class Utils
             return null;
         }
 
-        var resultBindings = new List<(string Name, TypeDesc Type)>(bindings) { (join.Variable.Name, innerElement) };
+        // A group join binds the variable to the sequence of the matches of each outer element, as in C#.
+        var boundElement = join.Into is null ? innerElement : SequenceOf(innerElement, compilation);
+        if (boundElement is null)
+        {
+            query.AddError("The matches of a group join could not be typed");
+            return null;
+        }
+
+        // The group join binds the name after `into`, so the join variable is not visible after it, as in C#.
+        var boundName = join.Into?.Name ?? join.Variable.Name;
+        var resultBindings = new List<(string Name, TypeDesc Type)>(bindings) { (boundName, boundElement) };
         var resultElement = TupleOf(resultBindings.Select(binding => binding.Type).ToList(), compilation);
         if (resultElement is null)
         {
@@ -853,7 +863,7 @@ public partial class Utils
 
         var outerKeyDelegate = FuncOf(outerElement, keyOuter, compilation);
         var innerKeyDelegate = FuncOf(innerElement, keyInner, compilation);
-        var resultDelegate = FuncFor2(outerElement, innerElement, resultElement, compilation);
+        var resultDelegate = FuncFor2(outerElement, boundElement, resultElement, compilation);
         if (outerKeyDelegate is null || innerKeyDelegate is null || resultDelegate is null)
         {
             query.AddError("The join could not be bound to its selectors");
@@ -861,14 +871,16 @@ public partial class Utils
         }
 
         // Join binds TOuter, TInner, TKey and TResult, so every delegate and both sequences are operands of the call.
+        // A group join is GroupJoin, which takes the same five arguments.
         var operands = new[] { outer.ResultType, source.ResultType, outerKeyDelegate, innerKeyDelegate, resultDelegate };
-        var method = ExtensionMethods.NamedInScope("Join", query)
+        var methodName = join.Into is null ? "Join" : "GroupJoin";
+        var method = ExtensionMethods.NamedInScope(methodName, query)
             .Where(candidate => candidate.ParamSig.Count == 5)
             .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
             .FirstOrDefault(candidate => candidate is not null);
         if (method is null)
         {
-            query.AddError($"No 'Join' method was found for '{outer.ResultType}'");
+            query.AddError($"No '{methodName}' method was found for '{outer.ResultType}'");
             return null;
         }
 
@@ -881,12 +893,19 @@ public partial class Utils
         {
             Span = join.Span
         };
-        var resultLambda = CompileLambda(join, [PrimaryJoinName(bindings, query), join.Variable.Name], resultBody,
+        var resultLambda = CompileLambda(join, [PrimaryJoinName(bindings, query), boundName], resultBody,
             isStatic: false, compilation, resultDelegate, bindings.Count > 1 ? bindings : null);
 
         var call = compilation.Builder.CreateCall(method, ConvertToParameter(outer, method.ParamSig[0].Type, compilation),
             ConvertToParameter(source, method.ParamSig[1].Type, compilation), outerKeyLambda, innerKeyLambda, resultLambda);
-        return (call, innerElement);
+        return (call, boundElement);
+    }
+
+    // `IEnumerable<T>` of an element type: the sequence of the matches a group join binds.
+    private static TypeDesc? SequenceOf(TypeDesc element, BodyCompilation compilation)
+    {
+        var definition = compilation.Driver.Compilation.Module.Resolver.Import(typeof(IEnumerable<>));
+        return definition.GetSpec(ImmutableArray.Create(element));
     }
 
     // The name of the outer stream's parameter in a join lambda: the query variable, or the tuple of the bindings.

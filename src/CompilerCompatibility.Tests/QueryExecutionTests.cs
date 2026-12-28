@@ -103,6 +103,16 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 22, 22, 33 }, Values(Call(globals, "join_many_matches", ImmutableArray.Create(1, 2, 3))));
     }
 
+    // A group join gives each outer element the sequence of its matches, so an element without a match stays in the result
+    // with an empty sequence.
+    [Fact]
+    public void Query_WithGroupJoin_KeepsOuterElementsWithoutMatches()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 0, 2, 0 }, Values(Call(globals, "group_join_counts", ImmutableArray.Create(1, 2, 3))));
+    }
+
     // The variable of the query before `into` is not visible after it, so reading it is an error.
     [Fact]
     public void Query_WithInto_HidesTheVariableOfTheQueryBeforeIt()

@@ -272,10 +272,10 @@ public sealed partial class Parser
             ExpectContextualWord("equals");
             var innerKey = Expression.Parse(this);
 
+            // `into` is a keyword, so it is matched by its token rather than as a contextual word.
             Identifier? into = null;
-            if (IsContextualWord("into"))
+            if (Iterator.ConsumeIfMatch(TokenType.Into))
             {
-                Iterator.NextToken();
                 var intoToken = ParsingHelpers.Name(Iterator);
                 into = new Identifier(intoToken.Text) { Span = (intoToken.Start, intoToken.End) };
             }

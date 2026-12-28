@@ -60,6 +60,16 @@ public class QueryFormatterTests
     }
 
     [Fact]
+    public void Query_WithGroupJoin_IntoStaysOnTheJoinLine()
+    {
+        var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return from x in values join y in values on x equals y into g select g;\n}\n";
+
+        Assert.Equal(
+            "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    join y in values on x equals y into g\n    select g;\n}\n",
+            Formatter.Format(text));
+    }
+
+    [Fact]
     public void Query_AlreadyLaidOut_IsUnchanged()
     {
         var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    let y = x * 10\n    where y > 10\n    select y + x;\n}\n";
