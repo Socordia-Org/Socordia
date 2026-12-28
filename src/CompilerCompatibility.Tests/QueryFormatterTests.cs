@@ -120,6 +120,16 @@ public class QueryFormatterTests
     }
 
     [Fact]
+    public void Format_BreaksBeforeEachWhere()
+    {
+        var text = "func f(values: i32[]) -> i32 {\n    return from x in values where x > 1 where x < 4 aggregate count;\n}\n";
+
+        Assert.Equal(
+            "func f(values: i32[]) -> i32 {\n    return\n    from x in values\n    where x > 1\n    where x < 4\n    aggregate count;\n}\n",
+            Formatter.Format(text));
+    }
+
+    [Fact]
     public void Format_BreaksBeforeCollect()
     {
         var text = "func f(values: i32[]) -> i32[] {\n    return from x in values where x > 1 collect array;\n}\n";

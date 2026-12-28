@@ -2,12 +2,12 @@ using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace Socordia.CodeAnalysis.AST.Expressions;
 
-// `from name [: type] in source [let name = value]* [where predicate] select result`. The compiler finds the `Where` and
+// `from name [: type] in source [let name = value]* [where predicate]* select result`. The compiler finds the `Where` and
 // `Select` methods of the source itself, so any type that offers them can be queried, as in C#.
 public class QueryExpression : AstNode
 {
     public QueryExpression(string variable, TypeName? variableType, AstNode source, List<LetClause> lets,
-        AstNode? predicate, AstNode result, List<OrderingClause>? orderings = null, List<JoinClause>? joins = null,
+        List<AstNode> predicates, AstNode result, List<OrderingClause>? orderings = null, List<JoinClause>? joins = null,
         AstNode? distinctKey = null, List<PagingClause>? paging = null, string? indexVariable = null,
         List<NestedFromClause>? nestedFroms = null, bool reverse = false)
     {
@@ -19,7 +19,7 @@ public class QueryExpression : AstNode
         Properties.Set(nameof(NestedFromCount), nestedFroms?.Count ?? 0);
         Properties.Set(nameof(OrderingCount), orderings?.Count ?? 0);
         Properties.Set(nameof(PagingCount), paging?.Count ?? 0);
-        Properties.Set(nameof(HasPredicate), predicate is not null);
+        Properties.Set(nameof(PredicateCount), predicates.Count);
         Properties.Set(nameof(HasDistinct), distinctKey is not null);
         Properties.Set(nameof(Reverse), reverse);
 
@@ -42,7 +42,7 @@ public class QueryExpression : AstNode
             Children.Add(nested);
         }
 
-        if (predicate is not null)
+        foreach (var predicate in predicates)
         {
             Children.Add(predicate);
         }
@@ -81,16 +81,16 @@ public class QueryExpression : AstNode
 
     private int PagingCount => Properties.GetOrDefault<int>(nameof(PagingCount));
 
-    private bool HasPredicate => Properties.GetOrDefault<bool>(nameof(HasPredicate));
+    private int PredicateCount => Properties.GetOrDefault<int>(nameof(PredicateCount));
 
     private bool HasDistinct => Properties.GetOrDefault<bool>(nameof(HasDistinct));
 
     // The children after the source and the result, in the order the clauses are lowered: lets, joins, nested froms, the
-    // predicate, the distinct key, the orderings, then the paging clauses.
+    // predicates, the distinct key, the orderings, then the paging clauses.
     private int JoinStart => 2 + LetCount;
     private int NestedFromStart => JoinStart + JoinCount;
-    private int PredicateIndex => NestedFromStart + NestedFromCount;
-    private int DistinctIndex => PredicateIndex + (HasPredicate ? 1 : 0);
+    private int PredicateStart => NestedFromStart + NestedFromCount;
+    private int DistinctIndex => PredicateStart + PredicateCount;
     private int OrderingStart => DistinctIndex + (HasDistinct ? 1 : 0);
     private int PagingStart => OrderingStart + OrderingCount;
 
@@ -107,7 +107,8 @@ public class QueryExpression : AstNode
     public IEnumerable<NestedFromClause> NestedFroms =>
         Children.Skip(NestedFromStart).Take(NestedFromCount).Cast<NestedFromClause>();
 
-    public AstNode? Predicate => HasPredicate ? Children[PredicateIndex] : null;
+    // The `where` predicates in the order written. Each one filters the results of the predicates before it.
+    public IEnumerable<AstNode> Predicates => Children.Skip(PredicateStart).Take(PredicateCount);
 
     // The key of `distinct by`. Each element is kept once per key, the first one in input order.
     public AstNode? DistinctKey => HasDistinct ? Children[DistinctIndex] : null;

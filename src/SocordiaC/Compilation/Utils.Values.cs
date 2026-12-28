@@ -833,7 +833,8 @@ public partial class Utils
             }
         }
 
-        if (query.Predicate is { } predicate)
+        // Each `where` filters the stream left by the ones before it, in the order written, as chained Where calls do in C#.
+        foreach (var predicate in query.Predicates)
         {
             current = CallQueryOperator("Where", current, query, streamElement, predicate, compilation, bindings);
         }

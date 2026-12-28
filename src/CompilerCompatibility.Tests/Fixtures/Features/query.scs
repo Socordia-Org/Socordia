@@ -154,6 +154,11 @@ func chunk_sizes(values: i32[]) -> IEnumerable<i32>
     return from x in values chunk 2 into batch select batch.Length;
 }
 
+func multiple_where(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values where x > 1 where x < 4 select x;
+}
+
 func collect_list(values: i32[]) -> List<i32>
 {
     return from x in values where x > 1 collect list;

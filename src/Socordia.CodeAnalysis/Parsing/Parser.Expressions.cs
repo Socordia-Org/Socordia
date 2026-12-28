@@ -187,7 +187,7 @@ public sealed partial class Parser
 
         var clauses = ParseClauses();
 
-        var query = new QueryExpression(variable, variableType, source, clauses.Lets, clauses.Predicate, clauses.Result,
+        var query = new QueryExpression(variable, variableType, source, clauses.Lets, clauses.Predicates, clauses.Result,
             clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging, indexVariable, clauses.NestedFroms,
             clauses.Reverse)
         {
@@ -233,10 +233,11 @@ public sealed partial class Parser
             nestedFroms.Add(new NestedFromClause(variable, Expression.Parse(this)));
         }
 
-        AstNode? predicate = null;
-        if (Iterator.ConsumeIfMatch(TokenType.Where))
+        // Each `where` is a filter stage, in the order written. Each predicate is an expression.
+        var predicates = new List<AstNode>();
+        while (Iterator.ConsumeIfMatch(TokenType.Where))
         {
-            predicate = Expression.Parse(this);
+            predicates.Add(Expression.Parse(this));
         }
 
         var distinctKey = ParseDistinct();
@@ -250,7 +251,7 @@ public sealed partial class Parser
             Lets = lets,
             Joins = joins,
             NestedFroms = nestedFroms,
-            Predicate = predicate,
+            Predicates = predicates,
             DistinctKey = distinctKey,
             Orderings = orderings,
             Paging = paging,
@@ -328,7 +329,7 @@ public sealed partial class Parser
     {
         var clauses = ParseClauses();
 
-        var continuation = new QueryExpression(name.Name, null, previous, clauses.Lets, clauses.Predicate, clauses.Result,
+        var continuation = new QueryExpression(name.Name, null, previous, clauses.Lets, clauses.Predicates, clauses.Result,
             clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging, nestedFroms: clauses.NestedFroms,
             reverse: clauses.Reverse)
         {

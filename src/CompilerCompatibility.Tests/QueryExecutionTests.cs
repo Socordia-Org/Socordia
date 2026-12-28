@@ -268,6 +268,15 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 2, 2, 1 }, Values(Call(globals, "chunk_sizes", ImmutableArray.Create(1, 2, 3, 4, 5))));
     }
 
+    // Several `where` clauses filter in the order written: x > 1 and then x < 4 keeps 2 and 3.
+    [Fact]
+    public void Query_WithSeveralWhere_FiltersInOrder()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 2, 3 }, Values(Call(globals, "multiple_where", ImmutableArray.Create(1, 2, 3, 4, 5))));
+    }
+
     // `collect list` materialises the elements that pass the where into a List<T>: 2, 3, 4.
     [Fact]
     public void Query_WithCollectList_MaterialisesAList()
