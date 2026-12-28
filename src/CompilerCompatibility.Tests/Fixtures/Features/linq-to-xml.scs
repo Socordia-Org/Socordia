@@ -1,0 +1,15 @@
+import System;
+import System.Collections.Generic;
+import System.Linq;
+import System.Xml.Linq;
+
+// LINQ to XML: a query over the child elements of an XElement, lowered to the Where and Select methods of the sequence
+// that Elements returns.
+func item_values(root: XElement) -> IEnumerable<string>
+{
+    return from item in root.Elements() where item.Name.LocalName == "item" select item.Value;
+}
+
+func main()
+{
+}

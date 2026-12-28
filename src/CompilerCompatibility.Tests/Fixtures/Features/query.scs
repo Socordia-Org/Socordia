@@ -33,6 +33,22 @@ func sequence_select(values: IEnumerable<i32>) -> IEnumerable<i32>
     return from x in values where x > 1 select x * 2;
 }
 
+func let_where_select(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values let y = x * 10 where y > 10 select y + x;
+}
+
+class Bag
+{
+    func Where(keep: Func<i32, bool>) -> Bag { return self; }
+    func Select(map: Func<i32, i32>) -> Bag { return self; }
+}
+
+func over_bag(bag: Bag) -> Bag
+{
+    return from x in bag where x > 1 select x * 2;
+}
+
 func main()
 {
 }

@@ -1,0 +1,18 @@
+import System;
+import System.Collections.Generic;
+import System.Linq;
+
+// LINQ to Objects: a query over a List<T> in memory, lowered to the Where and Select methods of the list's sequence.
+func evens_doubled(numbers: List<i32>) -> IEnumerable<i32>
+{
+    return from n in numbers where n > 0 select n * 2;
+}
+
+func shifted(numbers: List<i32>) -> IEnumerable<i32>
+{
+    return from n: i32 in numbers select n + 100;
+}
+
+func main()
+{
+}

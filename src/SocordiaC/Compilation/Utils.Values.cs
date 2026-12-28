@@ -744,22 +744,140 @@ public partial class Utils
     private static Value CreateQuery(QueryExpression query, BodyCompilation compilation, TypeDesc? expected)
     {
         var source = CreateValue(query.Source, compilation);
-        var element = ElementTypeOf(source.ResultType);
+        var element = ElementTypeOf(source.ResultType) ?? ElementFromInstanceMethod(source.ResultType, "Where");
         if (element is null)
         {
             query.AddError("A query needs a source with a known element type, such as an array or a sequence");
             return new Undef(PrimType.Void);
         }
 
-        var variableType = query.VariableType is null ? element : null;
+        // Before the first `let` the stream holds the elements of the source. Each `let` maps the stream to a ValueTuple whose
+        // items are the query variable and the values bound so far, in order. Later clauses read the bound names from it.
         var current = source;
+        var bindings = new List<(string Name, TypeDesc Type)> { (query.Variable, element) };
+        var streamElement = element;
+
+        foreach (var let in query.Lets)
+        {
+            var valueType = TypeOfQueryBody(let.Value, streamElement, query, compilation, bindings);
+            if (valueType is null)
+            {
+                query.AddError($"The value of 'let {let.Name.Name}' could not be inferred");
+                return new Undef(PrimType.Void);
+            }
+
+            bindings.Add((let.Name.Name, valueType));
+            streamElement = TupleOf(bindings.Select(binding => binding.Type).ToList(), compilation);
+            if (streamElement is null)
+            {
+                query.AddError("A query can bind at most 8 variables");
+                return new Undef(PrimType.Void);
+            }
+
+            current = CallLetOperator(current, query, bindings, let, compilation);
+        }
 
         if (query.Predicate is { } predicate)
         {
-            current = CallQueryOperator("Where", current, query, variableType ?? element, predicate, compilation);
+            current = CallQueryOperator("Where", current, query, streamElement, predicate, compilation, bindings);
         }
 
-        return CallQueryOperator("Select", current, query, variableType ?? element, query.Result, compilation);
+        return CallQueryOperator("Select", current, query, streamElement, query.Result, compilation, bindings);
+    }
+
+    // `let name = value`: a Select whose body is a new tuple of every binding so far, followed by the value of the clause.
+    // The body reads the earlier bindings from the tuple it is given, so the value sees them as ordinary variables.
+    private static Value CallLetOperator(Value receiver, QueryExpression query,
+        List<(string Name, TypeDesc Type)> bindings, LetClause let, BodyCompilation compilation)
+    {
+        var previous = bindings.Take(bindings.Count - 1).ToList();
+        var previousElement = previous.Count == 1
+            ? previous[0].Type
+            : TupleOf(previous.Select(binding => binding.Type).ToList(), compilation);
+        if (previousElement is null)
+        {
+            query.AddError("A query can bind at most 8 variables");
+            return new Undef(PrimType.Void);
+        }
+
+        // The result of the clause is the tuple of every binding, including this one. Its element type is that tuple.
+        var resultElement = TupleOf(bindings.Select(binding => binding.Type).ToList(), compilation);
+        if (resultElement is null)
+        {
+            query.AddError("A query can bind at most 8 variables");
+            return new Undef(PrimType.Void);
+        }
+
+        return CallQueryOperator("Select", receiver, query, previousElement, let.Value, compilation, previous,
+            letBindings: previous, resultElement: resultElement);
+    }
+
+    // The current value of each binding, read from the variable of the lambda's scope.
+    private static List<Value> LoadBindings(IReadOnlyList<(string Name, TypeDesc Type)> bindings, BodyCompilation compilation)
+    {
+        var values = new List<Value>();
+        foreach (var (name, _) in bindings)
+        {
+            values.Add(CreateValue(new Identifier(name), compilation));
+        }
+
+        return values;
+    }
+
+    // The tuple of every binding so far plus the value of the `let`. Each earlier binding is read from its variable, which
+    // holds the value it had when the lambda started, and the value of the clause is the last item.
+    private static Value BuildLetTuple(IReadOnlyList<Value> previousValues, Value value,
+        BodyCompilation compilation, TypeDesc returnType)
+    {
+        var items = new List<Value>(previousValues) { value };
+
+        var tupleType = returnType as TypeDefOrSpec
+            ?? throw new InvalidOperationException("A let needs a tuple as its result type");
+        var constructor = tupleType.FindMethod(".ctor");
+        return compilation.Builder.CreateNewObj(constructor!, [.. items]);
+    }
+
+    // The item at an index of a ValueTuple value: the `ItemN` field, counted from 1.
+    private static Value TupleItemOf(Value tuple, int index, TypeDesc type, IRBuilder builder)
+    {
+        var field = FindFieldInHierarchy((TypeDefOrSpec)tuple.ResultType, $"Item{index + 1}");
+        return builder.CreateFieldLoad(field!, tuple);
+    }
+
+    // The ValueTuple of the given element types: 1 to 7 items, with the element as the first item when there is one.
+    private static TypeDesc? TupleOf(IReadOnlyList<TypeDesc> items, BodyCompilation compilation) =>
+        items.Count == 1 ? items[0] : GetTupleType(items, compilation);
+
+    // Whether the delegate of a LINQ operator takes one value, as a query lambda does. The indexed overloads take two, and
+    // a query over them would bind the wrong delegate.
+    private static bool TakesOneValueDelegate(MethodDesc method)
+    {
+        if (method.ParamSig[1].Type is not TypeDefOrSpec delegateType)
+        {
+            return false;
+        }
+
+        var invoke = delegateType.FindMethod("Invoke");
+        return invoke is { ParamSig.Count: 2 };
+    }
+
+    // The element of a query source that is not a sequence: the parameter of the delegate that the instance method `name`
+    // takes, such as `Func<T, bool>` of `Where`. The method's signature gives the element without a sequence type.
+    private static TypeDesc? ElementFromInstanceMethod(TypeDesc type, string name)
+    {
+        if (type is not TypeDefOrSpec declared)
+        {
+            return null;
+        }
+
+        var method = declared.Methods.FirstOrDefault(m => m.Name == name && !m.IsStatic && m.ParamSig.Count == 2);
+        if (method is null || method.ParamSig[1].Type is not TypeDefOrSpec delegateType)
+        {
+            return null;
+        }
+
+        var invoke = delegateType.FindMethod("Invoke");
+        return invoke is { ParamSig.Count: 2 } ? invoke.ParamSig[1].Type : null;
     }
 
     // The element type of a sequence: the T of an array, of an ImmutableArray<T>, or of an IEnumerable<T>.
@@ -780,11 +898,13 @@ public partial class Utils
 
     // Calls `name(variable => body)` on the receiver, with the lambda bound to the element type.
     private static Value CallQueryOperator(string name, Value receiver, QueryExpression query, TypeDesc element,
-        AstNode body, BodyCompilation compilation)
+        AstNode body, BodyCompilation compilation, IReadOnlyList<(string Name, TypeDesc Type)>? bindings = null,
+        IReadOnlyList<(string Name, TypeDesc Type)>? letBindings = null, TypeDesc? resultElement = null)
     {
         // The lambda is a Func<element, result>. Where's result is bool; Select's result is the type of the body, typed with
-        // the variable in scope and no code emitted.
-        var resultType = name == "Where" ? PrimType.Bool : TypeOfQueryBody(body, element, query, compilation);
+        // the variable in scope and no code emitted. A let's result is the tuple of its bindings.
+        var resultType = name == "Where" ? PrimType.Bool
+            : resultElement ?? TypeOfQueryBody(body, element, query, compilation, bindings);
         var delegateType = FuncOf(element, resultType, compilation);
         if (delegateType is null)
         {
@@ -793,11 +913,17 @@ public partial class Utils
         }
 
         // The receiver binds TSource and the delegate binds TResult, so both operands are needed to specialise the method.
+        // An instance method of the receiver's own type is tried first, as in C#, then the extension methods in scope.
         var operands = new[] { receiver.ResultType, delegateType };
-        var method = ExtensionMethods.NamedInScope(name, query)
-            .Where(candidate => candidate.ParamSig.Count == 2)
-            .Select(candidate => GenericInference.SpecializeForOperands(candidate, operands))
-            .FirstOrDefault(candidate => candidate is not null);
+        var instance = receiver.ResultType is TypeDefOrSpec declared
+            ? declared.Methods.Where(candidate => candidate.Name == name && !candidate.IsStatic && candidate.ParamSig.Count == 2)
+            : [];
+        var method = instance.Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null)
+            ?? ExtensionMethods.NamedInScope(name, query)
+                .Where(candidate => candidate.ParamSig.Count == 2 && TakesOneValueDelegate(candidate))
+                .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+                .FirstOrDefault(candidate => candidate is not null);
 
         if (method is null)
         {
@@ -805,7 +931,11 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
-        var lambdaValue = CompileLambda(query, [query.Variable], body, isStatic: false, compilation, delegateType);
+        // After a `let` the parameter is the tuple of the bindings, under a name of its own, so the query variable is not
+        // bound twice in the lambda: once as the tuple and once as its own item.
+        var parameterName = bindings is { Count: > 1 } ? "$tuple" : query.Variable;
+        var lambdaValue = CompileLambda(query, [parameterName], body, isStatic: false, compilation, delegateType,
+            bindings, letBindings);
         return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation),
             lambdaValue);
     }
@@ -813,15 +943,19 @@ public partial class Utils
     // The type of a query body, typed with the variable in scope. The variable is an ordinary parameter of a scratch
     // scope, so nothing is emitted into the method being compiled.
     private static TypeDesc? TypeOfQueryBody(AstNode body, TypeDesc element, QueryExpression query,
-        BodyCompilation compilation)
+        BodyCompilation compilation, IReadOnlyList<(string Name, TypeDesc Type)>? bindings = null)
     {
         var scope = new Scope(compilation.Scope.Root);
-        scope.Add(new VariableScopeItem
+        var names = bindings ?? [(query.Variable, element)];
+        foreach (var (name, type) in names)
         {
-            Name = query.Variable,
-            Slot = compilation.Method.Body!.CreateVar(element, query.Variable),
-            IsMutable = false
-        });
+            scope.Add(new VariableScopeItem
+            {
+                Name = name,
+                Slot = compilation.Method.Body!.CreateVar(type, name),
+                IsMutable = false
+            });
+        }
         var scratch = new BodyCompilation(compilation.Driver, compilation.Method, compilation.Builder, scope);
 
         return TypeOf(body, scratch);
@@ -853,7 +987,8 @@ public partial class Utils
 
     // The lambda's parameters and body are given directly, so a body can be compiled without a lambda node in the tree.
     private static Value CompileLambda(AstNode owner, IReadOnlyList<string> parameterNames, AstNode body, bool isStatic,
-        BodyCompilation compilation, TypeDesc? expected)
+        BodyCompilation compilation, TypeDesc? expected, IReadOnlyList<(string Name, TypeDesc Type)>? tupleBindings = null,
+        IReadOnlyList<(string Name, TypeDesc Type)>? letBindings = null)
     {
         if (expected is not TypeDefOrSpec delegateType || !IsDelegateClass(delegateType))
         {
@@ -923,6 +1058,22 @@ public partial class Utils
             });
         }
 
+        // Each bound name of a query is an item of the tuple parameter, read when the lambda starts, so the body sees it as a
+        // variable of its own.
+        // A single binding is the parameter itself, so it needs no tuple. Several bindings are the items of the tuple.
+        if (tupleBindings is { Count: > 1 } bindingsOfTuple)
+        {
+            var tuple = method.Body.Args[1];
+            for (var index = 0; index < bindingsOfTuple.Count; index++)
+            {
+                var (name, type) = bindingsOfTuple[index];
+                var slot = method.Body.CreateVar(type, name);
+                var item = TupleItemOf(tuple, index, type, builder);
+                builder.CreateStore(slot, item);
+                scope.Add(new VariableScopeItem { Name = name, Slot = slot, IsMutable = false });
+            }
+        }
+
         // Each captured variable is read from its field, so the body sees it as a variable of its own.
         for (var index = 0; index < captures.Count; index++)
         {
@@ -962,7 +1113,15 @@ public partial class Utils
             return CreateDelegateValue(compilation, closure, fields, captures, method, delegateType);
         }
 
+        // A `let` keeps every binding so far and adds its value: the result is the tuple of those, built from the variables
+        // in scope, so the clauses after it read them by name. The bindings are loaded first, in the block of the body.
+        var previousValues = letBindings is null ? null : LoadBindings(letBindings, inner);
         var result = CreateValue(body, inner, expected: returnType);
+        if (previousValues is not null)
+        {
+            result = BuildLetTuple(previousValues, result, inner, returnType);
+        }
+
         if (returnType.Kind != PrimType.Void.Kind)
         {
             builder.Emit(new ReturnInst(ConvertTo(result, returnType, inner)));

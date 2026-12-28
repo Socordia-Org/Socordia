@@ -63,7 +63,7 @@ public static class GenericInference
     /// </summary>
     /// <param name="method">The operator method to specialize.</param>
     /// <param name="operands">The operand types in parameter order.</param>
-    public static MethodDesc? SpecializeForOperands(MethodDesc method, TypeDesc[] operands)
+    public static MethodDesc? SpecializeForOperands(MethodDesc method, TypeDesc[] operands, bool exact = true)
     {
         if (method.ParamSig.Count != operands.Length)
         {
@@ -99,15 +99,32 @@ public static class GenericInference
             specialized = method.GetSpec(arguments.ToImmutable());
         }
 
-        // Binding may accept an implicit conversion; an operator is only used when each operand is its parameter type.
+        // Binding may accept an implicit conversion; an operator is only used when each operand is its parameter type. A
+        // method call accepts a subtype, which is an instance of the parameter type.
         for (var index = 0; index < operands.Length; index++)
         {
-            if (specialized.ParamSig[index].Type != operands[index])
+            var parameter = specialized.ParamSig[index].Type;
+            var fits = parameter == operands[index]
+                || !exact && parameter is TypeSpec parameterSpec && ViewAs(operands[index], parameterSpec.Definition) is not null;
+            if (!fits)
             {
                 return null;
             }
         }
 
+        return specialized;
+    }
+
+    /// <summary>
+    /// The generic method with its type parameters bound from all its operands, as a method call binds them. An operand
+    /// may be a subtype of its parameter, such as a <c>List&lt;T&gt;</c> for an <c>IEnumerable&lt;T&gt;</c>, so the check is
+    /// that each operand is an instance of its specialized parameter type rather than equal to it.
+    /// </summary>
+    /// <param name="method">The method to specialize.</param>
+    /// <param name="operands">The argument types in parameter order.</param>
+    public static MethodDesc? SpecializeForArguments(MethodDesc method, TypeDesc[] operands)
+    {
+        var specialized = SpecializeForOperands(method, operands, exact: false);
         return specialized;
     }
 

@@ -176,6 +176,16 @@ public sealed partial class Parser
 
         var source = Expression.Parse(this);
 
+        // `let name = value` clauses bind a name for the clauses after them. Each value is an expression.
+        var lets = new List<LetClause>();
+        while (Iterator.ConsumeIfMatch(TokenType.Let))
+        {
+            var nameToken = ParsingHelpers.Name(Iterator);
+            var letName = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
+            Iterator.Match(TokenType.EqualsToken);
+            lets.Add(new LetClause(letName, Expression.Parse(this)));
+        }
+
         AstNode? predicate = null;
         if (Iterator.ConsumeIfMatch(TokenType.Where))
         {
@@ -185,7 +195,7 @@ public sealed partial class Parser
         Iterator.Match(TokenType.Select);
         var result = Expression.Parse(this);
 
-        return new QueryExpression(variable, variableType, source, predicate, result)
+        return new QueryExpression(variable, variableType, source, lets, predicate, result)
         {
             Span = (fromToken.Start, Iterator.Prev.End)
         };

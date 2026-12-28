@@ -40,6 +40,25 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 4, 6 }, Values(Call(globals, "immutable_select", ImmutableArray.Create(1, 2, 3))));
     }
 
+    // A let binds a name for the clauses after it: y is x * 10, and select reads both y and x.
+    [Fact]
+    public void Query_WithLet_ReadsTheBoundNamesInLaterClauses()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 22, 33 }, Values(Call(globals, "let_where_select", ImmutableArray.Create(1, 2, 3))));
+    }
+
+    // A type with its own Where and Select is queried through those instance methods, not through extension methods.
+    [Fact]
+    public void Query_OverTypeWithInstanceMethods_CallsThem()
+    {
+        var globals = CompileGlobals("query.scs");
+        var bag = Activator.CreateInstance(globals.Assembly.GetTypes().Single(t => t.Name == "Bag"))!;
+
+        Assert.Same(bag, Call(globals, "over_bag", bag));
+    }
+
     private static int[] Values(object? result) =>
         ((IEnumerable)result!).Cast<int>().ToArray();
 
