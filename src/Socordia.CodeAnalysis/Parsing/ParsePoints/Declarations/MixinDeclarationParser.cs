@@ -73,6 +73,11 @@ public sealed class MixinDeclarationParser : IParsePoint
 
         while (!parser.Iterator.IsMatch(TokenType.CloseCurly) && !parser.Iterator.IsMatch(TokenType.EOF))
         {
+            // A doc comment before a declaration in the body, such as the `///` a `$doc` puts in front of `implement`,
+            // is read here; the member parser does not accept it.
+            if (DocCommentParser.TryParse(parser, out _))
+                continue;
+
             if (parser.Iterator.IsMatch(TokenType.Requires))
             {
                 parser.Iterator.NextToken();
