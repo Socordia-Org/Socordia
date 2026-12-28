@@ -28,7 +28,7 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
 
             // `System` and the base library modules are imported implicitly, so an explicit import of one is not
             // reported as unused.
-            if (path == ModuleNames.ImplicitSystem || ModuleNames.DefaultImports.Contains(path))
+            if (path == ModuleNames.ImplicitSystem || ModuleNames.IsDefaultModule(path))
                 continue;
 
             // A wildcard import is used as soon as a name of the document comes from the namespace itself or from one

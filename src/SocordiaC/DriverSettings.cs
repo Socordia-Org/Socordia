@@ -1,4 +1,5 @@
 using Socordia.LSP.Core;
+using Socordia.Semantics.Library;
 
 namespace SocordiaC;
 
@@ -81,7 +82,12 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
         var namespaces = (ReferenceNamespaces ?? []).ToList();
         if (!NoDefaultImports)
         {
-            namespaces.AddRange(DefaultImports.Where(ns => !namespaces.Contains(ns)));
+            // The base library and every namespace the base library declares below it, so a new one needs no edit here.
+            var defaults = DefaultImports
+                .Concat(LibraryIndex.KnownNamespaces([LooseProgram.BaseLibraryPath()])
+                    .Where(ModuleNames.IsDefaultModule));
+
+            namespaces.AddRange(defaults.Where(ns => !namespaces.Contains(ns)).Distinct());
         }
 
         return namespaces;

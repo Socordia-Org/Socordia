@@ -27,14 +27,17 @@ public static class ModuleNames
         return null;
     }
 
-    // The modules of the base library, imported into every compilation, so their units, rules, macros, mixins and
-    // extension methods are available without an import statement. They only take effect when the base library is
-    // referenced.
-    public static readonly IReadOnlyList<string> DefaultImports =
-    [
-        "Socordia.Base", "Socordia.Base.Units", "Socordia.Base.Macros", "Socordia.Base.Mixins", "Socordia.Base.Extensions",
-        "Socordia.Base.Approx"
-    ];
+    // The base library and every namespace below it are imported into every compilation, so their units, rules, macros,
+    // mixins and extension methods are available without an import statement. They only take effect when the base
+    // library is referenced.
+    public const string BaseLibraryRoot = "Socordia.Base";
+
+    // The root module, and the namespaces below it that the base library declares, which are imported by default.
+    public static readonly IReadOnlyList<string> DefaultImports = [BaseLibraryRoot];
+
+    // True when a module is the base library or lies below it, so it is a default import.
+    public static bool IsDefaultModule(string? module) =>
+        module is not null && (module == BaseLibraryRoot || module.StartsWith(BaseLibraryRoot + ".", StringComparison.Ordinal));
 
     // The modules the document imports, in the order they are written and without duplicates. `System` and the
     // modules of the base library are imported implicitly, so their names are available without an import statement.
@@ -58,7 +61,7 @@ public static class ModuleNames
     public static IReadOnlyList<(string Path, bool Wildcard)> AllImportPathsOf(CompilationUnit unit) =>
     [
         .. ImportPathsOf(unit),
-        .. DefaultImports.Select(module => (Path: module, Wildcard: false)),
+        .. DefaultImports.Select(module => (Path: module, Wildcard: true)),
         (Path: ImplicitSystem, Wildcard: false)
     ];
 

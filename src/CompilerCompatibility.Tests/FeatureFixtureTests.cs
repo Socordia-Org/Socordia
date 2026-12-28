@@ -34,7 +34,16 @@ public class FeatureFixtureTests
             return;
         }
 
-        var dll = CompilerRunner.Compile(fixture);
+        // A fixture that names a base library type reads it through an explicit reference. Others compile on their own,
+        // because a fixture may declare a name, such as the macro `defer`, that the base library also declares.
+        var text = File.ReadAllText(fixture);
+        var usesBase = text.Contains("Socordia.Base", StringComparison.Ordinal)
+                       || text.Contains("Option<", StringComparison.Ordinal)
+                       || text.Contains("Result<", StringComparison.Ordinal);
+        var baseLibrary = Path.Combine(Path.GetDirectoryName(CompilerRunner.CompilerDll)!, "Socordia.Base.dll");
+        var dll = usesBase
+            ? CompilerRunner.Compile(fixture, baseLibrary, "Socordia.Base", null)
+            : CompilerRunner.Compile(fixture);
         Assert.True(File.Exists(dll));
         Assert.NotNull(Assembly.LoadFrom(dll).GetName().Name);
     }
