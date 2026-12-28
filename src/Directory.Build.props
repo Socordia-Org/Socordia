@@ -22,7 +22,7 @@
     <!-- The version of the Socordia SDK. The SDK package, the base library that references it, and the reference that
          points at its cached runtime all take it from here. -->
     <PropertyGroup>
-        <SocordiaSdkVersion>0.2.2</SocordiaSdkVersion>
+        <SocordiaSdkVersion>0.3.0</SocordiaSdkVersion>
     </PropertyGroup>
 
     <!-- GitVersion derives the version from git history/tags at build time. -->
