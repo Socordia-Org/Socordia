@@ -244,6 +244,8 @@ public enum TokenType
 
     [Keyword("where")] Where,
 
+    [Keyword("select")] Select,
+
     [Keyword("if")] If,
 
     [Keyword("else")] Else,

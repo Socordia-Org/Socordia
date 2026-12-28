@@ -1,0 +1,38 @@
+import System;
+import System.Collections.Generic;
+import System.Linq;
+import System.Collections.Immutable;
+
+func where_select(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values where x > 1 select x * 2;
+}
+
+func select_only(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values select x * 2;
+}
+
+func identity(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values select x;
+}
+
+func typed_select(values: i32[]) -> IEnumerable<i32>
+{
+    return from x: i32 in values select x + 1;
+}
+
+func immutable_select(values: ImmutableArray<i32>) -> IEnumerable<i32>
+{
+    return from x in values where x > 1 select x * 2;
+}
+
+func sequence_select(values: IEnumerable<i32>) -> IEnumerable<i32>
+{
+    return from x in values where x > 1 select x * 2;
+}
+
+func main()
+{
+}

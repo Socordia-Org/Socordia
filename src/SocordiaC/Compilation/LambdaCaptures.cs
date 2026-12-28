@@ -11,15 +11,15 @@ namespace SocordiaC.Compilation;
 public static class LambdaCaptures
 {
     // The names used in the lambda body that the enclosing scope declares as variables, in order of first use.
-    public static List<VariableScopeItem> Find(LambdaExpression lambda, Scope enclosing)
+    public static List<VariableScopeItem> Find(AstNode body, Scope enclosing, IReadOnlyList<string>? parameters = null)
     {
         var names = new List<string>();
-        CollectIdentifiers(lambda.Body, names);
+        CollectIdentifiers(body, names);
 
         var captured = new List<VariableScopeItem>();
         foreach (var name in names.Distinct())
         {
-            if (lambda.Parameters.Any(parameter => parameter.Name == name))
+            if (parameters is not null && parameters.Contains(name))
             {
                 continue;
             }

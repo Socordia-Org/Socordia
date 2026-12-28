@@ -3,7 +3,10 @@ using MrKWatkins.Ast.Position;
 using System.Text;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Mixins.Templates;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Core;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.Parsing.ParsePoints;
 using Socordia.CodeAnalysis.Parsing.ParsePoints.Expressions;
@@ -124,6 +127,7 @@ public sealed partial class Parser
             TokenType.Hash => ParseMacroCall(),
             TokenType.Dollar => ParsePlaceholder(),
             TokenType.LessThan when Iterator.Peek(1).Type == TokenType.OpenSquare => ParseQuasiQuote(),
+            TokenType.From => ParseQuery(),
             // `_` is the discard: `_ = value;` evaluates the value and drops it. It reads as an identifier here, so
             // the assignment parses like any other.
             TokenType.Underscore => ParseDiscard(),
@@ -152,6 +156,39 @@ public sealed partial class Parser
         Iterator.Match(TokenType.Static);
 
         return ParseLambda(isStatic: true);
+    }
+
+    // `from name in source [where predicate] select result`. The source and the predicate end where the next clause
+    // starts, because `where` and `select` are keywords and do not continue an expression.
+    private AstNode ParseQuery()
+    {
+        var fromToken = Iterator.Match(TokenType.From);
+        var variable = ParsingHelpers.Name(Iterator).Text;
+
+        // `from n: i32 in numbers` names the type of the variable. Without it the type is taken from the source.
+        TypeName? variableType = null;
+        if (Iterator.ConsumeIfMatch(TokenType.Colon))
+        {
+            variableType = TypeNameParser.Parse(this);
+        }
+
+        Iterator.Match(TokenType.In);
+
+        var source = Expression.Parse(this);
+
+        AstNode? predicate = null;
+        if (Iterator.ConsumeIfMatch(TokenType.Where))
+        {
+            predicate = Expression.Parse(this);
+        }
+
+        Iterator.Match(TokenType.Select);
+        var result = Expression.Parse(this);
+
+        return new QueryExpression(variable, variableType, source, predicate, result)
+        {
+            Span = (fromToken.Start, Iterator.Prev.End)
+        };
     }
 
     private AstNode ParseDiscard()

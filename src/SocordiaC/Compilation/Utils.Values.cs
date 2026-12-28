@@ -3,6 +3,7 @@ using Cilica.CodeGen.Cil;
 using Cilica.IR;
 using Cilica.IR.Utils;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
@@ -668,6 +669,7 @@ public partial class Utils
             MacroCallExpression typedMacro => CreateTypedMacroValue(typedMacro, compilation),
             IndexExpression index => CreateArrayAccess(index, compilation, expected),
             LambdaExpression lambda => CreateLambda(lambda, compilation, expected),
+            QueryExpression query => CreateQuery(query, compilation, expected),
             InvokeExpression invoke => CreateInvoke(invoke, compilation),
             InterpolatedStringExpression interpolated => InterpolatedStringLowering.Lower(interpolated, compilation,
                 expected),
@@ -737,6 +739,106 @@ public partial class Utils
     // A lambda is bound to the expected System.Func<...> or System.Action type. Its body becomes a static method of the
     // globals type, and the delegate is created from that method with ldftn and newobj. Captured variables are not
     // supported yet: the body is compiled in a scope that only sees its own parameters and the globals.
+    // A query calls the `Where` and `Select` methods of its source, found the same way as any method of the source's type.
+    // The variable has the element type of the source unless it is written, so the lambdas bind to that type.
+    private static Value CreateQuery(QueryExpression query, BodyCompilation compilation, TypeDesc? expected)
+    {
+        var source = CreateValue(query.Source, compilation);
+        var element = ElementTypeOf(source.ResultType);
+        if (element is null)
+        {
+            query.AddError("A query needs a source with a known element type, such as an array or a sequence");
+            return new Undef(PrimType.Void);
+        }
+
+        var variableType = query.VariableType is null ? element : null;
+        var current = source;
+
+        if (query.Predicate is { } predicate)
+        {
+            current = CallQueryOperator("Where", current, query, variableType ?? element, predicate, compilation);
+        }
+
+        return CallQueryOperator("Select", current, query, variableType ?? element, query.Result, compilation);
+    }
+
+    // The element type of a sequence: the T of an array, of an ImmutableArray<T>, or of an IEnumerable<T>.
+    private static TypeDesc? ElementTypeOf(TypeDesc sequence)
+    {
+        if (sequence is ArrayType array)
+        {
+            return array.ElemType;
+        }
+
+        if (ConversionRules.IsImmutableArray(sequence, out var immutableElement))
+        {
+            return immutableElement;
+        }
+
+        return sequence is TypeSpec { GenericParams.Count: 1 } spec ? spec.GenericParams[0] : null;
+    }
+
+    // Calls `name(variable => body)` on the receiver, with the lambda bound to the element type.
+    private static Value CallQueryOperator(string name, Value receiver, QueryExpression query, TypeDesc element,
+        AstNode body, BodyCompilation compilation)
+    {
+        // The lambda is a Func<element, result>. Where's result is bool; Select's result is the type of the body, typed with
+        // the variable in scope and no code emitted.
+        var resultType = name == "Where" ? PrimType.Bool : TypeOfQueryBody(body, element, query, compilation);
+        var delegateType = FuncOf(element, resultType, compilation);
+        if (delegateType is null)
+        {
+            query.AddError($"The result of '{name}' could not be inferred");
+            return new Undef(PrimType.Void);
+        }
+
+        // The receiver binds TSource and the delegate binds TResult, so both operands are needed to specialise the method.
+        var operands = new[] { receiver.ResultType, delegateType };
+        var method = ExtensionMethods.NamedInScope(name, query)
+            .Where(candidate => candidate.ParamSig.Count == 2)
+            .Select(candidate => GenericInference.SpecializeForOperands(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+
+        if (method is null)
+        {
+            query.AddError($"No '{name}' method was found for '{receiver.ResultType}'");
+            return new Undef(PrimType.Void);
+        }
+
+        var lambdaValue = CompileLambda(query, [query.Variable], body, isStatic: false, compilation, delegateType);
+        return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation),
+            lambdaValue);
+    }
+
+    // The type of a query body, typed with the variable in scope. The variable is an ordinary parameter of a scratch
+    // scope, so nothing is emitted into the method being compiled.
+    private static TypeDesc? TypeOfQueryBody(AstNode body, TypeDesc element, QueryExpression query,
+        BodyCompilation compilation)
+    {
+        var scope = new Scope(compilation.Scope.Root);
+        scope.Add(new VariableScopeItem
+        {
+            Name = query.Variable,
+            Slot = compilation.Method.Body!.CreateVar(element, query.Variable),
+            IsMutable = false
+        });
+        var scratch = new BodyCompilation(compilation.Driver, compilation.Method, compilation.Builder, scope);
+
+        return TypeOf(body, scratch);
+    }
+
+    // `Func<T, R>` for a lambda of one parameter. Without a known result type the delegate is left to be inferred.
+    private static TypeDesc? FuncOf(TypeDesc parameter, TypeDesc? result, BodyCompilation compilation)
+    {
+        if (result is null)
+        {
+            return null;
+        }
+
+        var definition = compilation.Driver.Compilation.Module.Resolver.Import(typeof(Func<,>));
+        return definition.GetSpec(ImmutableArray.Create(parameter, result));
+    }
+
     private static Value CreateLambda(LambdaExpression lambda, BodyCompilation compilation, TypeDesc? expected)
     {
         // Without a target type the delegate type is inferred from the parameter types and the type of the body.
@@ -745,16 +847,24 @@ public partial class Utils
             expected = inferred;
         }
 
+        return CompileLambda(lambda, lambda.Parameters.Select(parameter => parameter.Name).ToList(), lambda.Body,
+            lambda.IsStatic, compilation, expected);
+    }
+
+    // The lambda's parameters and body are given directly, so a body can be compiled without a lambda node in the tree.
+    private static Value CompileLambda(AstNode owner, IReadOnlyList<string> parameterNames, AstNode body, bool isStatic,
+        BodyCompilation compilation, TypeDesc? expected)
+    {
         if (expected is not TypeDefOrSpec delegateType || !IsDelegateClass(delegateType))
         {
-            lambda.AddError("A lambda needs a delegate type to bind to, such as Func<...> or Action");
+            owner.AddError("A lambda needs a delegate type to bind to, such as Func<...> or Action");
             return new Undef(PrimType.Void);
         }
 
         var invoke = delegateType.FindMethod("Invoke");
         if (invoke is null)
         {
-            lambda.AddError("The delegate type has no Invoke method");
+            owner.AddError("The delegate type has no Invoke method");
             return new Undef(PrimType.Void);
         }
 
@@ -764,15 +874,15 @@ public partial class Utils
         // Invoke is an instance method, so its signature starts with the receiver `this`. The lambda's parameters are the
         // ones after it.
         var parameters = invoke.ParamSig.Skip(1).Select((param, index) =>
-            new ParamDef(new TypeSig(param.Type), lambda.Parameters.ElementAtOrDefault(index)?.Name ?? $"arg{index}"))
+            new ParamDef(new TypeSig(param.Type), parameterNames.ElementAtOrDefault(index) ?? $"arg{index}"))
             .ToArray();
 
         // The variables the body reads are kept in a closure object, one field per variable. The synthetic method is an
         // instance method of that object, so `this` is its first argument and the captured fields are read from it.
-        var captures = LambdaCaptures.Find(lambda, compilation.Scope);
-        if (lambda.IsStatic && captures.Count > 0)
+        var captures = LambdaCaptures.Find(body, compilation.Scope, parameterNames);
+        if (isStatic && captures.Count > 0)
         {
-            lambda.AddError($"A static lambda cannot capture the variable '{captures[0].Name}' of the enclosing function");
+            owner.AddError($"A static lambda cannot capture the variable '{captures[0].Name}' of the enclosing function");
             return new Undef(PrimType.Void);
         }
 
@@ -833,12 +943,12 @@ public partial class Utils
         // A `let` in this body that a nested lambda reads is boxed as well, so the body gets its own set of names.
         var inner = new BodyCompilation(compilation.Driver, method, builder, scope)
         {
-            CapturedNames = LambdaCaptures.NamesReadByLambdas(lambda.Body),
+            CapturedNames = LambdaCaptures.NamesReadByLambdas(body),
             RootScope = scope
         };
 
         // A block body runs its statements; a void delegate then returns with nothing. An expression body is the value.
-        if (lambda.Body is Block block)
+        if (body is Block block)
         {
             BodyCompilation.ListenWithLocation(inner, block);
             if (!BodyCompilation.IsTerminated(builder.Block))
@@ -852,7 +962,7 @@ public partial class Utils
             return CreateDelegateValue(compilation, closure, fields, captures, method, delegateType);
         }
 
-        var result = CreateValue(lambda.Body, inner, expected: returnType);
+        var result = CreateValue(body, inner, expected: returnType);
         if (returnType.Kind != PrimType.Void.Kind)
         {
             builder.Emit(new ReturnInst(ConvertTo(result, returnType, inner)));
