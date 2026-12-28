@@ -796,6 +796,25 @@ public partial class Utils
             current = CallLetOperator(current, query, bindings, let, compilation);
         }
 
+        // Each nested `from` pairs the stream so far with the elements of its source, as SelectMany does in C#.
+        foreach (var nested in query.NestedFroms)
+        {
+            var paired = CallNestedFromOperator(current, query, bindings, nested, compilation);
+            if (paired is null)
+            {
+                return new Undef(PrimType.Void);
+            }
+
+            current = paired.Value.Call;
+            bindings.Add((nested.Variable.Name, paired.Value.Element));
+            streamElement = TupleOf(bindings.Select(binding => binding.Type).ToList(), compilation);
+            if (streamElement is null)
+            {
+                query.AddError("A query can bind at most 8 variables");
+                return new Undef(PrimType.Void);
+            }
+        }
+
         foreach (var join in query.Joins)
         {
             var joined = CallJoinOperator(current, query, bindings, join, compilation);
@@ -1109,6 +1128,76 @@ public partial class Utils
         return definition.GetSpec(ImmutableArray.Create(element));
     }
 
+    // `from name in source` after the first one: `SelectMany(outer => source, (outer, name) => (outer, name))` over the stream so
+    // far. The source reads the bindings so far, and the result is the tuple of the bindings with the new element added.
+    private static (Value Call, TypeDesc Element)? CallNestedFromOperator(Value outer, QueryExpression query,
+        List<(string Name, TypeDesc Type)> bindings, NestedFromClause nested, BodyCompilation compilation)
+    {
+        var outerElement = bindings.Count == 1
+            ? bindings[0].Type
+            : TupleOf(bindings.Select(binding => binding.Type).ToList(), compilation);
+        if (outerElement is null)
+        {
+            query.AddError("A query can bind at most 8 variables");
+            return null;
+        }
+
+        // The source reads the bindings so far and the names of the function, so it is typed with the bindings in scope and
+        // with the function's own scope, where its locals and parameters are.
+        var sourceType = TypeOfNestedSource(nested.Source, compilation, bindings);
+        var innerElement = sourceType is null ? null : ElementTypeOf(sourceType);
+        if (innerElement is null)
+        {
+            query.AddError("A nested 'from' needs a source with a known element type, such as an array or a sequence");
+            return null;
+        }
+
+        var resultBindings = new List<(string Name, TypeDesc Type)>(bindings) { (nested.Variable.Name, innerElement) };
+        var resultElement = TupleOf(resultBindings.Select(binding => binding.Type).ToList(), compilation);
+        if (resultElement is null)
+        {
+            query.AddError("A query can bind at most 8 variables");
+            return null;
+        }
+
+        // SelectMany takes a selector that returns IEnumerable<U>, so the source's type is viewed as that sequence. An array
+        // is a sequence of its element type, so it converts to the same IEnumerable<U> the overload expects.
+        var sequence = SequenceOf(innerElement, compilation);
+        var sourceDelegate = sequence is null ? null : FuncOf(outerElement, sequence, compilation);
+        var resultDelegate = FuncFor2(outerElement, innerElement, resultElement, compilation);
+        if (sourceDelegate is null || resultDelegate is null)
+        {
+            query.AddError("The nested 'from' could not be bound to its selectors");
+            return null;
+        }
+
+        var operands = new[] { outer.ResultType, sourceDelegate, resultDelegate };
+        var method = ExtensionMethods.NamedInScope("SelectMany", query)
+            .Where(candidate => candidate.ParamSig.Count == 3 && TakesOneValueDelegateAt(candidate, 1))
+            .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+        if (method is null)
+        {
+            query.AddError($"No 'SelectMany' method was found for '{outer.ResultType}'");
+            return null;
+        }
+
+        var sourceLambda = CompileLambda(query, [PrimaryJoinName(bindings, query)], nested.Source, isStatic: false, compilation,
+            sourceDelegate, bindings.Count > 1 ? bindings : null);
+
+        // The result is the tuple of the bindings so far and the new element, read by name from the lambda's scope.
+        var resultBody = new TupleLiteral(resultBindings.Select(binding => (AstNode)new Identifier(binding.Name)).ToList())
+        {
+            Span = nested.Span
+        };
+        var resultLambda = CompileLambda(nested, [PrimaryJoinName(bindings, query), nested.Variable.Name], resultBody,
+            isStatic: false, compilation, resultDelegate, bindings.Count > 1 ? bindings : null);
+
+        var call = compilation.Builder.CreateCall(method, ConvertToParameter(outer, method.ParamSig[0].Type, compilation),
+            sourceLambda, resultLambda);
+        return (call, innerElement);
+    }
+
     // The name of the outer stream's parameter in a join lambda: the query variable, or the tuple of the bindings.
     private static string PrimaryJoinName(IReadOnlyList<(string Name, TypeDesc Type)> bindings, QueryExpression query) =>
         bindings.Count > 1 ? "$tuple" : query.Variable;
@@ -1296,8 +1385,27 @@ public partial class Utils
             });
         }
         var scratch = new BodyCompilation(compilation.Driver, compilation.Method, compilation.Builder, scope);
-
         return TypeOf(body, scratch);
+    }
+
+    // The type of the source of a nested `from`. The scope is the function's own, so its locals and parameters are visible,
+    // and the bindings of the query are added on top, as the variables that the source may read.
+    private static TypeDesc? TypeOfNestedSource(AstNode source, BodyCompilation compilation,
+        IReadOnlyList<(string Name, TypeDesc Type)> bindings)
+    {
+        var scope = new Scope(compilation.Scope);
+        foreach (var (name, type) in bindings)
+        {
+            scope.Add(new VariableScopeItem
+            {
+                Name = name,
+                Slot = compilation.Method.Body!.CreateVar(type, name),
+                IsMutable = false
+            });
+        }
+
+        var scratch = new BodyCompilation(compilation.Driver, compilation.Method, compilation.Builder, scope);
+        return TypeOf(source, scratch);
     }
 
     // `Func<T, R>` for a lambda of one parameter. Without a known result type the delegate is left to be inferred.

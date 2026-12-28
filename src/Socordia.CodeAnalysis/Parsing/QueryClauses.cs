@@ -9,6 +9,7 @@ public class QueryClauses
 {
     public List<LetClause> Lets { get; init; } = [];
     public List<JoinClause> Joins { get; init; } = [];
+    public List<NestedFromClause> NestedFroms { get; init; } = [];
     public AstNode? Predicate { get; init; }
     public AstNode? DistinctKey { get; init; }
     public List<OrderingClause> Orderings { get; init; } = [];

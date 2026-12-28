@@ -8,13 +8,15 @@ public class QueryExpression : AstNode
 {
     public QueryExpression(string variable, TypeName? variableType, AstNode source, List<LetClause> lets,
         AstNode? predicate, AstNode result, List<OrderingClause>? orderings = null, List<JoinClause>? joins = null,
-        AstNode? distinctKey = null, List<PagingClause>? paging = null, string? indexVariable = null)
+        AstNode? distinctKey = null, List<PagingClause>? paging = null, string? indexVariable = null,
+        List<NestedFromClause>? nestedFroms = null)
     {
         Properties.Set(nameof(Variable), variable);
         Properties.Set(nameof(VariableType), variableType);
         Properties.Set(nameof(IndexVariable), indexVariable);
         Properties.Set(nameof(LetCount), lets.Count);
         Properties.Set(nameof(JoinCount), joins?.Count ?? 0);
+        Properties.Set(nameof(NestedFromCount), nestedFroms?.Count ?? 0);
         Properties.Set(nameof(OrderingCount), orderings?.Count ?? 0);
         Properties.Set(nameof(PagingCount), paging?.Count ?? 0);
         Properties.Set(nameof(HasPredicate), predicate is not null);
@@ -32,6 +34,11 @@ public class QueryExpression : AstNode
         foreach (var join in joins ?? [])
         {
             Children.Add(join);
+        }
+
+        foreach (var nested in nestedFroms ?? [])
+        {
+            Children.Add(nested);
         }
 
         if (predicate is not null)
@@ -67,6 +74,8 @@ public class QueryExpression : AstNode
 
     private int JoinCount => Properties.GetOrDefault<int>(nameof(JoinCount));
 
+    private int NestedFromCount => Properties.GetOrDefault<int>(nameof(NestedFromCount));
+
     private int OrderingCount => Properties.GetOrDefault<int>(nameof(OrderingCount));
 
     private int PagingCount => Properties.GetOrDefault<int>(nameof(PagingCount));
@@ -75,10 +84,11 @@ public class QueryExpression : AstNode
 
     private bool HasDistinct => Properties.GetOrDefault<bool>(nameof(HasDistinct));
 
-    // The children after the source and the result, in the order the clauses are lowered: lets, joins, the predicate, the
-    // distinct key, the orderings, then the paging clauses.
+    // The children after the source and the result, in the order the clauses are lowered: lets, joins, nested froms, the
+    // predicate, the distinct key, the orderings, then the paging clauses.
     private int JoinStart => 2 + LetCount;
-    private int PredicateIndex => JoinStart + JoinCount;
+    private int NestedFromStart => JoinStart + JoinCount;
+    private int PredicateIndex => NestedFromStart + NestedFromCount;
     private int DistinctIndex => PredicateIndex + (HasPredicate ? 1 : 0);
     private int OrderingStart => DistinctIndex + (HasDistinct ? 1 : 0);
     private int PagingStart => OrderingStart + OrderingCount;
@@ -91,6 +101,10 @@ public class QueryExpression : AstNode
 
     // The `join` clauses in order, after the lets. Each one can read the variables of the clauses before it.
     public IEnumerable<JoinClause> Joins => Children.Skip(JoinStart).Take(JoinCount).Cast<JoinClause>();
+
+    // The nested `from` clauses in order. Each one pairs the stream so far with the elements of its source.
+    public IEnumerable<NestedFromClause> NestedFroms =>
+        Children.Skip(NestedFromStart).Take(NestedFromCount).Cast<NestedFromClause>();
 
     public AstNode? Predicate => HasPredicate ? Children[PredicateIndex] : null;
 

@@ -176,6 +176,24 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 10, 21, 32 }, Values(Call(globals, "from_at_index", ImmutableArray.Create(10, 20, 30))));
     }
 
+    // A nested `from` pairs each element with every element of its source, in order: 1 and 2 with 10 and 20.
+    [Fact]
+    public void Query_WithNestedFrom_PairsEachElementWithEveryElementOfTheSource()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 11, 21, 12, 22 }, Values(Call(globals, "nested_from", ImmutableArray.Create(1, 2))));
+    }
+
+    // The source of a nested `from` reads the variable of the `from` before it.
+    [Fact]
+    public void Query_WithNestedFrom_SourceCanReadTheOuterVariable()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        Assert.Equal(new[] { 1, 2, 2, 4 }, Values(Call(globals, "nested_from_uses_outer", ImmutableArray.Create(1, 2))));
+    }
+
     // `aggregate sum` ends the query with the sum of the elements that pass the where: 2 + 3 + 4.
     [Fact]
     public void Query_WithAggregateSum_EndsWithTheSum()

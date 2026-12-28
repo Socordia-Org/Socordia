@@ -110,6 +110,16 @@ public class QueryFormatterTests
     }
 
     [Fact]
+    public void Query_WithNestedFrom_StandsOnItsOwnLine()
+    {
+        var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return from x in values from y in values select x + y;\n}\n";
+
+        Assert.Equal(
+            "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    from y in values\n    select x + y;\n}\n",
+            Formatter.Format(text));
+    }
+
+    [Fact]
     public void Query_AlreadyLaidOut_IsUnchanged()
     {
         var text = "func f(values: i32[]) -> IEnumerable<i32> {\n    return\n    from x in values\n    let y = x * 10\n    where y > 10\n    select y + x;\n}\n";

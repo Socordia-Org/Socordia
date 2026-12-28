@@ -188,7 +188,7 @@ public sealed partial class Parser
         var clauses = ParseClauses();
 
         var query = new QueryExpression(variable, variableType, source, clauses.Lets, clauses.Predicate, clauses.Result,
-            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging, indexVariable)
+            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging, indexVariable, clauses.NestedFroms)
         {
             Span = (fromToken.Start, Iterator.Prev.End)
         };
@@ -222,6 +222,16 @@ public sealed partial class Parser
 
         var joins = ParseJoins();
 
+        // `from name in source` after the first one pairs each element with the elements of its source, as SelectMany does.
+        var nestedFroms = new List<NestedFromClause>();
+        while (Iterator.ConsumeIfMatch(TokenType.From))
+        {
+            var nameToken = ParsingHelpers.Name(Iterator);
+            var variable = new Identifier(nameToken.Text) { Span = (nameToken.Start, nameToken.End) };
+            Iterator.Match(TokenType.In);
+            nestedFroms.Add(new NestedFromClause(variable, Expression.Parse(this)));
+        }
+
         AstNode? predicate = null;
         if (Iterator.ConsumeIfMatch(TokenType.Where))
         {
@@ -237,6 +247,7 @@ public sealed partial class Parser
         {
             Lets = lets,
             Joins = joins,
+            NestedFroms = nestedFroms,
             Predicate = predicate,
             DistinctKey = distinctKey,
             Orderings = orderings,
@@ -280,7 +291,7 @@ public sealed partial class Parser
         var clauses = ParseClauses();
 
         var continuation = new QueryExpression(name.Name, null, previous, clauses.Lets, clauses.Predicate, clauses.Result,
-            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging)
+            clauses.Orderings, clauses.Joins, clauses.DistinctKey, clauses.Paging, nestedFroms: clauses.NestedFroms)
         {
             Span = (start, Iterator.Prev.End)
         };

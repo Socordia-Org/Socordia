@@ -118,6 +118,17 @@ func from_named_at(values: i32[]) -> IEnumerable<i32>
     return from at in values select at + 1;
 }
 
+func nested_from(values: i32[]) -> IEnumerable<i32>
+{
+    let inner: i32[] = [10, 20];
+    return from x in values from y in inner select x + y;
+}
+
+func nested_from_uses_outer(values: i32[]) -> IEnumerable<i32>
+{
+    return from x in values from y in values select y * x;
+}
+
 func aggregate_sum(values: i32[]) -> i32
 {
     return from x in values where x > 1 aggregate sum;
