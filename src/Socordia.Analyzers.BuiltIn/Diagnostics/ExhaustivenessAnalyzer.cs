@@ -54,12 +54,22 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
             if (IsCoveredByArms(unguarded, subjectType, enums, unions, typeNames))
                 continue;
 
+            var returnType = UsableType(EnclosingFunction(node)?.Signature.ReturnType?.ToString());
             var resultType = node is MatchExpression matchExpr
-                ? UsableType(context.Semantic?.TypeDisplayOf(context.Unit, node)) ?? InferMatchResultType(context, matchExpr)
+                ? ExpectedMatchType(matchExpr, returnType) ?? UsableType(context.Semantic?.TypeDisplayOf(context.Unit, node))
+                    ?? InferMatchResultType(context, matchExpr)
                 : null;
-            var returnType = EnclosingFunction(node)?.Signature.ReturnType is { } declaredReturn
-                ? TypeNameText.SimpleNameOrText(declaredReturn)
-                : null;
+
+            if (DisjunctionTypeText.TryParse(subjectType, out var disjunction))
+            {
+                var missing = MissingDisjunctionMembers(disjunction, unguarded, enums, unions, typeNames);
+                var payload = new ExhaustivenessMissingCases(ExhaustivenessMissingKind.Variants, missing, null,
+                    resultType, returnType);
+                context.Report(Descriptor,
+                    $"The match is not exhaustive; missing variants: {string.Join(", ", missing)}",
+                    span, node: node, payload: payload);
+                continue;
+            }
 
             var simple = SimpleName(subjectType);
             if (IsBoolName(simple))
@@ -181,6 +191,9 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
         if (arms.Any(arm => arm.IsDefault || IsIrrefutable(arm.Pattern, subjectType, typeNames)))
             return true;
 
+        if (DisjunctionTypeText.TryParse(subjectType, out var disjunction))
+            return MissingDisjunctionMembers(disjunction, arms, enums, unions, typeNames).Count == 0;
+
         var simple = SimpleName(subjectType);
         if (IsBoolName(simple))
         {
@@ -210,6 +223,19 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
         return false;
     }
 
+    private static List<string> MissingDisjunctionMembers(IReadOnlyList<string> members, IReadOnlyList<MatchArm> arms,
+        IReadOnlyDictionary<string, EnumDeclaration> enums, IReadOnlyDictionary<string, UnionDeclaration> unions,
+        HashSet<string> typeNames)
+    {
+        var leaves = members.SelectMany(DisjunctionLeaves).Distinct(StringComparer.Ordinal).ToList();
+        var knownTypes = new HashSet<string>(typeNames, StringComparer.Ordinal);
+        knownTypes.UnionWith(leaves.Select(member => NameText.SimpleTypeName(member)));
+        return leaves.Where(member => !IsCoveredByArms(arms, member, enums, unions, knownTypes)).ToList();
+    }
+
+    private static IEnumerable<string> DisjunctionLeaves(string type) =>
+        DisjunctionTypeText.TryParse(type, out var members) ? members.SelectMany(DisjunctionLeaves) : [type];
+
     private static bool IsIrrefutable(Pattern pattern, string? subjectType, HashSet<string> typeNames)
     {
         switch (pattern)
@@ -220,20 +246,20 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
             case RangePattern range:
                 return !range.HasStart && !range.HasEnd && IsNumeric(subjectType);
             case TypePattern typePattern:
-                return Covers(subjectType, TypeNameText.SimpleNameOrText(typePattern.Type));
+                return Covers(subjectType, typePattern.Type.ToString());
             case NamePattern namePattern:
             {
                 var name = TypeNameText.SimpleNameOrText(namePattern.Name);
-                return typeNames.Contains(name) && Covers(subjectType, name);
+                return typeNames.Contains(name) && Covers(subjectType, namePattern.Name.ToString());
             }
             case TuplePattern tuple:
                 return tuple.Elements.All(element => IsIrrefutable(element, null, typeNames));
             case PositionalPattern positional:
-                return Covers(subjectType, TypeNameText.SimpleNameOrText(positional.Type))
+                return Covers(subjectType, positional.Type.ToString())
                     && positional.Elements.All(element => IsIrrefutable(element, null, typeNames));
             case PropertyPattern property:
             {
-                if (property.HasType && !Covers(subjectType, TypeNameText.SimpleNameOrText(property.Type!)))
+                if (property.HasType && !Covers(subjectType, property.Type!.ToString()))
                     return false;
 
                 return property.Subpatterns.All(subpattern => IsIrrefutable(subpattern.Pattern, null, typeNames));
@@ -248,9 +274,15 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
         if (subjectType is null)
             return false;
 
-        var subject = SimpleName(subjectType);
-        var target = SimpleName(targetType);
-        return subject.Length > 0 && string.Equals(subject, target, StringComparison.Ordinal);
+        var subject = subjectType.Trim();
+        var target = targetType.Trim();
+        if (subject == target)
+            return subject.Length > 0;
+
+        if (subject.IndexOfAny(['<', '|']) >= 0 || target.IndexOfAny(['<', '|']) >= 0)
+            return false;
+
+        return (!subject.Contains('.') || !target.Contains('.')) && SimpleName(subject) == SimpleName(target);
     }
 
     private static string? EnumMemberOf(Pattern pattern, string enumName, IReadOnlyList<string> members,
@@ -291,6 +323,14 @@ public sealed class ExhaustivenessAnalyzer : IDiagnosticAnalyzer
         BinaryOperatorExpression { Operator: "." or "::", Right: Identifier identifier } => identifier.Name,
         _ => null
     };
+
+    private static string? ExpectedMatchType(MatchExpression expression, string? returnType) =>
+        expression.HasParent ? expression.Parent switch
+        {
+            ReturnStatement => returnType,
+            VariableStatement { Type: { } type } when type is not NoTypeName => UsableType(type.ToString()),
+            _ => null
+        } : null;
 
     private static string? InferMatchResultType(AnalysisContext context, MatchExpression expression)
     {
