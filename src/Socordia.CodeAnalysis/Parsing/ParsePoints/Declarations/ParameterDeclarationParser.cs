@@ -26,7 +26,16 @@ public sealed class ParameterDeclarationParser : IParsePoint
         // bound from it in the body.
         if (iterator.IsMatch(TokenType.OpenParen))
         {
-            return ParsePattern(iterator, parser, attributes, isMutable);
+            var pattern = ParsePattern(iterator, parser, attributes, isMutable);
+
+            // A pattern binds the parts of an argument for the body to read. An out parameter is written by the body and
+            // hands its value back, so it cannot take its parts from the caller.
+            if (isOut && pattern is ParameterDeclaration patternParameter)
+            {
+                patternParameter.AddError("A pattern can only be used on a plain parameter, not on an out parameter");
+            }
+
+            return pattern;
         }
 
         var name = ParsingHelpers.Name(iterator);
@@ -50,27 +59,39 @@ public sealed class ParameterDeclarationParser : IParsePoint
     }
 
     // `(x, y): Point`: the names are read in order, and the argument is named after them so it cannot clash with a
-    // name of the body.
+    // name of the body. A part may itself be a pattern, as in `((x, y), z)`, which nests the names.
     private static AstNode ParsePattern(TokenIterator iterator, Parser parser, List<Attribute> attributes, bool isMutable)
     {
-        iterator.Match(TokenType.OpenParen);
+        var names = ParsePatternNames(iterator);
 
-        var names = new List<string>();
-        do
-        {
-            names.Add(ParsingHelpers.Name(iterator).Text);
-        } while (iterator.ConsumeIfMatch(TokenType.Comma));
-
-        iterator.Match(TokenType.CloseParen);
         iterator.Match(TokenType.Colon);
 
         var type = TypeNameParser.ParseUnion(parser);
 
-        var argumentName = "__pattern_" + string.Join("_", names);
+        var argumentName = "__pattern_" + string.Join("_", names.Flatten());
         var parameter = new ParameterDeclaration(type, argumentName, null, false, attributes, false, isMutable);
-        parameter.PatternNames = names;
+        parameter.PatternNames = names.Flatten().ToList();
+        parameter.PatternTree = names;
 
         return parameter;
+    }
+
+    // Reads `(a, (b, c), d)` as a tree: a name is a leaf, a parenthesised group is a node with its parts in order.
+    private static PatternNode ParsePatternNames(TokenIterator iterator)
+    {
+        iterator.Match(TokenType.OpenParen);
+
+        var parts = new List<PatternNode>();
+        do
+        {
+            parts.Add(iterator.IsMatch(TokenType.OpenParen)
+                ? ParsePatternNames(iterator)
+                : new PatternNode(ParsingHelpers.Name(iterator).Text, []));
+        } while (iterator.ConsumeIfMatch(TokenType.Comma));
+
+        iterator.Match(TokenType.CloseParen);
+
+        return new PatternNode(null, parts);
     }
 
     // `...values: f32` names the array the extra arguments are collected in; `...f32` leaves it without a name, for a

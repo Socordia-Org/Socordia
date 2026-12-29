@@ -387,18 +387,49 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
     {
         foreach (var parameter in astParameters.Where(parameter => parameter.PatternNames.Count > 0))
         {
-            var names = parameter.PatternNames.Select(name => new Identifier(name) { Span = parameter.Span }).ToList();
-            var source = new Identifier(parameter.Name) { Span = parameter.Span };
-            var declaration = new DeconstructionStatement(names, source, parameter.IsMutable) { Span = parameter.Span };
+            var tree = parameter.PatternTree ?? new PatternNode(null, []);
+            BindPatternLevel(context, parameter, tree, new Identifier(parameter.Name) { Span = parameter.Span });
+        }
+    }
 
-            BodyCompilation.ListenWithLocation(context, declaration);
+    // Binds one level of a pattern from the value named `source`. Each part is either a name, bound from the element at its
+    // position, or a nested group, which first takes its own element into a hidden name and is then bound from that name.
+    private static void BindPatternLevel(BodyCompilation context, ParameterDeclaration parameter, PatternNode level,
+        Identifier source)
+    {
+        var parts = level.Parts;
+        var names = new List<Identifier>();
+        var nested = new List<(PatternNode Part, Identifier Hidden)>();
 
-            // A count mismatch is recorded on the declaration, which has no source position of its own. The message is
-            // also put on the parameter, so the mistake is reported where the pattern is written.
-            foreach (var error in declaration.Errors)
+        foreach (var part in parts)
+        {
+            if (part.IsLeaf)
             {
-                parameter.AddError(error.Text);
+                names.Add(new Identifier(part.Name!) { Span = parameter.Span });
+                continue;
             }
+
+            // A hidden name keeps the group's element apart from the names of the body and the other parts.
+            var hidden = new Identifier("__pattern_group_" + Guid.NewGuid().ToString("N")) { Span = parameter.Span };
+            names.Add(hidden);
+            nested.Add((part, hidden));
+        }
+
+        // The source is a fresh node: an AST node has one parent, and the source of this level is also used by its parent.
+        var sourceNode = new Identifier(source.Name) { Span = parameter.Span };
+        var declaration = new DeconstructionStatement(names, sourceNode, parameter.IsMutable) { Span = parameter.Span };
+        BodyCompilation.ListenWithLocation(context, declaration);
+
+        // A count mismatch is recorded on the declaration, which has no source position of its own. The message is
+        // also put on the parameter, so the mistake is reported where the pattern is written.
+        foreach (var error in declaration.Errors)
+        {
+            parameter.AddError(error.Text);
+        }
+
+        foreach (var (part, hidden) in nested)
+        {
+            BindPatternLevel(context, parameter, part, hidden);
         }
     }
 
