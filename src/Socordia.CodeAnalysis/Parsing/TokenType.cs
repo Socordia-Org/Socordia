@@ -217,6 +217,8 @@ public enum TokenType
     [Keyword("sizeof")] SizeOf,
     [Keyword("stackalloc")] StackAlloc,
 
+    [Keyword("fixed")] Fixed,
+
     [Keyword("typeof")] TypeOf,
 
     [Keyword("none")] None,

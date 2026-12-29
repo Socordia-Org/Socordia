@@ -42,6 +42,18 @@ public static class ScopeCleanup
 
     private static void EmitDestructorCall(BodyCompilation context, VariableScopeItem variable)
     {
+        // A pinned local (the array of a `fixed` block) is released by clearing it: once it holds no reference, the
+        // garbage collector may move the array again. This runs for every way out of the block.
+        if (variable.Slot.IsPinned)
+        {
+            // A reference array is cleared with null; a value array such as ImmutableArray<T> is cleared with its default.
+            Value cleared = variable.Slot.Type.IsValueType
+                ? context.Builder.Emit(new CilIntrinsic.DefaultValue(variable.Slot.Type))
+                : ConstNull.Create();
+            context.Builder.CreateStore(variable.Slot, cleared, variable.Slot.Type, PointerFlags.None);
+            return;
+        }
+
         var type = variable.Type;
         var destructor = Utils.InstanceMethods(type).FirstOrDefault(method =>
             method.Name == DestructorMethodName && !method.IsStatic && !method.IsConstructor

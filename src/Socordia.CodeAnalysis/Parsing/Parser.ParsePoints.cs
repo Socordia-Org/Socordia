@@ -62,6 +62,7 @@ public sealed partial class Parser
         AddStatementParsePoint<MatchStatementParser>(TokenType.Match);
         AddStatementParsePoint<IfStatementParser>(TokenType.If);
         AddStatementParsePoint<WhileStatementParser>(TokenType.While);
+        AddStatementParsePoint<FixedStatementParser>(TokenType.Fixed);
         AddStatementParsePoint<DoWhileStatementParser>(TokenType.Do);
         AddStatementParsePoint<TryStatementParser>(TokenType.Try);
         AddStatementParsePoint<ForStatement>(TokenType.For);

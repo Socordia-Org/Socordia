@@ -72,6 +72,7 @@ public record BodyCompilation(Driver Driver, MethodDef Method, IRBuilder Builder
             .With(new ReturnStatementListener())
             .With(new YieldStatementListener())
             .With(new WhileStatementListener())
+            .With(new FixedStatementListener())
             .With(new ForStatementListener())
             .With(new IfStatementListener())
             .With(new MatchStatementListener())
