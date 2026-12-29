@@ -35,6 +35,11 @@ implement Source
         return a + b;
     }
 
+    public func Describe(value: i32, @CallerArgumentExpression("value") expression: string = "") -> string
+    {
+        return expression;
+    }
+
     public func Sub(a: i32, b: i32) -> i32
     {
         return a - b;

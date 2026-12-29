@@ -21,6 +21,75 @@ public class CallerInfoTests
         return CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
     }
 
+    // `@CallerArgumentName` is Socordia metadata, so the filled name survives a reference: a program that calls a function
+    // of a referenced library gets the name written at its own call site.
+    [Fact]
+    public void CallerArgumentName_RoundTripsAcrossAnAssemblyReference()
+    {
+        var library = Path.Combine(Path.GetTempPath(), $"caller_lib_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(library, """
+            module Lib;
+
+            public func report(value: i32, @CallerArgumentName("value") name: string = "") -> string
+            {
+                return name;
+            }
+            """);
+        var libraryDll = CompilerRunner.CompileWith([library], "--output-type", "Library", "--root-namespace", "CallerLib");
+
+        var program = Path.Combine(Path.GetTempPath(), $"caller_app_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(program, """
+            module App;
+
+            import Lib;
+
+            func main() { }
+
+            public func named() -> string
+            {
+                let invoice_total = 3;
+                return report(invoice_total);
+            }
+            """);
+        var dll = CompilerRunner.CompileWith([program], "--reference", libraryDll, "--root-namespace", "CallerApp");
+
+        // The library has to be loaded before the program calls into it, so the reference resolves at run time.
+        Assembly.LoadFrom(libraryDll);
+        var globals = CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
+        var result = globals.GetMethod("named", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
+
+        Assert.Equal("invoice_total", result);
+    }
+
+    // `@CallerArgumentExpression` is the .NET convention: a C# method takes the caller's argument text, and a Socordia
+    // call site fills it with the expression it wrote.
+    [Fact]
+    public void CallerArgumentExpression_FillsACSharpParameterFromTheCallSite()
+    {
+        var csharp = Path.Combine(AppContext.BaseDirectory, "CSharpSource.dll");
+        var program = Path.Combine(Path.GetTempPath(), $"caller_csharp_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(program, """
+            module App;
+
+            import CSharpSource;
+
+            func main() { }
+
+            public func described() -> string
+            {
+                let source = Source::new();
+                return source.Describe(1 + 2);
+            }
+            """);
+        var dll = CompilerRunner.CompileWith([program], "--reference", csharp, "--root-namespace", "CallerCSharp");
+
+        Assembly.LoadFrom(csharp);
+        var globals = CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
+        var result = globals.GetMethod("described", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
+
+        Assert.Equal("1 + 2", result);
+    }
+
     // Compiles a small library from source and returns the compiler's error text, or null when it compiles.
     private static string? CompileError(string source)
     {

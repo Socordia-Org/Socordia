@@ -16,6 +16,12 @@ public class Source
         return a + b;
     }
 
+    // Filled by the caller with the source text of the argument, as the .NET convention does.
+    public string Describe(int value, [System.Runtime.CompilerServices.CallerArgumentExpression("value")] string expression = "")
+    {
+        return expression;
+    }
+
     public int Sub(int a, int b)
     {
         return a - b;
