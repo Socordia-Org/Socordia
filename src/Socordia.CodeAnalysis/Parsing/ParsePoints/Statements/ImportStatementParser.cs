@@ -11,7 +11,16 @@ public sealed class ImportStatementParser : IParsePoint
         //import <identifier>
         //import <identifier>.<identifier>
         //import <identifier>.<identifier>.*
-        var tree = IsWildcard(iterator) ? new ImportStatement(ParsePath(iterator), wildcard: true) : new ImportStatement(Expression.Parse(parser));
+        var wildcard = IsWildcard(iterator);
+        AstNode path = wildcard ? ParsePath(iterator) : Expression.Parse(parser);
+
+        // Incomplete input such as `import` alone has no path, so there is no import to build.
+        if (path is null)
+        {
+            return null;
+        }
+
+        var tree = new ImportStatement(path, wildcard);
 
         iterator.Match(TokenType.Semicolon);
 
