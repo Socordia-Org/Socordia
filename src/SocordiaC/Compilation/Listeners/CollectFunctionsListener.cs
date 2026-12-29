@@ -192,10 +192,56 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
                 paramDef.AddConstantExpectedAttribute(context.Compilation);
             }
 
+            ValidateStringSyntaxMarker(node, param);
+            if (StringSyntaxOf(param) is { } syntax && KnownStringSyntaxes.Contains(syntax))
+            {
+                paramDef.AddStringSyntaxAttribute(syntax, context.Compilation);
+            }
+
             result.Add(paramDef);
         }
 
         return result;
+    }
+
+    // The syntax names `@StringSyntax` accepts: the values of the C# `StringSyntaxAttribute`.
+    private static readonly HashSet<string> KnownStringSyntaxes =
+    [
+        "C#", "F#", "Visual Basic", "CompositeFormat", "DateOnlyFormat", "DateTimeFormat", "EnumFormat", "GuidFormat",
+        "Json", "NumericFormat", "Regex", "TimeOnlyFormat", "TimeSpanFormat", "Uri", "Xml"
+    ];
+
+    // The syntax name of `@StringSyntax("name")` on the parameter, when it is a string literal.
+    private static string? StringSyntaxOf(ParameterDeclaration param)
+    {
+        var attribute = param.Attributes.FirstOrDefault(attribute => attribute.Is("StringSyntax"));
+
+        return attribute is { Children.Count: 1 } && attribute.Children[0] is LiteralNode { Value: string syntax }
+            ? syntax
+            : null;
+    }
+
+    // `@StringSyntax` marks a string parameter with a known syntax name. Any other type, or an unknown name, is an
+    // error on the function.
+    private static void ValidateStringSyntaxMarker(FunctionDefinition function, ParameterDeclaration param)
+    {
+        var attribute = param.Attributes.FirstOrDefault(attribute => attribute.Is("StringSyntax"));
+        if (attribute is null)
+        {
+            return;
+        }
+
+        var syntax = StringSyntaxOf(param);
+        if (syntax is null || !KnownStringSyntaxes.Contains(syntax))
+        {
+            function.AddError($"`@StringSyntax` needs a known syntax name, such as \"Regex\" or \"Json\"");
+            return;
+        }
+
+        if (param.Type.ToString() != "string")
+        {
+            function.AddError("`@StringSyntax` belongs on a parameter of type `string`");
+        }
     }
 
     // The parameter a caller-info attribute names, when the attribute is on the parameter and is a string literal.

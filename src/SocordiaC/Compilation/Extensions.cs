@@ -100,6 +100,14 @@ public static class Extensions
             );
     }
 
+    // Marks a string parameter with the syntax it holds. The attribute is the C# one, so a C# caller reads the same mark.
+    public static void AddStringSyntaxAttribute(this ParamDef parameter, string syntax, Cilica.Compilation compilation)
+    {
+        var ctor = compilation.Resolver.Import(typeof(System.Diagnostics.CodeAnalysis.StringSyntaxAttribute))
+            .FindMethod(".ctor")!;
+        parameter.GetCustomAttribs(false).Add(new CustomAttrib(ctor, [syntax]));
+    }
+
     // A parameter of a named tuple type carries the element names in TupleElementNamesAttribute, so a caller in another
     // assembly checks a named tuple literal against them.
     public static void AddTupleElementNamesAttribute(this ParamDef parameter, IReadOnlyList<string?> names,
