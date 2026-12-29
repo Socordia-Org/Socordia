@@ -5,7 +5,7 @@ using Xunit;
 namespace CompilerCompatibility.Tests;
 
 // `#typesWithAttribute(Marker)` collects the types of the compilation that carry the marker attribute, in declaration
-// order, into an ImmutableArray<Type>.
+// order, into a Type[].
 public class TypeCollectionTests
 {
     private static string Source(string text)
@@ -33,7 +33,7 @@ public class TypeCollectionTests
 
             public struct Helper { }
 
-            public func allCommands() -> ImmutableArray<Type> {
+            public func allCommands() -> Type[] {
                 return #typesWithAttribute(Command);
             }
 
@@ -104,6 +104,38 @@ public class TypeCollectionTests
             .Invoke(null, null)!;
 
         Assert.Same(Array.Empty<int>(), result);
+    }
+
+    // `implements: IWidget` keeps only the marked types that implement that interface.
+    [Fact]
+    public void Implements_KeepsOnlyTypesImplementingTheInterface()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
+            import System;
+            import System.Collections.Immutable;
+
+            interface IWidget { }
+
+            class CommandAttribute : Attribute { }
+
+            @Command
+            public class Hello : IWidget { }
+
+            @Command
+            public class Bye { }
+
+            public func widgets() -> Type[] {
+                return #typesWithAttribute(Command, implements: IWidget);
+            }
+
+            func main() { }
+            """)], "--root-namespace", "ImplementsOut"));
+
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+        var result = (ImmutableArray<Type>)globals.GetMethod("widgets", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null)!;
+
+        Assert.Equal(["Hello"], result.Select(type => type.Name));
     }
 
     // `inNamespace: "..."` keeps only the marked types whose namespace is the one named.

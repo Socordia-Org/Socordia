@@ -723,7 +723,9 @@ public sealed partial class Parser
 
                 // A named argument `name: value` is written as in a call of a function, so a macro can take a condition
                 // such as `inNamespace: "App"`.
-                if (Iterator.IsMatch(TokenType.Identifier) && Iterator.Peek(1).Type == TokenType.Colon)
+                // A condition name may be a keyword, such as `implements`, so any word before the colon counts.
+                if (Iterator.Current.Text.Length > 0 && char.IsLetter(Iterator.Current.Text[0])
+                    && Iterator.Peek(1).Type == TokenType.Colon)
                 {
                     var argumentName = Iterator.NextToken().Text;
                     Iterator.NextToken();

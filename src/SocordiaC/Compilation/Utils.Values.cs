@@ -62,12 +62,18 @@ public partial class Utils
             ? collected.AsEnumerable()
             : [];
 
-        // A named condition narrows the result. `inNamespace` keeps the types of the namespace it names.
+        // A named condition narrows the result. `inNamespace` keeps the types of the namespace it names, and
+        // `implements` keeps the types that implement the interface it names.
         foreach (var condition in arguments.OfType<NamedArgument>())
         {
             if (condition.Name == "inNamespace" && condition.Value is LiteralNode { Value: string ns })
             {
                 types = types.Where(type => type.Namespace == ns);
+            }
+            else if (condition.Name == "implements" && condition.Value is Identifier interfaceName)
+            {
+                var interfaceType = TryGetTypeFromNode(new SimpleTypeName(interfaceName.Name), compilation.Method.Definition.DeclaringType, call);
+                types = types.Where(type => interfaceType is not null && type.Interfaces.Any(i => i.Name == interfaceType.Name && i.Namespace == interfaceType.Namespace));
             }
         }
 
@@ -86,7 +92,7 @@ public partial class Utils
             compilation.Builder.CreateArrayStore(array, ConstInt.CreateI(index), elements[index]);
         }
 
-        return WrapImmutableArray(array, compilation.Builder.Resolver.Import(typeof(ImmutableArray<Type>)), compilation);
+        return array;
 
         static IEnumerable<Declaration> Descendants(Declaration node)
         {
