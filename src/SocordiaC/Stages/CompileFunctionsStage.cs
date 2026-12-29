@@ -63,6 +63,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             var firstParameter = def.Body.Args.Length - astParameters.Count;
 
             var scope = ((Scope)node.Root.Tag!).CreateChildScope();
+            var capturedNames = node.Body is null ? new HashSet<string>() : LambdaCaptures.NamesReadByLambdas(node.Body);
             for (var i = 0; i < def.Body.Args.Length; i++)
             {
                 var arg = def.Body.Args[i];
@@ -92,6 +93,18 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 // instance) rejects it. The value is copied into a local at entry, which provides the pointer. A
                 // `mut` parameter is copied for the same reason: its writes go to the local, while a plain parameter
                 // has no writable storage. An `out` parameter is a pointer already and keeps its argument.
+                // A parameter that a lambda reads lives in a box, as a `let` variable does, so the lambda and the function
+                // share it.
+                if (node.Body is not null && !parameter.IsOut && capturedNames.Contains(arg.Name))
+                {
+                    var boxed = CapturedBoxes.Declare(
+                        new BodyCompilation(context, def, builder, scope) { CapturedNames = capturedNames },
+                        arg.Name, arg.ResultType, arg, isMutable);
+                    boxed.ElementNames = elementNames;
+                    scope.Add(boxed);
+                    continue;
+                }
+
                 if (node.Body is not null && !parameter.IsOut
                     && (isMutable || arg.ResultType is TypeDefOrSpec { IsValueType: true }))
                 {
@@ -130,7 +143,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 SourceName = sourceName,
                 SourceText = sourceText,
                 IsExpressionBody = node.IsExpressionBody,
-                CapturedNames = LambdaCaptures.NamesReadByLambdas(node.Body),
+                CapturedNames = capturedNames,
                 RootScope = scope
             };
 
