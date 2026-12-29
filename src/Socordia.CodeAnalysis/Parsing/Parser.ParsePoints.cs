@@ -46,6 +46,7 @@ public sealed partial class Parser
         AddExpressionParsePoint<GroupOrTupleExpressionParser>(TokenType.OpenParen);
         AddExpressionParsePoint<DefaultExpressionParser>(TokenType.Default);
         AddExpressionParsePoint<SizeOfExpressionParser>(TokenType.SizeOf);
+        AddExpressionParsePoint<StackAllocExpressionParser>(TokenType.StackAlloc);
         AddExpressionParsePoint<TypeOfExpressionParser>(TokenType.TypeOf);
         AddExpressionParsePoint<NoneExpressionParser>(TokenType.None);
         AddExpressionParsePoint<InitializerListExpression>(TokenType.OpenSquare);

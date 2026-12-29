@@ -260,6 +260,47 @@ public partial class Utils
 
     // `sizeof(T)` is the size of an unmanaged type, the same rule as C#. A managed type has no fixed size, so it is an
     // error at the type name instead of a value.
+    // The address of `pointer[index]`: the pointer moved forward by `index` elements, computed in bytes as in C#.
+    private static Value PointerElementAddress(Value pointer, Value index, PointerType pointerType,
+        BodyCompilation compilation)
+    {
+        var elementSize = Emitted(new CilIntrinsic.SizeOf(pointerType.ElemType), compilation);
+        var offset = compilation.Builder.CreateMul(
+            Emitted(compilation.Builder.CreateConvert(index, PrimType.IntPtr, false, false), compilation), elementSize);
+        var basePointer = Emitted(compilation.Builder.CreateConvert(pointer, PrimType.IntPtr, false, false), compilation);
+        var address = compilation.Builder.CreateAdd(basePointer, offset);
+
+        return Emitted(compilation.Builder.CreateConvert(address, pointerType, false, false), compilation);
+    }
+
+    // `stackalloc T[count]`: a block of `count` elements on the stack, returned as a pointer to its first element. The
+    // block is reserved with the Alloca intrinsic and lives until the method returns, as in C#.
+    private static Value CreateStackAlloc(StackAllocExpression stackAlloc, BodyCompilation compilation)
+    {
+        var elementType = GetTypeFromNode(stackAlloc.ElementType, compilation.Method.Definition.DeclaringType,
+            stackAlloc.ElementType, compilation.Method.GenericParams);
+        if (elementType is null)
+        {
+            return new Undef(PrimType.Void);
+        }
+
+        if (!IsUnmanagedTypeArgument(elementType))
+        {
+            stackAlloc.ElementType.AddError($"stackalloc needs an unmanaged element type, but '{elementType}' is managed");
+            return new Undef(PrimType.Void);
+        }
+
+        // The size in bytes is the size of one element times the count.
+        var elementSize = Emitted(new CilIntrinsic.SizeOf(elementType), compilation);
+        var count = CreateValue(stackAlloc.Count, compilation, shouldLoad: true, PrimType.Int32);
+        var bytes = compilation.Builder.CreateMul(elementSize, count);
+
+        // Alloca yields an untyped void*; it is retyped to a pointer to the element so it can be used as `T*`.
+        var block = Emitted(new CilIntrinsic.Alloca(bytes), compilation);
+
+        return Emitted(compilation.Builder.CreateConvert(block, elementType.CreatePointer(), false, false), compilation);
+    }
+
     private static Value CreateSizeOf(SizeOfExpression sizeOf, BodyCompilation compilation)
     {
         var type = GetTypeFromNode(sizeOf.Type, compilation.Method.Definition.DeclaringType, sizeOf.Type,
@@ -834,6 +875,7 @@ public partial class Utils
             AwaitExpression awaitExpression => RuntimeAsync.CreateAwait(awaitExpression, compilation),
             TypeOfExpression typeOf => CreateTypeOf(typeOf, compilation),
             SizeOfExpression sizeOf => CreateSizeOf(sizeOf, compilation),
+            StackAllocExpression stackAlloc => CreateStackAlloc(stackAlloc, compilation),
             TupleLiteral tuple => CreateTuple(tuple, compilation),
             // A named argument is bound to its parameter by the call, so it has no value of its own. It is reported here
             // until the call binds names, instead of failing with an unimplemented exception.
@@ -2867,6 +2909,21 @@ public partial class Utils
             return;
         }
 
+        // `ptr[i] = value` on a pointer, as in C#: the element is stored at the pointer's address plus `i` elements.
+        if (array.ResultType is PointerType pointerType)
+        {
+            if (indices.Count != 1)
+            {
+                index.AddError($"Expected 1 index for this pointer, got {indices.Count}");
+                return;
+            }
+
+            var address = PointerElementAddress(array, indices[0], pointerType, compilation);
+            compilation.Builder.CreateStore(address, ConvertTo(value, pointerType.ElemType, compilation),
+                pointerType.ElemType, PointerFlags.None);
+            return;
+        }
+
         if (array.ResultType is not ArrayType arrayType)
         {
             if (ConversionRules.IsImmutableArray(array.ResultType, out _))
@@ -2955,6 +3012,20 @@ public partial class Utils
         IReadOnlyList<AstNode> indexNodes, BodyCompilation compilation, AstNode? receiverNode = null)
     {
         var indices = indexNodes.Select(i => CreateValue(i, compilation)).ToList();
+
+        // `ptr[i]` reads the element at the pointer's address plus `i` elements, as in C#.
+        if (array.ResultType is PointerType pointerType)
+        {
+            if (indices.Count != 1)
+            {
+                index.AddError($"Expected 1 index for this pointer, got {indices.Count}");
+                return new Undef(PrimType.Void);
+            }
+
+            var address = PointerElementAddress(array, indices[0], pointerType, compilation);
+
+            return Emitted(compilation.Builder.CreateLoad(address, pointerType.ElemType, PointerFlags.None), compilation);
+        }
 
         // A user type may overload the index operator like C#: a get_Item indexer takes the indices and returns the element.
         if (array.ResultType is not ArrayType and not MDArrayType)

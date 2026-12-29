@@ -215,6 +215,7 @@ public enum TokenType
     [Keyword("default")] Default,
 
     [Keyword("sizeof")] SizeOf,
+    [Keyword("stackalloc")] StackAlloc,
 
     [Keyword("typeof")] TypeOf,
 
