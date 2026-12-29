@@ -152,6 +152,38 @@ public class TypeCollectionTests
         Assert.Empty(without);
     }
 
+    // `derives: BaseWidget` keeps only the marked types that derive from that class, not the class itself.
+    [Fact]
+    public void Derives_KeepsOnlyTypesDerivingFromTheClass()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
+            import System;
+            import System.Collections.Immutable;
+
+            class BaseWidget { }
+
+            class CommandAttribute : Attribute { }
+
+            @Command
+            public class Derived : BaseWidget { }
+
+            @Command
+            public class Unrelated { }
+
+            public func derivedTypes() -> Type[] {
+                return #typesWithAttribute(Command, derives: BaseWidget);
+            }
+
+            func main() { }
+            """)], "--root-namespace", "DerivesOut"));
+
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+        var result = (ImmutableArray<Type>)globals.GetMethod("derivedTypes", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null)!;
+
+        Assert.Equal(["Derived"], result.Select(type => type.Name));
+    }
+
     // A marker name that two namespaces both declare is ambiguous, so it is an error at the name.
     [Fact]
     public void AmbiguousMarker_IsAnError()

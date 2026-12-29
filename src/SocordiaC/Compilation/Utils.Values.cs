@@ -38,6 +38,20 @@ public partial class Utils
         return false;
     }
 
+    // Whether a type derives from the class, directly or through a base class. The type itself does not count.
+    private static bool DerivesFrom(TypeDef type, TypeDesc baseType)
+    {
+        for (TypeDesc? current = type.BaseType; current is not null; current = current is TypeDef next ? next.BaseType : null)
+        {
+            if (current.Name == baseType.Name && current.Namespace == baseType.Namespace)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Remembers a class or struct under each marker attribute it carries. The listeners call it while the declarations
     // are collected, so the order is declaration order and the entry survives the clearing of Mappings.Types.
     public static void RecordMarkedType(Driver driver, Declaration declaration, TypeDef type)
@@ -134,6 +148,17 @@ public partial class Utils
                 }
 
                 types = types.Where(type => ImplementsInterface(type, interfaceType));
+            }
+            else if (condition.Name == "derives" && condition.Value is Identifier baseName)
+            {
+                var baseType = TryGetTypeFromNode(new SimpleTypeName(baseName.Name), compilation.Method.Definition.DeclaringType, call);
+                if (baseType is null)
+                {
+                    condition.AddError($"Unknown class '{baseName.Name}' in typesWithAttribute");
+                    return new Undef(PrimType.Void);
+                }
+
+                types = types.Where(type => DerivesFrom(type, baseType));
             }
             else if (condition.Name == "arg" && condition.Value is LiteralNode { Value: string argument })
             {
