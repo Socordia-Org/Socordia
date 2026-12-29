@@ -31,4 +31,11 @@ public class ParameterDeclaration : Declaration
     public bool IsParams => Properties.GetOrDefault<bool>(nameof(IsParams));
 
     public TypeName Type => (TypeName)Children[0];
+
+    // `(x, y): Point` binds the parts of the argument to these names, in order. Empty for a plain parameter.
+    public List<string> PatternNames
+    {
+        get => Properties.GetOrDefault<List<string>>(nameof(PatternNames)) ?? [];
+        set => Properties.Set(nameof(PatternNames), value);
+    }
 }

@@ -22,6 +22,13 @@ public sealed class ParameterDeclarationParser : IParsePoint
         var isOut = iterator.ConsumeIfMatch(TokenType.Out);
         var isMutable = iterator.ConsumeIfMatch(TokenType.Mutable);
 
+        // `(x, y): Point` takes the parts of the argument: the argument has a name of its own, and the pattern names are
+        // bound from it in the body.
+        if (iterator.IsMatch(TokenType.OpenParen))
+        {
+            return ParsePattern(iterator, parser, attributes, isMutable);
+        }
+
         var name = ParsingHelpers.Name(iterator);
 
         var assertNotNull = iterator.ConsumeIfMatch(TokenType.Exclamation);
@@ -40,6 +47,30 @@ public sealed class ParameterDeclarationParser : IParsePoint
         }
 
         return new ParameterDeclaration(type, name.Text, defaultValue, assertNotNull, attributes, isOut, isMutable);
+    }
+
+    // `(x, y): Point`: the names are read in order, and the argument is named after them so it cannot clash with a
+    // name of the body.
+    private static AstNode ParsePattern(TokenIterator iterator, Parser parser, List<Attribute> attributes, bool isMutable)
+    {
+        iterator.Match(TokenType.OpenParen);
+
+        var names = new List<string>();
+        do
+        {
+            names.Add(ParsingHelpers.Name(iterator).Text);
+        } while (iterator.ConsumeIfMatch(TokenType.Comma));
+
+        iterator.Match(TokenType.CloseParen);
+        iterator.Match(TokenType.Colon);
+
+        var type = TypeNameParser.ParseUnion(parser);
+
+        var argumentName = "__pattern_" + string.Join("_", names);
+        var parameter = new ParameterDeclaration(type, argumentName, null, false, attributes, false, isMutable);
+        parameter.PatternNames = names;
+
+        return parameter;
     }
 
     // `...values: f32` names the array the extra arguments are collected in; `...f32` leaves it without a name, for a

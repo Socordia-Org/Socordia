@@ -48,6 +48,15 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
             return;
         }
 
+        // A tuple value gives each name its element by position, the same as a tuple literal does: the fields Item1,
+        // Item2, ... hold the elements in order.
+        if (type is TypeSpec { Definition.Namespace: "System", Definition.Name: var tupleName } tupleSpec
+            && tupleName.StartsWith("ValueTuple`", StringComparison.Ordinal))
+        {
+            DeclareFromTupleValue(context, node, value, tupleSpec);
+            return;
+        }
+
         var method = FindDeconstruct(type, node.Names.Count);
 
         // A type of another assembly gets its Deconstruct from an extension method, which takes the value itself.
@@ -178,6 +187,38 @@ public class DeconstructionListener : Listener<BodyCompilation, AstNode, Deconst
     }
 
     // Each name takes the element at its position. The element is evaluated once and stored in a variable of its own type.
+    // A tuple value gives its names its elements in order. The arity is the number of type arguments of the ValueTuple.
+    private static void DeclareFromTupleValue(BodyCompilation context, DeconstructionStatement node, Value value,
+        TypeSpec tuple)
+    {
+        var arity = tuple.GenericParams.Count;
+
+        if (arity != node.Names.Count)
+        {
+            node.AddError($"A tuple with {arity} elements cannot fill {node.Names.Count} names");
+            return;
+        }
+
+        var elements = node.Names
+            .Select((name, index) => (name, element: Utils.TupleItemOf(value, index, tuple.GenericParams[index], context.Builder)))
+            .ToList();
+
+        foreach (var (name, element) in elements)
+        {
+            var slot = context.Method.Body!.CreateVar(element.ResultType, name.Name);
+            if (!context.Scope.Add(new VariableScopeItem
+                {
+                    Slot = slot, Name = name.Name, IsMutable = node.IsMutable
+                }))
+            {
+                node.AddError($"The name '{name.Name}' is already declared");
+                return;
+            }
+
+            context.Builder.CreateStore(slot, element);
+        }
+    }
+
     private static void DeclareFromTuple(BodyCompilation context, DeconstructionStatement node, TupleLiteral tuple)
     {
         var elements = tuple.Elements.ToList();

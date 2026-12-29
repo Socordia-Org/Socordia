@@ -10,6 +10,7 @@ using Socordia.Compilation;
 using SocordiaC.Compilation;
 using SocordiaC.Compilation.Iterators;
 using SocordiaC.Compilation.Listeners.Body;
+using Socordia.CodeAnalysis.AST.Statements;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
 using System.Reflection;
@@ -151,6 +152,7 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             }
 
             EmitParameterTagChecks(bodyCompilation, node, astParameters, firstParameter);
+            EmitParameterPatterns(bodyCompilation, astParameters);
 
             var effectiveReturnType = RuntimeAsync.EffectiveReturnType(def);
 
@@ -377,6 +379,27 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
         }
 
         compilation.Builder.CreateCall(baseCtor, [.. arguments]);
+    }
+
+    // `(x, y): Point` binds its names from the argument before the body runs. The argument is destructured by the same
+    // `let (x, y)` lowering a statement uses, so a tuple and a type with `Deconstruct` behave the same in both forms.
+    internal static void EmitParameterPatterns(BodyCompilation context, IReadOnlyList<ParameterDeclaration> astParameters)
+    {
+        foreach (var parameter in astParameters.Where(parameter => parameter.PatternNames.Count > 0))
+        {
+            var names = parameter.PatternNames.Select(name => new Identifier(name) { Span = parameter.Span }).ToList();
+            var source = new Identifier(parameter.Name) { Span = parameter.Span };
+            var declaration = new DeconstructionStatement(names, source, parameter.IsMutable) { Span = parameter.Span };
+
+            BodyCompilation.ListenWithLocation(context, declaration);
+
+            // A count mismatch is recorded on the declaration, which has no source position of its own. The message is
+            // also put on the parameter, so the mistake is reported where the pattern is written.
+            foreach (var error in declaration.Errors)
+            {
+                parameter.AddError(error.Text);
+            }
+        }
     }
 
     internal static void EmitParameterTagChecks(BodyCompilation context, FunctionDefinition node,

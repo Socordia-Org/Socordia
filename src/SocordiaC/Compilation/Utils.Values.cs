@@ -1613,7 +1613,7 @@ public partial class Utils
     }
 
     // The item at an index of a ValueTuple value: the `ItemN` field, counted from 1.
-    private static Value TupleItemOf(Value tuple, int index, TypeDesc type, IRBuilder builder)
+    internal static Value TupleItemOf(Value tuple, int index, TypeDesc type, IRBuilder builder)
     {
         var field = FindFieldInHierarchy((TypeDefOrSpec)tuple.ResultType, $"Item{index + 1}");
         return builder.CreateFieldLoad(field!, tuple);
