@@ -23,6 +23,73 @@ namespace SocordiaC.Compilation;
 
 public partial class Utils
 {
+    // Remembers a class or struct under each marker attribute it carries. The listeners call it while the declarations
+    // are collected, so the order is declaration order and the entry survives the clearing of Mappings.Types.
+    public static void RecordMarkedType(Driver driver, Declaration declaration, TypeDef type)
+    {
+        foreach (var attribute in declaration.Attributes)
+        {
+            var name = attribute.SimpleName;
+            if (name is null)
+            {
+                continue;
+            }
+
+            var key = name.EndsWith("Attribute", StringComparison.Ordinal)
+                ? name[..^"Attribute".Length]
+                : name;
+            if (!driver.MarkedTypes.TryGetValue(key, out var list))
+            {
+                driver.MarkedTypes[key] = list = [];
+            }
+
+            list.Add(type);
+        }
+    }
+
+    // `#typesWithAttribute(Marker)`: the classes of the compilation that carry `@Marker`, in declaration order, as an
+    // ImmutableArray<Type>. Each entry is the Type of one such class.
+    private static Value CreateTypesWithAttribute(MacroCallExpression call, BodyCompilation compilation)
+    {
+        if (call.ArgumentSources.Count != 1 || call.Arguments.Single() is not Identifier marker)
+        {
+            call.AddError("typesWithAttribute expects the name of one marker attribute");
+            return new Undef(PrimType.Void);
+        }
+
+        var types = compilation.Driver.MarkedTypes.TryGetValue(marker.Name, out var collected)
+            ? collected
+            : [];
+
+        var typeType = compilation.Builder.Resolver.Import(typeof(Type));
+        var fromTokenMethod = typeType.FindMethod("GetTypeFromHandle")!;
+        var elements = types.Select(type =>
+            (Value)Emitted(new CallInst(fromTokenMethod,
+                [compilation.Builder.Emit(new CilIntrinsic.LoadHandle(compilation.Method.Module.Resolver, type))]),
+                compilation)).ToList();
+
+        var array = compilation.Builder.CreateNewArray(typeType, ConstInt.CreateI(elements.Count));
+        for (var index = 0; index < elements.Count; index++)
+        {
+            compilation.Builder.CreateArrayStore(array, ConstInt.CreateI(index), elements[index]);
+        }
+
+        return WrapImmutableArray(array, compilation.Builder.Resolver.Import(typeof(ImmutableArray<Type>)), compilation);
+
+        static IEnumerable<Declaration> Descendants(Declaration node)
+        {
+            yield return node;
+
+            foreach (var nested in node.Children.OfType<Declaration>())
+            {
+                foreach (var inner in Descendants(nested))
+                {
+                    yield return inner;
+                }
+            }
+        }
+    }
+
     private static Value CreateTypeOf(TypeOfExpression typeOf, BodyCompilation compilation)
     {
         var type = GetTypeFromNode(typeOf.Type, compilation.Method.Definition.DeclaringType, typeOf.Type,
@@ -666,6 +733,7 @@ public partial class Utils
             UnitLiteral unitLiteral => CreateUnitLiteral(unitLiteral, compilation),
             CollectionExpression collection => CreateCollectionLiteral(collection, compilation, expected),
             MacroCallExpression { Callee.Name: "typeof" } typeOfMacro => CreateTypeOfMacro(typeOfMacro, compilation),
+        MacroCallExpression { Callee.Name: "typesWithAttribute" } typesMacro => CreateTypesWithAttribute(typesMacro, compilation),
             MacroCallExpression typedMacro => CreateTypedMacroValue(typedMacro, compilation),
             IndexExpression index => CreateArrayAccess(index, compilation, expected),
             LambdaExpression lambda => CreateLambda(lambda, compilation, expected),

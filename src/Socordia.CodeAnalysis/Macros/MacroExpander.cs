@@ -113,11 +113,11 @@ public sealed class MacroExpander
         return ok;
     }
 
-    // True when the call names a typed macro that is declared in this compilation. `typeof`, `hasMember` and
-    // `implements` are built into the body compilation, so they are kept in the tree as well.
+    // True when the call names a typed macro that is declared in this compilation. `typeof`, `hasMember`, `implements`
+    // and `typesWithAttribute` are built into the body compilation, so they are kept in the tree as well.
     private bool IsTypedCall(MacroCallExpression call)
     {
-        if (call.Callee.Name is "typeof" or "hasMember" or "implements")
+        if (call.Callee.Name is "typeof" or "hasMember" or "implements" or "typesWithAttribute")
         {
             return true;
         }

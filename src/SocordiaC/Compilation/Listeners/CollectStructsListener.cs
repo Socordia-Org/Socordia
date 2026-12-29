@@ -30,6 +30,7 @@ public class CollectStructsListener : Listener<Driver, AstNode, StructDeclaratio
         }
 
         Mappings.Types[node] = type;
+        Utils.RecordMarkedType(context, node, type);
 
         // A struct that is an interpolated-string handler is remembered by its name, so a call can find it while the
         // arguments are compiled, before the attribute is read back from the emitted type.

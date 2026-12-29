@@ -49,6 +49,10 @@ public class Driver
     // them in that order; a module without any gets no initializer at all.
     public List<MethodDef> ModuleInitializers { get; } = [];
 
+    // The classes and structs carrying each marker attribute, by the attribute's name, in declaration order. Kept apart
+    // from Mappings.Types, which is cleared once the interfaces are wired.
+    public Dictionary<string, List<TypeDef>> MarkedTypes { get; } = new();
+
     // The macro table of this compilation. Typed macros are expanded later, in the body compilation, through it.
     public MacroExpander? Macros { get; set; }
 
