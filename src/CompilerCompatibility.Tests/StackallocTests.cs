@@ -16,6 +16,26 @@ public class StackallocTests
     }
 
     [Fact]
+    public void StackallocInt_GivesAPointerThatReadsAndWritesElements()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
+            public func second() -> i32 {
+                let buffer: i32* = stackalloc i32[4];
+                buffer[1] = 7;
+                return buffer[1];
+            }
+
+            func main() { }
+            """)], "--root-namespace", "StackallocOut"));
+
+        var result = CompilerRunner.ProgramGlobals(assembly)
+            .GetMethod("second", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null);
+
+        Assert.Equal(7, result);
+    }
+
+    [Fact]
     public void StackallocInt_DereferenceReadsTheFirstElement()
     {
         var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
@@ -36,22 +56,60 @@ public class StackallocTests
     }
 
     [Fact]
-    public void StackallocInt_GivesAPointerThatReadsAndWritesElements()
+    public void StackallocMutInt_GivesAWritableSpan()
     {
         var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
             public func second() -> i32 {
-                let buffer: i32* = stackalloc i32[4];
+                let buffer: System.Span<i32> = stackalloc mut i32[4];
                 buffer[1] = 7;
                 return buffer[1];
             }
 
             func main() { }
-            """)], "--root-namespace", "StackallocOut"));
+            """)], "--root-namespace", "StackallocSpanOut"));
 
         var result = CompilerRunner.ProgramGlobals(assembly)
             .GetMethod("second", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null);
 
         Assert.Equal(7, result);
+    }
+
+    [Fact]
+    public void StackallocInt_WithoutADeclaredTypeInfersAReadOnlySpan()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
+            public func first() -> i32 {
+                let buffer = stackalloc i32[4];
+                return buffer[0];
+            }
+
+            func main() { }
+            """)], "--root-namespace", "StackallocInferredOut"));
+
+        var result = CompilerRunner.ProgramGlobals(assembly)
+            .GetMethod("first", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null);
+
+        Assert.Equal(0, result);
+    }
+
+    [Fact]
+    public void StackallocInt_GivesAReadOnlySpan()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
+            public func first() -> i32 {
+                let buffer: System.ReadOnlySpan<i32> = stackalloc i32[4];
+                return buffer[0];
+            }
+
+            func main() { }
+            """)], "--root-namespace", "StackallocReadOnlyOut"));
+
+        var result = CompilerRunner.ProgramGlobals(assembly)
+            .GetMethod("first", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null);
+
+        Assert.Equal(0, result);
     }
 }

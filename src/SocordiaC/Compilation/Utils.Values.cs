@@ -275,7 +275,8 @@ public partial class Utils
 
     // `stackalloc T[count]`: a block of `count` elements on the stack, returned as a pointer to its first element. The
     // block is reserved with the Alloca intrinsic and lives until the method returns, as in C#.
-    private static Value CreateStackAlloc(StackAllocExpression stackAlloc, BodyCompilation compilation)
+    private static Value CreateStackAlloc(StackAllocExpression stackAlloc, BodyCompilation compilation,
+        TypeDesc? expected)
     {
         var elementType = GetTypeFromNode(stackAlloc.ElementType, compilation.Method.Definition.DeclaringType,
             stackAlloc.ElementType, compilation.Method.GenericParams);
@@ -297,8 +298,29 @@ public partial class Utils
 
         // Alloca yields an untyped void*; it is retyped to a pointer to the element so it can be used as `T*`.
         var block = Emitted(new CilIntrinsic.Alloca(bytes), compilation);
+        var pointer = Emitted(compilation.Builder.CreateConvert(block, elementType.CreatePointer(), false, false),
+            compilation);
 
-        return Emitted(compilation.Builder.CreateConvert(block, elementType.CreatePointer(), false, false), compilation);
+        // A declared pointer type keeps the pointer. Otherwise the result is a span: `stackalloc mut T[n]` gives a
+        // writable `Span<T>`, and without `mut` a read-only `ReadOnlySpan<T>`. That is also the type inferred when no
+        // type is declared. A declared type that is neither a pointer nor the matching span is left to the type check.
+        if (expected is PointerType)
+        {
+            return pointer;
+        }
+
+        var spanDefinition = compilation.Driver.Compilation.Module.Resolver.Import(
+            stackAlloc.Mutable ? typeof(Span<>) : typeof(ReadOnlySpan<>));
+        if (expected is not null && !(expected is TypeDefOrSpec declared && declared.Definition == spanDefinition))
+        {
+            return pointer;
+        }
+
+        var spanType = spanDefinition.GetSpec([elementType]);
+        var constructor = spanType.Methods.FirstOrDefault(m => m.Name == ".ctor" && m.ParamSig.Count == 3
+            && m.ParamSig[1] is { } pointerParam && pointerParam.Type is PointerType);
+
+        return Emitted(compilation.Builder.CreateNewObj(constructor, pointer, count), compilation);
     }
 
     private static Value CreateSizeOf(SizeOfExpression sizeOf, BodyCompilation compilation)
@@ -875,7 +897,7 @@ public partial class Utils
             AwaitExpression awaitExpression => RuntimeAsync.CreateAwait(awaitExpression, compilation),
             TypeOfExpression typeOf => CreateTypeOf(typeOf, compilation),
             SizeOfExpression sizeOf => CreateSizeOf(sizeOf, compilation),
-            StackAllocExpression stackAlloc => CreateStackAlloc(stackAlloc, compilation),
+            StackAllocExpression stackAlloc => CreateStackAlloc(stackAlloc, compilation, expected),
             TupleLiteral tuple => CreateTuple(tuple, compilation),
             // A named argument is bound to its parameter by the call, so it has no value of its own. It is reported here
             // until the call binds names, instead of failing with an unimplemented exception.
@@ -2938,7 +2960,21 @@ public partial class Utils
             var indexer = FindIndexer(array.ResultType, "set_Item", indices.Count + 2);
             if (indexer is null)
             {
-                index.AddError("Indexing requires an array or a type with an indexer");
+                // An indexer that returns a reference (such as `Span<T>`'s) has no setter: the element is stored
+                // through the reference that `get_Item` returns, as C# does.
+                var reference = FindIndexer(array.ResultType, "get_Item", indices.Count + 1);
+                if (reference is null || reference.ReturnType is not ByrefType byref)
+                {
+                    index.AddError("Indexing requires an array or a type with an indexer");
+                    return;
+                }
+
+                var receiver = TagRules.IsValueType(array.ResultType) && array.ResultType is not ByrefType
+                    ? ReceiverStorage(array, receiverNode ?? index.Array, compilation)
+                    : array;
+                var target = compilation.Builder.CreateCall(reference, [receiver, .. indices]);
+                compilation.Builder.CreateStore(target, ConvertTo(value, byref.ElemType, compilation), byref.ElemType,
+                    PointerFlags.None);
                 return;
             }
 
@@ -3049,7 +3085,16 @@ public partial class Utils
                 array = ReceiverStorage(array, receiverNode ?? index.Array, compilation);
             }
 
-            return compilation.Builder.CreateCall(indexer, [array, .. indices]);
+            var element = compilation.Builder.CreateCall(indexer, [array, .. indices]);
+
+            // A reference-returning indexer (such as `Span<T>`'s) gives the element's address; the element is read
+            // through it.
+            if (indexer.ReturnType is ByrefType byref)
+            {
+                return Emitted(compilation.Builder.CreateLoad(element, byref.ElemType, PointerFlags.None), compilation);
+            }
+
+            return element;
         }
 
         // A multi-dimensional array exposes Get(array, indices...) on its type, so every index is passed to it.
