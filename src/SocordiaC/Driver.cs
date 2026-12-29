@@ -56,6 +56,9 @@ public class Driver
     // The text of the first argument of each marker, by its type and marker name, when that argument is a string.
     public Dictionary<(TypeDef Type, string Marker), string> MarkedArguments { get; } = new();
 
+    // The namespaces that declare an attribute under each marker name. A name in more than one namespace is ambiguous.
+    public Dictionary<string, HashSet<string>> MarkerNamespaces { get; } = new(StringComparer.Ordinal);
+
     // The macro table of this compilation. Typed macros are expanded later, in the body compilation, through it.
     public MacroExpander? Macros { get; set; }
 

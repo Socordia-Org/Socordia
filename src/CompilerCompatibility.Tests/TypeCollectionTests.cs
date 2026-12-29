@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using Socordia.CodeAnalysis.AST;
+using SocordiaC.Analysis;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -148,6 +150,110 @@ public class TypeCollectionTests
 
         Assert.Equal(["Shared"], with.Select(type => type.Name));
         Assert.Empty(without);
+    }
+
+    // A marker name that two namespaces both declare is ambiguous, so it is an error at the name.
+    [Fact]
+    public void AmbiguousMarker_IsAnError()
+    {
+        // Two modules each declare a Command attribute, so the short name Command names two of them.
+        var first = Source("""
+            module First;
+
+            import System;
+
+            class CommandAttribute : Attribute { }
+            """);
+        var second = Source("""
+            module Second;
+
+            import System;
+
+            class CommandAttribute : Attribute { }
+            """);
+        var program = Source("""
+            module App;
+
+            import System;
+            import System.Collections.Immutable;
+            import First;
+            import Second;
+
+            @Command
+            public class Hello { }
+
+            public func all() -> Type[] {
+                return #typesWithAttribute(Command);
+            }
+
+            func main() { }
+            """);
+
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([first, second, program],
+            "--root-namespace", "AmbiguousOut"));
+
+        Assert.Contains("Command", error.Message, StringComparison.Ordinal);
+        Assert.Contains("ambiguous", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // A condition that names an interface which does not exist is an error at that condition.
+    [Fact]
+    public void Implements_WithUnknownInterface_IsAnError()
+    {
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([Source("""
+            import System;
+            import System.Collections.Immutable;
+
+            class CommandAttribute : Attribute { }
+
+            @Command
+            public class Hello { }
+
+            public func widgets() -> Type[] {
+                return #typesWithAttribute(Command, implements: MissingInterface);
+            }
+
+            func main() { }
+            """)], "--root-namespace", "UnknownInterfaceOut"));
+
+        Assert.Contains("MissingInterface", error.Message, StringComparison.Ordinal);
+    }
+
+    // A marker that no declaration uses gives a warning at the call, because the result is always empty.
+    [Fact]
+    public void UnusedMarker_ReportsAWarningAtTheCall()
+    {
+        var path = Source("""
+            import System;
+            import System.Collections.Immutable;
+
+            class UnusedAttribute : Attribute { }
+
+            public func none() -> Type[] {
+                return #typesWithAttribute(Unused);
+            }
+
+            func main() { }
+            """);
+
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false
+        };
+        psi.ArgumentList.Add(CompilerRunner.CompilerDll);
+        psi.ArgumentList.Add("check");
+        psi.ArgumentList.Add(path);
+        psi.ArgumentList.Add("--output-path");
+        psi.ArgumentList.Add(Path.Combine(Path.GetTempPath(), $"scc_{Guid.NewGuid():N}.dll"));
+
+        using var proc = System.Diagnostics.Process.Start(psi)!;
+        var stderr = proc.StandardError.ReadToEnd();
+        var stdout = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit();
+
+        Assert.Contains("SOC060", stderr + stdout, StringComparison.Ordinal);
     }
 
     // `arg: "build"` keeps only the marked types whose marker's first argument is that constant.

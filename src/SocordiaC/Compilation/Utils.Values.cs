@@ -60,6 +60,14 @@ public partial class Utils
 
             list.Add(type);
 
+            // The namespace of the attribute's declaration is recorded, so a short name shared by two namespaces is seen.
+            if (!driver.MarkerNamespaces.TryGetValue(key, out var namespaces))
+            {
+                driver.MarkerNamespaces[key] = namespaces = new HashSet<string>(StringComparer.Ordinal);
+            }
+
+            namespaces.Add(type.Namespace);
+
             // The first argument of the marker is kept as text, so `arg:` can compare it. A literal string is its value.
             // The attribute's children are its arguments, as the attribute emitter reads them, so the first child is the
             // first argument.
@@ -86,6 +94,27 @@ public partial class Utils
             ? collected.AsEnumerable()
             : [];
 
+        // A marker name that two namespaces declare is ambiguous, so it is an error at the name. The declared classes of
+        // the compilation decide it, since a short name is not resolved to one class here.
+        var attributeNamespaces = compilation.Driver.Trees
+            .SelectMany(tree => tree.Declarations.Children.OfType<ClassDeclaration>())
+            .Where(declaration => declaration.Name == marker.Name + "Attribute" || declaration.Name == marker.Name)
+            .Select(declaration => compilation.Driver.GetNamespaceOf(declaration))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (attributeNamespaces.Count > 1)
+        {
+            call.AddError($"The attribute name '{marker.Name}' is ambiguous: it is declared in {string.Join(", ", attributeNamespaces)}");
+            return new Undef(PrimType.Void);
+        }
+
+        // No declaration of the compilation uses this marker, so the result is always empty. That is reported at the call.
+        if (!compilation.Driver.MarkedTypes.ContainsKey(marker.Name))
+        {
+            compilation.Driver.Messages.Add(Message.Warning(
+                $"SOC060: No type carries the marker '{marker.Name}', so the result of typesWithAttribute is always empty."));
+        }
+
         // A named condition narrows the result. `inNamespace` keeps the types of the namespace it names, and
         // `implements` keeps the types that implement the interface it names.
         foreach (var condition in arguments.OfType<NamedArgument>())
@@ -97,7 +126,14 @@ public partial class Utils
             else if (condition.Name == "implements" && condition.Value is Identifier interfaceName)
             {
                 var interfaceType = TryGetTypeFromNode(new SimpleTypeName(interfaceName.Name), compilation.Method.Definition.DeclaringType, call);
-                types = types.Where(type => interfaceType is not null && ImplementsInterface(type, interfaceType));
+                if (interfaceType is null)
+                {
+                    // A condition that names no known type cannot select anything, so it is reported at the condition.
+                    condition.AddError($"Unknown interface '{interfaceName.Name}' in typesWithAttribute");
+                    return new Undef(PrimType.Void);
+                }
+
+                types = types.Where(type => ImplementsInterface(type, interfaceType));
             }
             else if (condition.Name == "arg" && condition.Value is LiteralNode { Value: string argument })
             {
