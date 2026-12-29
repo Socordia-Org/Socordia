@@ -212,6 +212,8 @@ public enum TokenType
 
     [Keyword("bitfield")] Bitfield,
 
+    [Keyword("nominal")] Nominal,
+
     [Keyword("default")] Default,
 
     [Keyword("sizeof")] SizeOf,

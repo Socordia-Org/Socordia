@@ -40,6 +40,7 @@ public sealed partial class Parser
           */
         AddDeclarationParsePoint<ImplementationDeclarationParser>(TokenType.Implement);
         AddDeclarationParsePoint<BitFieldDeclarationParser>(TokenType.Bitfield);
+        AddDeclarationParsePoint<NominalTypeDeclarationParser>(TokenType.Nominal);
         // AddDeclarationParsePoint<MacroBlockDeclaration>(TokenType.Identifier);
 
         AddExpressionParsePoint<IdentifierParser>(TokenType.Identifier);
