@@ -4472,7 +4472,9 @@ public partial class Utils
             // A bitwise not flips every bit of an integer and keeps its type, so `~0u8` is 255 and not an int.
             "~" when unary.Kind == UnaryOperatorKind.Prefix && left.ResultType.IsInt() => compilation.Builder.Emit(
                 new UnaryInst(UnaryOp.Not, left)),
-            "*" when unary.Kind == UnaryOperatorKind.Prefix => compilation.Builder.CreateLoad(left),
+            // `*ptr` reads the element the pointer points at, the same as `ptr[0]`.
+            "*" when unary.Kind == UnaryOperatorKind.Prefix && left.ResultType is PointerType dereferenced =>
+                Emitted(compilation.Builder.CreateLoad(left, dereferenced.ElemType, PointerFlags.None), compilation),
             // The built-in postfix percentage: `x%` is `x / 100`, as in the earlier macro. A type with its own
             // `percentage` operator is asked above first.
             "%" when unary.Kind == UnaryOperatorKind.Suffix && left.ResultType is PrimType number

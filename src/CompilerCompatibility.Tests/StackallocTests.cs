@@ -16,6 +16,26 @@ public class StackallocTests
     }
 
     [Fact]
+    public void StackallocInt_DereferenceReadsTheFirstElement()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
+            public func first() -> i32 {
+                let buffer: i32* = stackalloc i32[4];
+                buffer[0] = 9;
+                return *buffer;
+            }
+
+            func main() { }
+            """)], "--root-namespace", "StackallocDerefOut"));
+
+        var result = CompilerRunner.ProgramGlobals(assembly)
+            .GetMethod("first", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null);
+
+        Assert.Equal(9, result);
+    }
+
+    [Fact]
     public void StackallocInt_GivesAPointerThatReadsAndWritesElements()
     {
         var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
