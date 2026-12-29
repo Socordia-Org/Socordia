@@ -187,6 +187,11 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
                 paramDef.AddEnumeratorCancellationAttribute(context.Compilation);
             }
 
+            if (param.Attributes.Any(attribute => attribute.Is("ConstantExpected")))
+            {
+                paramDef.AddConstantExpectedAttribute(context.Compilation);
+            }
+
             result.Add(paramDef);
         }
 

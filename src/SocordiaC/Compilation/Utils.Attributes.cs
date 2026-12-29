@@ -150,6 +150,12 @@ public static partial class Utils
 
     // Folds a constant expression: literals, enum members, constants, and unary, binary and conditional operators over
     // them. A null reason means the expression is not a constant, and the caller reports the generic message for it.
+    // Whether an argument is a compile-time constant, the way an attribute argument is folded. The value is the folded
+    // constant, and the reason says why the argument did not fold.
+    public static bool TryFoldArgument(Driver driver, AstNode argument, TypeDef containingType, out object? value,
+        out string? reason) =>
+        TryFoldConstant(driver, argument, containingType, argument, [], out value, out reason);
+
     private static bool TryFoldConstant(Driver driver, AstNode node, TypeDef containingType, AstNode reportTo,
         HashSet<string> visiting, out object? value, out string? reason)
     {

@@ -89,6 +89,17 @@ public static class Extensions
             );
     }
 
+    // Marks a parameter whose argument must be a compile-time constant. The attribute is the runtime's own marker, as in C#.
+    public static void AddConstantExpectedAttribute(this ParamDef parameter, Cilica.Compilation compilation)
+    {
+        parameter.GetCustomAttribs(false)
+            .Add(new CustomAttrib(
+                    compilation.Resolver.Import(typeof(System.Diagnostics.CodeAnalysis.ConstantExpectedAttribute))
+                        .FindMethod(".ctor")
+                )
+            );
+    }
+
     // A parameter of a named tuple type carries the element names in TupleElementNamesAttribute, so a caller in another
     // assembly checks a named tuple literal against them.
     public static void AddTupleElementNamesAttribute(this ParamDef parameter, IReadOnlyList<string?> names,

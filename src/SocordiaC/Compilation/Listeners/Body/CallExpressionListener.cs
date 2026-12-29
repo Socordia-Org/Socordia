@@ -314,6 +314,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         }
 
         var arguments = node.Arguments.ToList();
+        CheckConstantExpectedArguments(definition, node, arguments, context, receiverCount);
         var parameterCount = definition.Params.Length - receiverCount;
         var filled = new Value[Math.Max(args.Length, parameterCount)];
         Array.Copy(args, filled, args.Length);
@@ -366,6 +367,33 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
     }
 
     // The string argument of the caller-info marker with that attribute name, or null when the parameter has none.
+    // A parameter marked `@ConstantExpected` takes only a value known at compile time. Each argument the call passes to
+    // such a parameter is folded like an attribute argument; one that does not fold is an error at the argument.
+    private static void CheckConstantExpectedArguments(MethodDef definition, CallExpression node,
+        List<AstNode> arguments, BodyCompilation context, int receiverCount)
+    {
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var parameterIndex = index + receiverCount;
+            if (parameterIndex >= definition.Params.Length)
+            {
+                break;
+            }
+
+            var parameter = definition.Params[parameterIndex];
+            if (!parameter.GetCustomAttribs(false).Any(attrib => attrib.Type.Name == "ConstantExpectedAttribute"))
+            {
+                continue;
+            }
+
+            if (!Utils.TryFoldArgument(context.Driver, arguments[index], definition.DeclaringType, out _, out _))
+            {
+                arguments[index].AddError(
+                    $"The argument for '{parameter.Name}' must be a compile-time constant");
+            }
+        }
+    }
+
     private static string? CallerMarker(IEnumerable<CustomAttrib> attribs, string attributeName)
     {
         var marker = attribs.FirstOrDefault(attrib => attrib.Type.Name == attributeName);
