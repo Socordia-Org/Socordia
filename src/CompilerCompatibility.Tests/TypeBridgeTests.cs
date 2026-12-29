@@ -102,6 +102,23 @@ public class TypeBridgeTests
         Assert.Equal(TypeSymbolKind.Struct, pointSymbol.Kind);
     }
 
+    // `ReadonlyPointer<T>` holds a `T*`, so its specification over `i32` carries a pointer to `i32` in its field. The
+    // symbol still reads as the struct with its argument, the same as any other generic struct.
+    [Fact]
+    public void ConvertsReadonlyPointerSpecificationAsAStructWithItsArgument()
+    {
+        using var bridge = new BridgeModule();
+        var parameter = new GenericParamType(0, false, "T", GenericParameterAttributes.None, []);
+        var pointer = bridge.Module.CreateType("Socordia.Base.Values", "ReadonlyPointer`1", TypeAttributes.Public,
+            bridge.Resolver.Import(typeof(ValueType)), [parameter]);
+
+        var symbol = TypeBridge.ToSymbol(pointer.GetSpec([PrimType.Int32]));
+
+        Assert.Equal("ReadonlyPointer<i32>", symbol.Display);
+        Assert.Equal(TypeSymbolKind.Struct, symbol.Kind);
+        Assert.Equal("Socordia.Base.Values", symbol.Namespace);
+    }
+
     [Fact]
     public void ConvertsGenericSpecificationsWithTheirArguments()
     {
