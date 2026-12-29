@@ -42,6 +42,60 @@ public class ConstantExpectedTests
         Assert.Equal(17, globals.GetMethod("named", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
     }
 
+    // A constant of a user type, here an enum member, is accepted as a constant argument.
+    [Fact]
+    public void UserTypeConstant_IsAccepted()
+    {
+        var dll = CompilerRunner.CompileWith([Source("""
+            enum Access { Read = 1, Write = 2, Execute = 4 }
+
+            let DefaultAccess: Access = Access::Write;
+
+            func check(@ConstantExpected access: Access) -> i32 {
+                return 1;
+            }
+
+            func literal() -> i32 {
+                return check(Access::Read);
+            }
+
+            func named() -> i32 {
+                return check(DefaultAccess);
+            }
+
+            func main() { }
+            """)], "--root-namespace", "UserTypeConstantOut");
+
+        var globals = CompilerRunner.ProgramGlobals(Assembly.LoadFrom(dll));
+
+        Assert.Equal(1, globals.GetMethod("literal", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
+        Assert.Equal(1, globals.GetMethod("named", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
+    }
+
+    [Fact]
+    public void StructConstruction_IsNotAConstant()
+    {
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([Source("""
+            class Point {
+                let X: i32;
+                let Y: i32;
+                constructor(x: i32, y: i32) { self.X = x; self.Y = y; }
+            }
+
+            func check(@ConstantExpected point: Point) -> i32 {
+                return 1;
+            }
+
+            func caller() -> i32 {
+                return check(Point::new(1, 2));
+            }
+
+            func main() { }
+            """)], "--root-namespace", "StructConstructionOut"));
+
+        Assert.Contains("'point' must be a compile-time constant", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void RunTimeArgument_IsAnErrorAtTheArgument()
     {
