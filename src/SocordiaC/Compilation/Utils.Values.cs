@@ -4070,6 +4070,8 @@ public partial class Utils
         return clr is null ? null : module.Resolver.Import(clr);
     }
 
+    private static bool IsBitfield(TypeDesc type) => type is TypeDef definition && Mappings.BitFields.Contains(definition);
+
     private static Value CreateBinaryValues(BinaryOperatorExpression binary, Value left, Value right,
         BodyCompilation compilation, TypeDesc? expected = null)
     {
@@ -4220,6 +4222,19 @@ public partial class Utils
             return binary.Operator == "=="
                 ? compilation.Builder.CreateEq(left, right)
                 : compilation.Builder.CreateNe(left, right);
+        }
+
+        // Flags of one bitfield combine with `&`, `|` and `^` on their underlying integer, and the result keeps the
+        // bitfield type, so `Flags::Read | Flags::Write` is a `Flags`.
+        if (binary.Operator is "&" or "|" or "^" && left.ResultType is TypeDef { IsEnum: true } flagType
+            && right.ResultType == flagType && IsBitfield(flagType))
+        {
+            return binary.Operator switch
+            {
+                "&" => compilation.Builder.CreateAnd(left, right),
+                "|" => compilation.Builder.CreateOr(left, right),
+                _ => compilation.Builder.CreateXor(left, right)
+            };
         }
 
         // A value of a declared type reaches the IR only through an operator of that type. Without one, `+` and its

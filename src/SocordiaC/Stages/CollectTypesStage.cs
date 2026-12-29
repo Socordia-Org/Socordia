@@ -27,6 +27,7 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             .With(new CollectStructsListener())
             .With(new CollectDelegatesListener())
             .With(new CollectEnumListener())
+            .With(new CollectBitFieldListener())
             .With(new CollectUnitsListener())
             .With(new CollectUnionsListener())
             .With(new CollectInterfacesListener())
