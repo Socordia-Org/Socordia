@@ -161,5 +161,48 @@ public class OperatorOverloadingTests
         Assert.Contains("No operator '+' for 'Box' and 'Box'", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("outside the bounds", error.Message, StringComparison.Ordinal);
     }
+
+    // A user type on the right of `%` without a `mod` operator is reported as a missing operator, not as a crash.
+    [Fact]
+    public void Modulo_WithoutModOperator_IsAnError()
+    {
+        var source = Source("""
+            class Box {
+                let Value: i32;
+                constructor(value: i32) { self.Value = value; }
+            }
+
+            func remainder() -> i32 {
+                let r = 9 % Box::new(2);
+                return 0;
+            }
+            """);
+
+        var error = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([source]));
+
+        Assert.Contains("No operator '%' for 'Int32' and 'Box'", error.Message, StringComparison.Ordinal);
+    }
+
+    // The `mod` operator is emitted under the CIL name `op_Modulus`, so C# consumers can call it as well.
+    [Fact]
+    public void ModOperator_IsEmittedAsOpModulus()
+    {
+        var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features",
+            "modulo-operator.scs"));
+
+        var duration = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Duration");
+        var modulus = duration.GetMethod("op_Modulus", BindingFlags.Public | BindingFlags.Static);
+
+        Assert.NotNull(modulus);
+        Assert.True(modulus!.IsSpecialName);
+    }
+
+    private static string Source(string text)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"mod_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(path, text);
+
+        return path;
+    }
 }
 
