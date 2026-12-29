@@ -21,6 +21,11 @@
         <DefaultProjectTypeGuid>{13B669BE-BB05-4DDF-9536-439F39A36129}</DefaultProjectTypeGuid>
     </PropertyGroup>
 
+    <!-- The Socordia project type GUID. It is not registered with Visual Studio yet, so the C# GUID below stays the active one. -->
+    <PropertyGroup>
+        <SocordiaProjectTypeGuid>{13B669BE-BB05-4DDF-9536-439F39A36129}</SocordiaProjectTypeGuid>
+    </PropertyGroup>
+
     <!-- TODO: Replace with Socordia ProjectSystem GUIDs when developed -->
     <PropertyGroup>
         <LanguageServiceId Condition="'$(LanguageServiceId)'==''">$(DefaultProjectTypeGuid)</LanguageServiceId>
@@ -33,7 +38,7 @@
     <PropertyGroup Condition="'$(DisableCSharpProjectSystem)' != 'true'">
         <TemplateLanguage>CSharp</TemplateLanguage>
         <LanguageServiceName>C#</LanguageServiceName>
-        <DefaultProjectTypeGuid>{9A19103F-16F7-4668-BE54-9A1E7A4F7556}</DefaultProjectTypeGuid>
+        <DefaultProjectTypeGuid>$(SocordiaProjectTypeGuid)</DefaultProjectTypeGuid>
         <LanguageServiceId>{694DD9B6-B865-4C5B-AD85-86356E9C88DC}</LanguageServiceId>
         <AddItemTemplatesGuid>{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</AddItemTemplatesGuid>
         <GeneratorsTypeGuid>{FAE04EC1-301F-11D3-BF4B-00C04F79EFBC}</GeneratorsTypeGuid>
