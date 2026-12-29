@@ -106,6 +106,50 @@ public class TypeCollectionTests
         Assert.Same(Array.Empty<int>(), result);
     }
 
+    // `references: true` also collects the marked types of referenced assemblies, after those of the program. Without
+    // it, the types of a referenced assembly are not collected.
+    [Fact]
+    public void References_CollectsMarkedTypesOfReferencedAssemblies()
+    {
+        var library = CompilerRunner.CompileLibrary(Source("""
+            import System;
+
+            class CommandAttribute : Attribute { }
+
+            @Command
+            public class Shared { }
+            """), "SharedLibOut");
+
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
+            import System;
+            import System.Collections.Immutable;
+
+            class CommandAttribute : Attribute { }
+
+            public func fromLibrary() -> Type[] {
+                return #typesWithAttribute(Command, references: true);
+            }
+
+            public func withoutLibrary() -> Type[] {
+                return #typesWithAttribute(Command);
+            }
+
+            func main() { }
+            """)], "--reference", library, "--root-namespace", "ReferencesOut"));
+
+        // The program refers to the library, so the library is loaded before the program's methods run.
+        Assembly.LoadFrom(library);
+
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+        var with = (ImmutableArray<Type>)globals.GetMethod("fromLibrary", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null)!;
+        var without = (ImmutableArray<Type>)globals.GetMethod("withoutLibrary", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null)!;
+
+        Assert.Equal(["Shared"], with.Select(type => type.Name));
+        Assert.Empty(without);
+    }
+
     // `arg: "build"` keeps only the marked types whose marker's first argument is that constant.
     [Fact]
     public void Arg_KeepsOnlyTypesWhoseMarkerArgumentMatches()

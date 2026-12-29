@@ -106,6 +106,16 @@ public partial class Utils
             }
         }
 
+        // `references: true` adds the marked types of the referenced assemblies after those of the program. Without it
+        // only the program's own types are collected.
+        var includesReferences = arguments.OfType<NamedArgument>()
+            .Any(condition => condition.Name == "references" && condition.Value is LiteralNode { Value: true });
+        if (includesReferences)
+        {
+            types = types.Concat(MarkedTypeMetadataReader.Read(compilation.Driver,
+                Utils.ReferenceAssemblies, marker.Name));
+        }
+
         types = types.ToList();
 
         var typeType = compilation.Builder.Resolver.Import(typeof(Type));
