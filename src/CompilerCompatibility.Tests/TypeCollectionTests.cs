@@ -106,6 +106,38 @@ public class TypeCollectionTests
         Assert.Same(Array.Empty<int>(), result);
     }
 
+    // `arg: "build"` keeps only the marked types whose marker's first argument is that constant.
+    [Fact]
+    public void Arg_KeepsOnlyTypesWhoseMarkerArgumentMatches()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
+            import System;
+            import System.Collections.Immutable;
+
+            class CommandAttribute : Attribute {
+                constructor(name: string) { }
+            }
+
+            @Command("build")
+            public class Build { }
+
+            @Command("test")
+            public class Test { }
+
+            public func builds() -> Type[] {
+                return #typesWithAttribute(Command, arg: "build");
+            }
+
+            func main() { }
+            """)], "--root-namespace", "ArgOut"));
+
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+        var result = (ImmutableArray<Type>)globals.GetMethod("builds", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null)!;
+
+        Assert.Equal(["Build"], result.Select(type => type.Name));
+    }
+
     // `implements: IWidget` keeps only the marked types that implement that interface.
     [Fact]
     public void Implements_KeepsOnlyTypesImplementingTheInterface()

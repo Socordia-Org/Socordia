@@ -53,6 +53,9 @@ public class Driver
     // from Mappings.Types, which is cleared once the interfaces are wired.
     public Dictionary<string, List<TypeDef>> MarkedTypes { get; } = new();
 
+    // The text of the first argument of each marker, by its type and marker name, when that argument is a string.
+    public Dictionary<(TypeDef Type, string Marker), string> MarkedArguments { get; } = new();
+
     // The macro table of this compilation. Typed macros are expanded later, in the body compilation, through it.
     public MacroExpander? Macros { get; set; }
 

@@ -59,6 +59,15 @@ public partial class Utils
             }
 
             list.Add(type);
+
+            // The first argument of the marker is kept as text, so `arg:` can compare it. A literal string is its value.
+            // The attribute's children are its arguments, as the attribute emitter reads them, so the first child is the
+            // first argument.
+            var firstArgument = attribute.Children.FirstOrDefault();
+            if (firstArgument is LiteralNode { Value: string text })
+            {
+                driver.MarkedArguments[(type, key)] = text;
+            }
         }
     }
 
@@ -89,6 +98,11 @@ public partial class Utils
             {
                 var interfaceType = TryGetTypeFromNode(new SimpleTypeName(interfaceName.Name), compilation.Method.Definition.DeclaringType, call);
                 types = types.Where(type => interfaceType is not null && ImplementsInterface(type, interfaceType));
+            }
+            else if (condition.Name == "arg" && condition.Value is LiteralNode { Value: string argument })
+            {
+                types = types.Where(type => compilation.Driver.MarkedArguments.TryGetValue((type, marker.Name), out var value)
+                    && value == argument);
             }
         }
 
