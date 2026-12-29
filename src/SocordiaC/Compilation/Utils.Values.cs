@@ -51,15 +51,27 @@ public partial class Utils
     // ImmutableArray<Type>. Each entry is the Type of one such class.
     private static Value CreateTypesWithAttribute(MacroCallExpression call, BodyCompilation compilation)
     {
-        if (call.ArgumentSources.Count != 1 || call.Arguments.Single() is not Identifier marker)
+        var arguments = call.Arguments.ToList();
+        if (arguments.Count == 0 || arguments[0] is not Identifier marker)
         {
-            call.AddError("typesWithAttribute expects the name of one marker attribute");
+            call.AddError("typesWithAttribute expects the name of one marker attribute as its first argument");
             return new Undef(PrimType.Void);
         }
 
         var types = compilation.Driver.MarkedTypes.TryGetValue(marker.Name, out var collected)
-            ? collected
+            ? collected.AsEnumerable()
             : [];
+
+        // A named condition narrows the result. `inNamespace` keeps the types of the namespace it names.
+        foreach (var condition in arguments.OfType<NamedArgument>())
+        {
+            if (condition.Name == "inNamespace" && condition.Value is LiteralNode { Value: string ns })
+            {
+                types = types.Where(type => type.Namespace == ns);
+            }
+        }
+
+        types = types.ToList();
 
         var typeType = compilation.Builder.Resolver.Import(typeof(Type));
         var fromTokenMethod = typeType.FindMethod("GetTypeFromHandle")!;

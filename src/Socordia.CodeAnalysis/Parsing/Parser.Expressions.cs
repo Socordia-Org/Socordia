@@ -720,7 +720,20 @@ public sealed partial class Parser
             while (!Iterator.IsMatch(TokenType.CloseParen) && !Iterator.IsMatch(TokenType.EOF))
             {
                 var startToken = Iterator.Current;
-                arguments.Add(Expression.Parse(this));
+
+                // A named argument `name: value` is written as in a call of a function, so a macro can take a condition
+                // such as `inNamespace: "App"`.
+                if (Iterator.IsMatch(TokenType.Identifier) && Iterator.Peek(1).Type == TokenType.Colon)
+                {
+                    var argumentName = Iterator.NextToken().Text;
+                    Iterator.NextToken();
+                    arguments.Add(new NamedArgument(argumentName, Expression.Parse(this)));
+                }
+                else
+                {
+                    arguments.Add(Expression.Parse(this));
+                }
+
                 var endToken = Iterator.Prev;
                 sources.Add(Document.Text.Substring(startToken.Start, endToken.End - startToken.Start));
 
