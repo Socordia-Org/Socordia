@@ -33,7 +33,8 @@ public static class ModuleNames
     public const string BaseLibraryRoot = "Socordia.Base";
 
     // The root module, and the namespaces below it that the base library declares, which are imported by default.
-    public static readonly IReadOnlyList<string> DefaultImports = [BaseLibraryRoot];
+    // `System.Collections.Immutable` is imported by default too, so `ImmutableArray` needs no import statement.
+    public static readonly IReadOnlyList<string> DefaultImports = [BaseLibraryRoot, "System.Collections.Immutable"];
 
     // True when a module is the base library or lies below it, so it is a default import.
     public static bool IsDefaultModule(string? module) =>

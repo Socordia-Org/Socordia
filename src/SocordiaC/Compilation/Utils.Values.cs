@@ -2267,6 +2267,14 @@ public partial class Utils
         var scope = compilation.Method.Body!;
         var entries = collection.Elements.ToList();
 
+        // An empty `[]` for a mutable CLR array is the shared Array.Empty<T>(), so it allocates nothing.
+        if (entries.Count == 0 && expected is ArrayType emptyTarget)
+        {
+            var arrayHelpers = builder.Resolver.Import(typeof(Array));
+            var empty = arrayHelpers.Methods.First(method => method.Name == "Empty" && method.GenericParams.Count == 1);
+            return Emitted(builder.CreateCall(empty.GetSpec(ImmutableArray.Create(emptyTarget.ElemType)), []), compilation);
+        }
+
         var elemType = ExpectedArrayElementType(expected);
         if (elemType is null)
         {
