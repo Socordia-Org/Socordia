@@ -164,4 +164,35 @@ public class TypeCollectionTests
 
         Assert.Equal(["Hello"], result.Select(type => type.Name));
     }
+
+    // A type that inherits the interface through its base class is collected too.
+    [Fact]
+    public void Implements_IncludesTypesInheritingTheInterface()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([Source("""
+            import System;
+            import System.Collections.Immutable;
+
+            interface IWidget { }
+
+            class BaseWidget : IWidget { }
+
+            class CommandAttribute : Attribute { }
+
+            @Command
+            public class Derived : BaseWidget { }
+
+            public func widgets() -> Type[] {
+                return #typesWithAttribute(Command, implements: IWidget);
+            }
+
+            func main() { }
+            """)], "--root-namespace", "InheritedImplementsOut"));
+
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+        var result = (ImmutableArray<Type>)globals.GetMethod("widgets", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null)!;
+
+        Assert.Equal(["Derived"], result.Select(type => type.Name));
+    }
 }

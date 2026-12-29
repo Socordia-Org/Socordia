@@ -23,6 +23,21 @@ namespace SocordiaC.Compilation;
 
 public partial class Utils
 {
+    // Whether a type implements the interface, directly or through a base class. The base types are followed up to the
+    // top of the hierarchy, so an interface inherited from a base class counts as implemented.
+    private static bool ImplementsInterface(TypeDef type, TypeDesc interfaceType)
+    {
+        for (TypeDef? current = type; current is not null; current = current.BaseType as TypeDef)
+        {
+            if (current.Interfaces.Any(i => i.Name == interfaceType.Name && i.Namespace == interfaceType.Namespace))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Remembers a class or struct under each marker attribute it carries. The listeners call it while the declarations
     // are collected, so the order is declaration order and the entry survives the clearing of Mappings.Types.
     public static void RecordMarkedType(Driver driver, Declaration declaration, TypeDef type)
@@ -73,7 +88,7 @@ public partial class Utils
             else if (condition.Name == "implements" && condition.Value is Identifier interfaceName)
             {
                 var interfaceType = TryGetTypeFromNode(new SimpleTypeName(interfaceName.Name), compilation.Method.Definition.DeclaringType, call);
-                types = types.Where(type => interfaceType is not null && type.Interfaces.Any(i => i.Name == interfaceType.Name && i.Namespace == interfaceType.Namespace));
+                types = types.Where(type => interfaceType is not null && ImplementsInterface(type, interfaceType));
             }
         }
 
