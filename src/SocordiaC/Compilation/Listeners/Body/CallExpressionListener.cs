@@ -2,6 +2,7 @@ using Cilica.AsmIO;
 using Cilica.IR;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.Parsing;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.TypeNames;
@@ -315,6 +316,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
 
         var arguments = node.Arguments.ToList();
         CheckConstantExpectedArguments(definition, node, arguments, context, receiverCount);
+        CheckRegexArguments(definition, arguments, context, receiverCount);
         var parameterCount = definition.Params.Length - receiverCount;
         var filled = new Value[Math.Max(args.Length, parameterCount)];
         Array.Copy(args, filled, args.Length);
@@ -390,6 +392,39 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
             {
                 arguments[index].AddError(
                     $"The argument for '{parameter.Name}' must be a compile-time constant");
+            }
+        }
+    }
+
+    // A literal passed to a parameter marked `@StringSyntax("Regex")` must be a valid pattern. Only literals are checked:
+    // a value known at run time is not. The result is a warning, so the call still compiles.
+    private static void CheckRegexArguments(MethodDef definition, List<AstNode> arguments, BodyCompilation context,
+        int receiverCount)
+    {
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var parameterIndex = index + receiverCount;
+            if (parameterIndex >= definition.Params.Length)
+            {
+                break;
+            }
+
+            var parameter = definition.Params[parameterIndex];
+            var isRegex = parameter.GetCustomAttribs(false).Any(attrib =>
+                attrib.Type.Name == "StringSyntaxAttribute" && attrib.Args.Length > 0 && attrib.Args[0] is "Regex");
+            if (!isRegex || arguments[index] is not LiteralNode { Value: string pattern })
+            {
+                continue;
+            }
+
+            try
+            {
+                _ = new System.Text.RegularExpressions.Regex(pattern);
+            }
+            catch (ArgumentException ex)
+            {
+                context.Driver.Messages.Add(Message.Warning(
+                    $"The argument for '{parameter.Name}' is not a valid regular expression: {ex.Message}"));
             }
         }
     }

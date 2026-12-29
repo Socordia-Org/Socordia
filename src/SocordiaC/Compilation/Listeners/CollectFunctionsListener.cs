@@ -91,6 +91,13 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
             method.ReturnParam.GetCustomAttribs(false).Add(new CustomAttrib(ctor, [names]));
         }
 
+        // `@StringSyntax` on the function marks its string return value, as C# does for a return.
+        var returnSyntax = ReturnStringSyntaxOf(node);
+        if (returnSyntax is not null && method.ReturnParam is not null)
+        {
+            method.ReturnParam.AddStringSyntaxAttribute(returnSyntax, context.Compilation);
+        }
+
         Utils.EmitAttributes(context, node, method, isModuleInitializerTarget: true);
 
         if (node.Attributes.Any(Utils.IsModuleInitializer))
@@ -193,7 +200,7 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
             }
 
             ValidateStringSyntaxMarker(node, param);
-            if (StringSyntaxOf(param) is { } syntax && KnownStringSyntaxes.Contains(syntax))
+            if (StringSyntaxOf(param) is { } syntax && Socordia.Compilation.Extensions.KnownStringSyntaxes.Contains(syntax))
             {
                 paramDef.AddStringSyntaxAttribute(syntax, context.Compilation);
             }
@@ -204,12 +211,33 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
         return result;
     }
 
-    // The syntax names `@StringSyntax` accepts: the values of the C# `StringSyntaxAttribute`.
-    private static readonly HashSet<string> KnownStringSyntaxes =
-    [
-        "C#", "F#", "Visual Basic", "CompositeFormat", "DateOnlyFormat", "DateTimeFormat", "EnumFormat", "GuidFormat",
-        "Json", "NumericFormat", "Regex", "TimeOnlyFormat", "TimeSpanFormat", "Uri", "Xml"
-    ];
+    // The syntax of a `@StringSyntax("name")` on the function, for a function returning `string`. Any other return type
+    // is an error on the function, and an unknown name is an error as well.
+    private static string? ReturnStringSyntaxOf(FunctionDefinition function)
+    {
+        var attribute = function.Attributes.FirstOrDefault(attribute => attribute.Is("StringSyntax"));
+        if (attribute is null)
+        {
+            return null;
+        }
+
+        var syntax = attribute is { Children.Count: 1 } && attribute.Children[0] is LiteralNode { Value: string name }
+            ? name
+            : null;
+        if (syntax is null || !Socordia.Compilation.Extensions.KnownStringSyntaxes.Contains(syntax))
+        {
+            function.AddError("`@StringSyntax` needs a known syntax name, such as \"Regex\" or \"Json\"");
+            return null;
+        }
+
+        if (function.Signature.ReturnType.ToString() != "string")
+        {
+            function.AddError("`@StringSyntax` belongs on a parameter or return value of type `string`");
+            return null;
+        }
+
+        return syntax;
+    }
 
     // The syntax name of `@StringSyntax("name")` on the parameter, when it is a string literal.
     private static string? StringSyntaxOf(ParameterDeclaration param)
@@ -232,7 +260,7 @@ public class CollectFunctionsListener : Listener<Driver, AstNode, FunctionDefini
         }
 
         var syntax = StringSyntaxOf(param);
-        if (syntax is null || !KnownStringSyntaxes.Contains(syntax))
+        if (syntax is null || !Socordia.Compilation.Extensions.KnownStringSyntaxes.Contains(syntax))
         {
             function.AddError($"`@StringSyntax` needs a known syntax name, such as \"Regex\" or \"Json\"");
             return;

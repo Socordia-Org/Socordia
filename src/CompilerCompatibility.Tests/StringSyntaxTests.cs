@@ -61,6 +61,94 @@ public class StringSyntaxTests
         Assert.Equal("Regex", attribute.ConstructorArguments[0].Value);
     }
 
+    // On a function, the mark goes on the return value, as C# puts it on the return.
+    [Fact]
+    public void KnownSyntaxOnAStringReturn_IsEmittedOnTheReturnValue()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"stringsyntax_ret_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(file, """
+            module App;
+
+            @StringSyntax("Json")
+            public func settings() -> string {
+                return "{}";
+            }
+
+            func main() { }
+            """);
+
+        var dll = CompilerRunner.CompileWith([file]);
+        var method = CompilerRunner.ProgramGlobals(System.Reflection.Assembly.LoadFrom(dll))
+            .GetMethod("settings")!;
+        var attribute = method.ReturnParameter.GetCustomAttributesData()
+            .Single(data => data.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.StringSyntaxAttribute");
+
+        Assert.Equal("Json", attribute.ConstructorArguments[0].Value);
+    }
+
+    [Fact]
+    public void SyntaxOnAFunctionNotReturningString_IsAnError()
+    {
+        var error = CompileError("""
+            module App;
+
+            @StringSyntax("Regex")
+            func count() -> i32 {
+                return 1;
+            }
+
+            func main() { }
+            """);
+
+        Assert.Contains("belongs on a parameter or return value of type `string`", error);
+    }
+
+    // A string field carries the mark on the field itself, as C# does for its fields.
+    [Fact]
+    public void KnownSyntaxOnAStringField_IsEmittedOnTheField()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"stringsyntax_field_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(file, """
+            module App;
+
+            public class Config
+            {
+                @StringSyntax("Json")
+                let settings: string;
+            }
+
+            func main() { }
+            """);
+
+        var dll = CompilerRunner.CompileWith([file]);
+        var field = System.Reflection.Assembly.LoadFrom(dll).GetType("App.Config")!.GetField("settings")!;
+        var attribute = field.GetCustomAttributesData()
+            .Single(data => data.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.StringSyntaxAttribute");
+
+        Assert.Equal("Json", attribute.ConstructorArguments[0].Value);
+    }
+
+    // An invalid regex literal is a warning, not an error: the call still compiles.
+    [Fact]
+    public void InvalidRegexLiteral_IsAWarningAndStillCompiles()
+    {
+        var error = CompileError("""
+            module App;
+
+            func is_match(@StringSyntax("Regex") pattern: string, text: string) -> bool {
+                return true;
+            }
+
+            func run() -> bool {
+                return is_match("(ab", "x");
+            }
+
+            func main() { }
+            """);
+
+        Assert.Null(error);
+    }
+
     [Fact]
     public void UnknownSyntaxName_IsAnError()
     {

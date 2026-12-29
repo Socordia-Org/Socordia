@@ -1261,6 +1261,16 @@ public static partial class Utils
                     typeof(System.Runtime.CompilerServices.TupleElementNamesAttribute)).FindMethod(".ctor")!;
                 created.GetCustomAttribs(false).Add(new Cilica.AsmIO.CustomAttrib(ctor, [names]));
             }
+
+            // `@StringSyntax("name")` on a string field marks the syntax it holds, as C# does for its fields.
+            if (field.Attributes.FirstOrDefault(attribute => attribute.Is("StringSyntax")) is { } syntaxAttribute
+                && syntaxAttribute is { Children.Count: 1 } && syntaxAttribute.Children[0] is LiteralNode { Value: string syntax }
+                && Socordia.Compilation.Extensions.KnownStringSyntaxes.Contains(syntax) && field.Type.ToString() == "string")
+            {
+                var syntaxCtor = type.Module.Resolver.Import(
+                    typeof(System.Diagnostics.CodeAnalysis.StringSyntaxAttribute)).FindMethod(".ctor")!;
+                created.GetCustomAttribs(false).Add(new Cilica.AsmIO.CustomAttrib(syntaxCtor, [syntax]));
+            }
         }
     }
 
@@ -1379,6 +1389,12 @@ public static partial class Utils
 
         foreach (var attribute in declaration.Attributes)
         {
+            // `@StringSyntax` is read by the listener that owns its target, which emits the C# attribute itself.
+            if (attribute.Is("StringSyntax"))
+            {
+                continue;
+            }
+
             // `@ModuleInitializer` names an attribute of the runtime, which the compilation's scope does not hold, so
             // the emitter would fail to resolve it by name. CollectFunctionsListener attaches it instead, and reports
             // it anywhere else, where nothing would call the declaration.

@@ -100,6 +100,13 @@ public static class Extensions
             );
     }
 
+    // The syntax names `@StringSyntax` accepts: the values of the C# `StringSyntaxAttribute`.
+    public static readonly HashSet<string> KnownStringSyntaxes =
+    [
+        "C#", "F#", "Visual Basic", "CompositeFormat", "DateOnlyFormat", "DateTimeFormat", "EnumFormat", "GuidFormat",
+        "Json", "NumericFormat", "Regex", "TimeOnlyFormat", "TimeSpanFormat", "Uri", "Xml"
+    ];
+
     // Marks a string parameter with the syntax it holds. The attribute is the C# one, so a C# caller reads the same mark.
     public static void AddStringSyntaxAttribute(this ParamDef parameter, string syntax, Cilica.Compilation compilation)
     {
