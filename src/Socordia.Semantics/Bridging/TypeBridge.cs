@@ -14,6 +14,8 @@ namespace Socordia.Semantics.Bridging;
 public static class TypeBridge
 {
     private const string AttributeNamespace = "Socordia.Core.CompilerService";
+    private const string ReadonlyPointerNamespace = "Socordia.Base.Values";
+    private const string ReadonlyPointerName = "ReadonlyPointer`1";
 
     // Cilica resolves these C# keyword aliases even though they are not Socordia primitive names.
     private static readonly HashSet<string> PrimitiveAliases = new(StringComparer.Ordinal)
@@ -94,7 +96,7 @@ public static class TypeBridge
             case TypeSpec spec when ConversionRules.IsImmutableArray(spec, out var immutableElement):
                 return new TypeSymbol($"{ToSymbol(immutableElement).Display}[]");
             case PointerType pointer:
-                return new TypeSymbol($"{ToSymbol(pointer.ElemType).Display}*");
+                return new TypeSymbol($"{ToSymbol(pointer.ElemType).Display}*", TypeSymbolKind.Pointer);
             case GenericParamType parameter:
                 return new TypeSymbol(parameter.Name);
             case TypeSpec { Definition: { } definition } spec:
@@ -529,6 +531,9 @@ public static class TypeBridge
 
         if (definition.IsInterface)
             return TypeSymbolKind.Interface;
+
+        if (definition.IsValueType && definition.Namespace == ReadonlyPointerNamespace && definition.Name.StartsWith(ReadonlyPointerName, StringComparison.Ordinal))
+            return TypeSymbolKind.ReadonlyPointer;
 
         return definition.IsValueType ? TypeSymbolKind.Struct : TypeSymbolKind.Class;
     }

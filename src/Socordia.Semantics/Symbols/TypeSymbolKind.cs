@@ -47,6 +47,12 @@ public enum TypeSymbolKind
     /// <summary>A mixin type.</summary>
     Mixin,
 
+    /// <summary>A pointer type, <c>T*</c>.</summary>
+    Pointer,
+
+    /// <summary>A read-only pointer wrapper, <c>ReadonlyPointer&lt;T&gt;</c>, made by <c>fixed</c> over an immutable array.</summary>
+    ReadonlyPointer,
+
     /// <summary>A type reflected from a referenced library.</summary>
     LibraryType
 }

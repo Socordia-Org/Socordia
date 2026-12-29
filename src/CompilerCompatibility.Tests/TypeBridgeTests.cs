@@ -78,7 +78,9 @@ public class TypeBridgeTests
     public void ComposesArrayPointerAndByrefSymbolsFromTheirElement()
     {
         Assert.Equal("mut i32[]", TypeBridge.ToSymbol(PrimType.Int32.CreateArray()).Display);
-        Assert.Equal("i32*", TypeBridge.ToSymbol(PrimType.Int32.CreatePointer()).Display);
+        var pointer = TypeBridge.ToSymbol(PrimType.Int32.CreatePointer());
+        Assert.Equal("i32*", pointer.Display);
+        Assert.Equal(TypeSymbolKind.Pointer, pointer.Kind);
         Assert.Equal("i32", TypeBridge.ToSymbol(PrimType.Int32.CreateByref()).Display);
     }
 
@@ -102,8 +104,8 @@ public class TypeBridgeTests
         Assert.Equal(TypeSymbolKind.Struct, pointSymbol.Kind);
     }
 
-    // `ReadonlyPointer<T>` holds a `T*`, so its specification over `i32` carries a pointer to `i32` in its field. The
-    // symbol still reads as the struct with its argument, the same as any other generic struct.
+    // `ReadonlyPointer<T>` holds a `T*`, so its specification over `i32` carries a pointer to `i32` in its field. Its
+    // symbol has the kind of its own, not the plain struct kind, so the semantic model can tell it apart.
     [Fact]
     public void ConvertsReadonlyPointerSpecificationAsAStructWithItsArgument()
     {
@@ -115,7 +117,7 @@ public class TypeBridgeTests
         var symbol = TypeBridge.ToSymbol(pointer.GetSpec([PrimType.Int32]));
 
         Assert.Equal("ReadonlyPointer<i32>", symbol.Display);
-        Assert.Equal(TypeSymbolKind.Struct, symbol.Kind);
+        Assert.Equal(TypeSymbolKind.ReadonlyPointer, symbol.Kind);
         Assert.Equal("Socordia.Base.Values", symbol.Namespace);
     }
 
