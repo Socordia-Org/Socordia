@@ -1570,8 +1570,8 @@ public partial class Utils
             new ParamDef(new TypeSig(param.Type), parameterNames.ElementAtOrDefault(index) ?? $"arg{index}"))
             .ToArray();
 
-        // The variables the body reads are kept in a closure object, one field per variable. The synthetic method is an
-        // instance method of that object, so `this` is its first argument and the captured fields are read from it.
+        // A lambda that captures variables keeps them in a closure object of its own, one field per variable. A lambda that
+        // captures nothing needs no object, so its method is a static method of the module's shared closure type.
         var captures = LambdaCaptures.Find(body, compilation.Scope, parameterNames);
         if (isStatic && captures.Count > 0)
         {
@@ -1579,29 +1579,42 @@ public partial class Utils
             return new Undef(PrimType.Void);
         }
 
-        var closure = globals.Module.CreateType(globals.Namespace, $"<closure>{NextLambdaIndex()}",
-            TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class,
-            globals.Module.Resolver.SysTypes.Object);
-        // A boxed variable is captured as its box, so the field has the slot's type; an unboxed one keeps its value type.
-        var fields = captures.Select(variable => closure.CreateField(variable.Name, new TypeSig(variable.Slot.Type),
-            FieldAttributes.Public)).ToList();
+        TypeDef? closure = null;
+        var fields = new List<FieldDef>();
+        if (captures.Count > 0)
+        {
+            closure = globals.Module.CreateType(globals.Namespace, $"<closure>{NextLambdaIndex()}",
+                TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class,
+                globals.Module.Resolver.SysTypes.Object);
+            // A boxed variable is captured as its box, so the field has the slot's type; an unboxed one keeps its value type.
+            fields = captures.Select(variable => closure.CreateField(variable.Name, new TypeSig(variable.Slot.Type),
+                FieldAttributes.Public)).ToList();
 
-        // A parameterless constructor that calls the constructor of object, so the closure is a valid object.
-        var closureCtor = closure.CreateMethod(".ctor", new TypeSig(PrimType.Void),
-            [new ParamDef(new TypeSig(closure), "this")],
-            MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);
-        closureCtor.Body = new Cilica.IR.MethodBody(closureCtor);
-        var ctorBuilder = new IRBuilder(closureCtor.Body.CreateBlock());
-        ctorBuilder.CreateCall(compilation.Driver.Compilation.Module.Resolver.SysTypes.Object.FindMethod(".ctor")!,
-            closureCtor.Body.Args[0]);
-        ctorBuilder.CreateReturn();
-        closureCtor.ILBody = ILGenerator.GenerateCode(closureCtor.Body);
+            // A parameterless constructor that calls the constructor of object, so the closure is a valid object.
+            var closureCtor = closure.CreateMethod(".ctor", new TypeSig(PrimType.Void),
+                [new ParamDef(new TypeSig(closure), "this")],
+                MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);
+            closureCtor.Body = new Cilica.IR.MethodBody(closureCtor);
+            var ctorBuilder = new IRBuilder(closureCtor.Body.CreateBlock());
+            ctorBuilder.CreateCall(compilation.Driver.Compilation.Module.Resolver.SysTypes.Object.FindMethod(".ctor")!,
+                closureCtor.Body.Args[0]);
+            ctorBuilder.CreateReturn();
+            closureCtor.ILBody = ILGenerator.GenerateCode(closureCtor.Body);
+        }
 
-        // An instance method takes `this` first, so the lambda's own parameters come after it.
-        var withThis = new List<ParamDef> { new(new TypeSig(closure), "this") };
+        // An instance method of the closure takes `this` first, so the lambda's own parameters come after it. A static
+        // method of the shared type has no `this`, so its parameters start at the first argument.
+        var first = closure is null ? 0 : 1;
+        var withThis = new List<ParamDef>();
+        if (closure is not null)
+        {
+            withThis.Add(new ParamDef(new TypeSig(closure), "this"));
+        }
+
         withThis.AddRange(parameters);
-        var method = closure.CreateMethod($"<lambda>{NextLambdaIndex()}", new TypeSig(returnType),
-            [.. withThis], MethodAttributes.Public);
+        var method = (closure ?? SharedClosureType(globals)).CreateMethod($"<lambda>{NextLambdaIndex()}",
+            new TypeSig(returnType), [.. withThis],
+            closure is null ? MethodAttributes.Public | MethodAttributes.Static : MethodAttributes.Public);
         method.Body = new Cilica.IR.MethodBody(method);
 
         var builder = new IRBuilder(method.Body.CreateBlock());
@@ -1611,7 +1624,7 @@ public partial class Utils
             scope.Add(new ParameterScopeItem
             {
                 Name = parameters[index].Name,
-                Arg = method.Body.Args[index + 1],
+                Arg = method.Body.Args[first + index],
                 Parameter = method.Params[index]
             });
         }
@@ -1621,7 +1634,7 @@ public partial class Utils
         // A single binding is the parameter itself, so it needs no tuple. Several bindings are the items of the tuple.
         if (tupleBindings is { Count: > 1 } bindingsOfTuple)
         {
-            var tuple = method.Body.Args[1];
+            var tuple = method.Body.Args[first];
             for (var index = 0; index < bindingsOfTuple.Count; index++)
             {
                 var (name, type) = bindingsOfTuple[index];
@@ -1694,20 +1707,43 @@ public partial class Utils
     }
 
     // The closure object is created here, the fields are filled from the captured variables, and the delegate is bound to
-    // the object: ldftn on the method, then newobj on the constructor that takes the object and the pointer.
-    private static Value CreateDelegateValue(BodyCompilation compilation, TypeDef closure, List<FieldDef> fields,
+    // the object: ldftn on the method, then newobj on the constructor that takes the object and the pointer. A lambda
+    // without a closure is a static method, so its delegate has no target and is bound to null.
+    private static Value CreateDelegateValue(BodyCompilation compilation, TypeDef? closure, List<FieldDef> fields,
         List<VariableScopeItem> captures, MethodDef method, TypeDefOrSpec delegateType)
     {
-        var instance = compilation.Builder.CreateNewObj(closure.FindMethod(".ctor")!, []);
-        foreach (var (field, captured) in fields.Zip(captures))
+        Value target = ConstNull.Create();
+        if (closure is not null)
         {
-            compilation.Builder.CreateFieldStore(field, instance, ConvertTo(
-                compilation.Builder.CreateLoad(captured.Slot), captured.Slot.Type, compilation));
+            var instance = compilation.Builder.CreateNewObj(closure.FindMethod(".ctor")!, []);
+            foreach (var (field, captured) in fields.Zip(captures))
+            {
+                compilation.Builder.CreateFieldStore(field, instance, ConvertTo(
+                    compilation.Builder.CreateLoad(captured.Slot), captured.Slot.Type, compilation));
+            }
+
+            target = instance;
         }
 
         var pointer = compilation.Builder.Emit(new FuncAddrInst(method, null!, null!));
         var constructor = delegateType.FindMethod(".ctor");
-        return compilation.Builder.CreateNewObj(constructor!, instance, pointer);
+        return compilation.Builder.CreateNewObj(constructor!, target, pointer);
+    }
+
+    // The shared closure type of a namespace. It holds the lambdas of the module that capture nothing, as static methods,
+    // and is created with the first of them. Its name is derived from the module, so it is not written in the source.
+    private static TypeDef SharedClosureType(TypeDef globals)
+    {
+        var module = globals.Module;
+        var name = $"{module.AsmName.Name}Closures";
+        if (module.FindType(globals.Namespace, name, includeExports: false, throwIfNotFound: false) is TypeDef existing)
+        {
+            return existing;
+        }
+
+        return module.CreateType(globals.Namespace, name,
+            TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Abstract | TypeAttributes.Class,
+            module.Resolver.SysTypes.Object);
     }
 
     // The delegate type a lambda without a target gets: Func<params..., result> for a body with a value, Action<params...>
