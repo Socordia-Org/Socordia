@@ -14,9 +14,12 @@ public sealed class FunctionDefinitionParser : IParsePoint
 
         Block body = null;
         var isExpressionBody = false;
+        (int Start, int End)? bodySpan = null;
         if (iterator.IsMatch(TokenType.OpenCurly))
         {
+            var openToken = iterator.Current;
             body = Statement.ParseBlock(parser);
+            bodySpan = (openToken.Start, iterator.Prev.End);
         }
         else if (iterator.ConsumeIfMatch(TokenType.Arrow))
         {
@@ -31,6 +34,6 @@ public sealed class FunctionDefinitionParser : IParsePoint
             iterator.Match(TokenType.Semicolon);
         }
 
-        return new FunctionDefinition(signature, isExpressionBody, body);
+        return new FunctionDefinition(signature, isExpressionBody, body) { BodySpan = bodySpan };
     }
 }

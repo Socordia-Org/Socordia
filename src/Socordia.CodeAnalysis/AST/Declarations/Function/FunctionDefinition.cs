@@ -17,4 +17,8 @@ public class FunctionDefinition : Declaration
 
     public Signature Signature => (Signature)Children[0];
     public Block? Body => Children.Count > 1 ? Children[1] as Block : null;
+
+    // The text from the opening to the closing brace of the body. It is kept on the function rather than on the block,
+    // because the block's own span decides which names are in scope at a position.
+    public (int Start, int End)? BodySpan { get; set; }
 }
