@@ -97,11 +97,9 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                 // share it.
                 if (node.Body is not null && !parameter.IsOut && capturedNames.Contains(arg.Name))
                 {
-                    var boxed = CapturedBoxes.Declare(
+                    scope.Add(CapturedBoxes.Declare(
                         new BodyCompilation(context, def, builder, scope) { CapturedNames = capturedNames },
-                        arg.Name, arg.ResultType, arg, isMutable);
-                    boxed.ElementNames = elementNames;
-                    scope.Add(boxed);
+                        arg.Name, arg.ResultType, arg, isMutable, tags, elementNames));
                     continue;
                 }
 

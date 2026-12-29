@@ -7,12 +7,18 @@ namespace CompilerCompatibility.Tests;
 // value the parameter had when the delegate was created.
 public class ParameterCaptureTests
 {
+    // The standard tags such as `even` come from the base library, which a program references.
+    private static readonly Lazy<string> BaseLibrary = new(() =>
+        CompilerRunner.CompileWith(CompilerRunner.BaseLibrarySources, "--root-namespace", "Socordia.Base",
+            "--output-type", "Library"));
+
     private static Assembly Build(string text, string rootNamespace)
     {
         var path = Path.Combine(Path.GetTempPath(), $"capture_{Guid.NewGuid():N}.scs");
         File.WriteAllText(path, text);
 
-        return Assembly.LoadFrom(CompilerRunner.CompileWith([path], "--root-namespace", rootNamespace));
+        return Assembly.LoadFrom(CompilerRunner.CompileWith([path], "--reference", BaseLibrary.Value,
+            "--root-namespace", rootNamespace));
     }
 
     private static object? Call(Assembly assembly, string name, params object[] arguments) =>
@@ -38,6 +44,26 @@ public class ParameterCaptureTests
             """, "ParamCaptureOut");
 
         Assert.Equal(15, Call(assembly, "run", 10));
+    }
+
+    // A captured parameter keeps its type tag, so an odd value is still rejected when the function is called.
+    [Fact]
+    public void CapturedParameter_KeepsItsTag()
+    {
+        var assembly = Build("""
+            import System;
+
+            public func readEven(n: even i32) -> Func<i32> {
+                return () => n;
+            }
+            func main() { }
+            """, "TaggedCaptureOut");
+
+        var readEven = CompilerRunner.ProgramGlobals(assembly)
+            .GetMethod("readEven", BindingFlags.Public | BindingFlags.Static)!;
+
+        var thrown = Assert.Throws<TargetInvocationException>(() => readEven.Invoke(null, [3]));
+        Assert.IsType<ArgumentException>(thrown.InnerException);
     }
 
     [Fact]

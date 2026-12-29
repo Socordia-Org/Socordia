@@ -15,20 +15,24 @@ public static class CapturedBoxes
     // Declares a variable of the given type and stores the value in it. A name a lambda reads lives in a box, so the lambda
     // and this function share it; any other name is a plain local.
     public static VariableScopeItem Declare(BodyCompilation compilation, string name, TypeDesc type, Value value,
-        bool isMutable)
+        bool isMutable, IReadOnlyList<TagDefinition>? tags = null, List<string?>? elementNames = null)
     {
         if (!compilation.CapturedNames.Contains(name))
         {
             var slot = compilation.Method.Body!.CreateVar(type, name);
             compilation.Builder.CreateStore(slot, value);
-            return new VariableScopeItem { Slot = slot, Name = name, IsMutable = isMutable };
+            return new VariableScopeItem { Slot = slot, Name = name, IsMutable = isMutable, Tags = tags ?? [], ElementNames = elementNames };
         }
 
         var (box, valueField) = Create(compilation, type, name);
         var boxSlot = compilation.Method.Body!.CreateVar(box, name);
         compilation.Builder.CreateStore(boxSlot, compilation.Builder.CreateNewObj(box.FindMethod(".ctor")!, []));
         compilation.Builder.CreateFieldStore(valueField, compilation.Builder.CreateLoad(boxSlot), value);
-        return new VariableScopeItem { Slot = boxSlot, Name = name, IsMutable = isMutable, BoxField = valueField };
+        return new VariableScopeItem
+        {
+            Slot = boxSlot, Name = name, IsMutable = isMutable, BoxField = valueField, Tags = tags ?? [],
+            ElementNames = elementNames
+        };
     }
 
     // Creates a box type in the module of the globals and returns it with its value field.
