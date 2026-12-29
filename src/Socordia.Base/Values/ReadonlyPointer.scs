@@ -1,0 +1,29 @@
+module Socordia.Base.Values;
+
+// A read-only view of a pointer to the elements of an immutable array, made by `fixed` over a `T[]`. It reads
+// elements through an indexer and the dereference operator. It has no setter and no member that returns the address,
+// so a caller cannot write through it or convert it back to a raw pointer.
+public struct ReadonlyPointer<T>
+{
+    let address: T*;
+
+    constructor(value: T*)
+    {
+        address = value;
+    }
+
+    func this(index: i32) -> T
+    {
+        get { return address[index]; }
+    }
+
+    operator func deref(pointer: ReadonlyPointer<T>) -> T
+    {
+        return pointer.address[0];
+    }
+
+    operator func implicit(address: T*) -> ReadonlyPointer<T>
+    {
+        return ReadonlyPointer<T>::new(address);
+    }
+}
