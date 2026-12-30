@@ -107,8 +107,8 @@ public sealed partial class ExpressionTreeLowering
             return null;
         }
 
-        if (names.ContainsKey(name) || compilation.Scope.TryGet<ScopeItem>(name, out var item)
-            && item is VariableScopeItem or ParameterScopeItem)
+        if (names.ContainsKey(name) || (compilation.Scope.TryGet<ScopeItem>(name, out var item)
+            && item is VariableScopeItem or ParameterScopeItem))
         {
             return BuildName(call.Callee) is { } target ? BuildInvoke(target, call.Arguments.ToList(), call) : null;
         }

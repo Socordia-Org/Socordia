@@ -40,5 +40,4 @@ public class ExpressionOperatorTests
     // A mutable array literal is a NewArrayInit node, so the tree builds a CLR array with the elements.
     [Fact]
     public void NewArrayInit_BuildsAMutableArray() => Assert.Equal(new[] { 1, 2, 3 }, Call("arrayLiteral"));
-
 }

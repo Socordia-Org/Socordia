@@ -302,8 +302,8 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
             }
 
             return ImplicitTypeCastTable.CanAssignTo(type, parameter)
-                   || asTree && Utils.ValueTreeDelegate(parameter) is { } func
-                             && ImplicitTypeCastTable.CanAssignTo(type, func.GenericParams[0]);
+                   || (asTree && Utils.ValueTreeDelegate(parameter) is { } func
+                             && ImplicitTypeCastTable.CanAssignTo(type, func.GenericParams[0]));
         }).All(fits => fits);
 
         return candidates.FirstOrDefault(method => Fits(method, asTree: false))
