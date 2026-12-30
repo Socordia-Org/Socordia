@@ -435,7 +435,7 @@ public static class Formatter
 
     // The words the language reads as control flow and as type declarations. They come from the language's own keyword
     // table, so a word the compiler does not know is never treated as one here.
-    private static readonly string[] ControlKeywords = ["if", "else", "for", "while", "match", "try", "catch", "switch"];
+    private static readonly string[] ControlKeywords = ["if", "else", "for", "while", "match", "try", "catch"];
 
     private static readonly string[] DeclarationKeywords =
     [
