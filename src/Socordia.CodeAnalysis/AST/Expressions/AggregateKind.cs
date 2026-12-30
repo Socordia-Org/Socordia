@@ -12,6 +12,10 @@ public enum AggregateKind
     Average,
     First,
     Last,
-    // ny? predicate: true when some result satisfies the predicate, as Any(predicate) does.
-    Any
+    // any? predicate: true when some result satisfies the predicate, as Any(predicate) does.
+    Any,
+    // all? predicate: true when every result satisfies the predicate, as All(predicate) does.
+    All,
+    // contains value: true when the results hold the value, as Contains(value) does.
+    Contains
 }

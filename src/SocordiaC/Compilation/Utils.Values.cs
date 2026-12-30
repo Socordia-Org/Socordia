@@ -1114,7 +1114,10 @@ public partial class Utils
         // `skip` and `take` page the sorted stream, in the order they are written.
         foreach (var page in query.Paging)
         {
-            current = CallPagingOperator(page, current, query, compilation, bindings);
+            current = page.Kind is PagingKind.TakeWhile or PagingKind.SkipWhile
+                ? CallQueryOperator(page.Kind == PagingKind.TakeWhile ? "TakeWhile" : "SkipWhile", current, query, streamElement,
+                    page.Count, compilation, bindings)
+                : CallPagingOperator(page, current, query, compilation, bindings);
             if (current is Undef)
             {
                 return current;
@@ -1150,12 +1153,19 @@ public partial class Utils
 
         // `any? predicate` asks whether some element of the stream satisfies the predicate, as Any(predicate) does. The
         // predicate reads the variables bound so far, as a where clause does.
-        if (query.Result is AggregateClause { Kind: AggregateKind.Any, Predicate: { } condition } anyClause)
+        if (query.Result is AggregateClause { Kind: AggregateKind.Any or AggregateKind.All, Predicate: { } condition } quantifier)
         {
-            return CallQueryOperator("Any", current, query, streamElement, condition, compilation, bindings);
+            return CallQueryOperator(quantifier.Kind == AggregateKind.All ? "All" : "Any", current, query, streamElement, condition, compilation, bindings);
         }
 
         // A scalar result is taken over the stream itself, so there is no selector to bind.
+        // `contains value` asks whether the stream holds the value, as Contains(value) does, with the value converted to the
+        // element type of the stream.
+        if (query.Result is AggregateClause { Kind: AggregateKind.Contains, Predicate: { } value })
+        {
+            return CallContainsOperator(current, query, streamElement, value, compilation);
+        }
+
         if (query.Result is AggregateClause aggregate)
         {
             return CallAggregateOperator(aggregate, current, query, streamElement, compilation);
@@ -1215,6 +1225,25 @@ public partial class Utils
         return invoke is { ParamSig.Count: 3 };
     }
 
+    // `contains value`: `Contains(source, value)` over the stream, with the value converted to the element type. The
+    // overload is the two-parameter one of the generic Contains, so the element type of the stream is its type argument.
+    private static Value CallContainsOperator(Value receiver, QueryExpression query, TypeDesc streamElement, AstNode value,
+        BodyCompilation compilation)
+    {
+        var item = ConvertTo(CreateValue(value, compilation), streamElement, compilation);
+        var operands = new[] { receiver.ResultType, streamElement };
+        var method = ExtensionMethods.NamedInScope("Contains", query)
+            .Where(candidate => candidate.ParamSig.Count == 2)
+            .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+        if (method is null)
+        {
+            query.AddError($"No 'Contains' method was found for '{receiver.ResultType}'");
+            return new Undef(PrimType.Void);
+        }
+
+        return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation), item);
+    }
     // `aggregate sum`, `min`, `max` or `average`, or `aggregate count`: the scalar of the stream. The overload is taken for the
     // exact element type of the stream, so a nullable or wider overload cannot win. Count takes the stream alone. Average
     // always yields f64, so the result of the overload is converted when it is another numeric type.
@@ -1276,6 +1305,7 @@ public partial class Utils
             "list" => "ToList",
             "array" => "ToImmutableArray",
             "mut array" => "ToArray",
+            "set" => "ToHashSet",
             _ => null
         };
         if (method is null)
@@ -1697,7 +1727,7 @@ public partial class Utils
     {
         // The lambda is a Func<element, result>. Where's result is bool; Select's result is the type of the body, typed with
         // the variable in scope and no code emitted. A let's result is the tuple of its bindings.
-        var resultType = name is "Where" or "Any" ? PrimType.Bool
+        var resultType = name is "Where" or "Any" or "All" or "TakeWhile" or "SkipWhile" ? PrimType.Bool
             : resultElement ?? TypeOfQueryBody(body, element, query, compilation, bindings);
         var delegateType = FuncOf(element, resultType, compilation);
         if (delegateType is null)

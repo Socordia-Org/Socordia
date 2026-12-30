@@ -1,0 +1,40 @@
+import System;
+import System.Linq;
+import System.Collections.Generic;
+
+public func allPositive() -> bool {
+    let values: i32[] = [1, 2, 3];
+    return from v in values all? v > 0;
+}
+
+public func allBig() -> bool {
+    let values: i32[] = [1, 2, 3];
+    return from v in values all? v > 2;
+}
+
+public func holdsTwo() -> bool {
+    let values: i32[] = [1, 2, 3];
+    return from v in values contains 2;
+}
+
+public func holdsNine() -> bool {
+    let values: i32[] = [1, 2, 3];
+    return from v in values contains 9;
+}
+
+public func takenWhile() -> i32[] {
+    let values: i32[] = [1, 2, 3, 1];
+    return from v in values take while v < 3 collect mut array;
+}
+
+public func skippedWhile() -> i32[] {
+    let values: i32[] = [1, 2, 3, 1];
+    return from v in values skip while v < 3 collect mut array;
+}
+
+public func uniqueValues() -> HashSet<i32> {
+    let values: i32[] = [1, 2, 2, 3];
+    return from v in values collect set;
+}
+
+func main() { }

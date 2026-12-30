@@ -293,11 +293,29 @@ public sealed partial class Parser
             return new AggregateClause(AggregateKind.Any, predicate) { Span = (anyToken.Start, Iterator.Prev.End) };
         }
 
+        // `all? predicate` ends the query with whether every result satisfies the predicate, as All(predicate) does. Like
+        // `any?`, `all` is the result marker only when a `?` follows it directly.
+        if (IsContextualWord("all") && Iterator.Peek(1).Type == TokenType.Questionmark)
+        {
+            var allToken = Iterator.NextToken();
+            Iterator.NextToken();
+            var predicate = Expression.Parse(this);
+            return new AggregateClause(AggregateKind.All, predicate) { Span = (allToken.Start, Iterator.Prev.End) };
+        }
+
+        // `contains value` ends the query with whether the results hold the value. `contains` is contextual: it is the result
+        // marker only when a literal or a name follows it, so a variable called `contains` keeps working.
+        if (IsContextualWord("contains") && Iterator.Peek(1).Type is TokenType.Number or TokenType.StringLiteral or TokenType.Identifier)
+        {
+            var containsToken = Iterator.NextToken();
+            var value = Expression.Parse(this);
+            return new AggregateClause(AggregateKind.Contains, value) { Span = (containsToken.Start, Iterator.Prev.End) };
+        }
         // `collect name` or `collect mut name` ends the query by materialising its results. `collect` is contextual, so it is
         // the result marker only when a name follows it. `mut` is a keyword, so `collect mut array` reads it as a prefix.
         var collectIsMutable = Iterator.Peek(1).Type == TokenType.Mutable;
         var collectNameOffset = collectIsMutable ? 2 : 1;
-        if (IsContextualWord("collect") && Iterator.Peek(collectNameOffset).Type == TokenType.Identifier)
+        if (IsContextualWord("collect") && Iterator.Peek(collectNameOffset).Type is TokenType.Identifier or TokenType.Set)
         {
             var collectToken = Iterator.NextToken();
             var kind = collectIsMutable ? "mut " : "";
@@ -425,6 +443,21 @@ public sealed partial class Parser
         var paging = new List<PagingClause>();
         while (true)
         {
+            // `skip while` and `take while` skip or keep the elements for as long as the predicate holds. `while` is a keyword,
+            // so it is the marker only directly after `skip` or `take`.
+            if (IsContextualWord("skip") || IsContextualWord("take"))
+            {
+                var kindWord = Iterator.Current.Text;
+                if (Iterator.Peek(1).Type == TokenType.While)
+                {
+                    Iterator.NextToken();
+                    Iterator.NextToken();
+                    var kindWhile = kindWord == "skip" ? PagingKind.SkipWhile : PagingKind.TakeWhile;
+                    paging.Add(new PagingClause(kindWhile, Expression.Parse(this)));
+                    continue;
+                }
+            }
+
             PagingKind kind;
             if (IsContextualWord("skip"))
             {
@@ -460,7 +493,7 @@ public sealed partial class Parser
     // Whether a token can start the result of a query: `select`, `group`, or a result word of `aggregate` or `chunk`.
     private static bool IsResultStart(Token token) =>
         token.Type == TokenType.Select
-        || token.Type == TokenType.Identifier && token.Text is "group" or "aggregate" or "chunk" or "collect";
+        || token.Type == TokenType.Identifier && token.Text is "group" or "aggregate" or "chunk" or "collect" or "all" or "contains" or "any";
 
     // `orderby key [ascending | descending], key ...`. The direction is read only right after a key, so `ascending` and
     // `descending` stay ordinary names everywhere else.

@@ -95,6 +95,24 @@ public class ExpressionShortFormTests
         Assert.Equal(false, globals.GetMethod("hasLarge", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
     }
 
+    // `all?`, `contains`, `take while`, `skip while` and `collect set` end or shape a query over a sequence.
+    [Fact]
+    public void QueryQuantifiers_LowerToTheMatchingOperators()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "query-quantifiers.scs")],
+            "--root-namespace", "QueryQuantifiersOut"));
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+        object? Run(string function) => globals.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
+
+        Assert.Equal(true, Run("allPositive"));
+        Assert.Equal(false, Run("allBig"));
+        Assert.Equal(true, Run("holdsTwo"));
+        Assert.Equal(false, Run("holdsNine"));
+        Assert.Equal(new[] { 1, 2 }, ((System.Collections.Immutable.ImmutableArray<int>)Run("takenWhile")!).ToArray());
+        Assert.Equal(new[] { 3, 1 }, ((System.Collections.Immutable.ImmutableArray<int>)Run("skippedWhile")!).ToArray());
+        Assert.Equal(3, ((System.Collections.Generic.HashSet<int>)Run("uniqueValues")!).Count);
+    }
     private static object? Call(string function) =>
         Globals.Value.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
 }
