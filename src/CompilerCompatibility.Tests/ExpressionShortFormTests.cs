@@ -50,6 +50,17 @@ public class ExpressionShortFormTests
         Assert.Contains("expression trees is experimental", ex.Message, StringComparison.Ordinal);
     }
 
+    // A call with another argument count does not take a tree, so the variable is not shared with a tree it never reaches.
+    [Fact]
+    public void ShortForm_SameNameOtherArity_DoesNotShareTheVariable()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "expression-arity.scs")],
+            "--root-namespace", "ExpressionArityOut"));
+        Assert.Equal(17, CompilerRunner.ProgramGlobals(assembly)
+            .GetMethod("sameNameOtherArity", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
+    }
+
     private static object? Call(string function) =>
         Globals.Value.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
 }

@@ -77,7 +77,8 @@ public static class LambdaCaptures
     {
         var values = node switch
         {
-            CallExpression call when treeCallees?.Contains(call.Callee.Name) == true => call.Arguments,
+            CallExpression call when treeCallees?.Contains(Utils.TreeCalleeKey(call.Callee.Name, call.Arguments.Count())) == true
+                => call.Arguments,
             ReturnStatement result when returnsTree => [result.Value],
             _ => []
         };

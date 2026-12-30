@@ -2081,7 +2081,10 @@ public partial class Utils
     // The names a call uses for those of the methods that take a tree of a value.
     public static IEnumerable<string> TreeCalleeNames(IEnumerable<MethodDesc> methods) => methods
         .Where(method => method.ParamSig.Any(parameter => ValueTreeDelegate(parameter.Type) is not null))
-        .Select(method => method.Name == ".ctor" ? "new" : method.Name);
+        .Select(method => TreeCalleeKey(method.Name == ".ctor" ? "new" : method.Name, method.ParamSig.Count));
+
+    // The key of a call with the given name and argument count, as the tree callee set stores it.
+    public static string TreeCalleeKey(string name, int arity) => name + "/" + arity;
 
     // Whether the node already stands for a tree, which is passed on unchanged.
     public static bool IsBuiltTree(AstNode node, BodyCompilation compilation) =>

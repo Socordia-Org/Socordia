@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using SocordiaC.Compilation;
 
 namespace SocordiaC;
 
@@ -28,7 +29,8 @@ public static class TreeCalleeReader
             if (method.DecodeSignature(new Shape(), null).ParameterTypes.Any(type => type.StartsWith(ValueTree, StringComparison.Ordinal)))
             {
                 var name = metadata.GetString(method.Name);
-                names.Add(name == ".ctor" ? "new" : name);
+                var arity = method.DecodeSignature(new Shape(), null).ParameterTypes.Length;
+                names.Add(Utils.TreeCalleeKey(name == ".ctor" ? "new" : name, arity));
             }
         }
 

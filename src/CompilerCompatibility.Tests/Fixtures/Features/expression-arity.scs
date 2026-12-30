@@ -1,0 +1,24 @@
+import System;
+import System.Linq.Expressions;
+
+func evaluate(tree: Expression<i32>) -> i32 {
+    let run = tree.Compile();
+    return run();
+}
+
+func pick(value: i32) -> i32 {
+    return value;
+}
+
+func pick(value: i32, other: i32) -> i32 {
+    return value + other;
+}
+
+public func sameNameOtherArity() -> i32 {
+    let mut count: i32 = 7;
+    let picked = pick(count, 1);
+    count = 9;
+    return evaluate(count) + picked;
+}
+
+func main() { }
