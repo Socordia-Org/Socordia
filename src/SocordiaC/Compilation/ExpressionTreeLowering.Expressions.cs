@@ -346,6 +346,16 @@ public sealed partial class ExpressionTreeLowering
     // A lambda inside the tree. An Expression<D> receives it quoted, a delegate type receives it as a nested lambda.
     private TreeNode? BuildNestedLambda(LambdaExpression lambda, TypeDesc? expected)
     {
+        // A lambda as a tree is experimental, even inside the short form, so the language version must allow it.
+        var version = LanguageVersion.TryParse(compilation.Driver.Settings.LangVersion, out var parsed)
+            ? parsed
+            : LanguageVersion.Latest;
+        if (!version.Allows(LanguageFeatures.ExpressionTrees))
+        {
+            lambda.AddError(LanguageFeatures.ExpressionTrees.UnavailableInVersionMessage(version));
+            return null;
+        }
+
         var quoted = expected is TypeSpec { Definition.Name: "Expression`1" };
         var delegateType = quoted ? ((TypeSpec)expected!).GenericParams[0] : expected;
         if (delegateType is null)

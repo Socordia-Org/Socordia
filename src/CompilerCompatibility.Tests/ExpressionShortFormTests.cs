@@ -40,6 +40,16 @@ public class ExpressionShortFormTests
             .GetMethod("stableShortForm", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
     }
 
+    // A lambda inside a short form tree is still experimental, so the default language version reports it.
+    [Fact]
+    public void ShortForm_NestedLambda_IsReportedInTheDefaultVersion()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "expression-short-nested-lambda.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+
+        Assert.Contains("expression trees is experimental", ex.Message, StringComparison.Ordinal);
+    }
+
     private static object? Call(string function) =>
         Globals.Value.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
 }
