@@ -51,7 +51,8 @@ public class WhileStatementListener : Listener<BodyCompilation, AstNode, WhileSt
             cond = context.Builder.Emit(condition);
         }
 
-        condBlk.SetBranch(new BranchInst(cond, body, after));
+        // A logical operator in the condition adds blocks, so the branch leaves from the block that is current now.
+        context.Builder.Block.SetBranch(new BranchInst(cond, body, after));
 
         context.Loops.Pop();
         context.Builder.SetPosition(after);
