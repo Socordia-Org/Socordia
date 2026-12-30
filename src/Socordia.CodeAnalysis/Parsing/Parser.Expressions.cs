@@ -502,7 +502,7 @@ public sealed partial class Parser
     // Whether a token can start the result of a query: `select`, `group`, or a result word of `aggregate` or `chunk`.
     private static bool IsResultStart(Token token) =>
         token.Type == TokenType.Select
-        || token.Type == TokenType.Identifier && token.Text is "group" or "aggregate" or "chunk" or "collect" or "all" or "contains" or "any";
+        || (token.Type == TokenType.Identifier && token.Text is "group" or "aggregate" or "chunk" or "collect" or "all" or "contains" or "any");
 
     // `orderby key [ascending | descending], key ...`. The direction is read only right after a key, so `ascending` and
     // `descending` stay ordinary names everywhere else.
