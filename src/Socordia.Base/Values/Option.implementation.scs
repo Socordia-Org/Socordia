@@ -128,4 +128,12 @@ implement Option<T>
             return Option<T>::None();
         }
     }
+
+    /// <summary>Whether the option holds a value, so an option can be the condition of an <c>if</c>.</summary>
+    /// <param name="option">The option to test.</param>
+    /// <returns><c>true</c> when a value is present.</returns>
+    operator func implicit(option: Option<T>) -> bool
+    {
+        return option.IsSome();
+    }
 }

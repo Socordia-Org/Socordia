@@ -160,4 +160,12 @@ implement Result<T, E>
             return Result<T, System.Exception>::Err(e);
         }
     }
+
+    /// <summary>Whether the result is a success, so a result can be the condition of an <c>if</c>.</summary>
+    /// <param name="result">The result to test.</param>
+    /// <returns><c>true</c> when the result is a success.</returns>
+    operator func implicit(result: Result<T, E>) -> bool
+    {
+        return result.IsSuccess();
+    }
 }
