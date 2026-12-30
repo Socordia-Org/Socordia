@@ -247,7 +247,7 @@ public static class Formatter
     }
 
     // `into` is not a break point: it stays on the line of the `select` it continues.
-    private static readonly string[] QueryKeywords = ["from", "let", "join", "where", "distinct", "orderby", "skip", "take", "group", "select", "aggregate", "chunk", "reverse", "collect"];
+    private static readonly string[] QueryKeywords = ["from", "let", "join", "where", "distinct", "orderby", "skip", "take", "group", "select", "aggregate", "chunk", "reverse", "collect", "any", "all", "contains"];
 
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
