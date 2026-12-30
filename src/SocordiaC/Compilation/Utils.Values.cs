@@ -3344,7 +3344,20 @@ public partial class Utils
             return compilation.Builder.CreateCall(staticGetter, []);
         }
 
-        id.AddError(id.Name + " not found");
+        if (id.Parent is BinaryOperatorExpression { Operator: ".", Right: var member } access
+            && ReferenceEquals(access.Left, id)
+            && member is Identifier or CallExpression
+            && ResolveTypeName(id, compilation) is not null)
+        {
+            var name = member is CallExpression call ? call.Callee.Name : ((Identifier)member).Name;
+            ReportOnce(compilation.Driver, id,
+                $"'{id.Name}' is a type; use '{id.Name}::{name}' to reach a static member");
+        }
+        else
+        {
+            id.AddError(id.Name + " not found");
+        }
+
         return new Undef(PrimType.Void);
     }
 

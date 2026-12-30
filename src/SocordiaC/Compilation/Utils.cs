@@ -68,6 +68,26 @@ public static partial class Utils
 
     // An expression that names a type: plainly (`Box`), qualified (`Lib.Box`) or a primitive (`i32`). Used where a name
     // is read as a type instead of a value, by `Type::member(...)` and by `T[n]`.
+    // Adds an error with the position of the node, once however often the node is read.
+    public static void ReportOnce(Driver driver, AstNode node, string text)
+    {
+        AstNode root = node;
+        while (root.HasParent)
+        {
+            root = root.Parent;
+        }
+
+        var unit = driver.Trees.FirstOrDefault(tree => ReferenceEquals(tree.Declarations, root));
+        var message = unit is not null && node.Span is { } span
+            ? Message.Error(text, Analysis.AnalyzerRunner.PositionOf(unit, span))
+            : Message.Error(text);
+
+        if (driver.Messages.All(existing => existing.ToString() != message.ToString()))
+        {
+            driver.Messages.Add(message);
+        }
+    }
+
     public static TypeDesc? ResolveTypeName(AstNode node, BodyCompilation compilation)
     {
         var name = TypeNameOf(node);

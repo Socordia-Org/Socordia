@@ -763,6 +763,12 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
 
         var instance = Utils.CreateValue(access.Left, context);
 
+        // A name that could not be read is reported already, so the call is not reported as unknown on top.
+        if (instance is Undef && access.Left is Identifier)
+        {
+            return true;
+        }
+
         // A primitive carries the members of its runtime type, so `value.ToString()` is the `ToString` of `System.Int32`.
         // A generic type is a `TypeSpec`, which is a `TypeDefOrSpec` and carries its instantiated members itself.
         TypeDesc? type;
