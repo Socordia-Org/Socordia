@@ -42,7 +42,7 @@ public class WhileStatementListener : Listener<BodyCompilation, AstNode, WhileSt
 
         // The condition must be evaluated inside the cond block, so the branch uses a value that block dominates.
         context.Builder.SetPosition(condBlk);
-        var cond = Utils.CreateValue(node.Condition, context);
+        var cond = Utils.ConditionValue(Utils.CreateValue(node.Condition, context), context);
         cond.EnsureType<bool>(node.Condition);
 
         // A call condition is an instruction of its own, so it is attached to the block that tests it.

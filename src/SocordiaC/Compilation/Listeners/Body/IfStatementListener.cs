@@ -24,16 +24,7 @@ public class IfStatementListener : Listener<BodyCompilation, AstNode, IfStatemen
 
         var cond = Utils.CreateValue(node.Condition, conditionContext);
 
-        // A value that is not a bool is accepted when it has an implicit conversion to bool, such as an option or a
-        // result. Without one, the condition is reported as before.
-        if (cond.ResultType.ToString() != "bool")
-        {
-            if (ConversionRules.FindUserConversion(cond.ResultType, PrimType.Bool, allowExplicit: false) is not null)
-            {
-                cond = Utils.ConvertTo(cond, PrimType.Bool, conditionContext);
-            }
-        }
-
+        cond = Utils.ConditionValue(cond, conditionContext);
         cond.EnsureType<bool>(node.Condition);
 
         // A condition known at compile time keeps only the branch that runs. The other branch is never compiled.

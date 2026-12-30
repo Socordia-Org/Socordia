@@ -548,6 +548,20 @@ public partial class Utils
     // value fits the union, and ConvertTo wraps it by calling that constructor.
     public static bool FitsDeclaredUnion(TypeDesc target, TypeDesc from) => DeclaredUnionRules.Accepts(target, from);
 
+    // The value of a condition of if, while or do. A value that is not a bool is converted implicitly when it can be,
+    // such as an option or a result. Without a conversion the value is returned as it is, and the caller reports it.
+    public static Value ConditionValue(Value value, BodyCompilation compilation)
+    {
+        if (value.ResultType.ToString() == "bool")
+        {
+            return value;
+        }
+
+        return ConversionRules.FindUserConversion(value.ResultType, PrimType.Bool, allowExplicit: false) is not null
+            ? ConvertTo(value, PrimType.Bool, compilation)
+            : value;
+    }
+
     public static Value ConvertTo(Value value, TypeDesc target, BodyCompilation compilation)
     {
         var from = value.ResultType;
