@@ -17,7 +17,7 @@ public class FeatureFixtureTests
     private static readonly HashSet<string> ExternalAssemblyFixtures =
         ["linq-to-xml", "expression-tree", "expression-interop", "expression-operators",
          "expression-statements", "expression-short-form",
-         "expression-library", "expression-arity"];
+         "expression-library", "expression-arity", "bare-new"];
 
     public static IEnumerable<object[]> Features()
     {

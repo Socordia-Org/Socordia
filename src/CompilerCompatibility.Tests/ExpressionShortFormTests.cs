@@ -71,6 +71,18 @@ public class ExpressionShortFormTests
         Assert.Contains("needs a type", ex.Message, StringComparison.Ordinal);
     }
 
+    // `new(args)` with a known expected type calls that type's constructor, outside a tree too.
+    [Fact]
+    public void BareNew_CallsTheConstructorOfTheExpectedType()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "bare-new.scs")],
+            "--root-namespace", "BareNewOut"));
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+        Assert.Equal(12, globals.GetMethod("withArguments", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
+        Assert.Equal(0, globals.GetMethod("withoutArguments", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
+    }
+
     private static object? Call(string function) =>
         Globals.Value.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
 }

@@ -1,0 +1,16 @@
+public struct Obj {
+    let X: i32;
+    let Y: i32;
+}
+
+public func withArguments() -> i32 {
+    let k: Obj = new(1, 2);
+    return k.X * 10 + k.Y;
+}
+
+public func withoutArguments() -> i32 {
+    let k: Obj = new();
+    return k.X + k.Y;
+}
+
+func main() { }

@@ -24,6 +24,15 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
 
     protected override void ListenToNode(BodyCompilation context, CallExpression node)
     {
+        // `new(...)` without a type takes the type the value is expected to have, so `let k: Obj = new(1, 2)` calls the
+        // constructor of Obj.
+        if (node.Callee.Name == "new" && node.Parent is not BinaryOperatorExpression { Operator: "::" }
+            && expected is TypeDefOrSpec target && !target.IsInterface && target.Methods.Any(m => m.IsConstructor))
+        {
+            CallInstruction = BuildExpectedConstructor(context, node, target);
+            return;
+        }
+
         // A delegate held in a variable is invoked, as `add(2, 3)` is, before the name is looked up as a function.
         if (Utils.TryInvokeDelegateByName(node, context) is { } invoked)
         {
@@ -1293,5 +1302,30 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
     protected override bool ShouldListenToChildren(BodyCompilation context, CallExpression node)
     {
         return false;
+    }
+
+    // `new(args)` for the expected type: the same constructor and arguments as `Type::new(args)`.
+    private static Instruction? BuildExpectedConstructor(BodyCompilation context, CallExpression node, TypeDesc type)
+    {
+        var args = node.Arguments.Select(argument => Utils.CreateValue(argument, context)).ToArray();
+        if (args.Any(argument => argument is Undef))
+        {
+            return null;
+        }
+
+        var ctor = FindConstructor(type, args);
+        if (ctor is null)
+        {
+            if (args.Length == 0 && type.IsValueType)
+            {
+                return context.Builder.CreateDefaultOf(type) as Instruction;
+            }
+
+            node.AddError($"No constructor of '{type}' matches the given arguments");
+            return null;
+        }
+
+        return context.Builder.CreateNewObj(ctor,
+            Utils.ConvertArguments(ctor, FillCallerArguments(ctor, node, args, context, 0), 0, context)) as Instruction;
     }
 }
