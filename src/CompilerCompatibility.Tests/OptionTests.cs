@@ -89,6 +89,18 @@ public class OptionTests
         var exception = Assert.Throws<TargetInvocationException>(() => Call("unwrapNone"));
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
+
+    [Fact]
+    public void Wrap_OfAWorkingMethod_ReturnsSome()
+    {
+        Assert.Equal(7, Call("wrappedSome"));
+    }
+
+    [Fact]
+    public void Wrap_OfAThrowingMethod_ReturnsNone()
+    {
+        Assert.Equal(true, Call("wrappedNone"));
+    }
 }
 
 

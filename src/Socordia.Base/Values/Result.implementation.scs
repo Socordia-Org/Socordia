@@ -1,5 +1,7 @@
 module Socordia.Base.Values;
 
+import System;
+
 implement Result<T, E>
 {
     /// <summary>Creates a successful result that holds a value.</summary>
@@ -142,5 +144,20 @@ implement Result<T, E>
         }
 
         return fallback;
+    }
+
+    /// <summary>Calls the given method and wraps its result, so a thrown exception becomes a failure.</summary>
+    /// <param name="action">The method to call, for example a CLR method that can throw.</param>
+    /// <returns>A success holding the result of <paramref name="action"/>, or a failure holding the exception it threw.</returns>
+    static func Wrap(action: System.Func<T>) -> Result<T, System.Exception>
+    {
+        try
+        {
+            return Result<T, System.Exception>::Ok(action());
+        }
+        catch (e: Exception)
+        {
+            return Result<T, System.Exception>::Err(e);
+        }
     }
 }

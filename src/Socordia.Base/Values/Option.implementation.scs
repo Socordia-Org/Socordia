@@ -1,5 +1,7 @@
 module Socordia.Base.Values;
 
+import System;
+
 implement Option<T>
 {
     /// <summary>Creates an option that holds a value.</summary>
@@ -110,5 +112,20 @@ implement Option<T>
         }
 
         return fallback;
+    }
+
+    /// <summary>Calls the given method and wraps its result, so a thrown exception becomes an empty option.</summary>
+    /// <param name="action">The method to call, for example a CLR method that can throw.</param>
+    /// <returns>An option holding the result of <paramref name="action"/>, or an empty option when it throws.</returns>
+    static func Wrap(action: System.Func<T>) -> Option<T>
+    {
+        try
+        {
+            return Option<T>::Some(action());
+        }
+        catch (e: Exception)
+        {
+            return Option<T>::None();
+        }
     }
 }

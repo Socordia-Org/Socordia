@@ -52,6 +52,18 @@ public class ResultTests
     {
         Assert.Equal("first", Call("chainedFailure"));
     }
+
+    [Fact]
+    public void Wrap_OfAWorkingMethod_ReturnsOk()
+    {
+        Assert.Equal(7, Call("wrappedOk"));
+    }
+
+    [Fact]
+    public void Wrap_OfAThrowingMethod_ReturnsFailure()
+    {
+        Assert.Equal(true, Call("wrappedFailure"));
+    }
 }
 
 

@@ -72,4 +72,16 @@ func unwrapNone() -> i32
     return option.Unwrap();
 }
 
+func wrappedSome() -> i32
+{
+    let option = Socordia.Base.Values.Option<i32>::Wrap(() => System.Int32::Parse("7"));
+    return option.Unwrap();
+}
+
+func wrappedNone() -> bool
+{
+    let option = Socordia.Base.Values.Option<i32>::Wrap(() => System.Int32::Parse("not a number"));
+    return option.IsNone();
+}
+
 func main() { }

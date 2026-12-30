@@ -33,4 +33,16 @@ func chainedFailure() -> string
     return next.UnwrapErr();
 }
 
+func wrappedOk() -> i32
+{
+    let result = Socordia.Base.Values.Result<i32, System.Exception>::Wrap(() => System.Int32::Parse("7"));
+    return result.Unwrap();
+}
+
+func wrappedFailure() -> bool
+{
+    let result = Socordia.Base.Values.Result<i32, System.Exception>::Wrap(() => System.Int32::Parse("not a number"));
+    return result.IsFailure();
+}
+
 func main() { }
