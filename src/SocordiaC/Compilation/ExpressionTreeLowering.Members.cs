@@ -99,6 +99,14 @@ public sealed partial class ExpressionTreeLowering
     private TreeNode? BuildCall(CallExpression call)
     {
         var name = call.Callee.Name;
+
+        // `new(...)` without a type names no constructor, so there is nothing to create.
+        if (name == "new")
+        {
+            call.AddError("`new` in an expression tree needs a type, as in Type::new(...)");
+            return null;
+        }
+
         if (names.ContainsKey(name) || compilation.Scope.TryGet<ScopeItem>(name, out var item)
             && item is VariableScopeItem or ParameterScopeItem)
         {

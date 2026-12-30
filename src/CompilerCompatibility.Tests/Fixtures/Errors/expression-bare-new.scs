@@ -1,0 +1,5 @@
+import System;
+import System.Linq.Expressions;
+func evaluate(t: Expression<i32>) -> i32 { let run = t.Compile(); return run(); }
+public func f() -> i32 { let t: Expression<i32> = new(1, 2); return evaluate(t); }
+func main() { }

@@ -61,6 +61,16 @@ public class ExpressionShortFormTests
             .GetMethod("sameNameOtherArity", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
     }
 
+    // `new` without a type names no constructor, so the tree reports it at the call.
+    [Fact]
+    public void ShortForm_BareNew_IsReported()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "expression-bare-new.scs");
+        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([fixture], "--lang-version", "experimental"));
+
+        Assert.Contains("needs a type", ex.Message, StringComparison.Ordinal);
+    }
+
     private static object? Call(string function) =>
         Globals.Value.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
 }
