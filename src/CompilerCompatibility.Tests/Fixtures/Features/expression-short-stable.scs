@@ -1,0 +1,14 @@
+import System;
+import System.Linq.Expressions;
+
+func evaluate(tree: Expression<i32>) -> i32 {
+    let run = tree.Compile();
+    return run();
+}
+
+public func stableShortForm() -> i32 {
+    let input: i32 = 4;
+    return evaluate(input * 3);
+}
+
+func main() { }

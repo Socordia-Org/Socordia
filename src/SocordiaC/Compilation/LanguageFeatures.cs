@@ -15,6 +15,10 @@ public static class LanguageFeatures
     public static readonly LanguageFeature ExpressionTrees = new("expression trees", new TargetFrameworkVersion(7, 0),
         MinimumVersion: 1, Experimental: true, RequiredAssemblies: ["System.Linq.Expressions.dll"]);
 
+    // The short form `Expression<T>` is stable: an expression of type T that is passed as a tree, without a lambda.
+    public static readonly LanguageFeature ExpressionShortForm = new("expression short form",
+        new TargetFrameworkVersion(7, 0), MinimumVersion: 1, RequiredAssemblies: ["System.Linq.Expressions.dll"]);
+
     // Every feature in the table above, found by reflection, so a new entry needs no change anywhere else.
     public static IReadOnlyList<LanguageFeature> All { get; } = typeof(LanguageFeatures)
         .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)

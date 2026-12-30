@@ -30,27 +30,28 @@ public sealed partial class ExpressionTreeLowering
     }
 
     public static Value Lower(LambdaExpression lambda, BodyCompilation compilation, TypeDesc delegateType) =>
-        LowerRoot(lambda, lambda.Parameters.ToList(), lambda.Body, compilation, delegateType);
+        LowerRoot(lambda, lambda.Parameters.ToList(), lambda.Body, compilation, delegateType,
+            LanguageFeatures.ExpressionTrees);
 
     // The short form: the expression is the body of a parameterless lambda, so it is lowered without a lambda node.
     public static Value LowerBody(AstNode body, BodyCompilation compilation, TypeDesc delegateType) =>
-        LowerRoot(body, [], body, compilation, delegateType);
+        LowerRoot(body, [], body, compilation, delegateType, LanguageFeatures.ExpressionShortForm);
 
     private static Value LowerRoot(AstNode owner, IReadOnlyList<ParameterDeclaration> parameters, AstNode body,
-        BodyCompilation compilation, TypeDesc delegateType)
+        BodyCompilation compilation, TypeDesc delegateType, LanguageFeature feature)
     {
         var version = LanguageVersion.TryParse(compilation.Driver.Settings.LangVersion, out var parsed)
             ? parsed
             : LanguageVersion.Latest;
-        if (!version.Allows(LanguageFeatures.ExpressionTrees))
+        if (!version.Allows(feature))
         {
-            owner.AddError(LanguageFeatures.ExpressionTrees.UnavailableInVersionMessage(version));
+            owner.AddError(feature.UnavailableInVersionMessage(version));
             return new Undef(PrimType.Void);
         }
 
-        if (LanguageFeatures.ExpressionTrees.MissingAssemblies(Utils.ReferenceAssemblies) is { Count: > 0 } missing)
+        if (feature.MissingAssemblies(Utils.ReferenceAssemblies) is { Count: > 0 } missing)
         {
-            owner.AddError($"Expression trees need the assembly {string.Join(", ", missing)}, which is not referenced");
+            owner.AddError($"{feature.Name} needs the assembly {string.Join(", ", missing)}, which is not referenced");
             return new Undef(PrimType.Void);
         }
 

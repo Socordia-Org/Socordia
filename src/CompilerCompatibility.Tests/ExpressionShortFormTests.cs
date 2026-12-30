@@ -29,6 +29,17 @@ public class ExpressionShortFormTests
     public void ShortForm_DoesNotEvaluateTheCallInTheArgument() =>
         Assert.Contains("next()", (string)Call("callIsNotEvaluated")!, StringComparison.Ordinal);
 
+    // The short form needs no experimental language version: the default compiles and runs it.
+    [Fact]
+    public void ShortForm_CompilesInTheDefaultLanguageVersion()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "expression-short-stable.scs")],
+            "--root-namespace", "ExpressionShortStableOut"));
+        Assert.Equal(12, CompilerRunner.ProgramGlobals(assembly)
+            .GetMethod("stableShortForm", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
+    }
+
     private static object? Call(string function) =>
         Globals.Value.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
 }
