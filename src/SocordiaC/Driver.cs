@@ -153,6 +153,7 @@ public class Driver
         Utils.ReferenceAssemblies.Clear();
         Utils.ReferenceAssemblies.AddRange(settings.References ?? []);
         Utils.ReferenceAssemblies.AddRange(references.Except(settings.References ?? []));
+        Socordia.CodeAnalysis.ReferenceLoader.Register(Utils.ReferenceAssemblies);
 
         // A wildcard import expands over the namespaces of these assemblies, and a unit group of a reference is read
         // from its types, so both caches belong to this compilation.

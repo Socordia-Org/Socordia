@@ -5,7 +5,7 @@ namespace Socordia.CodeAnalysis;
 
 // The context the referenced libraries are loaded into. The runtime library is taken from the compiler's own context,
 // so the types a library hands to the compiler, such as a mixin template, are the compiler's types.
-internal sealed class ReferenceLoadContext() : AssemblyLoadContext("Socordia references", isCollectible: true)
+internal sealed class ReferenceLoadContext(IReadOnlyDictionary<string, string> registered) : AssemblyLoadContext("Socordia references", isCollectible: true)
 {
     private readonly Dictionary<string, string> _paths = new(StringComparer.OrdinalIgnoreCase);
 
@@ -25,7 +25,8 @@ internal sealed class ReferenceLoadContext() : AssemblyLoadContext("Socordia ref
                 .LoadFromAssemblyName(new AssemblyName(assemblyName.Name));
         }
 
-        if (!_paths.TryGetValue(assemblyName.Name!, out var path))
+        if (!_paths.TryGetValue(assemblyName.Name!, out var path)
+            && !registered.TryGetValue(assemblyName.Name!, out path))
         {
             return null;
         }
