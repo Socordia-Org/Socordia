@@ -88,7 +88,7 @@ public sealed class ValidatePrivateAccessStage : IHandler<Driver, Driver>
             // A free function has no owning type that could restrict it.
             var isMember = function.Parent is ClassDeclaration or ImplementationDeclaration or PropertyDeclaration;
             var isPrivate = function.HasModifier(Modifier.Private)
-                            || function.Parent is PropertyDeclaration property && property.HasModifier(Modifier.Private);
+                            || (function.Parent is PropertyDeclaration property && property.HasModifier(Modifier.Private));
 
             if (isMember && isPrivate)
                 Hide(method, members);
