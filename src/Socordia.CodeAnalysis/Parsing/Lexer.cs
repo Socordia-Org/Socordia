@@ -400,13 +400,14 @@ public sealed class Lexer : BaseLexer
     private Token LexSymbol(KeyValuePair<string, TokenType> symbol)
     {
         var oldpos = _position;
+        var oldColumn = _column;
 
         _position += symbol.Key.Length;
         _column += symbol.Key.Length;
 
         var text = _document.Text.Substring(oldpos, symbol.Key.Length);
 
-        return new Token(SymbolTokens[text], text, oldpos, _position, _line, _column);
+        return new Token(SymbolTokens[text], text, oldpos, _position, _line, oldColumn);
     }
 
     private void SkipComments()
@@ -481,13 +482,15 @@ public sealed class Lexer : BaseLexer
     {
         while (char.IsWhiteSpace(Current()) && _position <= _document.Text.Length)
         {
-            if (Current() == '\r')
+            if (Current() == '\r' || Current() == '\n')
             {
+                // \r\n is one line break, and a lone \n is one too.
+                var crlf = Current() == '\r' && Peek() == '\n';
                 _line++;
                 _column = 1;
                 Advance();
 
-                if (Current() == '\n')
+                if (crlf)
                 {
                     Advance();
                 }
