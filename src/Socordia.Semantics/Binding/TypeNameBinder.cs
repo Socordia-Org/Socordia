@@ -251,6 +251,19 @@ public static class TypeNameBinder
 
     // Instantiates a generic type of the runtime or a reference: `List<string>` looks up `List`1` and asks the
     // definition for the spec with the resolved arguments. The arguments are substituted in the members by Cilica.
+    private static bool IsDelegate(TypeDesc type)
+    {
+        for (var current = type.BaseType; current is not null; current = current.BaseType)
+        {
+            if (current is TypeDefOrSpec { Namespace: "System", Name: "MulticastDelegate" })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static TypeDesc? ResolveGenericType(GenericTypeName node, TypeNameBinderContext context,
         AstNode reportNode, Func<TypeName, TypeDesc?> resolveArgument)
     {
@@ -290,6 +303,13 @@ public static class TypeNameBinder
             }
 
             arguments.Add(defaultType);
+        }
+
+        // `Expression<T>` for a type that is not a delegate is the short form of `Expression<Func<T>>`.
+        if (definition is { Namespace: "System.Linq.Expressions", Name: "Expression`1" }
+            && arguments[0] is not GenericParamType && !IsDelegate(arguments[0]))
+        {
+            arguments[0] = module.Resolver.Import(typeof(Func<>)).GetSpec([arguments[0]]);
         }
 
         var resolvedArguments = arguments.ToImmutable();

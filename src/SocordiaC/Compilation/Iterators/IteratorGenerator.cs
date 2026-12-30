@@ -349,7 +349,7 @@ public static class IteratorGenerator
                 SourceName = sourceName,
                 SourceText = sourceText,
                 IsExpressionBody = false,
-                CapturedNames = LambdaCaptures.NamesReadByLambdas(node.Body!),
+                CapturedNames = LambdaCaptures.NamesReadByLambdas(node.Body!, context.TreeCallees),
                 RootScope = scope,
                 Iterator = iterator,
                 MemberOwner = (TypeDefOrSpec)fieldOwner,

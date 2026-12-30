@@ -15,7 +15,9 @@ public class FeatureFixtureTests
     // Fixtures that compile only with an assembly passed as a reference, or only with an experimental language version,
     // so they are tested by their own test class.
     private static readonly HashSet<string> ExternalAssemblyFixtures =
-        ["linq-to-xml", "expression-tree", "expression-call", "expression-interop"];
+        ["linq-to-xml", "expression-tree", "expression-interop", "expression-operators",
+         "expression-statements", "expression-short-form",
+         "expression-library"];
 
     public static IEnumerable<object[]> Features()
     {

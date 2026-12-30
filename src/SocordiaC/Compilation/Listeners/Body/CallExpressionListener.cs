@@ -172,7 +172,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
                     var moduleCandidates = ModuleStaticMethods(context, moduleName)
                         .Where(m => m.Name == node.Callee.Name && Utils.AcceptsArgumentCount(m, count, 0));
 
-                    return ExpectedParameters(ExpectedCandidates(node, moduleCandidates, context), count, 0);
+                    return ExpectedParameters(ExpectedCandidates(node, moduleCandidates, context), node, context, 0);
                 }
 
                 // A primitive such as `string` has no member list of its own; its statics can only be extension methods.
@@ -185,12 +185,12 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
                 if (node.Callee.Name == "new")
                 {
                     return ExpectedParameters(members
-                        .Where(m => m.IsConstructor && Utils.AcceptsArgumentCount(m, count, 1)), count, 1);
+                        .Where(m => m.IsConstructor && Utils.AcceptsArgumentCount(m, count, 1)), node, context, 1);
                 }
 
                 return ExpectedParameters(ExpectedCandidates(node, members
                     .Where(m => m.Name == node.Callee.Name && m.IsStatic && Utils.AcceptsArgumentCount(m, count, 0)),
-                    context), count, 0);
+                    context), node, context, 0);
             }
 
             if (access.Operator == ".")
@@ -202,7 +202,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
                     ? null
                     : ExpectedParameters(ExpectedCandidates(node, Utils.InstanceMethods(type)
                         .Where(m => m.Name == node.Callee.Name && !m.IsStatic && !m.IsConstructor
-                                    && Utils.AcceptsArgumentCount(m, count, 1)), context), count, 1);
+                                    && Utils.AcceptsArgumentCount(m, count, 1)), context), node, context, 1);
             }
         }
 
@@ -219,7 +219,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
                                                              && Utils.AcceptsArgumentCount(m, count, 0)))];
         }
 
-        return ExpectedParameters(ExpectedCandidates(node, candidates, context), count, 0);
+        return ExpectedParameters(ExpectedCandidates(node, candidates, context), node, context, 0);
     }
 
     private static IEnumerable<MethodDesc> ExpectedCandidates(CallExpression node,
@@ -250,15 +250,56 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         }
     }
 
-    private static TypeDesc?[]? ExpectedParameters(IEnumerable<MethodDesc> methods, int count, int receiverCount)
+    private static TypeDesc?[]? ExpectedParameters(IEnumerable<MethodDesc> methods, CallExpression node,
+        BodyCompilation context, int receiverCount)
     {
-        var method = methods.FirstOrDefault();
-        if (method is null || method.ParamSig.Count < count + receiverCount)
+        var arguments = node.Arguments.ToList();
+        var candidates = methods.Where(m => m.ParamSig.Count >= arguments.Count + receiverCount).ToList();
+        if (candidates.Count == 0)
         {
             return null;
         }
 
-        return [.. Enumerable.Range(0, count).Select(index => method.ParamSig[index + receiverCount].Type)];
+        var method = PreferredForTrees(candidates, arguments, context, receiverCount);
+        return [.. Enumerable.Range(0, arguments.Count).Select(index => method.ParamSig[index + receiverCount].Type)];
+    }
+
+    // Among overloads of which some take a tree, one that takes the arguments as they are wins over one that takes an
+    // argument as a tree, so `describe(i32)` is called before `describe(Expression<i32>)`.
+    private static MethodDesc PreferredForTrees(List<MethodDesc> candidates, List<AstNode> arguments,
+        BodyCompilation context, int receiverCount)
+    {
+        bool TakesTree(MethodDesc method) => Enumerable.Range(0, arguments.Count)
+            .Any(index => Utils.ValueTreeDelegate(method.ParamSig[index + receiverCount].Type) is not null);
+
+        if (candidates.Count == 1 || !candidates.Any(TakesTree))
+        {
+            return candidates[0];
+        }
+
+        var types = arguments
+            .Select(argument => argument is LambdaExpression ? null : Utils.TypeOf(argument, context))
+            .ToList();
+
+        bool Fits(MethodDesc method, bool asTree) => types.Select((type, index) =>
+        {
+            var parameter = method.ParamSig[index + receiverCount].Type;
+            // A lambda, which has no type of its own here, fits only a delegate or a tree parameter.
+            if (type is null)
+            {
+                return parameter is TypeSpec { Definition.Name: "Expression`1" }
+                    ? asTree
+                    : parameter is TypeDefOrSpec declared && Utils.IsDelegateClass(declared);
+            }
+
+            return ImplicitTypeCastTable.CanAssignTo(type, parameter)
+                   || asTree && Utils.ValueTreeDelegate(parameter) is { } func
+                             && ImplicitTypeCastTable.CanAssignTo(type, func.GenericParams[0]);
+        }).All(fits => fits);
+
+        return candidates.FirstOrDefault(method => Fits(method, asTree: false))
+               ?? candidates.FirstOrDefault(method => Fits(method, asTree: true))
+               ?? candidates[0];
     }
 
     protected override void AfterListenToNode(BodyCompilation context, CallExpression node)

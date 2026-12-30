@@ -27,6 +27,9 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             Mappings.FunctionNodes[mappedMethod] = mappedNode;
         }
 
+        // Every signature is collected by now, so the functions that take a tree are known before the bodies.
+        context.TreeCallees.UnionWith(Utils.TreeCalleeNames(Mappings.AllFunctions().Select(function => (MethodDesc)function.Item2)));
+
         foreach (var (node, def) in Mappings.AllFunctions())
         {
             // A copy of an `implement ... with` block compiles its body with `SELF` set to the type of that copy.
@@ -64,7 +67,10 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             var firstParameter = def.Body.Args.Length - astParameters.Count;
 
             var scope = ((Scope)node.Root.Tag!).CreateChildScope();
-            var capturedNames = node.Body is null ? new HashSet<string>() : LambdaCaptures.NamesReadByLambdas(node.Body);
+            var capturedNames = node.Body is null
+                ? new HashSet<string>()
+                : LambdaCaptures.NamesReadByLambdas(node.Body, context.TreeCallees,
+                    def.ReturnType is TypeSpec { Definition.Name: "Expression`1" });
             for (var i = 0; i < def.Body.Args.Length; i++)
             {
                 var arg = def.Body.Args[i];

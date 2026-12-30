@@ -1,0 +1,166 @@
+import System;
+import System.Linq.Expressions;
+import System.Text;
+
+public struct Pair
+{
+    let X: i32;
+    let Y: i32;
+}
+
+func addOne(x: i32) -> i32 {
+    return x + 1;
+}
+
+func describe(tree: Expression<Func<i32, i32>>) -> string {
+    return tree.Body.ToString();
+}
+
+public func callsFunction() -> i32 {
+    let tree: Expression<Func<i32, i32>> = (n: i32) => addOne(n) * 2;
+    let run = tree.Compile();
+    return run(5);
+}
+
+public func callsStaticAndInstanceMethods() -> string {
+    let tree: Expression<Func<i32, string>> = (n: i32) => Math::Abs(n).ToString() + "!";
+    let run = tree.Compile();
+    return run(0 - 4);
+}
+
+public func invokesDelegate() -> i32 {
+    let square: Func<i32, i32> = (x: i32) => x * x;
+    let tree: Expression<Func<i32, i32>> = (n: i32) => square(n);
+    let run = tree.Compile();
+    return run(6);
+}
+
+public func createsStruct() -> i32 {
+    let tree: Expression<Func<i32, Pair>> = (n: i32) => Pair::new(n, n + 1);
+    let run = tree.Compile();
+    let pair = run(3);
+    return pair.X * 10 + pair.Y;
+}
+
+public func createsClass() -> string {
+    let tree: Expression<Func<string, StringBuilder>> = (s: string) => StringBuilder::new(s);
+    let run = tree.Compile();
+    return run("built").ToString();
+}
+
+public func runsBlockWithWhile() -> i32 {
+    let tree: Expression<Func<i32, i32>> = (n: i32) => {
+        let mut sum: i32 = 0;
+        let mut i: i32 = 0;
+        while i < n {
+            i += 1;
+            if i == 2 {
+                continue;
+            }
+            if i == 5 {
+                break;
+            }
+            sum += i;
+        }
+        return sum;
+    };
+    let run = tree.Compile();
+    return run(10);
+}
+
+public func runsDoWhileAndRangeFor() -> i32 {
+    let tree: Expression<Func<i32, i32>> = (n: i32) => {
+        let mut total: i32 = 0;
+        for x in 1..n {
+            total += x;
+        }
+        for x in 3..<1 {
+            total += x * 100;
+        }
+        do {
+            total += 1000;
+        } while total < 2000;
+        return total;
+    };
+    let run = tree.Compile();
+    return run(4);
+}
+
+public func walksArray() -> i32 {
+    let tree: Expression<Func<i32>> = () => {
+        let values: mut i32[] = [1, 2, 3];
+        let mut total: i32 = 0;
+        for x in values {
+            total += x;
+        }
+        return total * 10 + values[0] + values.Length;
+    };
+    let run = tree.Compile();
+    return run();
+}
+
+public func throwsFromTree() -> string {
+    let tree: Expression<Func<i32, i32>> = (n: i32) => {
+        if n < 0 {
+            throw ArgumentException::new("negative");
+        }
+        return n;
+    };
+    let run = tree.Compile();
+    try {
+        run(0 - 1);
+    } catch (ex: ArgumentException) {
+        return ex.Message;
+    }
+    return "not thrown";
+}
+
+public func quotesNestedLambda() -> string {
+    let tree: Expression<Func<string>> = () => describe((x: i32) => x + 1);
+    let run = tree.Compile();
+    return run();
+}
+
+public func widensAndPromotes() -> i64 {
+    let tree: Expression<Func<i32, i64, i64>> = (a: i32, b: i64) => a + b;
+    let run = tree.Compile();
+    return run(2, 40l);
+}
+
+public func capturesValues() -> i32 {
+    let fixedValue: i32 = 30;
+    let tree: Expression<i32> = fixedValue + 12;
+    let run = tree.Compile();
+    return run();
+}
+
+public func readsParameterInShortForm() -> i32 {
+    return doubledTree(21);
+}
+
+func doubledTree(input: i32) -> i32 {
+    let tree: Expression<i32> = input * 2;
+    let run = tree.Compile();
+    return run();
+}
+
+public func walksImmutableArray() -> i32 {
+    let tree: Expression<Func<i32>> = () => {
+        let values: i32[] = [4, 5, 6];
+        let mut total: i32 = 0;
+        for x in values {
+            total += x;
+        }
+        return total * 10 + values[1];
+    };
+    let run = tree.Compile();
+    return run();
+}
+
+public func comparesWithNone() -> bool {
+    let tree: Expression<Func<string, bool>> = (s: string) => s != none;
+    let run = tree.Compile();
+    return run("value");
+}
+
+func main() { }

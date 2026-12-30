@@ -1,0 +1,103 @@
+import System;
+import System.Linq.Expressions;
+
+func describe(tree: Expression<i32>) -> string {
+    return tree.Body.ToString();
+}
+
+func evaluate(tree: Expression<i32>) -> i32 {
+    let run = tree.Compile();
+    return run();
+}
+
+func pick(value: i32) -> string {
+    return "value";
+}
+
+func pick(value: Expression<i32>) -> string {
+    return "tree";
+}
+
+func next() -> i32 {
+    throw InvalidOperationException::new("evaluated");
+}
+
+func makeTree(input: i32) -> Expression<i32> {
+    return input + 3;
+}
+
+public class Reader
+{
+    public let Text: string;
+
+    public constructor(tree: Expression<i32>) {
+        Text = tree.Body.ToString();
+    }
+
+    public func read(tree: Expression<i32>) -> string {
+        return tree.Body.ToString();
+    }
+
+    public static func kind(tree: Expression<i32>) -> string {
+        return tree.Body.ToString();
+    }
+}
+
+public func addition() -> string {
+    let input: i32 = 1;
+    return describe(input + 2).Contains("+").ToString();
+}
+
+public func parameterInArgument() -> i32 {
+    return doubled(21);
+}
+
+func doubled(input: i32) -> i32 {
+    return evaluate(input * 2);
+}
+
+public func plainOverloadWins() -> string {
+    return pick(1 + 1);
+}
+
+public func lambdaSelectsTheTree() -> string {
+    return pick(() => 1 + 1);
+}
+
+public func callIsNotEvaluated() -> string {
+    return describe(next());
+}
+
+public func builtTreePassesThrough() -> i32 {
+    let first: Expression<i32> = 2 + 3;
+    let second: Expression<i32> = first;
+    return evaluate(second);
+}
+
+public func returnedTree() -> i32 {
+    return evaluate(makeTree(4));
+}
+
+public func literalArgument() -> i32 {
+    return evaluate(tree: 9);
+}
+
+public func mutableVariableIsBound() -> i32 {
+    let mut offset: i32 = 1;
+    let tree = makeTree(offset);
+    offset = 100;
+    return evaluate(offset + 1) + evaluate(tree);
+}
+
+public func membersTakeTrees() -> string {
+    let reader = Reader::new(1 + 2);
+    return reader.Text + reader.read(3 * 4) + Reader::kind(5 - 1);
+}
+
+public func treeInsideTree() -> i32 {
+    let tree: Expression<Func<i32, i32>> = (n: i32) => evaluate(n + 1);
+    let run = tree.Compile();
+    return run(5);
+}
+
+func main() { }

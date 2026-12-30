@@ -1,0 +1,67 @@
+import System;
+import System.Collections.Immutable;
+import System.Linq.Expressions;
+
+// `&&`, `||` and `!` in a tree are AndAlso, OrElse and Not.
+public func logicalAnd() -> bool {
+    let tree: Expression<Func<i32, bool>> = (n: i32) => n > 2 && n < 10;
+    let run = tree.Compile();
+    return run(5);
+}
+
+public func logicalOr() -> bool {
+    let tree: Expression<Func<i32, bool>> = (n: i32) => n < 2 || n > 10;
+    let run = tree.Compile();
+    return run(1);
+}
+
+public func logicalNot() -> bool {
+    let tree: Expression<Func<bool, bool>> = (b: bool) => !b;
+    let run = tree.Compile();
+    return run(true);
+}
+
+// `?:` in a tree is Condition.
+public func conditional() -> i32 {
+    let tree: Expression<Func<i32, i32>> = (n: i32) => n > 0 ? n * 10 : 0 - n;
+    let run = tree.Compile();
+    return run(3);
+}
+
+// `as` in a tree is Convert.
+public func conversion() -> i64 {
+    let tree: Expression<Func<i32, i64>> = (n: i32) => n as i64;
+    let run = tree.Compile();
+    return run(7);
+}
+
+public struct Point
+{
+    let X: i32;
+    let Y: i32;
+}
+
+// `point.X` in a tree is Expression.PropertyOrField, which reads the field when the tree runs.
+public func readsField() -> i32 {
+    let tree: Expression<Func<Point, i32>> = (p: Point) => p.X;
+    let run = tree.Compile();
+    return run(Point::new(7, 0));
+}
+
+// `count = n` in a tree is Expression.Assign on the shared variable, so the function sees the value the tree wrote.
+public func assignsCaptured() -> i32 {
+    let mut count: i32 = 0;
+    let tree: Expression<Func<i32, i32>> = (n: i32) => count = n;
+    let run = tree.Compile();
+    run(9);
+    return count;
+}
+
+// `[a, b, c]` in a tree is NewArrayInit. A mutable array is a CLR array, so the delegate returns `mut i32[]`.
+public func arrayLiteral() -> mut i32[] {
+    let tree: Expression<Func<mut i32[]>> = () => [1, 2, 3];
+    let run = tree.Compile();
+    return run();
+}
+
+func main() { }

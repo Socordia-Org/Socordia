@@ -1,0 +1,39 @@
+import System;
+import System.Linq.Expressions;
+import CompilerCompatibility.Tests;
+
+public func staticArgument() -> i32 {
+    let input: i32 = 20;
+    return TreeLibrary::Evaluate(input + 1);
+}
+
+public func instanceArgument() -> i32 {
+    let library = TreeLibrary::new();
+    return library.Run(6 * 7);
+}
+
+public func constructorArgument() -> string {
+    let library = TreeLibrary::new(2 + 3);
+    return library.Text;
+}
+
+public func lambdaArgument() -> bool {
+    return TreeLibrary::Matches((n: i32) => n > 2, 5);
+}
+
+public func mutableArgument() -> i32 {
+    let mut offset: i32 = 1;
+    offset = 30;
+    return TreeLibrary::Evaluate(offset + 2);
+}
+
+public func mutableInLambda() -> i32 {
+    let run: Func<i32> = () => {
+        let mut step: i32 = 1;
+        step = 8;
+        return TreeLibrary::Evaluate(step + 1);
+    };
+    return run();
+}
+
+func main() { }

@@ -29,6 +29,10 @@ public class Driver
     public Optimizer Optimizer { get; set; }
     public List<Message> Messages { get; set; } = [];
     public List<CompilationUnit> Trees { get; set; } = [];
+
+    // The names of the functions that take a tree of a value, `Expression<Func<T>>`; a constructor is named `new`. The
+    // variables their arguments read are shared with the tree.
+    public HashSet<string> TreeCallees { get; } = new(StringComparer.Ordinal);
     public List<(FieldDef Field, Value Value)> GlobalInitializers { get; } = [];
 
     // Immutable globals with an initializer, keyed by namespace and name. An attribute argument folds a name from here.
@@ -182,7 +186,7 @@ public class Driver
         optimizer.DefineDefaults();
         optimizer.CreatePassManager(compilation, settings);
 
-        return new Driver
+        var driver = new Driver
         {
             Compilation = compilation,
             Settings = settings,
@@ -192,6 +196,8 @@ public class Driver
             ModuleResolver = moduleResolver,
             TargetFramework = targetFramework
         };
+        driver.TreeCallees.UnionWith((settings.References ?? []).SelectMany(TreeCalleeReader.Read));
+        return driver;
     }
 
     private static void SetAttributes(ModuleDef module, ModuleResolver moduleResolver, string? targetFrameworkMoniker)

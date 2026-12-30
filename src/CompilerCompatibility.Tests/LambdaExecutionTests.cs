@@ -140,15 +140,6 @@ public class LambdaExecutionTests
             .GetMethod("readsCapturedAfterChange", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
     }
 
-    [Fact]
-    public void ExpressionTree_BlockBody_IsReported()
-    {
-        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "expression-tree-block.scs");
-        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([fixture], "--lang-version", "experimental"));
-
-        Assert.Contains("cannot be used in an expression tree", ex.Message, StringComparison.Ordinal);
-    }
-
     // An await inside an expression tree has no tree form yet, so it is reported at the await.
     [Fact]
     public void ExpressionTree_Await_IsReported()
@@ -169,16 +160,6 @@ public class LambdaExecutionTests
 
         Assert.Equal(5, CompilerRunner.ProgramGlobals(assembly)
             .GetMethod("shortFormSum", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
-    }
-
-    // A call inside an expression tree is not supported yet, so it is reported at the call instead of failing the IR.
-    [Fact]
-    public void ExpressionTree_Call_IsReported()
-    {
-        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "expression-call.scs");
-        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.CompileWith([fixture], "--lang-version", "experimental"));
-
-        Assert.Contains("A call cannot be used in an expression tree yet", ex.Message, StringComparison.Ordinal);
     }
 
     // Expression trees are experimental, so the default language version reports them.

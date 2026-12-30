@@ -887,15 +887,12 @@ public partial class Utils
     public static Value CreateValue(AstNode valueNode, BodyCompilation compilation, bool shouldLoad = true,
         TypeDesc? expected = null)
     {
-        // The short form `Expression<T>` takes an ordinary expression of type T: the expression is the body of a
-        // parameterless lambda, which is built as the tree of `Expression<Func<T>>`.
-        if (valueNode is not LambdaExpression && expected is TypeSpec { Definition.Namespace: "System.Linq.Expressions", Definition.Name: "Expression`1" } shortForm
-            && shortForm.GenericParams.Count == 1 && shortForm.GenericParams[0] is var valueType
-            && !(valueType is TypeDefOrSpec delegateCandidate && IsDelegateClass(delegateCandidate)))
+        // An expression of type T where `Expression<Func<T>>` is expected is the body of a parameterless lambda, so it is
+        // built as a tree and not evaluated here.
+        if (ValueTreeDelegate(expected) is { } treeDelegate && valueNode is not LambdaExpression
+            && !IsBuiltTree(valueNode, compilation))
         {
-            var funcDefinition = compilation.Driver.Compilation.Module.Resolver.Import(typeof(Func<>));
-            var expectedFunc = funcDefinition.GetSpec([valueType]);
-            return ExpressionTreeLowering.LowerBody(valueNode, compilation, expectedFunc);
+            return ExpressionTreeLowering.LowerBody(valueNode, compilation, treeDelegate);
         }
 
         return valueNode switch
@@ -1799,21 +1796,6 @@ public partial class Utils
             && tree.GenericParams.Count == 1 && tree.GenericParams[0] is TypeDefOrSpec delegateType
             && IsDelegateClass(delegateType))
         {
-            var version = LanguageVersion.TryParse(compilation.Driver.Settings.LangVersion, out var parsed)
-                ? parsed
-                : LanguageVersion.Latest;
-            if (!version.Allows(LanguageFeatures.ExpressionTrees))
-            {
-                lambda.AddError(LanguageFeatures.ExpressionTrees.UnavailableInVersionMessage(version));
-                return new Undef(PrimType.Void);
-            }
-
-            if (LanguageFeatures.ExpressionTrees.MissingAssemblies(ReferenceAssemblies) is { Count: > 0 } missing)
-            {
-                lambda.AddError($"Expression trees need the assembly {string.Join(", ", missing)}, which is not referenced");
-                return new Undef(PrimType.Void);
-            }
-
             return ExpressionTreeLowering.Lower(lambda, compilation, delegateType);
         }
 
@@ -1949,7 +1931,7 @@ public partial class Utils
         // A `let` in this body that a nested lambda reads is boxed as well, so the body gets its own set of names.
         var inner = new BodyCompilation(compilation.Driver, method, builder, scope)
         {
-            CapturedNames = LambdaCaptures.NamesReadByLambdas(body),
+            CapturedNames = LambdaCaptures.NamesReadByLambdas(body, compilation.Driver.TreeCallees),
             RootScope = scope
         };
 
@@ -2089,21 +2071,24 @@ public partial class Utils
     }
 
     // A delegate type derives from System.MulticastDelegate, which is how the runtime defines every delegate.
-    // `Expression<T>` declared, and the value is the tree of `Expression<Func<T>>` that the short form builds for it.
-    public static bool IsExpressionShortForm(TypeDesc declared, TypeDesc value)
-    {
-        if (declared is not TypeSpec { Definition.Namespace: "System.Linq.Expressions", Definition.Name: "Expression`1" } shortForm
-            || shortForm.GenericParams.Count != 1 || shortForm.GenericParams[0] is TypeDefOrSpec delegateCandidate && IsDelegateClass(delegateCandidate))
-        {
-            return false;
-        }
+    // The `Func<T>` of an `Expression<Func<T>>`, the type that takes an ordinary expression as a tree; otherwise null.
+    public static TypeSpec? ValueTreeDelegate(TypeDesc? type) =>
+        type is TypeSpec { Definition.Namespace: "System.Linq.Expressions", Definition.Name: "Expression`1" } tree
+        && tree.GenericParams[0] is TypeSpec { Definition.Namespace: "System", Definition.Name: "Func`1" } func
+            ? func
+            : null;
 
-        return value is TypeSpec { Definition.Namespace: "System.Linq.Expressions", Definition.Name: "Expression`1" } tree
-            && tree.GenericParams.Count == 1 && tree.GenericParams[0] is TypeSpec { Definition.Name: "Func`1" } func
-            && func.GenericParams.Count == 1 && func.GenericParams[0] == shortForm.GenericParams[0];
-    }
+    // The names a call uses for those of the methods that take a tree of a value.
+    public static IEnumerable<string> TreeCalleeNames(IEnumerable<MethodDesc> methods) => methods
+        .Where(method => method.ParamSig.Any(parameter => ValueTreeDelegate(parameter.Type) is not null))
+        .Select(method => method.Name == ".ctor" ? "new" : method.Name);
 
-    private static bool IsDelegateClass(TypeDesc type)
+    // Whether the node already stands for a tree, which is passed on unchanged.
+    public static bool IsBuiltTree(AstNode node, BodyCompilation compilation) =>
+        node is not (LiteralNode or CollectionExpression or DefaultLiteral or NoneLiteral)
+        && TypeOf(node, compilation) is TypeDefOrSpec { Namespace: "System.Linq.Expressions" };
+
+    public static bool IsDelegateClass(TypeDesc type)
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {

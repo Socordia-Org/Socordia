@@ -1,5 +1,6 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Statements;
 using SocordiaC.Compilation.Listeners.Body;
 using SocordiaC.Compilation.Scoping;
 using SocordiaC.Compilation.Scoping.Items;
@@ -35,7 +36,8 @@ public static class LambdaCaptures
 
     // Every name a lambda inside the given body reads, except its own parameters. A `let` with one of these names is
     // shared with the lambda, so it is stored in a box.
-    public static IReadOnlySet<string> NamesReadByLambdas(AstNode body)
+    public static IReadOnlySet<string> NamesReadByLambdas(AstNode body, IReadOnlySet<string>? treeCallees = null,
+        bool returnsTree = false)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         var lambdas = new List<LambdaExpression>();
@@ -48,7 +50,49 @@ public static class LambdaCaptures
             names.UnionWith(found.Where(name => !parameters.Contains(name)));
         }
 
+        CollectExpressionInitializers(body, names);
+        CollectTreeValues(body, treeCallees, returnsTree, names);
         return names;
+    }
+
+    private static void CollectExpressionInitializers(AstNode node, HashSet<string> names)
+    {
+        if (node is VariableStatement { Type: { } type } declaration
+            && type.ToString()!.StartsWith("Expression<", StringComparison.Ordinal))
+        {
+            var found = new List<string>();
+            CollectIdentifiers(declaration.Initializer, found);
+            names.UnionWith(found);
+        }
+
+        foreach (var child in node.Children)
+        {
+            CollectExpressionInitializers(child, names);
+        }
+    }
+
+    // The names in the arguments of a function that takes a tree, and in the results of one that returns a tree.
+    private static void CollectTreeValues(AstNode node, IReadOnlySet<string>? treeCallees, bool returnsTree,
+        HashSet<string> names)
+    {
+        var values = node switch
+        {
+            CallExpression call when treeCallees?.Contains(call.Callee.Name) == true => call.Arguments,
+            ReturnStatement result when returnsTree => [result.Value],
+            _ => []
+        };
+
+        foreach (var value in values)
+        {
+            var found = new List<string>();
+            CollectIdentifiers(value, found);
+            names.UnionWith(found);
+        }
+
+        foreach (var child in node.Children)
+        {
+            CollectTreeValues(child, treeCallees, returnsTree, names);
+        }
     }
 
     private static void CollectLambdas(AstNode node, List<LambdaExpression> lambdas)
