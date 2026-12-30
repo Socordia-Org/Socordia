@@ -1,3 +1,4 @@
+using Socordia.CodeAnalysis.AST;
 using Cilica.AsmIO;
 using Socordia.CodeAnalysis.AST.Declarations;
 
@@ -9,6 +10,12 @@ public static class Mappings
 
     // The fields and event accessors declared `private`, recorded when they are created.
     public static readonly HashSet<object> PrivateMembers = new(ReferenceEqualityComparer.Instance);
+
+    // The first `value[i]` of a method that calls an indexer accessor, so an error can point at it.
+    public static readonly Dictionary<(MethodDef Origin, MethodDef Accessor), AstNode> IndexerUses = [];
+
+    // The members an expression tree names. It finds them by reflection, so no instruction refers to them.
+    public static readonly List<(MethodDef Origin, MemberDesc Member, AstNode At, bool IsIndexer)> ReflectedUses = [];
 
     // The method that a lambda or the type of an iterator was generated from, by the generated method or type.
     public static readonly Dictionary<object, MethodDef> SynthesizedOrigins = new(ReferenceEqualityComparer.Instance);
@@ -64,6 +71,18 @@ public static class Mappings
 
     // The mappings belong to one compilation. A process such as a reused MSBuild node compiles several, and a function
     // left over from an earlier one would be compiled again.
+    // The method the source code of this body is written in.
+    public static MethodDef OriginOf(MethodDef method)
+    {
+        while (SynthesizedOrigins.TryGetValue(method, out var origin)
+               || SynthesizedOrigins.TryGetValue(method.DeclaringType, out origin))
+        {
+            method = origin;
+        }
+
+        return method;
+    }
+
     public static void Reset()
     {
         Functions.Clear();
@@ -75,6 +94,8 @@ public static class Mappings
         Types.Clear();
         SynthesizedOrigins.Clear();
         PrivateMembers.Clear();
+        IndexerUses.Clear();
+        ReflectedUses.Clear();
         Enums.Clear();
         Delegates.Clear();
         InterpolatedStringHandlers.Clear();

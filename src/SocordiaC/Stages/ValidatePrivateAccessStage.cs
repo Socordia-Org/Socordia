@@ -20,7 +20,7 @@ public sealed class ValidatePrivateAccessStage : IHandler<Driver, Driver>
     {
         var privateMembers = PrivateMembers();
         var module = context.Compilation.Module;
-        var reported = new HashSet<(object, object)>();
+        var reported = new HashSet<(MethodDef, TypeDef, string)>();
 
         foreach (var type in module.TypeDefs.ToList())
         {
@@ -29,7 +29,7 @@ public sealed class ValidatePrivateAccessStage : IHandler<Driver, Driver>
                 if (method.Body is null)
                     continue;
 
-                var origin = OriginOf(method);
+                var origin = Mappings.OriginOf(method);
 
                 foreach (var instruction in method.Body.Instructions())
                 {
@@ -44,29 +44,47 @@ public sealed class ValidatePrivateAccessStage : IHandler<Driver, Driver>
                         _ => null
                     };
 
-                    var (definition, declaring, name) = member switch
-                    {
-                        FieldDefOrSpec field => ((object)field.Definition, field.Definition.DeclaringType,
-                            field.Definition.Name),
-                        MethodDefOrSpec called => (called.Definition, called.Definition.DeclaringType,
-                            called.Definition.Name),
-                        _ => (null!, null!, null!)
-                    };
-
-                    if (definition is null)
-                        continue;
-
-                    var allowed = ReferenceEquals(declaring.Module, module)
-                        ? !privateMembers.Contains(definition) || IsWithin(origin.DeclaringType, declaring)
-                        : !IsHidden(member!, name);
-
-                    if (!allowed && reported.Add((origin, definition)))
-                        Report(context, origin, declaring, name);
+                    var indexer = member is MethodDefOrSpec accessor
+                        ? Mappings.IndexerUses.GetValueOrDefault((origin, accessor.Definition))
+                        : null;
+                    Check(origin, member, indexer, indexer is not null);
                 }
             }
         }
 
+        foreach (var use in Mappings.ReflectedUses)
+        {
+            Check(use.Origin, use.Member, use.At, use.IsIndexer);
+        }
+
         return await next.Invoke(context);
+
+        void Check(MethodDef origin, MemberDesc? member, AstNode? at, bool isIndexer)
+        {
+            var (definition, declaring, name) = member switch
+            {
+                FieldDefOrSpec field => ((object)field.Definition, field.Definition.DeclaringType,
+                    field.Definition.Name),
+                MethodDefOrSpec called => (called.Definition, called.Definition.DeclaringType, called.Definition.Name),
+                _ => (null!, null!, null!)
+            };
+
+            if (definition is null)
+                return;
+
+            var allowed = ReferenceEquals(declaring.Module, module)
+                ? !privateMembers.Contains(definition) || IsWithin(origin.DeclaringType, declaring)
+                : !IsHidden(member!, name);
+
+            if (allowed)
+                return;
+
+            var written = isIndexer ? "this" : WrittenName(name);
+
+            // Reading and writing in one access, as in `+=`, is one error.
+            if (reported.Add((origin, declaring, written)))
+                Report(context, origin, declaring, written, at, isIndexer);
+        }
     }
 
     // The members declared `private`, emitted as internal so that the lambdas and iterators of their type, which are
@@ -86,9 +104,12 @@ public sealed class ValidatePrivateAccessStage : IHandler<Driver, Driver>
         foreach (var (function, method) in functions)
         {
             // A free function has no owning type that could restrict it.
-            var isMember = function.Parent is ClassDeclaration or ImplementationDeclaration or PropertyDeclaration;
+            var isMember = function.Parent is ClassDeclaration or ImplementationDeclaration or PropertyDeclaration
+                or IndexerDeclaration;
+            // The modifier of a property or an indexer is written on it, not on its accessors.
             var isPrivate = function.HasModifier(Modifier.Private)
-                            || function.Parent is PropertyDeclaration property && property.HasModifier(Modifier.Private);
+                            || function.Parent is PropertyDeclaration or IndexerDeclaration
+                            && ((Declaration)function.Parent).HasModifier(Modifier.Private);
 
             if (isMember && isPrivate)
                 Hide(method, members);
@@ -101,18 +122,6 @@ public sealed class ValidatePrivateAccessStage : IHandler<Driver, Driver>
     {
         method.Attribs = (method.Attribs & ~MethodAttributes.MemberAccessMask) | MethodAttributes.Assembly;
         members.Add(method);
-    }
-
-    // The method the source code of this body is written in.
-    private static MethodDef OriginOf(MethodDef method)
-    {
-        while (Mappings.SynthesizedOrigins.TryGetValue(method, out var origin)
-               || Mappings.SynthesizedOrigins.TryGetValue(method.DeclaringType, out origin))
-        {
-            method = origin;
-        }
-
-        return method;
     }
 
     private static bool IsWithin(TypeDef? type, TypeDef owner)
@@ -141,13 +150,18 @@ public sealed class ValidatePrivateAccessStage : IHandler<Driver, Driver>
                && access is (int)FieldAttributes.Private or (int)FieldAttributes.Assembly;
     }
 
-    private static void Report(Driver context, MethodDef origin, TypeDef declaring, string name)
+    private static string WrittenName(string name) =>
+        name == ".ctor" ? "new"
+        : name.StartsWith("get_", StringComparison.Ordinal) || name.StartsWith("set_", StringComparison.Ordinal)
+            ? name[4..]
+            : name;
+
+    private static void Report(Driver context, MethodDef origin, TypeDef declaring, string written, AstNode? at, bool isIndexer)
     {
-        var written = name == ".ctor" ? "new"
-            : name.StartsWith("get_", StringComparison.Ordinal) || name.StartsWith("set_", StringComparison.Ordinal)
-                ? name[4..]
-                : name;
-        var text = $"SOC039: '{written}' is private to '{declaring.Name}' and cannot be used from here.";
+        var member = !isIndexer ? $"'{written}'" : "The indexer of";
+        var text = !isIndexer
+            ? $"SOC039: {member} is private to '{declaring.Name}' and cannot be used from here."
+            : $"SOC039: {member} '{declaring.Name}' is private and cannot be used from here.";
 
         if (!Mappings.FunctionNodes.TryGetValue(origin, out var function))
         {
@@ -155,9 +169,12 @@ public sealed class ValidatePrivateAccessStage : IHandler<Driver, Driver>
             return;
         }
 
-        var use = AstTraversal.DescendantsAndSelfDistinct(function)
-            .OfType<Identifier>()
-            .FirstOrDefault(identifier => identifier.Name == written);
+        // An indexer has no name to search for, so its own access is the place.
+        var use = isIndexer
+            ? at
+            : AstTraversal.DescendantsAndSelfDistinct(at ?? function)
+                  .OfType<Identifier>()
+                  .FirstOrDefault(identifier => identifier.Name == written) ?? at;
 
         AstNode root = function;
         while (root.HasParent)

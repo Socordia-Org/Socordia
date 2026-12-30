@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -95,6 +96,71 @@ public class PrivateMemberTests
             Vault + "func main() {\n    let v = Vault::new(5);\n    println(v.Secret);\n}")));
 
         Assert.Matches(@"\.scs:10:\d+ SOC039", error.Message);
+    }
+
+    private const string Shelf = """
+        public class Shelf {
+            private func this(i: i32) -> i32 { get { return i; } set { } }
+        }
+
+        """;
+
+    // The array access in front is allowed, so the error has to point at the indexer behind it.
+    [Theory]
+    [InlineData("    let x = s[0];")]
+    [InlineData("    s[0] = 1;")]
+    [InlineData("    s[0] += 1;")]
+    public void PrivateIndexer_IsReportedAtTheAccess(string access)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.Compile(Source(
+            Shelf + "func main() {\n    let mut s = Shelf::new();\n    let a = [1];\n    let y = a[0];\n" + access + "\n}")));
+
+        Assert.Single(Regex.Matches(error.Message, "SOC039"));
+        Assert.Matches(@"\.scs:8:\d+ SOC039: The indexer of 'Shelf' is private", error.Message);
+    }
+
+    [Fact]
+    public void PrivateIndexer_IsUsableByItsType()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.Compile(Source(Shelf + """
+            implement Shelf {
+                public func Probe(other: Shelf) -> i32 { return other[21]; }
+            }
+
+            func probe() -> i32 { let s = Shelf::new(); return s.Probe(s); }
+
+            func main() { }
+            """)));
+
+        Assert.Equal(21, CompilerRunner.ProgramGlobals(assembly).GetMethod("probe")!.Invoke(null, null));
+    }
+
+    [Fact]
+    public void PrivateIndexerOfAnotherAssembly_IsRejected()
+    {
+        var library = CompilerRunner.CompileWith([Source(Shelf)],
+            "--output-type", "Library", "--root-namespace", "Store");
+
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith(
+            [Source("import Store;\nfunc read(s: Shelf) -> i32 { return s[0]; }")],
+            "--output-type", "Library", "--reference", library));
+
+        Assert.Contains("SOC039", error.Message);
+    }
+
+    // An expression tree finds its members by name at run time.
+    [Theory]
+    [InlineData("(v: Vault) => v.Secret")]
+    [InlineData("(v: Vault) => v.Hidden()")]
+    [InlineData("(v: Vault) => Vault::Count")]
+    public void PrivateMemberInAnExpressionTree_IsReported(string lambda)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith(
+            [Source("import System;\nimport System.Linq.Expressions;\n" + Vault
+                    + $"func main() {{ let e: Expression<Func<Vault, i32>> = {lambda}; }}")],
+            "--lang-version", "experimental"));
+
+        Assert.Contains("SOC039", error.Message);
     }
 
     private static void AssertReported(string program)

@@ -46,6 +46,7 @@ public sealed partial class ExpressionTreeLowering
 
         if (Utils.FindFieldInHierarchy(Definition(receiver.Type), name) is { } field)
         {
+            Used(field, at);
             return new TreeNode(Factory("Field", "Expression,String", receiver.Tree, ConstString.Create(name)),
                 field.Type);
         }
@@ -53,6 +54,7 @@ public sealed partial class ExpressionTreeLowering
         if (Utils.InstanceMethods(Definition(receiver.Type)).FirstOrDefault(method => method.Name == "get_" + name
                 && method.ParamSig.Count == 1) is { } getter)
         {
+            Used(getter, at);
             return new TreeNode(Factory("Property", "Expression,String", receiver.Tree, ConstString.Create(name)),
                 getter.ReturnType);
         }
@@ -65,12 +67,14 @@ public sealed partial class ExpressionTreeLowering
     {
         if (Utils.FindFieldInHierarchy(owner, name) is { IsStatic: true } field)
         {
+            Used(field, at);
             return new TreeNode(Factory("Field", "Expression,Type,String", ConstNull.Create(), TypeOfValue(owner),
                 ConstString.Create(name)), field.Type);
         }
 
         if (Utils.FindStaticGetter(owner, name, at) is { } getter)
         {
+            Used(getter, at);
             return new TreeNode(Factory("Property", "Expression,Type,String", ConstNull.Create(), TypeOfValue(owner),
                 ConstString.Create(name)), getter.ReturnType);
         }
@@ -245,6 +249,9 @@ public sealed partial class ExpressionTreeLowering
         return builder.Emit(new CallInst(method, [TypeOfValue(owner), .. arguments], true));
     }
 
+    private void Used(MemberDesc member, AstNode at, bool isIndexer = false) =>
+        Mappings.ReflectedUses.Add((Mappings.OriginOf(compilation.Method), member, at, isIndexer));
+
     private Value MethodInfoOf(MethodDesc method) => Reflect(method.DeclaringType, "GetMethod",
         "String,BindingFlags,Type[]", ConstString.Create(method.Name), Flags(),
         ParameterTypes(method, method.IsStatic ? 0 : 1));
@@ -257,10 +264,14 @@ public sealed partial class ExpressionTreeLowering
         }
 
         var resolved = Resolve(Utils.StaticMethods(owner, call), call.Arguments.ToList(), call, call.Callee.Name);
-        return resolved is var (method, arguments)
-            ? new TreeNode(Factory("Call", "MethodInfo,Expression[]", MethodInfoOf(method), Trees(arguments)),
-                method.ReturnType)
-            : null;
+        if (resolved is not var (method, arguments))
+        {
+            return null;
+        }
+
+        Used(method, call);
+        return new TreeNode(Factory("Call", "MethodInfo,Expression[]", MethodInfoOf(method), Trees(arguments)),
+                method.ReturnType);
     }
 
     private TreeNode? CallMethod(TreeNode receiver, CallExpression call)
@@ -272,10 +283,14 @@ public sealed partial class ExpressionTreeLowering
 
         var methods = Utils.InstanceMethods(Definition(receiver.Type)).Where(method => !method.IsStatic);
         var resolved = Resolve(methods, call.Arguments.ToList(), call, call.Callee.Name);
-        return resolved is var (method, arguments)
-            ? new TreeNode(Factory("Call", "Expression,MethodInfo,Expression[]", receiver.Tree, MethodInfoOf(method),
-                Trees(arguments)), method.ReturnType)
-            : null;
+        if (resolved is not var (method, arguments))
+        {
+            return null;
+        }
+
+        Used(method, call);
+        return new TreeNode(Factory("Call", "Expression,MethodInfo,Expression[]", receiver.Tree, MethodInfoOf(method),
+                Trees(arguments)), method.ReturnType);
     }
 
     // A call of a static method that System.Linq.Expressions finds by its name.
@@ -301,6 +316,7 @@ public sealed partial class ExpressionTreeLowering
             return null;
         }
 
+        Used(constructor, creation);
         var info = Reflect(owner, "GetConstructor", "BindingFlags,Type[]", Flags(), ParameterTypes(constructor, 1));
         return new TreeNode(Factory("New", "ConstructorInfo,Expression[]", info, Trees(built)), owner);
     }
@@ -314,10 +330,14 @@ public sealed partial class ExpressionTreeLowering
         }
 
         var getters = Utils.InstanceMethods(Definition(receiver.Type)).Where(method => !method.IsStatic);
-        return Resolve(getters, indices, at, "get_Item") is var (getter, arguments)
-            ? new TreeNode(Factory("Call", "Expression,MethodInfo,Expression[]", receiver.Tree, MethodInfoOf(getter),
-                Trees(arguments)), getter.ReturnType)
-            : null;
+        if (Resolve(getters, indices, at, "get_Item") is not var (getter, arguments))
+        {
+            return null;
+        }
+
+        Used(getter, at, isIndexer: true);
+        return new TreeNode(Factory("Call", "Expression,MethodInfo,Expression[]", receiver.Tree, MethodInfoOf(getter),
+            Trees(arguments)), getter.ReturnType);
     }
 
     // One item of an array or of a type with an integer indexer.
@@ -336,6 +356,7 @@ public sealed partial class ExpressionTreeLowering
             return null;
         }
 
+        Used(getter, at, isIndexer: true);
         return new TreeNode(Factory("Call", "Expression,MethodInfo,Expression[]", receiver.Tree, MethodInfoOf(getter),
             Trees([position])), getter.ReturnType);
     }

@@ -3085,12 +3085,12 @@ public partial class Utils
 
             // A user type may overload the index operator like C#: a set_Item indexer takes the indices and the value.
             // The receiver and the value are two more parameters than the indices.
-            var indexer = FindIndexer(array.ResultType, "set_Item", indices.Count + 2);
+            var indexer = FindIndexer(array.ResultType, "set_Item", indices.Count + 2, index, compilation);
             if (indexer is null)
             {
                 // An indexer that returns a reference (such as `Span<T>`'s) has no setter: the element is stored
                 // through the reference that `get_Item` returns, as C# does.
-                var reference = FindIndexer(array.ResultType, "get_Item", indices.Count + 1);
+                var reference = FindIndexer(array.ResultType, "get_Item", indices.Count + 1, index, compilation);
                 if (reference is null || reference.ReturnType is not ByrefType byref)
                 {
                     index.AddError("Indexing requires an array or a type with an indexer");
@@ -3132,7 +3132,8 @@ public partial class Utils
     }
 
     // Finds the indexer method on a user type. get_Item takes the indices; set_Item takes the indices and the value.
-    private static MethodDesc? FindIndexer(TypeDesc type, string name, int parameterCount)
+    private static MethodDesc? FindIndexer(TypeDesc type, string name, int parameterCount, IndexExpression index,
+        BodyCompilation compilation)
     {
         // A primitive has no members; a declared or generic type carries them. ParamSig counts the receiver of an
         // instance method, so the caller's count includes it.
@@ -3141,7 +3142,13 @@ public partial class Utils
             return null;
         }
 
-        return declared.Methods.FirstOrDefault(m => m.Name == name && m.ParamSig.Count == parameterCount);
+        var indexer = declared.Methods.FirstOrDefault(m => m.Name == name && m.ParamSig.Count == parameterCount);
+        if (indexer is MethodDefOrSpec found)
+        {
+            Mappings.IndexerUses.TryAdd((Mappings.OriginOf(compilation.Method), found.Definition), index);
+        }
+
+        return indexer;
     }
 
     // `arr[i]` reads one element; `arr[i, j]` reads a multi-dimensional element. `T[n]` creates an array of `n`
@@ -3195,7 +3202,7 @@ public partial class Utils
         if (array.ResultType is not ArrayType and not MDArrayType)
         {
             // The receiver is one more parameter than the indices.
-            var indexer = FindIndexer(array.ResultType, "get_Item", indices.Count + 1);
+            var indexer = FindIndexer(array.ResultType, "get_Item", indices.Count + 1, index, compilation);
             if (indexer is null)
             {
                 index.AddError("Indexing requires an array or a type with an indexer");
