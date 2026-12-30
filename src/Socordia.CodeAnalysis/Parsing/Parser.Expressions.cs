@@ -39,7 +39,7 @@ public sealed partial class Parser
     public void AddError(string message)
     {
         Messages.Add(Message.Error(message,
-            Document.SafePosition(Iterator.Position, Iterator.Current.Text.Length,
+            Document.SafePosition(Iterator.Current.Start, Iterator.Current.Text.Length,
                 Iterator.Current.Line, Iterator.Current.Column)));
     }
 
@@ -303,11 +303,12 @@ public sealed partial class Parser
             return new AggregateClause(AggregateKind.All, predicate) { Span = (allToken.Start, Iterator.Prev.End) };
         }
 
-        // `contains value` ends the query with whether the results hold the value. `contains` is contextual: it is the result
-        // marker only when a literal or a name follows it, so a variable called `contains` keeps working.
-        if (IsContextualWord("contains") && Iterator.Peek(1).Type is TokenType.Number or TokenType.StringLiteral or TokenType.Identifier)
+        // `contains? value` ends the query with whether the results hold the value. `contains` is contextual: it is the result
+        // marker only when a `?` follows it directly, so a variable called `contains` keeps working.
+        if (IsContextualWord("contains") && Iterator.Peek(1).Type == TokenType.Questionmark)
         {
             var containsToken = Iterator.NextToken();
+            Iterator.NextToken();
             var value = Expression.Parse(this);
             return new AggregateClause(AggregateKind.Contains, value) { Span = (containsToken.Start, Iterator.Prev.End) };
         }
@@ -325,6 +326,14 @@ public sealed partial class Parser
             }
 
             kind += Iterator.NextToken().Text;
+
+            // `collect dict (key, value)` takes the key and the value as a tuple of two elements, the key first.
+            if (kind == "dict")
+            {
+                var pair = Expression.Parse(this);
+                return new CollectClause(kind, pair) { Span = (collectToken.Start, Iterator.Prev.End) };
+            }
+
             return new CollectClause(kind) { Span = (collectToken.Start, Iterator.Prev.End) };
         }
 

@@ -14,12 +14,12 @@ public func allBig() -> bool {
 
 public func holdsTwo() -> bool {
     let values: i32[] = [1, 2, 3];
-    return from v in values contains 2;
+    return from v in values contains? 2;
 }
 
 public func holdsNine() -> bool {
     let values: i32[] = [1, 2, 3];
-    return from v in values contains 9;
+    return from v in values contains? 9;
 }
 
 public func takenWhile() -> i32[] {
@@ -35,6 +35,13 @@ public func skippedWhile() -> i32[] {
 public func uniqueValues() -> HashSet<i32> {
     let values: i32[] = [1, 2, 2, 3];
     return from v in values collect set;
+}
+
+public class Person(name: string, age: i32);
+
+public func agesByName() -> Dictionary<string, i32> {
+    let people: List<Person> = [Person::new("Ann", 30), Person::new("Bob", 40)];
+    return from p in people collect dict (p.name, p.age);
 }
 
 func main() { }

@@ -1146,6 +1146,11 @@ public partial class Utils
         }
 
         // `collect list` and `collect array` materialise the stream with ToList and ToArray. Other kinds are not implemented.
+        if (query.Result is CollectClause { Kind: "dict", Pair: TupleLiteral pair } dict)
+        {
+            return CallDictOperator(pair, current, query, streamElement, compilation, bindings);
+        }
+
         if (query.Result is CollectClause collect)
         {
             return CallCollectOperator(collect, current, query, compilation);
@@ -1159,7 +1164,7 @@ public partial class Utils
         }
 
         // A scalar result is taken over the stream itself, so there is no selector to bind.
-        // `contains value` asks whether the stream holds the value, as Contains(value) does, with the value converted to the
+        // `contains? value` asks whether the stream holds the value, as Contains(value) does, with the value converted to the
         // element type of the stream.
         if (query.Result is AggregateClause { Kind: AggregateKind.Contains, Predicate: { } value })
         {
@@ -1225,7 +1230,7 @@ public partial class Utils
         return invoke is { ParamSig.Count: 3 };
     }
 
-    // `contains value`: `Contains(source, value)` over the stream, with the value converted to the element type. The
+    // `contains? value`: `Contains(source, value)` over the stream, with the value converted to the element type. The
     // overload is the two-parameter one of the generic Contains, so the element type of the stream is its type argument.
     private static Value CallContainsOperator(Value receiver, QueryExpression query, TypeDesc streamElement, AstNode value,
         BodyCompilation compilation)
@@ -1295,6 +1300,55 @@ public partial class Utils
     }
 
     // `collect list` is `ToList(source)`, `collect array` is `ToImmutableArray(source)` and `collect mut array` is
+    // `collect dict (key, value)`: `ToDictionary(source, keySelector, valueSelector)`. The key and the value are the two
+    // elements of the tuple, and each is a lambda over the stream. Two elements with the same key throw, as in C#.
+    private static Value CallDictOperator(TupleLiteral pair, Value receiver, QueryExpression query, TypeDesc streamElement,
+        BodyCompilation compilation, IReadOnlyList<(string Name, TypeDesc Type)> bindings)
+    {
+        var items = pair.Elements.ToList();
+        if (items.Count != 2)
+        {
+            query.AddError("'collect dict' needs a tuple of two elements: the key and the value");
+            return new Undef(PrimType.Void);
+        }
+
+        var keyType = TypeOfQueryBody(items[0], streamElement, query, compilation, bindings);
+        var valueType = TypeOfQueryBody(items[1], streamElement, query, compilation, bindings);
+        if (keyType is null || valueType is null)
+        {
+            query.AddError("The key and the value of a dictionary could not be inferred");
+            return new Undef(PrimType.Void);
+        }
+
+        var keyDelegate = FuncOf(streamElement, keyType, compilation);
+        var valueDelegate = FuncOf(streamElement, valueType, compilation);
+        if (keyDelegate is null || valueDelegate is null)
+        {
+            query.AddError("The dictionary could not be bound to its selectors");
+            return new Undef(PrimType.Void);
+        }
+
+        var operands = new[] { receiver.ResultType, keyDelegate, valueDelegate };
+        var method = ExtensionMethods.NamedInScope("ToDictionary", query)
+            .Where(candidate => candidate.ParamSig.Count == 3 && TakesOneValueDelegate(candidate)
+                && TakesOneValueDelegateAt(candidate, 2))
+            .Select(candidate => GenericInference.SpecializeForArguments(candidate, operands))
+            .FirstOrDefault(candidate => candidate is not null);
+        if (method is null)
+        {
+            query.AddError($"No 'ToDictionary' method was found for '{receiver.ResultType}'");
+            return new Undef(PrimType.Void);
+        }
+
+        var parameterName = bindings.Count > 1 ? "$tuple" : query.Variable;
+        var keyLambda = CompileLambda(query, [parameterName], items[0], isStatic: false, compilation, keyDelegate,
+            bindings.Count > 1 ? bindings : null);
+        var valueLambda = CompileLambda(query, [parameterName], items[1], isStatic: false, compilation, valueDelegate,
+            bindings.Count > 1 ? bindings : null);
+
+        return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation),
+            keyLambda, valueLambda);
+    }
     // `ToArray(source)`, the mutable array. A collection named any other way needs a constructor lookup that is not
     // implemented yet, so it is reported instead of guessed.
     private static Value CallCollectOperator(CollectClause collect, Value receiver, QueryExpression query,

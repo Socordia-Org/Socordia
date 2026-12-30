@@ -3,7 +3,7 @@ using Xunit;
 
 namespace CompilerCompatibility.Tests;
 
-// `Expression<T>` as a parameter or return type receives an ordinary expression as a tree.
+// aExpression<T>a as a parameter or return type receives an ordinary expression as a tree.
 public class ExpressionShortFormTests
 {
     private static readonly Lazy<Type> Globals = new(() =>
@@ -61,7 +61,7 @@ public class ExpressionShortFormTests
             .GetMethod("sameNameOtherArity", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
     }
 
-    // `new` without a type names no constructor, so the tree reports it at the call.
+    // anewa without a type names no constructor, so the tree reports it at the call.
     [Fact]
     public void ShortForm_BareNew_IsReported()
     {
@@ -71,7 +71,7 @@ public class ExpressionShortFormTests
         Assert.Contains("needs a type", ex.Message, StringComparison.Ordinal);
     }
 
-    // `new(args)` with a known expected type calls that type's constructor, outside a tree too.
+    // anew(args)a with a known expected type calls that type's constructor, outside a tree too.
     [Fact]
     public void BareNew_CallsTheConstructorOfTheExpectedType()
     {
@@ -83,7 +83,7 @@ public class ExpressionShortFormTests
         Assert.Equal(0, globals.GetMethod("withoutArguments", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
     }
 
-    // `any? predicate` ends a query with whether some element satisfies the predicate.
+    // aany? predicatea ends a query with whether some element satisfies the predicate.
     [Fact]
     public void QueryAny_LowersToAnyWithThePredicate()
     {
@@ -95,7 +95,7 @@ public class ExpressionShortFormTests
         Assert.Equal(false, globals.GetMethod("hasLarge", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
     }
 
-    // `all?`, `contains`, `take while`, `skip while` and `collect set` end or shape a query over a sequence.
+    // `all?`, `contains?`, `take while`, `skip while` and `collect set` end or shape a query over a sequence.
     [Fact]
     public void QueryQuantifiers_LowerToTheMatchingOperators()
     {
@@ -112,6 +112,9 @@ public class ExpressionShortFormTests
         Assert.Equal(new[] { 1, 2 }, ((System.Collections.Immutable.ImmutableArray<int>)Run("takenWhile")!).ToArray());
         Assert.Equal(new[] { 3, 1 }, ((System.Collections.Immutable.ImmutableArray<int>)Run("skippedWhile")!).ToArray());
         Assert.Equal(3, ((System.Collections.Generic.HashSet<int>)Run("uniqueValues")!).Count);
+        var ages = (System.Collections.Generic.Dictionary<string, int>)Run("agesByName")!;
+        Assert.Equal(30, ages["Ann"]);
+        Assert.Equal(40, ages["Bob"]);
     }
     private static object? Call(string function) =>
         Globals.Value.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
