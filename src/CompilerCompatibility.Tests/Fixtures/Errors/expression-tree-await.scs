@@ -1,0 +1,8 @@
+import System;
+import System.Linq.Expressions;
+
+async func awaitsInside(task: Task<i32>) -> Task<i32> {
+    let tree: Expression<Func<i32, i32>> = (n: i32) => await task + n;
+    return 0;
+}
+func main() { }

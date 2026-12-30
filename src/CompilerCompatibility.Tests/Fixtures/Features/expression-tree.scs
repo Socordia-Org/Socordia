@@ -1,0 +1,35 @@
+import System;
+import System.Linq.Expressions;
+
+public func addsLiteral() -> i32 {
+    let tree: Expression<Func<i32, i32>> = (n: i32) => n + 2;
+    let run = tree.Compile();
+    return run(5);
+}
+
+public func greaterThanTwo() -> bool {
+    let tree: Expression<Func<i32, bool>> = (n: i32) => n > 2;
+    let run = tree.Compile();
+    return run(5);
+}
+
+public func negatesValue() -> i32 {
+    let tree: Expression<Func<i32, i32>> = (n: i32) => -n;
+    let run = tree.Compile();
+    return run(5);
+}
+
+public func readsCapturedAfterChange() -> i32 {
+    let mut offset: i32 = 10;
+    let tree: Expression<Func<i32, i32>> = (n: i32) => n + offset;
+    offset = 20;
+    let run = tree.Compile();
+    return run(5);
+}
+public func shortFormSum() -> i32 {
+    let tree: Expression<i32> = 2 + 3;
+    let run = tree.Compile();
+    return run();
+}
+func main() { }
+

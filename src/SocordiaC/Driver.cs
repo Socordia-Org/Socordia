@@ -108,6 +108,15 @@ public class Driver
             references.Add(linq);
         }
 
+        // A language feature names the framework assemblies it needs, so they are loaded without a `--reference`.
+        foreach (var assembly in LanguageFeatures.All.SelectMany(feature => feature.RequiredAssemblies))
+        {
+            if (FrameworkAssembly(assembly) is { } path && !references.Contains(path))
+            {
+                references.Add(path);
+            }
+        }
+
         // BigInteger lives in System.Runtime.Numerics, so Socordia.Base can add its operators without a `--reference`.
         if (FrameworkAssembly("System.Runtime.Numerics.dll") is { } numerics && !references.Contains(numerics))
         {
@@ -139,6 +148,7 @@ public class Driver
 
         Utils.ReferenceAssemblies.Clear();
         Utils.ReferenceAssemblies.AddRange(settings.References ?? []);
+        Utils.ReferenceAssemblies.AddRange(references.Except(settings.References ?? []));
 
         // A wildcard import expands over the namespaces of these assemblies, and a unit group of a reference is read
         // from its types, so both caches belong to this compilation.

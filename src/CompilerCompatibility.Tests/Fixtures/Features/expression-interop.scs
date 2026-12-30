@@ -1,0 +1,20 @@
+import System;
+import System.Linq.Expressions;
+
+// A tree built in Socordia, returned as the Expression that C# reads.
+public func builtTree() -> Expression<Func<i32, i32>> {
+    let tree: Expression<Func<i32, i32>> = (n: i32) => n * 3;
+    return tree;
+}
+
+// A C# tree passed into Socordia: Socordia reads the same tree and compiles it.
+public func runsGivenTree(tree: Expression<Func<i32, i32>>) -> i32 {
+    let run = tree.Compile();
+    return run(4);
+}
+// A Socordia predicate passed as the expression of a query provider, so the provider receives the tree.
+public func predicateOf() -> Expression<Func<i32, bool>> {
+    let predicate: Expression<Func<i32, bool>> = (n: i32) => n > 2;
+    return predicate;
+}
+func main() { }
