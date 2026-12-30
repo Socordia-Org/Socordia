@@ -108,8 +108,8 @@ public sealed class ValidatePrivateAccessStage : IHandler<Driver, Driver>
                 or IndexerDeclaration;
             // The modifier of a property or an indexer is written on it, not on its accessors.
             var isPrivate = function.HasModifier(Modifier.Private)
-                            || function.Parent is PropertyDeclaration or IndexerDeclaration
-                            && ((Declaration)function.Parent).HasModifier(Modifier.Private);
+                            || (function.Parent is PropertyDeclaration or IndexerDeclaration
+                            && ((Declaration)function.Parent).HasModifier(Modifier.Private));
 
             if (isMember && isPrivate)
                 Hide(method, members);
