@@ -73,22 +73,30 @@ public static class Expression
             {
                 var operatorToken = parser.Iterator.NextToken();
 
-                // A prefix operator directly after another one of the same level is its operand, as in `!!value`. Any
-                // other operand binds tighter than the operator, as before.
-                var operandPrecedence = IsPreUnary(parser.Iterator.Current.Type)
-                    && GetPreUnaryOperatorPrecedence(parser.Iterator.Current.Type) == preUnaryOperatorPrecedence
-                        ? preUnaryOperatorPrecedence
-                        : preUnaryOperatorPrecedence + 1;
-
-                var operand = Parse(parser, parsePoints, operandPrecedence);
-
-                // Incomplete input such as `!` has no operand, so there is no expression to build.
-                if (operand is null)
+                if (operatorToken.Type == TokenType.Minus && parser.ParseSignedMinimum() is { } minimum)
                 {
-                    return null;
+                    minimum.Span = (operatorToken.Start, parser.Iterator.Prev.End);
+                    left = minimum;
                 }
+                else
+                {
+                    // A prefix operator directly after another one of the same level is its operand, as in `!!value`. Any
+                    // other operand binds tighter than the operator, as before.
+                    var operandPrecedence = IsPreUnary(parser.Iterator.Current.Type)
+                        && GetPreUnaryOperatorPrecedence(parser.Iterator.Current.Type) == preUnaryOperatorPrecedence
+                            ? preUnaryOperatorPrecedence
+                            : preUnaryOperatorPrecedence + 1;
 
-                left = new UnaryOperatorExpression(operatorToken.Text, operand, UnaryOperatorKind.Prefix);
+                    var operand = Parse(parser, parsePoints, operandPrecedence);
+
+                    // Incomplete input such as `!` has no operand, so there is no expression to build.
+                    if (operand is null)
+                    {
+                        return null;
+                    }
+
+                    left = new UnaryOperatorExpression(operatorToken.Text, operand, UnaryOperatorKind.Prefix);
+                }
             }
         }
         else

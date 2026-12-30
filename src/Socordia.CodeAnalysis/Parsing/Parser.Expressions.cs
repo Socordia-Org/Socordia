@@ -1051,6 +1051,43 @@ public sealed partial class Parser
     private bool HasSuffixDirectlyAfter() =>
         Iterator.Current.Type == TokenType.Identifier && Iterator.Prev.End == Iterator.Current.Start;
 
+    // The digits of a signed type's smallest value do not fit that type on their own: `128b` is too large, `-128b` is
+    // not. So the digits behind a `-` are read together with the sign. In front of a member access the sign applies to
+    // the result of the access, so the number stays on its own there.
+    internal LiteralNode? ParseSignedMinimum()
+    {
+        var number = Iterator.Current;
+        if (number.Type != TokenType.Number || !NumberLiterals.TryParseUInt(number.Text, 10, out var digits))
+        {
+            return null;
+        }
+
+        var next = Iterator.Peek(1);
+        var suffix = next.Type == TokenType.Identifier && next.Start == number.End ? next.Text.ToLower() : null;
+
+        object? minimum = (suffix, digits) switch
+        {
+            ("b", 128UL) => (object)sbyte.MinValue,
+            ("s", 32768UL) => (object)short.MinValue,
+            (null, 2147483648UL) => (object)int.MinValue,
+            ("l", 9223372036854775808UL) => (object)long.MinValue,
+            _ => null
+        };
+
+        var length = suffix is null ? 1 : 2;
+        if (minimum is null || Iterator.Peek(length).Type is TokenType.Dot or TokenType.ColonColon)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < length; i++)
+        {
+            Iterator.NextToken();
+        }
+
+        return new LiteralNode(minimum);
+    }
+
     private AstNode ParseNumber()
     {
         var token = Iterator.NextToken();
