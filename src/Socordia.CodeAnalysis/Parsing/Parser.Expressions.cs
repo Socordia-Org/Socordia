@@ -283,6 +283,16 @@ public sealed partial class Parser
             return new AggregateClause(kind) { Span = (aggregateToken.Start, Iterator.Prev.End) };
         }
 
+        // `any? predicate` ends the query with whether some result satisfies the predicate. `any` is contextual, so it is the
+        // result marker only when a `?` follows it directly.
+        if (IsContextualWord("any") && Iterator.Peek(1).Type == TokenType.Questionmark)
+        {
+            var anyToken = Iterator.NextToken();
+            Iterator.NextToken();
+            var predicate = Expression.Parse(this);
+            return new AggregateClause(AggregateKind.Any, predicate) { Span = (anyToken.Start, Iterator.Prev.End) };
+        }
+
         // `collect name` or `collect mut name` ends the query by materialising its results. `collect` is contextual, so it is
         // the result marker only when a name follows it. `mut` is a keyword, so `collect mut array` reads it as a prefix.
         var collectIsMutable = Iterator.Peek(1).Type == TokenType.Mutable;

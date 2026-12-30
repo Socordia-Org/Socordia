@@ -83,6 +83,18 @@ public class ExpressionShortFormTests
         Assert.Equal(0, globals.GetMethod("withoutArguments", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
     }
 
+    // `any? predicate` ends a query with whether some element satisfies the predicate.
+    [Fact]
+    public void QueryAny_LowersToAnyWithThePredicate()
+    {
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith(
+            [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "query-any.scs")],
+            "--root-namespace", "QueryAnyOut"));
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+        Assert.Equal(true, globals.GetMethod("hasNegative", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
+        Assert.Equal(false, globals.GetMethod("hasLarge", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
+    }
+
     private static object? Call(string function) =>
         Globals.Value.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
 }

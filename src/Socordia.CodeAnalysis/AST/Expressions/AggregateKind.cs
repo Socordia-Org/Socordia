@@ -11,5 +11,7 @@ public enum AggregateKind
     Max,
     Average,
     First,
-    Last
+    Last,
+    // ny? predicate: true when some result satisfies the predicate, as Any(predicate) does.
+    Any
 }

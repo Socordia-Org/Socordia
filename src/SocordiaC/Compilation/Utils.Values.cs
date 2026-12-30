@@ -1148,6 +1148,13 @@ public partial class Utils
             return CallCollectOperator(collect, current, query, compilation);
         }
 
+        // `any? predicate` asks whether some element of the stream satisfies the predicate, as Any(predicate) does. The
+        // predicate reads the variables bound so far, as a where clause does.
+        if (query.Result is AggregateClause { Kind: AggregateKind.Any, Predicate: { } condition } anyClause)
+        {
+            return CallQueryOperator("Any", current, query, streamElement, condition, compilation, bindings);
+        }
+
         // A scalar result is taken over the stream itself, so there is no selector to bind.
         if (query.Result is AggregateClause aggregate)
         {
@@ -1690,7 +1697,7 @@ public partial class Utils
     {
         // The lambda is a Func<element, result>. Where's result is bool; Select's result is the type of the body, typed with
         // the variable in scope and no code emitted. A let's result is the tuple of its bindings.
-        var resultType = name == "Where" ? PrimType.Bool
+        var resultType = name is "Where" or "Any" ? PrimType.Bool
             : resultElement ?? TypeOfQueryBody(body, element, query, compilation, bindings);
         var delegateType = FuncOf(element, resultType, compilation);
         if (delegateType is null)

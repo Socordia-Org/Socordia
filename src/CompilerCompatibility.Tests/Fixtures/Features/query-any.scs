@@ -1,0 +1,14 @@
+import System;
+import System.Linq;
+
+public func hasNegative() -> bool {
+    let values: i32[] = [1, -2, 3];
+    return from v in values any? v < 0;
+}
+
+public func hasLarge() -> bool {
+    let values: i32[] = [1, -2, 3];
+    return from v in values any? v > 10;
+}
+
+func main() { }
