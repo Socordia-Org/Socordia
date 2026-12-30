@@ -75,9 +75,10 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
         context.Builder.CreateStore(end, to);
         context.Builder.CreateStore(step, ConstInt.Create(fromType, 1));
 
-        // The loop variable lives in a scope of its own, so it is not visible after the loop.
+        // The loop variable lives in a scope of its own, so it is not visible after the loop. It is read-only: the body
+        // may read it but not assign to it.
         var loopScope = context.Scope.CreateChildScope();
-        loopScope.Add(new VariableScopeItem { Slot = slot, Name = variable.Name, IsMutable = true });
+        loopScope.Add(new VariableScopeItem { Slot = slot, Name = variable.Name, IsMutable = false });
         context = context with { Scope = loopScope };
 
         // `3..1` counts down: the step becomes -1 when the first bound is past the second one. Comparing `x * step` with
@@ -119,7 +120,7 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
             {
                 Slot = iterationSlot,
                 Name = variable.Name,
-                IsMutable = true,
+                IsMutable = false,
                 BoxField = valueField
             });
             bodyContext = context with { Scope = bodyScope };
@@ -217,9 +218,9 @@ public class ForStatementListener : Listener<BodyCompilation, AstNode, ForStatem
             ? context.Builder.CreateCall(extensionEnumerator, context.Builder.CreateLoad(collectionSlot))
             : CallOn(context, getEnumerator, collectionSlot));
 
-        // The loop variable lives in a scope of its own, so it is not visible after the loop.
+        // The loop variable lives in a scope of its own, so it is not visible after the loop. It is read-only.
         var loopScope = context.Scope.CreateChildScope();
-        loopScope.Add(new VariableScopeItem { Slot = slot, Name = variable.Name, IsMutable = true });
+        loopScope.Add(new VariableScopeItem { Slot = slot, Name = variable.Name, IsMutable = false });
         context = context with { Scope = loopScope };
 
         // The loop exits when MoveNext reports no more elements. The next step is the condition itself, so continue
