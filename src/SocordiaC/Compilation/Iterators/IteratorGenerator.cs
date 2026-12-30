@@ -81,6 +81,7 @@ public static class IteratorGenerator
             TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class, resolver.SysTypes.Object,
             isGeneric ? [.. stateMachineGenericParams] : null!);
         stateMachine.AddCompilerGeneratedAttribute(context.Compilation);
+        Mappings.SynthesizedOrigins[stateMachine] = def;
 
         var stateMachineSelf = stateMachine.SelfType();
         GenericContext? stateMachineContext = isGeneric

@@ -7,6 +7,12 @@ public static class Mappings
 {
     public static readonly Dictionary<FunctionDefinition, MethodDef> Functions = [];
 
+    // The fields and event accessors declared `private`, recorded when they are created.
+    public static readonly HashSet<object> PrivateMembers = new(ReferenceEqualityComparer.Instance);
+
+    // The method that a lambda or the type of an iterator was generated from, by the generated method or type.
+    public static readonly Dictionary<object, MethodDef> SynthesizedOrigins = new(ReferenceEqualityComparer.Instance);
+
     // The reverse lookup of Functions, filled when a body is compiled, so a call can find the parameter and return
     // tags of the function that was called.
     public static readonly Dictionary<MethodDef, FunctionDefinition> FunctionNodes = [];
@@ -67,6 +73,8 @@ public static class Mappings
         FieldElementNames.Clear();
         CurrentSelf = null;
         Types.Clear();
+        SynthesizedOrigins.Clear();
+        PrivateMembers.Clear();
         Enums.Clear();
         Delegates.Clear();
         InterpolatedStringHandlers.Clear();

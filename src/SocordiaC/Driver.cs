@@ -289,6 +289,7 @@ public class Driver
                 cfg.Add<ValidateEntryPointStage>();
                 cfg.Add<ApplyRulesStage>();
                 cfg.Add<ValidateGenericConstraintsStage>();
+                cfg.Add<ValidatePrivateAccessStage>();
                 cfg.Add<PrintErrorsStage>();
 
                 cfg.When(_ => Settings.ShouldOptimize && !Settings.CheckOnly, _ => {

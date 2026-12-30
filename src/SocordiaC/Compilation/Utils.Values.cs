@@ -1973,6 +1973,7 @@ public partial class Utils
             new TypeSig(returnType), [.. withThis],
             closure is null ? MethodAttributes.Public | MethodAttributes.Static : MethodAttributes.Public);
         method.Body = new Cilica.IR.MethodBody(method);
+        Mappings.SynthesizedOrigins[method] = compilation.Method;
 
         var builder = new IRBuilder(method.Body.CreateBlock());
         var scope = new Scope(compilation.Scope.Root);

@@ -87,11 +87,13 @@ public static class AnalyzerRunner
 
     // The built-in rules, which the editor runs too. Rules that need a namespace lookup the compiler does not have are
     // left out here, so a build never reports a library type as missing an import. Exhaustiveness is enforced by the
-    // compiler's own check, so the editor rule is left out to avoid reporting the same match twice.
+    // compiler's own check, so the editor rule is left out to avoid reporting the same match twice. The same holds for
+    // private members.
     private static IEnumerable<IDiagnosticAnalyzer> BuiltInAnalyzers() =>
         Socordia.LSP.Analysis.BuiltIn.All.Where(analyzer =>
             analyzer is not Socordia.LSP.Analysis.MissingImportAnalyzer
-            and not Socordia.LSP.Analysis.ExhaustivenessAnalyzer);
+            and not Socordia.LSP.Analysis.ExhaustivenessAnalyzer
+            and not Socordia.LSP.Analysis.PrivateMemberAccessAnalyzer);
 
     private static List<IDiagnosticAnalyzer> Load(IEnumerable<string> assemblyPaths)
     {
@@ -123,7 +125,7 @@ public static class AnalyzerRunner
     }
 
     // The line and column of a span, zero-based as SafePosition expects them.
-    private static TextFilePosition PositionOf(CompilationUnit unit, (int Start, int End) span)
+    internal static TextFilePosition PositionOf(CompilationUnit unit, (int Start, int End) span)
     {
         var text = unit.Document.Text;
         var start = Math.Clamp(span.Start, 0, text.Length);

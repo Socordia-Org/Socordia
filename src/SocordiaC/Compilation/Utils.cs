@@ -1236,7 +1236,9 @@ public static partial class Utils
     {
         foreach (var field in declaration.Children.OfType<VariableStatement>())
         {
-            var attributes = System.Reflection.FieldAttributes.Public;
+            var attributes = field.HasModifier(Modifier.Private)
+                ? System.Reflection.FieldAttributes.Assembly
+                : System.Reflection.FieldAttributes.Public;
 
             if (field.HasModifier(Modifier.Static))
             {
@@ -1249,6 +1251,11 @@ public static partial class Utils
 
             var fieldType = GetFieldType(field, type);
             var created = type.CreateField(field.Name, fieldType, attributes);
+
+            if (field.HasModifier(Modifier.Private))
+            {
+                Mappings.PrivateMembers.Add(created);
+            }
 
             // A field declared with a named tuple type keeps its element names, so `this.point.x` can read them. The names
             // also go into the assembly as TupleElementNamesAttribute, so a consumer in another assembly reads them back.

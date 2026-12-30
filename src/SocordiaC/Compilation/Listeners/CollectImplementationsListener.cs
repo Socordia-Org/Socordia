@@ -633,6 +633,12 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
 
         target.Events.Add(new EventDef(target, declaration.Name, handlerType, adder, remover, null!, [],
             System.Reflection.EventAttributes.None));
+
+        if (declaration.HasModifier(Modifier.Private))
+        {
+            Mappings.PrivateMembers.Add(adder);
+            Mappings.PrivateMembers.Add(remover);
+        }
     }
 
     // The body of an accessor calls `EventHandlers.Add` or `Remove` with the address of the field and the handler. The
