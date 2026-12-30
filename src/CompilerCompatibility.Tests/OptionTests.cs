@@ -11,11 +11,15 @@ public class OptionTests
     private static readonly string BaseFunctions =
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Option.implementation.scs");
 
+    private static readonly string Parsing =
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values", "Parsing.scs");
+
     private static readonly Lazy<Assembly> Compiled = new(() => Assembly.LoadFrom(
         CompilerRunner.CompileWith([
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "option.scs"),
             Base,
-            BaseFunctions
+            BaseFunctions,
+            Parsing
         ], "--root-namespace", "OptionTestOut")));
 
     private static object? Call(string name) =>
@@ -100,6 +104,18 @@ public class OptionTests
     public void Wrap_OfAThrowingMethod_ReturnsNone()
     {
         Assert.Equal(true, Call("wrappedNone"));
+    }
+
+    [Fact]
+    public void ParseInt32_ValidText_ReturnsSome()
+    {
+        Assert.Equal(42, Call("parsedInt"));
+    }
+
+    [Fact]
+    public void ParseInt32_InvalidText_ReturnsNone()
+    {
+        Assert.Equal(true, Call("parsedIntInvalid"));
     }
 }
 

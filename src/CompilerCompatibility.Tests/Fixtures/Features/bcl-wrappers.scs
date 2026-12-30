@@ -1,0 +1,29 @@
+// Exercises the BCL wrappers of Socordia.Base: file reads as Result and dictionary lookups as Option.
+module BclUse;
+
+import Socordia.Base.Values;
+import System;
+import System.Collections.Generic;
+
+func dictionaryHit() -> i32
+{
+    let values = Dictionary<string, i32>::new();
+    values.Add("one", 1);
+    let value = DictionaryGet(values, "one");
+    return value.Unwrap();
+}
+
+func dictionaryMiss() -> bool
+{
+    let values = Dictionary<string, i32>::new();
+    let value = DictionaryGet(values, "missing");
+    return value.IsNone();
+}
+
+func readMissingFile() -> bool
+{
+    let result = ReadFileText("does-not-exist.txt");
+    return result.IsFailure();
+}
+
+func main() { }

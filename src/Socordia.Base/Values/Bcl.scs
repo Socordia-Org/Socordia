@@ -1,0 +1,28 @@
+module Socordia.Base.Values;
+
+import System;
+import System.Collections.Generic;
+import System.IO;
+
+/// <summary>Reads all text of a file. Returns a failure holding the exception when the file cannot be read.</summary>
+/// <param name="path">The path of the file to read.</param>
+/// <returns>A success holding the file text, or a failure holding the exception that was thrown.</returns>
+public func ReadFileText(path: string) -> Result<string, Exception>
+{
+    return Result<string, Exception>::Wrap(() => File::ReadAllText(path));
+}
+
+/// <summary>Looks up a key in a dictionary. Returns an empty option when the key is missing.</summary>
+/// <param name="dictionary">The dictionary to search.</param>
+/// <param name="key">The key to look up.</param>
+/// <returns>An option holding the value for <paramref name="key"/>, or an empty option.</returns>
+public func DictionaryGet<K, V>(dictionary: Dictionary<K, V>, key: K) -> Option<V>
+{
+    let value: V = default(V);
+    if (dictionary.TryGetValue(key, value))
+    {
+        return Option<V>::Some(value);
+    }
+
+    return Option<V>::None();
+}

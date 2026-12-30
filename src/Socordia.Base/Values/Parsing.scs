@@ -1,0 +1,27 @@
+module Socordia.Base.Values;
+
+import System;
+
+/// <summary>Parses a 32-bit integer. Returns an empty option when the text is not a valid integer.</summary>
+/// <param name="text">The text to parse.</param>
+/// <returns>An option holding the parsed value, or an empty option.</returns>
+public func ParseInt32(text: string) -> Option<i32>
+{
+    return Option<i32>::Wrap(() => Int32::Parse(text));
+}
+
+/// <summary>Parses a 64-bit integer. Returns an empty option when the text is not a valid integer.</summary>
+/// <param name="text">The text to parse.</param>
+/// <returns>An option holding the parsed value, or an empty option.</returns>
+public func ParseInt64(text: string) -> Option<i64>
+{
+    return Option<i64>::Wrap(() => Int64::Parse(text));
+}
+
+/// <summary>Parses a double. Returns an empty option when the text is not a valid number.</summary>
+/// <param name="text">The text to parse.</param>
+/// <returns>An option holding the parsed value, or an empty option.</returns>
+public func ParseDouble(text: string) -> Option<f64>
+{
+    return Option<f64>::Wrap(() => Double::Parse(text));
+}

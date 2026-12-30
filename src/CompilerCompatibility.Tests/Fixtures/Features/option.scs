@@ -1,6 +1,8 @@
 // Exercises Option<T> from Socordia.Base, compiled together with it.
 module OptionUse;
 
+import Socordia.Base.Values;
+
 func someValue() -> i32
 {
     let option = Socordia.Base.Values.Option<i32>::Some(7);
@@ -82,6 +84,18 @@ func wrappedNone() -> bool
 {
     let option = Socordia.Base.Values.Option<i32>::Wrap(() => System.Int32::Parse("not a number"));
     return option.IsNone();
+}
+
+func parsedInt() -> i32
+{
+    let value = ParseInt32("42");
+    return value.Unwrap();
+}
+
+func parsedIntInvalid() -> bool
+{
+    let value = ParseInt32("abc");
+    return value.IsNone();
 }
 
 func main() { }

@@ -1,6 +1,7 @@
 // Exercises Result<T, E> from Socordia.Base, compiled together with it.
 module ResultUse;
 
+
 func okValue() -> i32
 {
     let result = Socordia.Base.Values.Result<i32, string>::Ok(7);
