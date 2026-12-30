@@ -8,8 +8,8 @@ public mixin Tolerance(epsilon: i32) for class, struct
     {
         func Near(other: SELF) -> bool
         {
-            $fields { if (($field - other.$field) > $epsilon) { return false; } }
-            $fields { if ((other.$field - $field) > $epsilon) { return false; } }
+            $properties { if ((self.$property - other.$property) > $epsilon) { return false; } }
+            $properties { if ((other.$property - self.$property) > $epsilon) { return false; } }
             return true;
         }
     }

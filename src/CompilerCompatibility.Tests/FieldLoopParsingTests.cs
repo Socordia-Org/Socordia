@@ -125,7 +125,7 @@ public class FieldLoopParsingTests
 
         Assert.Equal(3, counts["Aggregates.scs"]);
         Assert.Equal(4, counts["Arithmetic.scs"]);
-        Assert.Equal(1, counts["Equality.scs"]);
+        Assert.Equal(2, counts["Equality.scs"]);
         Assert.Equal(1, counts["Hashing.scs"]);
     }
 }

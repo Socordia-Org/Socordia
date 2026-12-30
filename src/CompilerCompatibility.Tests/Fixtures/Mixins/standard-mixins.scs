@@ -32,8 +32,8 @@ func isEmpty(counter: Counter) -> bool
     return counter.IsZero;
 }
 
-// Ordering, EqualityBy and Tolerance look at the field `Id` only, which the mixin `Identified` brings.
-public class Tagged includes Identified, Versioned, Ordering(Id), EqualityBy(Id), Tolerance(3)
+// Ordering, EqualityBy and Tolerance look at the field `Id` only, which the mixin `Identity` brings.
+public class Tagged includes Identity, Versioned, Ordering(Id), EqualityBy(Id), Tolerance(3)
 {
     let Value: i32;
 }

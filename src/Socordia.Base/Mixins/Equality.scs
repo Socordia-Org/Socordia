@@ -1,6 +1,6 @@
 module Socordia.Base.Mixins;
 
-// `includes Equality` adds `Equals`, `==` and `!=` to a type. `Equals` compares the fields of the type; the mixin
+// `includes Equality` adds `Equals`, `==` and `!=` to a type. `Equals` compares the fields and properties of the type; the mixin
 // reads them from the type it is applied to, so it does not have to know them.
 //
 // `Equals` has the shape `System.IEquatable<SELF>` expects, so the type claims that interface and a call through it
@@ -14,6 +14,7 @@ public mixin Equality for class, struct
         func Equals(other: SELF) -> bool
         {
             $fields { if ($field != other.$field) { return false; } }
+            $properties { if ($property != other.$property) { return false; } }
             return true;
         }
 

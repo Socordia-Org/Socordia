@@ -11,7 +11,7 @@ public mixin EqualityBy(chosen: name) for class, struct
     {
         func Equals(other: SELF) -> bool
         {
-            return $chosen == other.$chosen;
+            return self.$chosen == other.$chosen;
         }
 
         operator func equality(lhs: SELF, rhs: SELF) -> bool

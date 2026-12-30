@@ -15,6 +15,20 @@ public class CommonIR
         [.. type.Fields.Where(field => !field.IsStatic && !IsGeneratedBackingField(field.Name)
                                        && !IsInternalField(field.Name))];
 
+    // The setters of the properties a type declares, which the generated constructor takes as parameters.
+    private static IReadOnlyList<MethodDesc> OwnSetters(TypeDesc type) =>
+        [.. type.Methods.Where(method => method.Name.StartsWith("set_", StringComparison.Ordinal)
+                                         && !method.IsStatic && method.ParamSig.Count == 2
+                                         && IsPropertySetter(type, method))];
+
+    // A setter counts only when the type declares a property of its name, so an indexer's set_Item or a method named
+    // like a setter does not join the constructor.
+    private static bool IsPropertySetter(TypeDesc type, MethodDesc setter) =>
+        (type is TypeDef declared ? declared : (type as TypeSpec)?.Definition) is { } definition
+        && definition.Properties.Any(property => property.Name == PropertyNameOf(setter));
+
+    private static string PropertyNameOf(MethodDesc setter) => setter.Name["set_".Length..];
+
     public static bool IsInternalField(string name) => name.StartsWith("__", StringComparison.Ordinal);
 
     private static bool IsObjectOrValueType(TypeDesc? type) =>
@@ -102,6 +116,13 @@ public class CommonIR
             parameters.Add(new ParamDef(new TypeSig(field.Type), field.Name));
         }
 
+        // A property with a setter takes its value as a parameter too, so Type::new(...) sets it like a field.
+        var ownSetters = OwnSetters(self);
+        foreach (var setter in ownSetters)
+        {
+            parameters.Add(new ParamDef(setter.ParamSig[1], PropertyNameOf(setter)));
+        }
+
         var ctor = type.CreateMethod(".ctor", new TypeSig(PrimType.Void), [.. parameters],
             MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);
         ctor.Body = new MethodBody(ctor);
@@ -125,6 +146,13 @@ public class CommonIR
             var arg = ctor.Body.Args[1 + inheritedParameters.Count + index];
             irBuilder.CreateFieldStore(selfFields.First(field => field.Name == ownFields[index].Name),
                 ctor.Body.Args[0], arg);
+        }
+
+        // The setters of the properties store the values, so the properties run their own code as they do in set.
+        for (var index = 0; index < ownSetters.Count; index++)
+        {
+            var arg = ctor.Body.Args[1 + inheritedParameters.Count + ownFields.Count + index];
+            irBuilder.CreateCall(ownSetters[index], [ctor.Body.Args[0], arg]);
         }
 
         irBuilder.Emit(new ReturnInst());

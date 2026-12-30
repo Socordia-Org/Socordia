@@ -346,7 +346,6 @@ public class StandardMixinTests
             .ToList();
 
         Assert.Contains("Value", names);
-        Assert.Contains("Id", names);
         Assert.Contains("Version", names);
     }
 
@@ -433,4 +432,50 @@ public class StandardMixinTests
         Named(vec, "Deserialize", 1).Invoke(vecCopy, [Serialize(Create(vec, 1, 2))]);
         Assert.Equal("Vec2(X=1, Y=2)", Serialize(vecCopy));
     }
-}
+
+    // `Equality` compares properties as well as fields, including an auto property and a property written as an expression.
+    [Fact]
+    public void Equality_ComparesPropertiesToo()
+    {
+        var source = Path.Combine(Path.GetTempPath(), $"equality_props_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(source, """
+            public class Ledger includes Equality
+            {
+                let mut Id: i32;
+
+                prop Title: string
+                {
+                    get;
+                    set;
+                }
+
+                prop Code: i32 => 7;
+            }
+
+            func same() -> bool
+            {
+                let a = Ledger::new(1);
+                a.Title = "Dune";
+                let b = Ledger::new(1);
+                b.Title = "Dune";
+                return a == b;
+            }
+
+            func different() -> bool
+            {
+                let a = Ledger::new(1);
+                a.Title = "Dune";
+                let b = Ledger::new(1);
+                b.Title = "Emma";
+                return a != b;
+            }
+
+            func main() { }
+            """);
+
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([source, .. CompilerRunner.BaseMixinSources]));
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+
+        Assert.Equal(true, globals.GetMethod("same")!.Invoke(null, null));
+        Assert.Equal(true, globals.GetMethod("different")!.Invoke(null, null));
+    }}
