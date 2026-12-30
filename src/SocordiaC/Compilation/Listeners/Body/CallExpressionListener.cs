@@ -273,13 +273,16 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         return [.. Enumerable.Range(0, arguments.Count).Select(index => method.ParamSig[index + receiverCount].Type)];
     }
 
+    private static bool IsTreeType(TypeDesc type) =>
+        type is TypeSpec { Definition.Namespace: "System.Linq.Expressions", Definition.Name: "Expression`1" };
+
     // Among overloads of which some take a tree, one that takes the arguments as they are wins over one that takes an
     // argument as a tree, so `describe(i32)` is called before `describe(Expression<i32>)`.
     private static MethodDesc PreferredForTrees(List<MethodDesc> candidates, List<AstNode> arguments,
         BodyCompilation context, int receiverCount)
     {
         bool TakesTree(MethodDesc method) => Enumerable.Range(0, arguments.Count)
-            .Any(index => Utils.ValueTreeDelegate(method.ParamSig[index + receiverCount].Type) is not null);
+            .Any(index => IsTreeType(method.ParamSig[index + receiverCount].Type));
 
         if (candidates.Count == 1 || !candidates.Any(TakesTree))
         {
@@ -296,7 +299,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
             // A lambda, which has no type of its own here, fits only a delegate or a tree parameter.
             if (type is null)
             {
-                return parameter is TypeSpec { Definition.Name: "Expression`1" }
+                return IsTreeType(parameter)
                     ? asTree
                     : parameter is TypeDefOrSpec declared && Utils.IsDelegateClass(declared);
             }

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Cilica.AsmIO;
 using Cilica.CodeGen.Cil;
 using Cilica.IR;
@@ -519,20 +520,29 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                 // A property is read and written through its accessors, which are named get_X and set_X.
                 var propertyType = Utils.GetTypeFromNode(property.Type!, target);
 
-                if (property.Getter is not null)
-                {
-                    CreateAccessor(target, property, property.Getter, "get_" + property.Name, propertyType,
+                var getter = property.Getter is null
+                    ? null
+                    : CreateAccessor(target, property, property.Getter, "get_" + property.Name, propertyType,
                         isGetter: true, compilation);
-                }
-
-                if (property.Setter is not null)
-                {
-                    CreateAccessor(target, property, property.Setter, "set_" + property.Name, propertyType,
+                var setter = property.Setter is null
+                    ? null
+                    : CreateAccessor(target, property, property.Setter, "set_" + property.Name, propertyType,
                         isGetter: false, compilation);
-                }
+
+                // Reflection finds a property by its own metadata entry, not by the names of its accessors.
+                var signature = new MethodSig(new TypeSig(propertyType), [],
+                    !property.HasModifier(Modifier.Static), 0);
+                target.Properties.Add(NewProperty(target, property.Name, signature, getter!, setter!, [], null!,
+                    System.Reflection.PropertyAttributes.None));
             }
         }
     }
+
+    // Cilica has no public way to create a property.
+    [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
+    private static extern PropertyDef NewProperty(TypeDef declaringType, string name, MethodSig signature,
+        MethodDef getter, MethodDef setter, MethodDef[] otherAccessors, object defaultValue,
+        System.Reflection.PropertyAttributes attributes);
 
     // A property accessor carries no parameters of its own: the getter takes the receiver and returns the value, the
     // setter takes the receiver and the value. Both are special names, as the runtime expects for an accessor.
@@ -540,7 +550,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
     // An accessor without a body (`get;` or `set;`) owns a field the property stores its value in. The field is
     // created on the type and the accessor gets a body that reads or writes it, so an auto-property is compiled like
     // a property written out by hand.
-    private static void CreateAccessor(TypeDef target, PropertyDeclaration property, FunctionDefinition function,
+    private static MethodDef CreateAccessor(TypeDef target, PropertyDeclaration property, FunctionDefinition function,
         string name, TypeDesc propertyType, bool isGetter, Cilica.Compilation compilation)
     {
         // A static property is shared by the type, so its accessors and backing field are static and take no receiver.
@@ -587,6 +597,8 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         }
 
         Mappings.Functions.Add(function, method);
+
+        return method;
     }
 
     // A field-backed event: a private field holds the delegate, `add_X` combines a handler into it and `remove_X`
