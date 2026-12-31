@@ -3,7 +3,7 @@ class Box includes Constructor {
 }
 
 implement Box {
-    func this(i: i32) -> i32 {
+    func self(i: i32) -> i32 {
         get { return i + 1; }
         set { let unused: i32 = value; }
     }

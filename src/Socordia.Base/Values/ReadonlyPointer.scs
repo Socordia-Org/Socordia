@@ -12,7 +12,7 @@ public struct ReadonlyPointer<T>
         address = value;
     }
 
-    func this(index: i32) -> T
+    func self(index: i32) -> T
     {
         get { return address[index]; }
     }

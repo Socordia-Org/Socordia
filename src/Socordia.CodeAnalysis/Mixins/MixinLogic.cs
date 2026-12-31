@@ -193,7 +193,7 @@ internal sealed class MixinLogicState
                     break;
                 case IndexerDeclaration indexer:
                     var indexerMutable = IsMutableIndexer(indexer);
-                    Indexers.Add(new MixinLogicMember("this",
+                    Indexers.Add(new MixinLogicMember("self",
                         indexer.Getter?.Signature.ReturnType?.ToString()
                         ?? indexer.Setter?.Signature.Parameters.FirstOrDefault()?.Type.ToString() ?? "", "indexer",
                         indexer.HasModifier(Modifier.Static), !indexerMutable,

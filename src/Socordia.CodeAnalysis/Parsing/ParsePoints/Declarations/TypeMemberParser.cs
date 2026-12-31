@@ -312,8 +312,8 @@ public sealed class TypeMemberParser : IParsePoint
         Block? body = null;
         var isExpressionBody = false;
 
-        // An indexer is a `this` function whose body opens with accessors: `{ get ... }` or `{ set ... }`.
-        if (signature.Name.Name == "this" && iterator.IsMatch(TokenType.OpenCurly)
+        // An indexer is a `self` function whose body opens with accessors: `{ get ... }` or `{ set ... }`.
+        if (signature.Name.Name == "self" && iterator.IsMatch(TokenType.OpenCurly)
             && (iterator.Peek(1).Type is TokenType.Get or TokenType.Set
                 || (iterator.Peek(1).Type == TokenType.Mutable
                     && iterator.Peek(2).Type is TokenType.Get or TokenType.Set)))

@@ -79,7 +79,7 @@ public sealed class ValidatePrivateAccessStage : IHandler<Driver, Driver>
             if (allowed)
                 return;
 
-            var written = isIndexer ? "this" : WrittenName(name);
+            var written = isIndexer ? "self" : WrittenName(name);
 
             // Reading and writing in one access, as in `+=`, is one error.
             if (reported.Add((origin, declaring, written)))

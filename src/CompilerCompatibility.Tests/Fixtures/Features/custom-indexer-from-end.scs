@@ -7,7 +7,7 @@ implement Bag {
         get { return self.items.Length; }
     }
 
-    func this(i: i32) -> i32 {
+    func self(i: i32) -> i32 {
         get { return i * 10; }
         set { let unused: i32 = value; }
     }
