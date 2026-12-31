@@ -3208,6 +3208,13 @@ public partial class Utils
             return CreateValue(node, compilation);
         }
 
+        // `^0` would name the position one past the last element, which no index can read.
+        if (fromEnd.Operand is LiteralNode { Value: 0 or 0L or 0u or 0UL })
+        {
+            fromEnd.AddError("`^0` is not a valid index: the last element is `^1`");
+            return ConstInt.CreateI(0);
+        }
+
         // `^n` is a `System.Index` counted from the end, as in C#: `new Index(n, fromEnd: true)`.
         var offset = CreateValue(fromEnd.Operand, compilation);
         var indexType = compilation.Builder.Resolver.Import(typeof(System.Index));

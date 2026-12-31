@@ -98,6 +98,13 @@ public class ArrayAccessTests
     }
 
     [Fact]
+    public void RangeSlice_EmptyRange_HasNoElements()
+    {
+        Assert.Equal(0, CallRangeSlice("emptyInclusiveLength"));
+        Assert.Equal(0, CallRangeSlice("emptyExclusiveLength"));
+    }
+
+    [Fact]
     public void RangeSlice_OfAString_ReturnsTheSubstring()
     {
         Assert.Equal("ocordi", CallRangeSlice("stringSlice"));

@@ -128,6 +128,31 @@ public class IndexerTests
         }
     }
 
+    // `^0` names the position after the last element, so it is rejected as an index.
+    [Fact]
+    public void FromEnd_ZeroIsReported()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"from_end_zero_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(path, """
+            func last(values: i32[]) -> i32 {
+                return values[^0];
+            }
+
+            func main() {
+            }
+            """);
+
+        try
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileLibrary(path));
+            Assert.Contains("is not a valid index", error.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static object? Call(Type globals, string name, params object[] arguments) =>
         globals.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, arguments);
