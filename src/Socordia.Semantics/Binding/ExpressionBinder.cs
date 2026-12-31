@@ -240,6 +240,8 @@ internal sealed class ExpressionBinder
                     return TypeOf(unary.Operand, unit, visiting);
                 case BinaryOperatorExpression binary:
                     return TypeOfBinary(binary, unit, visiting);
+                case IndexExpression index:
+                    return TypeOfIndex(index, unit, visiting);
                 default:
                     return null;
             }
@@ -510,6 +512,19 @@ internal sealed class ExpressionBinder
     }
 
     // The type of the element `name` in a tuple type text such as `(x: i32, y: i32)`, or null when there is none.
+    // `text[i]` is a `char` for a string and the element type for an array. The index itself does not change the type.
+    private string? TypeOfIndex(IndexExpression index, CompilationUnit unit, HashSet<AstNode> visiting)
+    {
+        var receiverType = TypeOf(index.Array, unit, visiting);
+        if (receiverType is null)
+            return null;
+
+        if (receiverType.Trim() is "string" or "System.String")
+            return "char";
+
+        return receiverType.Trim().EndsWith("[]", StringComparison.Ordinal) ? AstShapes.ElementType(receiverType) : null;
+    }
+
     private static string? TupleElementTypeNamed(string? type, string name)
     {
         if (type is null)
