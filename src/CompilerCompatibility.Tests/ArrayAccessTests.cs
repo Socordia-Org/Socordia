@@ -110,6 +110,40 @@ public class ArrayAccessTests
         Assert.Equal("ocordi", CallRangeSlice("stringSlice"));
     }
 
+    private static readonly Lazy<Assembly> StringIndexer = new(() => Assembly.LoadFrom(
+        CompilerRunner.CompileWith([Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "string-indexer.scs")],
+            "--root-namespace", "StringIndexerOut")));
+
+    private static object? CallStringIndexer(string name) =>
+        CompilerRunner.ProgramGlobals(StringIndexer.Value)
+            .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null);
+
+    [Fact]
+    public void StringIndex_ReadsTheCharAtThePosition()
+    {
+        Assert.Equal('a', CallStringIndexer("firstChar"));
+    }
+
+    [Fact]
+    public void StringIndex_FromEnd_ReadsTheLastChar()
+    {
+        Assert.Equal('c', CallStringIndexer("lastChar"));
+    }
+
+    [Fact]
+    public void StringIndex_ReadsANonAsciiChar()
+    {
+        Assert.Equal('é', CallStringIndexer("unicodeChar"));
+    }
+
+    [Fact]
+    public void StringIndex_OnAnEmptyString_Throws()
+    {
+        var ex = Assert.Throws<TargetInvocationException>(() => CallStringIndexer("emptyFirst"));
+        Assert.IsType<IndexOutOfRangeException>(ex.InnerException);
+    }
+
     [Fact]
     public void FromEnd_WritesTheLastElement()
     {

@@ -1,0 +1,21 @@
+func firstChar() -> char {
+    let text = "abc";
+    return text[0];
+}
+
+func lastChar() -> char {
+    let text = "abc";
+    return text[^1];
+}
+
+func unicodeChar() -> char {
+    let text = "aé";
+    return text[1];
+}
+
+func emptyFirst() -> char {
+    let text = "";
+    return text[0];
+}
+
+func main() { }

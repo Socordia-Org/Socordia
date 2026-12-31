@@ -3217,6 +3217,12 @@ public partial class Utils
 
         // `^n` is a `System.Index` counted from the end, as in C#: `new Index(n, fromEnd: true)`.
         var offset = CreateValue(fromEnd.Operand, compilation);
+
+        // A string has no indexer that takes an `Index`, so its position is `Length - n`, as for an array.
+        if (array.ResultType == PrimType.String)
+        {
+            return compilation.Builder.CreateSub(SequenceLength(array, receiverNode, compilation), offset);
+        }
         var indexType = compilation.Builder.Resolver.Import(typeof(System.Index));
         var constructor = indexType.Methods.Single(m => m.Name == ".ctor" && m.ParamSig.Count == 3);
         var created = compilation.Builder.CreateNewObj(constructor, [offset, ConstInt.Create(PrimType.Bool, 1)]);
@@ -3488,6 +3494,15 @@ public partial class Utils
             && array.ResultType is TypeDefOrSpec userType && array.ResultType is not ArrayType)
         {
             return CreateRangeIndexer(userRange, array, userType, receiverNode ?? index.Array, index, compilation);
+        }
+
+        // `text[i]` reads one UTF-16 code unit of a string as a `char`, through the string's `get_Chars` indexer.
+        if (indexNodes.Count == 1 && array.ResultType == PrimType.String)
+        {
+            var stringType = compilation.Builder.Resolver.Import(typeof(string));
+            var chars = stringType.Methods.Single(m => m.Name == "get_Chars" && m.ParamSig.Count == 2);
+            var position = IndexValue(indexNodes[0], array, receiverNode ?? index.Array, compilation);
+            return compilation.Builder.CreateCall(chars, [array, position]);
         }
 
         var indices = indexNodes.Select(i => IndexValue(i, array, receiverNode ?? index.Array, compilation)).ToList();
