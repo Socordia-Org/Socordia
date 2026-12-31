@@ -1,0 +1,8 @@
+module Socordia.Base.Mixins;
+
+// `interface IMyVisitor includes Visitor<Literal, Call, Expr>` declares one `Visit` overload per node type, so a visitor
+// that implements the interface has to handle every node type. The types are listed in the include, in any number.
+public mixin Visitor<...TNode> for interface
+{
+    $types(" ") { func Visit(node: $value); }
+}
