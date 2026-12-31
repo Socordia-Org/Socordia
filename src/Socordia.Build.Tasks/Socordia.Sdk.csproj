@@ -11,7 +11,9 @@
     <PropertyGroup Label="BuildInfo">
         <IsPublishable>false</IsPublishable>
         <IncludeBuildOutput>false</IncludeBuildOutput>
-        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <!-- With this on, `dotnet pack` would not build and would pack the outputs of an earlier build. -->
+        <GeneratePackageOnBuild Condition="'$(_IsPacking)' != 'true'">true</GeneratePackageOnBuild>
+        <GeneratePackageOnBuild Condition="'$(_IsPacking)' == 'true'">false</GeneratePackageOnBuild>
         <BuildOutputTargetFolder>Tasks</BuildOutputTargetFolder>
         <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     </PropertyGroup>
@@ -31,8 +33,6 @@
         <None Include=".\Core\**" Pack="true" PackagePath="Core\"/>
         <None Include=".\Tasks\**" Pack="true" PackagePath="Tasks\"/>
         <None Include=".\Sdk\**" Pack="true" PackagePath="Sdk\"/>
-        <None Include="bin\$(Configuration)\$(TargetFramework)\*.dll" Exclude="bin\$(Configuration)\$(TargetFramework)\Socordia.Base.dll"
-              Pack="true" PackagePath="Tasks\bin\"/>
     </ItemGroup>
 
     <!-- Packing with stale outputs ships leftover files, such as the nuspec of an older version that names DLLs that are
@@ -58,6 +58,9 @@
         <Exec Command="dotnet &quot;$(MSBuildProjectDirectory)\..\SocordiaC\bin\$(Configuration)\$(TargetFramework)\SocordiaC.dll&quot; @(_BaseLibrarySource->'&quot;%(FullPath)&quot;', ' ') --root-namespace Socordia.Base --output-type Library --documentation --output-path &quot;$(_BaseLibraryDirectory)Socordia.Base.dll&quot;"
               IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low"/>
         <ItemGroup>
+            <!-- Read here, after the build: at evaluation time the output folder still holds an earlier build or none. -->
+            <None Include="bin\$(Configuration)\$(TargetFramework)\*.dll" Exclude="bin\$(Configuration)\$(TargetFramework)\Socordia.Base.dll"
+                  Pack="true" PackagePath="Tasks\bin\"/>
             <None Include="$(_BaseLibraryDirectory)Socordia.Base.dll;$(_BaseLibraryDirectory)Socordia.Base.xml"
                   Pack="true" PackagePath="Tasks\bin\"/>
         </ItemGroup>
