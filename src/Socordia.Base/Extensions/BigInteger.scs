@@ -6,7 +6,7 @@ import System.Numerics;
 // `big + 3` and `3 + big` find no operator. These extension operators add the mixed forms for each integer type of the
 // range: each one converts the plain integer and applies the operator of BigInteger itself.
 
-implement System.Numerics.BigInteger with i8..i64
+implement System.Numerics.BigInteger with i8..u64
 {
     operator func add(lhs: BigInteger, rhs: SELF) -> BigInteger
     {

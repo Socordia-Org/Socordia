@@ -390,7 +390,7 @@ public class ExtensionMethodTests
         Assert.Equal(5, Call(OperatorsAndEnumerator.Value, "letters"));
     }
 
-    // The operators of Socordia.Base add the mixed forms of BigInteger with i32 and i64, on either side.
+    // The operators of Socordia.Base add the mixed forms of BigInteger with i8..u64, on either side.
     [Theory]
     [InlineData("addInt", "8")]
     [InlineData("addIntLeft", "8")]
@@ -399,10 +399,23 @@ public class ExtensionMethodTests
     [InlineData("divInt", "2")]
     [InlineData("modInt", "1")]
     [InlineData("addLong", "4000000000005")]
+    [InlineData("addU8Max", "256")]
+    [InlineData("addU16Max", "65536")]
+    [InlineData("addU32Max", "4294967296")]
+    [InlineData("addU64Max", "18446744073709551616")]
+    [InlineData("subU32Left", "4294967294")]
+    [InlineData("modU32", "5")]
     [InlineData("bigWithBig", "12")]
     public void BigIntegerOperators_AcceptPlainIntegers(string function, string expected)
     {
         Assert.Equal(expected, Call(BigIntegers.Value, function)!.ToString());
+    }
+
+    [Fact]
+    public void BigIntegerOperators_AcceptNegativeSmallIntegers()
+    {
+        Assert.Equal("-4", Call(BigIntegers.Value, "addI8", (sbyte)-5)!.ToString());
+        Assert.Equal("-4", Call(BigIntegers.Value, "addI16", (short)-5)!.ToString());
     }
 
     [Theory]
@@ -410,6 +423,9 @@ public class ExtensionMethodTests
     [InlineData("equalIntLeft", true)]
     [InlineData("lessInt", true)]
     [InlineData("greaterIntLeft", true)]
+    [InlineData("equalU32", true)]
+    [InlineData("lessU32", true)]
+    [InlineData("greaterU32Left", true)]
     public void BigIntegerComparisons_AcceptPlainIntegers(string function, bool expected)
     {
         Assert.Equal(expected, Call(BigIntegers.Value, function));
