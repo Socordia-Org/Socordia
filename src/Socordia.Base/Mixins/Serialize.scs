@@ -24,25 +24,7 @@ public mixin Serialize(ignore_fields: bool = false) for class, struct
             }
         }
         
-        $rule(text, bool) { System.Convert::ToString($value) }
-
-        $rule(text, u8) { System.Convert::ToString($value) }
-
-        $rule(text, i8) { System.Convert::ToString($value) }
-
-        $rule(text, i16) { System.Convert::ToString($value) }
-
-        $rule(text, u16) { System.Convert::ToString($value) }
-
-        $rule(text, i32) { System.Convert::ToString($value) }
-
-        $rule(text, u32) { System.Convert::ToString($value) }
-
-        $rule(text, i64) { System.Convert::ToString($value) }
-
-        $rule(text, u64) { System.Convert::ToString($value) }
-
-        $rule(text, char) { System.Convert::ToString($value) }
+        $rule(text, bool, u8, i8, i16, u16, i32, u32, i64, u64, char) { System.Convert::ToString($value) }
 
         $rule(text, string) { $value }
     }

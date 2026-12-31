@@ -79,6 +79,13 @@ public class Label includes Constructor, Equality, Copy
     let Text: string;
 }
 
+// `Default` builds an instance whose fields hold their declared default, or the default of their type.
+public class Defaulted includes Default
+{
+    let Count: i32 = 5;
+    let Name: string;
+}
+
 // `Serialize` writes the name of the type and every field with its name, so the text differs from `ToString`.
 public class Record includes Constructor, Serialize, Deserialize
 {

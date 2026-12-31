@@ -302,7 +302,7 @@ public static partial class Utils
 
     // An enum is a flags enum when it carries `FlagsAttribute`. That covers enums of this compilation, whose attribute is
     // emitted with the type, and enums of referenced libraries such as `AttributeTargets`.
-    private static bool IsFlagsEnum(TypeDef enumType) =>
+    internal static bool IsFlagsEnum(TypeDef enumType) =>
         enumType.GetCustomAttribs().Any(attribute => attribute.Type.Name == nameof(FlagsAttribute));
 
     // Collects the leaves of a `|` chain, so `A | B | C` yields its three operands.

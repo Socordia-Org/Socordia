@@ -1,0 +1,15 @@
+module Socordia.Base.Mixins;
+
+// `includes Default` adds `Default()`, which returns a new instance with every field at its default value: the declared
+// default of a field, or the default of its type. It needs the parameterless constructor, which a type without a
+// constructor of its own gets from the compiler.
+public mixin Default for class, struct
+{
+    implement SELF
+    {
+        operator func default() -> SELF
+        {
+            return SELF::new();
+        }
+    }
+}

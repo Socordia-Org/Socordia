@@ -4386,10 +4386,10 @@ public partial class Utils
                 : compilation.Builder.CreateNe(left, right);
         }
 
-        // Flags of one bitfield combine with `&`, `|` and `^` on their underlying integer, and the result keeps the
-        // bitfield type, so `Flags::Read | Flags::Write` is a `Flags`.
+        // Flags of one bitfield, or of an enum marked `@Flags`, combine with `&`, `|` and `^` on their underlying integer,
+        // and the result keeps the type, so `Flags::Read | Flags::Write` is a `Flags`.
         if (binary.Operator is "&" or "|" or "^" && left.ResultType is TypeDef { IsEnum: true } flagType
-            && right.ResultType == flagType && IsBitfield(flagType))
+            && right.ResultType == flagType && (IsBitfield(flagType) || IsFlagsEnum(flagType)))
         {
             return binary.Operator switch
             {

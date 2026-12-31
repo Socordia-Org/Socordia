@@ -144,6 +144,25 @@ public class StandardMixinTests
         }
     }
 
+    // `Default` returns a new instance whose fields hold their declared defaults.
+    [Fact]
+    public void Default_ReturnsAnInstanceWithTheDeclaredDefaults()
+    {
+        var dll = CompilerRunner.CompileWith([
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "standard-mixins.scs"),
+            .. CompilerRunner.BaseMixinSources
+        ]);
+        var defaulted = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Defaulted");
+
+
+        var value = defaulted.GetMethod("op_Default", Declared | BindingFlags.Static, Type.EmptyTypes)!.Invoke(null, null);
+
+        var fields = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+
+        Assert.Equal(5, defaulted.GetField("Count", fields)!.GetValue(value));
+        Assert.Null(defaulted.GetField("Name", fields)!.GetValue(value));
+    }
+
     // The mixins are available for a struct as well, and they are generated into its members the same way.
     [Fact]
     public void Struct_CanIncludeTheStandardMixins()

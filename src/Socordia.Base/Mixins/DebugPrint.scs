@@ -19,29 +19,7 @@ public mixin DebugPrint for class, struct
             return "SELF { " + $fields(' + ", " + ') { "$field = " + $code(text, $field) } + " }";
         }
         
-        $rule(text, bool) { System.Convert::ToString($value) }
-
-        $rule(text, u8) { System.Convert::ToString($value) }
-
-        $rule(text, i8) { System.Convert::ToString($value) }
-
-        $rule(text, i16) { System.Convert::ToString($value) }
-
-        $rule(text, u16) { System.Convert::ToString($value) }
-
-        $rule(text, i32) { System.Convert::ToString($value) }
-
-        $rule(text, u32) { System.Convert::ToString($value) }
-
-        $rule(text, i64) { System.Convert::ToString($value) }
-
-        $rule(text, u64) { System.Convert::ToString($value) }
-
-        $rule(text, f32) { System.Convert::ToString($value) }
-
-        $rule(text, f64) { System.Convert::ToString($value) }
-
-        $rule(text, char) { System.Convert::ToString($value) }
+        $rule(text, bool, u8, i8, i16, u16, i32, u32, i64, u64, f32, f64, char) { System.Convert::ToString($value) }
 
         $rule(text, string) { $value }
 
