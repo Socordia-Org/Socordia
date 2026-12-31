@@ -12,7 +12,7 @@ public class MixinDeclaration : Declaration
         List<TypeName?>? typeParameterDefaults = null, List<MixinReference>? includes = null,
         List<GenericConstraintClause>? genericConstraints = null,
         List<TypeParameterVariance>? typeParameterVariances = null,
-        List<MixinRequirement>? memberRequirements = null)
+        List<MixinRequirement>? memberRequirements = null, bool variadicTypeParameter = false)
     {
         Children.Add(signature);
         Children.Add(members);
@@ -25,6 +25,7 @@ public class MixinDeclaration : Declaration
         Properties.Set(nameof(Includes), includes ?? []);
         Properties.Set(nameof(GenericConstraints), genericConstraints ?? []);
         Properties.Set(nameof(MemberRequirements), memberRequirements ?? []);
+        Properties.Set(nameof(VariadicTypeParameter), variadicTypeParameter);
     }
 
     // The `where` clauses of a generic mixin, one per written clause.
@@ -45,6 +46,9 @@ public class MixinDeclaration : Declaration
     // The default type of each type parameter, aligned with TypeParameters; null where none is written.
     public List<TypeName?> TypeParameterDefaults =>
         Properties.GetOrDefault<List<TypeName?>>(nameof(TypeParameterDefaults)) ?? [];
+
+    // Whether the last type parameter is variadic, written `...T`, and takes any number of type arguments.
+    public bool VariadicTypeParameter => Properties.GetOrThrow<bool>(nameof(VariadicTypeParameter));
 
     public List<TypeParameterVariance> TypeParameterVariances =>
         Properties.GetOrDefault<List<TypeParameterVariance>>(nameof(TypeParameterVariances)) ?? [];

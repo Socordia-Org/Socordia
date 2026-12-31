@@ -808,7 +808,10 @@ public sealed class MixinExpander(List<Message> messages)
         var template = mixin.Template;
         var arguments = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        if (reference.TypeArguments.Count > template.TypeParameters.Count)
+        // A variadic mixin takes every argument past its fixed parameters, so only the fixed count is checked for it.
+        var fixedCount = template.VariadicTypeParameter ? template.TypeParameters.Count - 1 : template.TypeParameters.Count;
+
+        if (!template.VariadicTypeParameter && reference.TypeArguments.Count > template.TypeParameters.Count)
         {
             messages.Add(AtReference(
                 $"Mixin '{reference.Name}' expects {template.TypeParameters.Count} type argument(s), " +
@@ -816,15 +819,38 @@ public sealed class MixinExpander(List<Message> messages)
             return null;
         }
 
-        for (var index = 0; index < reference.TypeArguments.Count; index++)
+        // The arguments of the variadic type parameter, one per included type, that `$types` loops over.
+        var variadicLists = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        for (var index = 0; index < reference.TypeArguments.Count && index < fixedCount; index++)
         {
             var argument = reference.TypeArguments[index];
             arguments[template.TypeParameters[index]] = SourceOf(argument, documentText) ?? argument.ToString();
         }
 
+        // The arguments past the fixed parameters form the variadic list, in written order. Its name is also a plain
+        // argument, so a `$TNode` outside the loop reads the list as text.
+        if (template.VariadicTypeParameter)
+        {
+            var variadicName = template.TypeParameters[^1];
+            var variadicItems = reference.TypeArguments.Skip(fixedCount)
+                .Select(argument => SourceOf(argument, documentText) ?? argument.ToString())
+                .ToList();
+            variadicLists[variadicName] = variadicItems;
+            arguments[variadicName] = string.Join(", ", variadicItems);
+        }
+
         // A type parameter the reference leaves out takes its default. One without a default is an error at the mixin.
         for (var index = reference.TypeArguments.Count; index < template.TypeParameters.Count; index++)
         {
+            // The variadic parameter takes an empty list when no argument is written, so it needs no default.
+            if (template.VariadicTypeParameter && index == template.TypeParameters.Count - 1)
+            {
+                variadicLists[template.TypeParameters[index]] = [];
+                arguments[template.TypeParameters[index]] = string.Empty;
+                continue;
+            }
+
             var name = template.TypeParameters[index];
             var defaults = template.TypeParameterDefaults;
             var defaultText = defaults is not null && index < defaults.Count ? defaults[index] : null;
@@ -906,7 +932,7 @@ public sealed class MixinExpander(List<Message> messages)
         }
 
         var source = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
-            textMembers, targetKind, TargetInterfaces(target), TargetMixins(target));
+            textMembers, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists);
         var unit = CompilationUnit.FromText("mixin.scs", source);
         var declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
 
@@ -915,7 +941,7 @@ public sealed class MixinExpander(List<Message> messages)
         if (declaration is null || declaration.Members.Count() != textMembers.Count)
         {
             source = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
-                null, targetKind, TargetInterfaces(target), TargetMixins(target));
+                null, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists);
             unit = CompilationUnit.FromText("mixin.scs", source);
             declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
             instantiated = new IReadOnlyList<AstNode>?[template.Members.Count];
@@ -937,7 +963,7 @@ public sealed class MixinExpander(List<Message> messages)
         // `source` holds only the members built from text, so the graph-built ones can be inserted as nodes. The
         // preview shows the whole declaration, so it is rendered again with every member of the template.
         var preview = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
-            null, targetKind, TargetInterfaces(target), TargetMixins(target));
+            null, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists);
 
         return (declaration, preview);
     }
@@ -1207,7 +1233,8 @@ public sealed class MixinExpander(List<Message> messages)
         IReadOnlyDictionary<string, string> arguments, IReadOnlyList<MixinField>? fields,
         IReadOnlyList<MixinField>? properties, string mixinName, MixinLogicState logicState,
         IReadOnlyList<MixinMemberTemplate>? members = null, string? targetKind = null,
-        IReadOnlyCollection<string>? targetInterfaces = null, IReadOnlyCollection<string>? targetMixins = null)
+        IReadOnlyCollection<string>? targetInterfaces = null, IReadOnlyCollection<string>? targetMixins = null,
+        IReadOnlyDictionary<string, List<string>>? variadicLists = null)
     {
         var text = new System.Text.StringBuilder();
 
@@ -1240,7 +1267,8 @@ public sealed class MixinExpander(List<Message> messages)
 
         var context = new RenderContext(targetName, arguments, fields, properties, template.Rules, mixinName, null, null,
             null, logicState, template.Parameters.Select(parameter => parameter.Name).ToList(), template.TypeParameters,
-            targetKind, targetInterfaces ?? [], QuotesOf(template), TargetMixins: targetMixins ?? []);
+            targetKind, targetInterfaces ?? [], QuotesOf(template), TargetMixins: targetMixins ?? [],
+            VariadicLists: variadicLists);
         var parameterNames = template.Parameters.Select(parameter => parameter.Name).ToList();
 
         foreach (var attribute in template.Attributes)
@@ -1350,6 +1378,17 @@ public sealed class MixinExpander(List<Message> messages)
                             text.Append(loop.Separator);
 
                         text.Append(RenderBody(loop.Body, context with { Field = fields[index] }));
+                    }
+
+                    break;
+                case TemplateTypeLoop typeLoop when context.VariadicLists is { } lists
+                                                    && lists.TryGetValue(typeLoop.Name, out var types):
+                    for (var index = 0; index < types.Count; index++)
+                    {
+                        if (index > 0 && typeLoop.Separator.Length > 0)
+                            text.Append(typeLoop.Separator);
+
+                        text.Append(RenderBody(typeLoop.Body, context with { Value = types[index] }));
                     }
 
                     break;
@@ -1502,7 +1541,9 @@ public sealed class MixinExpander(List<Message> messages)
         IReadOnlyCollection<string>? TargetInterfaces = null,
         Dictionary<string, IReadOnlyList<TemplateFragment>>? Quotes = null,
         int SpliceDepth = 0,
-        IReadOnlyCollection<string>? TargetMixins = null);
+        IReadOnlyCollection<string>? TargetMixins = null,
+        // The arguments of the variadic type parameter, which a `$types` loop repeats once each.
+        IReadOnlyDictionary<string, List<string>>? VariadicLists = null);
 
     // The fields of a type, which a mixin can compare or hash without knowing the type: the targets of `$fields`.
     private static IReadOnlyList<MixinField> FieldsOf(MixinTarget type, string? documentText = null) =>

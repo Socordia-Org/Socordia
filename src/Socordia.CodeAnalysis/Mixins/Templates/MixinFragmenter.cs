@@ -35,8 +35,9 @@ public static class MixinFragmenter
         ["upper", "lower", "pascal", "camel", "snake", "prefix", "suffix", "concat", "length", "trim", "replace",
             "gensym", "raw"];
 
+    // `variadicName` is the variadic type parameter of the mixin, or null when it has none; `$types` loops over it.
     public static IReadOnlyList<TemplateFragment> Fragmentize(string code, IReadOnlyCollection<string> parameters,
-        bool inRule = false, IReadOnlyCollection<string>? typeParameters = null)
+        bool inRule = false, IReadOnlyCollection<string>? typeParameters = null, string? variadicName = null)
     {
         var fragments = new List<TemplateFragment>();
         var text = new StringBuilder();
@@ -67,7 +68,7 @@ public static class MixinFragmenter
                 continue;
             }
 
-            var marker = MarkerAt(code, index, parameters, inRule, typeParameters);
+            var marker = MarkerAt(code, index, parameters, inRule, typeParameters, variadicName);
 
             if (marker is null)
             {
@@ -94,7 +95,8 @@ public static class MixinFragmenter
 
     // The marker at the position, or null when the position holds plain code. `End` is the first character after it.
     private static (TemplateFragment Fragment, int End)? MarkerAt(string code, int index,
-        IReadOnlyCollection<string> parameters, bool inRule, IReadOnlyCollection<string>? typeParameters)
+        IReadOnlyCollection<string> parameters, bool inRule, IReadOnlyCollection<string>? typeParameters,
+        string? variadicName = null)
     {
         // `my$fields` is part of an identifier, not a marker. The other markers are read even after a letter, because
         // `__$field` names a parameter after a field.
@@ -111,6 +113,24 @@ public static class MixinFragmenter
         // Compile-time logic is kept as one raw literal; the expander evaluates it with the target's metadata.
         if (!partOfName && RawLogicAt(code, index) is { } raw)
             return (new TemplateLiteral(raw.Text), raw.End);
+
+        // `$types(<separator>) { ... }` repeats its body once per variadic type argument. The body is kept as text here
+        // and fragmented only when the loop is rendered, so the loop itself is not read again as a loop.
+        if (!partOfName && variadicName is not null && StartsAt(code, index, "$types")
+            && IdentifierEnd(code, index + "$types".Length))
+        {
+            var after = index + "$types".Length;
+            var separator = MixinSourceText.ReadSeparator(code, ref after);
+            var open = code.IndexOf('{', after);
+
+            if (open >= 0 && MixinSourceText.MatchingBrace(code, open) is var typesClose && typesClose > open)
+            {
+                // The body is fragmented once, here, so `$value` inside it is a TemplateValue and the loop renders it per type.
+                // `inRule` is set so that `$value` inside the body is the current type, as it is in a rule.
+                var body = Fragmentize(code[(open + 1)..typesClose], parameters, inRule: true, typeParameters);
+                return (new TemplateTypeLoop(variadicName, separator ?? string.Empty, body), typesClose + 1);
+            }
+        }
 
         if (!partOfName && LoopMarkerAt(code, index, out var loopKind, out var loopMarker))
         {

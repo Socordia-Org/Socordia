@@ -34,7 +34,8 @@ public static class MixinTemplateModelBuilder
                     RuleGraphOf(rule.Code, names, typeParameters)))],
             [.. mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString())],
             [.. mixin.GenericConstraints.Select(ConstraintText)],
-            [.. mixin.Includes.Select(reference => SourceOf(reference, documentText))]);
+            [.. mixin.Includes.Select(reference => SourceOf(reference, documentText))],
+            mixin.VariadicTypeParameter);
     }
 
     // The `$rule` blocks of a mixin in source order, including those written inside an `implement` block.
@@ -86,8 +87,10 @@ public static class MixinTemplateModelBuilder
             if (docDirective is not null && member is ImplementationDeclaration implementation)
                 source = InjectDoc(source, implementation, docDirective, documentText);
 
+            // The variadic type parameter, the last one of a variadic mixin, is what `$types` loops over.
+            var variadicName = mixin.VariadicTypeParameter ? typeParameters.Last() : null;
             var body = MixinFragmenter.Fragmentize(source, parameters,
-                typeParameters: typeParameters);
+                typeParameters: typeParameters, variadicName: variadicName);
 
             if (docDirective is not null && member is not ImplementationDeclaration)
             {

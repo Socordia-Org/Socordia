@@ -10,11 +10,65 @@ namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Declarations;
 // `mixin Name(parameters) for class, struct requires IComparable { attributes, implements, implement SELF, members }`.
 public sealed class MixinDeclarationParser : IParsePoint
 {
+    // `<T, ...TNode>`: the type parameters of a mixin, where the last one may be variadic. A variadic parameter must be
+    // last, must be the only one, and cannot have a default. Each violation is reported where it is written.
+    private static List<string> ParseMixinTypeParameters(Parser parser, out List<TypeName?> defaults,
+        out List<TypeParameterVariance> variances, out bool variadic)
+    {
+        variadic = false;
+        var iterator = parser.Iterator;
+        var result = new List<string>();
+        defaults = [];
+        variances = [];
+
+        if (!iterator.ConsumeIfMatch(TokenType.LessThan))
+            return result;
+
+        while (!iterator.IsMatch(TokenType.GreaterThan) && !iterator.AtEnd)
+        {
+            var isVariadic = iterator.ConsumeIfMatch(TokenType.Ellipsis);
+            var variance = TypeParameterVariance.None;
+            if (iterator.ConsumeIfMatch(TokenType.In))
+                variance = TypeParameterVariance.Contravariant;
+            else if (iterator.ConsumeIfMatch(TokenType.Out))
+                variance = TypeParameterVariance.Covariant;
+
+            var parameter = iterator.Match(TokenType.Identifier);
+            result.Add(parameter.Text);
+            variances.Add(variance);
+
+            TypeName? defaultType = null;
+            if (iterator.ConsumeIfMatch(TokenType.EqualsToken))
+                defaultType = TypeNameParser.Parse(parser);
+            defaults.Add(defaultType);
+
+            if (isVariadic)
+            {
+                if (variadic)
+                    parser.AddError("A mixin can have only one variadic type parameter");
+                else if (defaultType is not null)
+                    parser.AddError($"A variadic type parameter '{parameter.Text}' cannot have a default");
+
+                variadic = true;
+            }
+            else if (variadic)
+            {
+                parser.AddError("A variadic type parameter must be the last type parameter of a mixin");
+            }
+
+            if (!iterator.ConsumeIfMatch(TokenType.Comma))
+                break;
+        }
+
+        iterator.Match(TokenType.GreaterThan);
+        return result;
+    }
+
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
         var nameToken = iterator.Match(TokenType.Identifier);
-        var typeParameters = ClassDeclarationParser.ParseTypeParameters(parser, out var typeParameterDefaults,
-            out var typeParameterVariances);
+        var typeParameters = ParseMixinTypeParameters(parser, out var typeParameterDefaults,
+            out var typeParameterVariances, out var variadic);
         var parameters = new List<ParameterDeclaration>();
 
         if (iterator.ConsumeIfMatch(TokenType.OpenParen))
@@ -55,7 +109,7 @@ public sealed class MixinDeclarationParser : IParsePoint
 
         var mixin = new MixinDeclaration(signature, targetKinds, requirements, implementations, members,
             typeParameters, typeParameterDefaults, includes, genericConstraints, typeParameterVariances,
-            memberRequirements);
+            memberRequirements, variadic);
         mixin.Attributes.AddRange(attributes);
 
         return mixin;

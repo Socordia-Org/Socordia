@@ -18,4 +18,6 @@ public sealed record MixinTemplateModel(
     // The `where` clauses of the type parameters, as `T : class, IMarker` each.
     IReadOnlyList<string>? GenericConstraints = null,
     // The references of the mixin's `includes` clause, as written.
-    IReadOnlyList<string>? Includes = null);
+    IReadOnlyList<string>? Includes = null,
+    // Whether the last type parameter is variadic and takes every argument past the fixed ones.
+    bool VariadicTypeParameter = false);
