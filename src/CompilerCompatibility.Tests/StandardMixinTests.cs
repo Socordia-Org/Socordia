@@ -206,7 +206,6 @@ public class StandardMixinTests
         ]);
         var defaulted = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Defaulted");
 
-
         var value = defaulted.GetMethod("op_Default", Declared | BindingFlags.Static, Type.EmptyTypes)!.Invoke(null, null);
 
         var fields = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
