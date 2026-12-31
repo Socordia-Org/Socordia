@@ -35,6 +35,38 @@ public class PropertyTests
         (int)globals.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, arguments)!;
 
+    // An auto-property with a default value starts with that value, in every constructor.
+    [Fact]
+    public void AutoProperty_StartsWithItsDefaultValue()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"property_default_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(path, """
+            public class Settings {
+                prop Hello: i32 = 42;
+                prop Name: string = "Ada";
+                prop Plain: i32 { get; set; }
+            }
+
+            func main() {
+            }
+            """);
+
+        try
+        {
+            var assembly = Assembly.LoadFrom(CompilerRunner.CompileLibrary(path));
+            var type = assembly.GetTypes().Single(candidate => candidate.Name == "Settings");
+            var settings = type.GetConstructor(Type.EmptyTypes)!.Invoke(null);
+
+            Assert.Equal(42, type.GetProperty("Hello")!.GetValue(settings));
+            Assert.Equal("Ada", type.GetProperty("Name")!.GetValue(settings));
+            Assert.Equal(0, type.GetProperty("Plain")!.GetValue(settings));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     // A static property is emitted as static accessors with a static backing field.
     [Fact]
     public void StaticProperty_EmitsStaticAccessors()

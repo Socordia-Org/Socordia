@@ -132,6 +132,15 @@ public sealed class TypeMemberParser : IParsePoint
 
         var signature = new Signature(new Identifier(name) { Span = (nameToken.Start, nameToken.End) }, type, [], []);
 
+        // `prop Hello: i32 = 42;` is an auto-property with a default value. It takes no accessor block.
+        if (iterator.ConsumeIfMatch(TokenType.EqualsToken))
+        {
+            var initializer = Expression.Parse(parser);
+            iterator.Match(TokenType.Semicolon);
+
+            return new PropertyDeclaration(name, signature, initializer);
+        }
+
         // `prop X: i32 => 1;` is a getter whose body is the expression, like a function written with an arrow. The
         // function form uses `->`, so both arrows are accepted here.
         if (iterator.IsMatch(TokenType.GoesTo, TokenType.Arrow))

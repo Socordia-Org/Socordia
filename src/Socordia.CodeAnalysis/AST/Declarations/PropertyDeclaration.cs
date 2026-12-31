@@ -25,7 +25,20 @@ public class PropertyDeclaration : Declaration
         }
     }
 
+    // An auto-property with a default value, `prop Hello: i32 = 42;`. Its value is written into every constructor, like
+    // the initializer of a field, so it has no accessor body.
+    public PropertyDeclaration(string name, Signature signature, AstNode initializer)
+        : this(name, new FunctionDefinition(signature, false, null),
+            new FunctionDefinition(new Signature(new Identifier("set_" + name), new SimpleTypeName("none"), [], []),
+                false, null))
+    {
+        Properties.Set(nameof(Initializer), initializer);
+    }
+
     public string Name => Properties.GetOrThrow<string>(nameof(Name));
+
+    // The value an auto-property starts with, or null when none is written.
+    public AstNode? Initializer => Properties.GetOrDefault<AstNode>(nameof(Initializer));
 
     public bool HasGetter => Properties.GetOrDefault<bool>(nameof(HasGetter));
 

@@ -22,9 +22,17 @@ public sealed class InstanceFieldInitializerStage : IHandler<Driver, Driver>
             // A struct derives from ClassDeclaration, so both are covered here.
             foreach (var type in tree.Declarations.Children.OfType<ClassDeclaration>().ToList())
             {
+                // An auto-property with a default value stores it in its backing field, so it takes the initializer
+                // like a declared field.
                 var initializers = type.Children.OfType<VariableStatement>()
                     .Where(field => !field.HasModifier(Socordia.CodeAnalysis.AST.Modifier.Static)
                                     && field.Initializer is not null and not EmptyNode)
+                    .Select(field => (Name: field.Name, Initializer: field.Initializer))
+                    .Concat(type.Children.OfType<PropertyDeclaration>()
+                        .Where(property => property.Initializer is not null
+                                           && !property.HasModifier(Socordia.CodeAnalysis.AST.Modifier.Static))
+                        .Select(property => (Name: "<" + property.Name + ">k__BackingField",
+                            Initializer: property.Initializer!)))
                     .ToList();
 
                 if (initializers.Count == 0 && type.BaseArguments.Count == 0)
