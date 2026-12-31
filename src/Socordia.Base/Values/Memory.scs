@@ -1,0 +1,59 @@
+module Socordia.Base.Values;
+
+/// <summary>Sets count bytes to zero. A positive count requires a writable destination.</summary>
+public func zero_bytes(target: u8*, count: i32)
+{
+    fill_bytes(target, 0ub, count);
+}
+
+/// <summary>Fills count writable bytes with value. Zero does not access target; a negative count is invalid.</summary>
+public func fill_bytes(target: u8*, value: u8, count: i32)
+{
+    if count < 0 { throw System.ArgumentOutOfRangeException::new("count"); }
+    if count == 0 { return; }
+    il {
+        ldarg target
+        ldarg value
+        ldarg count
+        initblk
+    }
+}
+
+/// <summary>Copies count bytes between valid, non-overlapping ranges. Zero does not access either pointer.</summary>
+public func copy_bytes_nonoverlapping(target: u8*, source: u8*, count: i32)
+{
+    if count < 0 { throw System.ArgumentOutOfRangeException::new("count"); }
+    if count == 0 { return; }
+    il {
+        ldarg target
+        ldarg source
+        ldarg count
+        cpblk
+    }
+}
+
+/// <summary>Copies count bytes between valid ranges, allowing overlap. Zero does not access either pointer.</summary>
+public func move_bytes(target: u8*, source: u8*, count: i32)
+{
+    if count < 0 { throw System.ArgumentOutOfRangeException::new("count"); }
+    if count == 0 { return; }
+
+    let backwards = il -> i32 {
+        ldarg target
+        ldarg source
+        cgt.un
+    };
+    if backwards != 0 {
+        let mut i = count;
+        while i > 0 {
+            i = i - 1;
+            target[i] = source[i];
+        }
+    } else {
+        let mut i = 0;
+        while i < count {
+            target[i] = source[i];
+            i = i + 1;
+        }
+    }
+}
