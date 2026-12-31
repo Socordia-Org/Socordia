@@ -1,6 +1,6 @@
 // A struct always has a parameterless constructor, so `Point::new()` builds the instance with zeroed fields.
 
-public struct Point
+public struct Point includes Constructor
 {
     let X: i32;
     let Y: i32;

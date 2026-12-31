@@ -1,4 +1,4 @@
-public struct WithOperand {
+public struct WithOperand includes Constructor {
     let HasValue: bool;
 }
 

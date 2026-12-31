@@ -1,12 +1,12 @@
 // `ToString` writes the name of the type and its fields.
 
-public class Named includes ToString
+public class Named includes Constructor, ToString
 {
     let Id: i32;
     let Title: string;
 }
 
-public struct Point includes ToString
+public struct Point includes Constructor, ToString
 {
     let X: i32;
     let Y: i32;

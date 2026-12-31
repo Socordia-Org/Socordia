@@ -33,6 +33,23 @@ public static class CompilerRunner
             "*.scs", SearchOption.AllDirectories)
     ];
 
+    // A test source is compiled without Socordia.Base, so the source of `Constructor` comes along when it is included.
+    private static IEnumerable<string> WithConstructorMixin(IEnumerable<string> sources)
+    {
+        var files = sources.ToList();
+
+        if (!files.Any(file => Path.GetFileName(file) == "Constructor.scs")
+            && files.Any(file => File.Exists(file) && IncludesConstructor.IsMatch(File.ReadAllText(file))))
+        {
+            files.Add(BaseMixinSources.Single(file => Path.GetFileName(file) == "Constructor.scs"));
+        }
+
+        return files;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex IncludesConstructor =
+        new(@"\bincludes\b[^{;\n]*\b(Constructor|Builder|Record)\b");
+
     // Compiles a source as a library, which needs no entry point.
     public static string CompileLibrary(string sourceFile, string? rootNamespace = null) =>
         CompileWith([sourceFile], "--output-type", "Library",
@@ -52,7 +69,7 @@ public static class CompilerRunner
             UseShellExecute = false,
         };
         psi.ArgumentList.Add(CompilerDll);
-        foreach (var source in sources)
+        foreach (var source in WithConstructorMixin(sources))
         {
             psi.ArgumentList.Add(source);
         }
@@ -100,7 +117,11 @@ public static class CompilerRunner
             UseShellExecute = false,
         };
         psi.ArgumentList.Add(CompilerDll);
-        psi.ArgumentList.Add(sourceFile);
+        foreach (var source in WithConstructorMixin([sourceFile]))
+        {
+            psi.ArgumentList.Add(source);
+        }
+
         // Each compilation gets a unique assembly identity, so several outputs can be loaded in one test process.
         psi.ArgumentList.Add("--root-namespace");
         psi.ArgumentList.Add(rootNamespace ?? $"Out{Guid.NewGuid():N}");

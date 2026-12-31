@@ -1,4 +1,6 @@
 ﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.Parsing.ParsePoints.Expressions;
 using System.Collections.Immutable;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints;
@@ -22,6 +24,23 @@ public sealed class ModifierParser
             { TokenType.Extern, Modifier.Extern },
             { TokenType.Mutable, Modifier.Mutable }
         }.ToImmutableDictionary();
+
+    // A modifier keyword standing alone as a value, as in `includes Constructor(access: internal)`. It is read as a
+    // name, the way `all` is; anything else is an ordinary expression.
+    public static AstNode ParseValue(Parser parser)
+    {
+        var iterator = parser.Iterator;
+
+        if (!PossibleModifiers.ContainsKey(iterator.Current.Type)
+            || iterator.Peek(1).Type is not (TokenType.Comma or TokenType.CloseParen))
+            return Expression.Parse(parser);
+
+        var token = iterator.NextToken();
+        var name = new Identifier(token.Text);
+        parser.RecordSpan(name, token);
+
+        return name;
+    }
 
     public static bool TryParse(Parser parser, out List<Modifier> node)
     {

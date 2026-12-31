@@ -3,7 +3,7 @@ public interface IMarker
     func Mark() -> i32;
 }
 
-public class Tagged : IMarker
+public class Tagged : IMarker includes Constructor
 {
 }
 
@@ -19,7 +19,7 @@ class Empty
 {
 }
 
-struct UnmanagedPair
+struct UnmanagedPair includes Constructor
 {
     let X: i32;
     let Y: f64;
@@ -102,31 +102,31 @@ mixin SelfComparableUser<T> for class where T : System.IComparable<T>
     }
 }
 
-class TaggedHolder includes TaggedUser<Tagged>
+class TaggedHolder includes Constructor, TaggedUser<Tagged>
 {
 }
 
-class ReferenceHolder includes ReferenceUser<string>
+class ReferenceHolder includes Constructor, ReferenceUser<string>
 {
 }
 
-class ValueHolder includes ValueUser<i32>
+class ValueHolder includes Constructor, ValueUser<i32>
 {
 }
 
-class NewHolder includes NewUser<Empty>
+class NewHolder includes Constructor, NewUser<Empty>
 {
 }
 
-class PairHolder includes PairUser<Tagged, IMarker>
+class PairHolder includes Constructor, PairUser<Tagged, IMarker>
 {
 }
 
-class UnmanagedHolder includes UnmanagedUser<UnmanagedPair>
+class UnmanagedHolder includes Constructor, UnmanagedUser<UnmanagedPair>
 {
 }
 
-class ComparableHolder includes SelfComparableUser<i32>
+class ComparableHolder includes Constructor, SelfComparableUser<i32>
 {
 }
 

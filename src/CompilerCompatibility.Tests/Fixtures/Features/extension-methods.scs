@@ -5,7 +5,7 @@ import System;
 
 using NamedCounter as Counter;
 
-class Counter
+class Counter includes Constructor
 {
     let mut Value: i32;
 

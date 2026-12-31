@@ -1,5 +1,5 @@
 // A struct without a declared constructor gets the generated one: one parameter per field, stored in order.
-public struct Vec
+public struct Vec includes Constructor
 {
     let X: i32;
     let Y: i32;

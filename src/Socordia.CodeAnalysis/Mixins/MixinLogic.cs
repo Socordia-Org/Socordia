@@ -35,6 +35,9 @@ internal sealed class MixinLogicState
     public IReadOnlyList<MixinLogicMember>? CurrentParameters { get; set; }
     public MixinLogicMember? Field { get; set; }
     public MixinLogicMember? Property { get; set; }
+    // What a value of the type is built from: the constructor parameters of the base class (`inherited`), then the
+    // instance fields that are no internal state (`field`) and the properties with a setter (`property`).
+    public List<MixinLogicMember> Members { get; } = [];
     public Action<string>? OnError { get; set; }
     public int GensymCounter { get; set; }
 
@@ -212,11 +215,11 @@ internal sealed class MixinLogicState
 internal static class MixinLogic
 {
     private static readonly string[] LoopKinds =
-        ["fields", "properties", "methods", "parameters", "constructors", "indexers", "attributes", "constants"];
+        ["fields", "properties", "members", "methods", "parameters", "constructors", "indexers", "attributes", "constants"];
 
     private static readonly string[] Transforms =
         ["upper", "lower", "pascal", "camel", "snake", "prefix", "suffix", "concat", "length", "trim", "replace",
-            "gensym"];
+            "gensym", "raw"];
 
     public static string Render(string raw, MixinLogicState state, Func<string, string> renderCode)
     {
@@ -442,6 +445,7 @@ internal static class MixinLogic
         {
             "fields" => state.Fields,
             "properties" => state.Properties,
+            "members" => state.Members,
             "methods" => state.Methods,
             "parameters" => state.CurrentParameters ?? state.Parameters,
             "constructors" => state.Constructors,
@@ -505,6 +509,7 @@ internal static class MixinLogic
         {
             "fields" => "field",
             "properties" => "property",
+            "members" => "member",
             "methods" => "method",
             "parameters" => "parameter",
             "constructors" => "constructor",
@@ -812,7 +817,7 @@ internal static class MixinLogic
             var left = ParseAnd();
 
             while (Consume("||"))
-                left = Truthy(left) || Truthy(ParseAnd());
+                left = Truthy(ParseAnd()) || Truthy(left);
 
             return left;
         }
@@ -822,7 +827,7 @@ internal static class MixinLogic
             var left = ParseEquality();
 
             while (Consume("&&"))
-                left = Truthy(left) && Truthy(ParseEquality());
+                left = Truthy(ParseEquality()) && Truthy(left);
 
             return left;
         }
@@ -942,7 +947,7 @@ internal static class MixinLogic
                     continue;
                 }
 
-                if (Consume("|"))
+                if (!LooksAt("||") && Consume("|"))
                 {
                     var transform = ReadIdentifier();
                     var arguments = new List<object>();
@@ -1066,6 +1071,7 @@ internal static class MixinLogic
                 "param" => HasParameter(arguments),
                 "fields" => _state.Fields.Count,
                 "properties" => _state.Properties.Count,
+                "members" => _state.Members.Count,
                 "methods" => _state.Methods.Count,
                 "constructors" => _state.Constructors.Count,
                 "attributes" => _state.Attributes.Count,
@@ -1112,6 +1118,7 @@ internal static class MixinLogic
         {
             "field" or "fields" => _state.Fields,
             "property" or "properties" => _state.Properties,
+            "member" or "members" => _state.Members,
             "method" or "methods" => _state.Methods,
             "constructor" or "constructors" => _state.Constructors,
             "indexer" or "indexers" => _state.Indexers,
@@ -1186,6 +1193,8 @@ internal static class MixinLogic
                 "trim" => text.Trim(),
                 "replace" => text.Replace(ToText(arguments.ElementAtOrDefault(0)),
                     ToText(arguments.ElementAtOrDefault(1)), StringComparison.Ordinal),
+                // The text of a string argument without its quotes, so it can stand in the code as written.
+                "raw" => text.Length > 1 && text[0] is '"' or '\'' && text[^1] == text[0] ? text[1..^1] : text,
                 "gensym" => text + (++_state.GensymCounter).ToString(CultureInfo.InvariantCulture),
                 _ => text
             };
@@ -1324,6 +1333,12 @@ internal static class MixinLogic
                 throw new FormatException("A number is expected.");
 
             return number;
+        }
+
+        private bool LooksAt(string text)
+        {
+            SkipWhitespace();
+            return _text.AsSpan(_position).StartsWith(text);
         }
 
         private bool Consume(string token)

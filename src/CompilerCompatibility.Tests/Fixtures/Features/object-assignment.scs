@@ -1,4 +1,4 @@
-class Box {
+class Box includes Constructor {
     let Value: i32;
 }
 

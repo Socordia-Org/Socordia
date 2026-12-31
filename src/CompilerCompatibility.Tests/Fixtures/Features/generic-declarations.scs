@@ -1,4 +1,4 @@
-class AutoBox<T>
+class AutoBox<T> includes Constructor
 {
     let Value: T;
 }
@@ -11,7 +11,7 @@ implement AutoBox
     }
 }
 
-class ExplicitBox<T>
+class ExplicitBox<T> includes Constructor
 {
     let mut Value: T;
 }
@@ -34,7 +34,7 @@ implement ExplicitBox
     }
 }
 
-class MultiBox<T, U>
+class MultiBox<T, U> includes Constructor
 {
     let First: T;
     let Second: U;
@@ -44,7 +44,7 @@ class Holder<T>(value: T)
 {
 }
 
-mut struct Pair<T, U>
+mut struct Pair<T, U> includes Constructor
 {
     let mut First: T;
     let Second: U;

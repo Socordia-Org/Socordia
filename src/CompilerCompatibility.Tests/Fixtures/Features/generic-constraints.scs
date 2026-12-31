@@ -3,7 +3,7 @@ public interface IMarker
     func Mark() -> i32;
 }
 
-public class Tagged : IMarker
+public class Tagged : IMarker includes Constructor
 {
 }
 
@@ -19,103 +19,103 @@ class Empty
 {
 }
 
-class BaseThing
+class BaseThing includes Constructor
 {
     let X: i32;
 }
 
-class DerivedThing : BaseThing
+class DerivedThing : BaseThing includes Constructor
 {
 }
 
-class ReferenceBox<T> where T : class
-{
-    let Value: T;
-}
-
-class ValueBox<T> where T : struct
+class ReferenceBox<T> includes Constructor where T : class
 {
     let Value: T;
 }
 
-class NewBox<T> where T : new()
+class ValueBox<T> includes Constructor where T : struct
 {
     let Value: T;
 }
 
-class TaggedBox<T> where T : IMarker
+class NewBox<T> includes Constructor where T : new()
 {
     let Value: T;
 }
 
-class PairConstraint<T, U> where T : U
+class TaggedBox<T> includes Constructor where T : IMarker
 {
     let Value: T;
 }
 
-struct StructBox<T> where T : struct
+class PairConstraint<T, U> includes Constructor where T : U
 {
     let Value: T;
 }
 
-struct ManagedPair
+struct StructBox<T> includes Constructor where T : struct
+{
+    let Value: T;
+}
+
+struct ManagedPair includes Constructor
 {
     let Name: string;
 }
 
-struct UnmanagedPair
+struct UnmanagedPair includes Constructor
 {
     let X: i32;
     let Y: f64;
 }
 
-class UnmanagedBox<T> where T : unmanaged
+class UnmanagedBox<T> includes Constructor where T : unmanaged
 {
     let Value: T;
 }
 
-class NotNullBox<T> where T : notnull
+class NotNullBox<T> includes Constructor where T : notnull
 {
     let Value: T;
 }
 
-class DefaultBox<T> where T : default
+class DefaultBox<T> includes Constructor where T : default
 {
     let Value: T;
 }
 
-class UnmanagedOuter<T> where T : unmanaged
+class UnmanagedOuter<T> includes Constructor where T : unmanaged
 {
     let Box: UnmanagedBox<T>;
 }
 
-class BaseBox<T> where T : BaseThing
+class BaseBox<T> includes Constructor where T : BaseThing
 {
     let Value: T;
 }
 
-class SelfComparableBox<T> where T : System.IComparable<T>
+class SelfComparableBox<T> includes Constructor where T : System.IComparable<T>
 {
     let Value: T;
 }
 
-class TaggedNewBox<T> where T : class, IMarker, new()
+class TaggedNewBox<T> includes Constructor where T : class, IMarker, new()
 {
     let Value: T;
 }
 
-class MultiClauseBox<T, U> where T : class where U : struct
+class MultiClauseBox<T, U> includes Constructor where T : class where U : struct
 {
     let First: T;
     let Second: U;
 }
 
-class Outer<T> where T : IMarker
+class Outer<T> includes Constructor where T : IMarker
 {
     let Box: TaggedBox<T>;
 }
 
-class Holder
+class Holder includes Constructor
 {
     let Ref: ReferenceBox<string>;
     let Value: ValueBox<i32>;

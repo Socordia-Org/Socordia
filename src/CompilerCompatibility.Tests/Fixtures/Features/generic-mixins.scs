@@ -38,23 +38,23 @@ mixin Pairer<T, U> for class
     }
 }
 
-class IntProducer includes Producer<i32>
+class IntProducer includes Constructor, Producer<i32>
 {
 }
 
-class TextProducer includes Producer<string>
+class TextProducer includes Constructor, Producer<string>
 {
 }
 
-class IntStore includes Stored<i32>
+class IntStore includes Constructor, Stored<i32>
 {
 }
 
-class PairHolder includes Pairer<i32, string>
+class PairHolder includes Constructor, Pairer<i32, string>
 {
 }
 
-class GenericArgumentHolder includes Producer<System.Collections.Generic.List<string>>
+class GenericArgumentHolder includes Constructor, Producer<System.Collections.Generic.List<string>>
 {
 }
 

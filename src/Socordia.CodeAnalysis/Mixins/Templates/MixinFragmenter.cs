@@ -27,13 +27,13 @@ public static class MixinFragmenter
     private const string SelfMarker = "SELF";
 
     private static readonly string[] LoopNames =
-        ["fields", "properties", "methods", "parameters", "constructors", "indexers", "attributes", "constants"];
+        ["fields", "properties", "members", "methods", "parameters", "constructors", "indexers", "attributes", "constants"];
 
     private static readonly string[] IsMutableOrStaticKeywords = ["$isMutable", "$isStatic"];
 
     private static readonly string[] TransformNames =
         ["upper", "lower", "pascal", "camel", "snake", "prefix", "suffix", "concat", "length", "trim", "replace",
-            "gensym"];
+            "gensym", "raw"];
 
     public static IReadOnlyList<TemplateFragment> Fragmentize(string code, IReadOnlyCollection<string> parameters,
         bool inRule = false, IReadOnlyCollection<string>? typeParameters = null)

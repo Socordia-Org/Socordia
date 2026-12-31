@@ -1,0 +1,20 @@
+module Socordia.Base.Mixins;
+
+// `includes Constructor` adds `new(…)`: the parameters of the base constructor, then one per field and per property
+// with a setter. The base constructor receives the leading arguments; static fields and fields starting with `__` are
+// left out.
+//
+// `use` picks the members: `all` (default), `fields` or `properties`. `access` is the modifier of the constructor:
+// `public` (default), `internal`, `protected` or `private`.
+//
+//   class Account includes Constructor(use: properties, access: internal) { … }
+public mixin Constructor(use: name = all, access: accessModifier = public) for class, struct
+{
+    implement SELF
+    {
+        $access constructor($members(where: $kind == "inherited" || $use == "all" || $kind == "field" && $use == "fields" || $kind == "property" && $use == "properties", separator: ", ") { $name: $type })
+        {
+            $members(where: $kind == "field" && $use != "properties" || $kind == "property" && $use != "fields") { self.$name = $name; }
+        }
+    }
+}

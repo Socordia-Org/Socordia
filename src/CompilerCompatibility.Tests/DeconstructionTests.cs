@@ -75,7 +75,7 @@ public class DeconstructionTests
     public void Deconstruction_OfATypeWithoutTheMixin_IsReported()
     {
         var program = Source("""
-            public struct P { let X: i32; let Y: i32; }
+            public struct P includes Constructor { let X: i32; let Y: i32; }
             func main() { let p = P::new(1, 2); let (x, y) = p; }
             """);
 
@@ -100,7 +100,7 @@ public class DeconstructionTests
     public void Deconstruction_WithMoreNamesThanFields_IsReported()
     {
         var program = Source("""
-            public struct P includes Deconstruct { let X: i32; let Y: i32; }
+            public struct P includes Constructor, Deconstruct { let X: i32; let Y: i32; }
             func main() { let p = P::new(1, 2); let (x, y, z) = p; }
             """);
 

@@ -1,4 +1,4 @@
-public struct WrongReturn {
+public struct WrongReturn includes Constructor {
     let HasValue: bool;
 }
 

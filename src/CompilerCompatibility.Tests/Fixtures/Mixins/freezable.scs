@@ -1,6 +1,6 @@
 // `Freezable` makes a value read-only once `Freeze` was called: a member that changes the value asks `EnsureMutable`.
 
-public class Settings includes Freezable
+public class Settings includes Constructor, Freezable
 {
     let mut Volume: i32;
 }
@@ -19,7 +19,7 @@ implement Settings
     }
 }
 
-public mut struct Point includes Freezable
+public mut struct Point includes Constructor, Freezable
 {
     let mut X: i32;
 }

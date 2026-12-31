@@ -1,4 +1,4 @@
-class IntBag includes Collection<i32>(Items)
+class IntBag includes Constructor, Collection<i32>(Items)
 {
     let Items: mut i32[];
 }

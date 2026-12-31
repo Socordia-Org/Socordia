@@ -6,7 +6,7 @@ module Socordia.Base.Approx;
 /// operands, so `Epsilon` is a number of units in the last place. `Epsilon` is only read for the explicit modes.
 ///
 /// The type holds no heap data and is passed by value, so a comparison allocates nothing.
-public struct Approx<T>
+public struct Approx<T> includes Constructor
 {
     static let ToleranceDefault: i32 = 0;
     static let ToleranceRelative: i32 = 1;

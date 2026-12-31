@@ -439,7 +439,7 @@ public class StandardMixinTests
     {
         var source = Path.Combine(Path.GetTempPath(), $"equality_props_{Guid.NewGuid():N}.scs");
         File.WriteAllText(source, """
-            public class Ledger includes Equality
+            public class Ledger includes Constructor, Equality
             {
                 let mut Id: i32;
 

@@ -187,6 +187,13 @@ public class MixinInstantiatorTests
         var messages = new List<Message>();
         var expander = new Socordia.CodeAnalysis.Mixins.MixinExpander(messages);
         expander.Collect(model);
+
+        if (model.Name != "Constructor")
+        {
+            var path = Path.Combine(MixinDirectory, "Constructor.scs");
+            expander.Collect(CompilationUnit.FromText(path, File.ReadAllText(path)));
+        }
+
         expander.Expand(unit);
 
         Assert.Empty(messages);

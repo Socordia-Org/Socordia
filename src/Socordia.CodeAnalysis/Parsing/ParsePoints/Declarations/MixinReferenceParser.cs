@@ -32,7 +32,7 @@ public sealed class MixinReferenceParser : IParsePoint
                     iterator.NextToken();
                 }
 
-                arguments.Add(new MixinArgument(argumentName, Expression.Parse(parser)));
+                arguments.Add(new MixinArgument(argumentName, ModifierParser.ParseValue(parser)));
 
                 if (!iterator.ConsumeIfMatch(TokenType.Comma))
                     break;

@@ -52,7 +52,7 @@ public class GenericMixinConstraintTests
             {
                 implement SELF { func Echo(value: T) -> T { return value; } }
             }
-            class Holder includes ReferenceUser<i32> { }
+            class Holder includes Constructor, ReferenceUser<i32> { }
             func main() { }
             """);
 
@@ -67,7 +67,7 @@ public class GenericMixinConstraintTests
             {
                 implement SELF { func Echo(value: T) -> T { return value; } }
             }
-            class Holder includes ValueUser<string> { }
+            class Holder includes Constructor, ValueUser<string> { }
             func main() { }
             """);
 
@@ -82,7 +82,7 @@ public class GenericMixinConstraintTests
             {
                 implement SELF { func Make(value: T) -> T { return value; } }
             }
-            class Holder includes NewUser<string> { }
+            class Holder includes Constructor, NewUser<string> { }
             func main() { }
             """);
 
@@ -99,7 +99,7 @@ public class GenericMixinConstraintTests
             {
                 implement SELF { func MarkOf(value: T) -> i32 { return value.Mark(); } }
             }
-            class Holder includes TaggedUser<NotTagged> { }
+            class Holder includes Constructor, TaggedUser<NotTagged> { }
             func main() { }
             """);
 
@@ -111,13 +111,13 @@ public class GenericMixinConstraintTests
     {
         var error = CompileError("""
             interface IMarker { func Mark() -> i32; }
-            class Tagged : IMarker { }
+            class Tagged : IMarker includes Constructor { }
             implement Tagged { func Mark() -> i32 { return 5; } }
             mixin PairUser<T, U> for class where T : U
             {
                 implement SELF { func First(value: T) -> T { return value; } }
             }
-            class Holder includes PairUser<IMarker, Tagged> { }
+            class Holder includes Constructor, PairUser<IMarker, Tagged> { }
             func main() { }
             """);
 
@@ -132,7 +132,7 @@ public class GenericMixinConstraintTests
             {
                 implement SELF { func Pass(value: T) -> T { return value; } }
             }
-            class Holder includes UnmanagedUser<string> { }
+            class Holder includes Constructor, UnmanagedUser<string> { }
             func main() { }
             """);
 
@@ -184,7 +184,7 @@ public class GenericMixinConstraintTests
             {
                 implement SELF { }
             }
-            class Holder includes Bad<i32> { }
+            class Holder includes Constructor, Bad<i32> { }
             func main() { }
             """);
         Assert.Contains("was not found", missingConstraint.Message, StringComparison.Ordinal);

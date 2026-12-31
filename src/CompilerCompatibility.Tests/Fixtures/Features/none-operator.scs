@@ -1,5 +1,5 @@
 // A type declares a `none` operator, which a bare `none` calls where a value of the type is expected.
-public struct Box {
+public struct Box includes Constructor {
     let Value: i32;
     let HasValue: bool;
 }
@@ -31,7 +31,7 @@ func argumentNone() -> bool {
 
 func main() { }
 
-public struct Maybe<T> {
+public struct Maybe<T> includes Constructor {
     let Value: T;
     let HasValue: bool;
 }
@@ -47,7 +47,7 @@ func genericNone() -> bool {
     return m.HasValue;
 }
 
-public struct OnlyDefault {
+public struct OnlyDefault includes Constructor {
     let HasValue: bool;
 }
 

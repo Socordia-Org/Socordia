@@ -11,7 +11,7 @@ mixin Factories for class
     }
 }
 
-public class Point includes Factories
+public class Point includes Constructor, Factories
 {
     let X: i32;
 

@@ -1,6 +1,6 @@
 import System;
 
-public struct Flags {
+public struct Flags includes Constructor {
     let Bits: i32;
 }
 

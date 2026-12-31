@@ -170,8 +170,8 @@ public class PatternMatchingTests
     public void MatchStatement_UnionTypePatternsAreExhaustive()
     {
         const string source = """
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func area(s: Shape) -> i32 {
                 match (s) {
@@ -194,8 +194,8 @@ public class PatternMatchingTests
     public void MatchStatement_UnionMissingVariantIsReported()
     {
         AssertCompileFails("""
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func area(s: Shape) -> i32 {
                 match (s) {
@@ -235,7 +235,7 @@ public class PatternMatchingTests
     public void MatchExpression_PropertyPatternWithBinding()
     {
         const string source = """
-            public struct Point { let X: i32; let Y: i32; }
+            public struct Point includes Constructor { let X: i32; let Y: i32; }
             public func score(p: Point) -> i32 {
                 let r = match p {
                     { X: 0, Y: value } => value,
@@ -255,7 +255,7 @@ public class PatternMatchingTests
     public void MatchExpression_PropertyPatternWithType()
     {
         const string source = """
-            public struct Point { let X: i32; let Y: i32; }
+            public struct Point includes Constructor { let X: i32; let Y: i32; }
             public func score(p: Point) -> i32 {
                 let r = match p {
                     Point { X: 0, Y: value } => value,
@@ -312,7 +312,7 @@ public class PatternMatchingTests
     public void MatchExpression_NonePattern()
     {
         const string source = """
-            public class C { let X: i32; }
+            public class C includes Constructor { let X: i32; }
             public func check(c: C) -> i32 {
                 let r = match c {
                     none => 1,
@@ -392,7 +392,7 @@ public class PatternMatchingTests
     public void MatchStatement_PositionalPatternWithoutDeconstructIsReported()
     {
         AssertCompileFails("""
-            public struct P { let X: i32; let Y: i32; }
+            public struct P includes Constructor { let X: i32; let Y: i32; }
             public func f(p: P) -> i32 {
                 match (p) {
                     case P(x, y):
@@ -408,8 +408,8 @@ public class PatternMatchingTests
     public void MatchStatement_RestrictivePropertyPatternDoesNotCoverUnionVariant()
     {
         AssertCompileFails("""
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func area(s: Shape) -> i32 {
                 match (s) {
@@ -426,8 +426,8 @@ public class PatternMatchingTests
     public void MatchExpression_UnionFromReferencedAssembly()
     {
         var producer = CompilerRunner.CompileWith([Source("""
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             """)], "--output-type", "Library", "--root-namespace", "PatternMatchRef");
 
@@ -453,8 +453,8 @@ public class PatternMatchingTests
     public void MatchExpression_ReferencedUnionMissingVariantIsReported()
     {
         var producer = CompilerRunner.CompileWith([Source("""
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             """)], "--output-type", "Library", "--root-namespace", "PatternMatchRef2");
 
@@ -518,8 +518,8 @@ public class PatternMatchingTests
     {
         var producerPath = Path.Combine(Path.GetTempPath(), $"scc_{Guid.NewGuid():N}.dll");
         var producerSource = Source("""
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             """);
         CompilerRunner.CompileTo([producerSource], producerPath, "--output-type", "Library",
@@ -538,9 +538,9 @@ public class PatternMatchingTests
             "--reference-namespace", "PatternMatchRecompile");
 
         var updatedProducerSource = Source("""
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
-            public class Triangle { let baseLength: i32; let height: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
+            public class Triangle includes Constructor { let baseLength: i32; let height: i32; }
             public union Shape(Circle, Square, Triangle);
             """);
         CompilerRunner.CompileTo([updatedProducerSource], producerPath, "--output-type", "Library",
@@ -555,7 +555,7 @@ public class PatternMatchingTests
     public void MatchStatement_SameSubjectTypeAsSealedClassIsExhaustive()
     {
         const string source = """
-            public class C { let X: i32; }
+            public class C includes Constructor { let X: i32; }
             public func read(c: C) -> i32 {
                 match (c) {
                     case C value:
@@ -662,8 +662,8 @@ public class PatternMatchingTests
     public void IfStatement_IsTypePatternBinding()
     {
         const string source = """
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func measure(s: Shape) -> i32 {
                 if (s is Circle c) {
@@ -683,8 +683,8 @@ public class PatternMatchingTests
     public void IfStatement_IsTypePatternWithoutBinding()
     {
         const string source = """
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func isCircle(s: Shape) -> i32 {
                 if (s is Circle) {
@@ -720,8 +720,8 @@ public class PatternMatchingTests
     public void IfStatement_IsBindingVisibleInAndChain()
     {
         const string source = """
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func big(s: Shape) -> i32 {
                 if (s is Circle c && c.radius > 3) {
@@ -743,8 +743,8 @@ public class PatternMatchingTests
     public void IfStatement_ElseIfBindingsAreScopedPerBranch()
     {
         const string source = """
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func measure(s: Shape) -> i32 {
                 if (s is Circle c) {
@@ -766,8 +766,8 @@ public class PatternMatchingTests
     public void IfStatement_IsBindingIsNotVisibleAfterIf()
     {
         AssertCompileFails("""
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func measure(s: Shape) -> i32 {
                 if (s is Circle c) {
@@ -782,8 +782,8 @@ public class PatternMatchingTests
     public void IfStatement_IsBindingIsNotVisibleInElse()
     {
         AssertCompileFails("""
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func measure(s: Shape) -> i32 {
                 if (s is Circle c) {
@@ -799,8 +799,8 @@ public class PatternMatchingTests
     public void IsExpression_BindingOutsideIfConditionIsReported()
     {
         AssertCompileFails("""
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func check(s: Shape) -> bool {
                 let matched = s is Circle c;
@@ -813,8 +813,8 @@ public class PatternMatchingTests
     public void IfStatement_IsExpressionCombinesWithOperators()
     {
         const string source = """
-            public class Circle { let radius: i32; }
-            public class Square { let side: i32; }
+            public class Circle includes Constructor { let radius: i32; }
+            public class Square includes Constructor { let side: i32; }
             public union Shape(Circle, Square);
             public func notCircle(s: Shape) -> i32 {
                 if (!(s is Circle)) {

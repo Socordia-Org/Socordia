@@ -136,7 +136,7 @@ public class OperatorOverloadingTests
     {
         var source = Path.Combine(Path.GetTempPath(), $"op_arity_{Guid.NewGuid():N}.scs");
         File.WriteAllText(source, """
-            class Box
+            class Box includes Constructor
             {
                 let Value: i32;
             }

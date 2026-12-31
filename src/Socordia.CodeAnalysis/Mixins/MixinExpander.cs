@@ -251,6 +251,10 @@ public sealed class MixinExpander(List<Message> messages)
 
         // A member the type declares itself wins over a generated one, so its signatures are collected first.
         var own = type.Declaration.Children.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
+
+        if (_implementationBlocks.TryGetValue(type.Name, out var written))
+            own.UnionWith(written.SelectMany(block => block.Members).Select(KeyOf));
+
         var generated = new Dictionary<string, string>(StringComparer.Ordinal);
         var applied = new List<MixinDeclaration>();
         ImplementationDeclaration? extensions = null;
@@ -838,6 +842,14 @@ public sealed class MixinExpander(List<Message> messages)
                 return null;
             }
 
+            if (AllowedValues(parameter.Type) is { } allowed && !allowed.Contains(value))
+            {
+                messages.Add(AtReference(
+                    $"Mixin '{reference.Name}' expects one of {string.Join(", ", allowed)} for parameter "
+                    + $"'{parameter.Name}', but got '{value}'.", reference, document));
+                return null;
+            }
+
             arguments[parameter.Name] = value;
         }
 
@@ -866,6 +878,9 @@ public sealed class MixinExpander(List<Message> messages)
                     IsStatic: property.IsStatic))
                 .ToList());
         logicState.OnError = message => messages.Add(Message.Error(message));
+
+        if (target?.Declaration is ClassDeclaration declaring)
+            logicState.Members.AddRange(MembersOf(declaring, fields ?? [], properties ?? [], []));
 
         // A member whose graph keeps every placeholder is built directly as syntax nodes. The others (a `$fields` or
         // `$properties` block the parser skipped, a rule without a graph, a placeholder inside a string) take the text
@@ -1137,6 +1152,19 @@ public sealed class MixinExpander(List<Message> messages)
         // A default stands in the template of the mixin, so it needs no document.
         return parameter.Default.Count > 0 ? MixinTemplateRenderer.Render(parameter.Default) : null;
     }
+
+    private static readonly string[] AccessModifiers = ["public", "internal", "protected", "private"];
+
+    private static readonly string[] Modifiers =
+        [.. AccessModifiers, "static", "abstract", "sealed", "virtual", "override", "async", "extern", "mut", "operator"];
+
+    // The values a parameter of a modifier type takes; null for any other type.
+    private static string[]? AllowedValues(string type) => type switch
+    {
+        "modifier" => Modifiers,
+        "accessModifier" => AccessModifiers,
+        _ => null
+    };
 
     // True when a member stands once per member of the target, so the expansion needs the declaration of that type.
     private static bool NeedsFields(IEnumerable<MixinMemberTemplate> members) =>
@@ -1524,6 +1552,81 @@ public sealed class MixinExpander(List<Message> messages)
         return described;
     }
 
+    // The members a `$members` loop repeats over. A base class comes first, so a constructor written from them passes
+    // its leading parameters on to the base constructor.
+    private List<MixinLogicMember> MembersOf(ClassDeclaration type, IReadOnlyList<MixinField> fields,
+        IReadOnlyList<MixinField> properties, HashSet<ClassDeclaration> visited)
+    {
+        var inherited = visited.Add(type) && type is not StructDeclaration ? InheritedMembers(type, visited) : [];
+
+        var own = fields.Where(field => !field.IsStatic && !field.Name.StartsWith("__", StringComparison.Ordinal))
+            .Select(field => Member(field.Name, field.TypeName, "field"))
+            .Concat(properties.Where(property => !property.IsStatic && property.IsMutable)
+                .Select(property => Member(property.Name, property.TypeName, "property")));
+
+        return inherited.Concat(own).ToList();
+    }
+
+    private static MixinLogicMember Member(string name, string type, string kind) =>
+        new(name, type, kind, false, false, [], [], IsMutable: true);
+
+    // The parameters of the widest constructor of the base class: a written one, one a `$members` mixin writes for it,
+    // or one of a referenced assembly.
+    private IEnumerable<MixinLogicMember> InheritedMembers(ClassDeclaration type, HashSet<ClassDeclaration> visited)
+    {
+        foreach (var inheritance in type.Implementations)
+        {
+            var name = NameText.WithoutTypeArguments(NameText.LastSegment(inheritance.ToString()));
+
+            if (!_types.TryGetValue(name, out var baseType))
+            {
+                if (ReferencedType.ConstructorOf(name, ReferenceAssemblies) is { } referenced)
+                    return referenced.Select(parameter => Member(parameter.Name, parameter.Type, "inherited"));
+
+                continue;
+            }
+
+            if (baseType is InterfaceDeclaration)
+                continue;
+
+            NameText.TryGetTypeArguments(NameText.LastSegment(inheritance.ToString()), out var typeArguments);
+
+            MixinLogicMember Inherited(string memberName, string memberType)
+            {
+                for (var index = 0; index < baseType.TypeParameters.Count && index < (typeArguments?.Count ?? 0); index++)
+                {
+                    memberType = System.Text.RegularExpressions.Regex.Replace(memberType,
+                        $@"\b{baseType.TypeParameters[index]}\b", typeArguments![index]);
+                }
+
+                return Member(memberName, memberType, "inherited");
+            }
+
+            var constructors = baseType.Children.OfType<ConstructorDefinition>();
+
+            if (_implementationBlocks.TryGetValue(baseType.Name, out var blocks))
+                constructors = constructors.Concat(blocks.SelectMany(block => block.Members.OfType<ConstructorDefinition>()));
+
+            var widest = constructors
+                .Select(constructor => constructor.Signature.Parameters.ToList())
+                .Where(parameters => parameters.Count != 1 || parameters[0].Type.ToString() != baseType.Name)
+                .MaxBy(parameters => parameters.Count);
+
+            if (widest is not null)
+                return widest.Select(parameter => Inherited(parameter.Name, parameter.Type.ToString()));
+
+            if (!FlattenIncludes(baseType.Includes).Any(reference => reference.Name == "Constructor"))
+                return [];
+
+            var target = new MixinTarget(baseType);
+
+            return MembersOf(baseType, PlannedFields(target, null), PlannedProperties(target), visited)
+                .Select(member => Inherited(member.Name, member.Type));
+        }
+
+        return [];
+    }
+
     // The declared type of a member as it is written, so a mixin can pick a member by that type.
     private static string TypeText(TypeName type) => type.ToString();
 
@@ -1549,10 +1652,13 @@ public sealed class MixinExpander(List<Message> messages)
             }
         }
 
-        foreach (var reference in references)
+        var written = references.ToList();
+
+        foreach (var reference in written)
             Add(reference);
 
-        return result;
+        return result.Select(reference => written.FirstOrDefault(own => own.Name == reference.Name) ?? reference)
+            .ToList();
     }
 
     // The fields the type will have once all its mixins are applied: the ones it declares and the ones the mixins of
@@ -1574,7 +1680,10 @@ public sealed class MixinExpander(List<Message> messages)
             foreach (var field in mixin.Declaration.Members.OfType<VariableStatement>())
             {
                 if (fields.All(existing => existing.Name != field.Name))
-                    fields.Add(FieldOf(field, mixin.SourceText));
+                {
+                    var planned = FieldOf(field, mixin.SourceText);
+                    fields.Add(planned with { TypeName = WithTypeArguments(planned.TypeName, mixin.Declaration, reference) });
+                }
             }
         }
 
@@ -1603,12 +1712,31 @@ public sealed class MixinExpander(List<Message> messages)
                     properties.Add(property.Type is null
                         ? new MixinField(property.Name, "", IsMutableProperty(property),
                             property.HasModifier(Modifier.Static))
-                        : new MixinField(property.Name, TypeText(property.Type), IsMutableProperty(property),
+                        : new MixinField(property.Name,
+                            WithTypeArguments(TypeText(property.Type), mixin.Declaration, reference), IsMutableProperty(property),
                             property.HasModifier(Modifier.Static)));
             }
         }
 
         return properties;
+    }
+
+    // The type of a member a mixin brings, with the type parameters of the mixin replaced by the written arguments or
+    // their defaults, so `Identity<TId = i32>` brings an `i32`.
+    private static string WithTypeArguments(string type, MixinDeclaration mixin, MixinReference reference)
+    {
+        for (var index = 0; index < mixin.TypeParameters.Count; index++)
+        {
+            var argument = index < reference.TypeArguments.Count
+                ? reference.TypeArguments[index].ToString()
+                : index < mixin.TypeParameterDefaults.Count ? mixin.TypeParameterDefaults[index]?.ToString() : null;
+
+            if (argument is not null)
+                type = System.Text.RegularExpressions.Regex.Replace(type,
+                    $@"\b{mixin.TypeParameters[index]}\b", argument);
+        }
+
+        return type;
     }
 
     private static IEnumerable<PropertyDeclaration> PropertiesOfMixin(MixinDeclaration mixin)

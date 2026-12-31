@@ -1,4 +1,4 @@
-public struct Money
+public struct Money includes Constructor
 {
     let Value: i32;
 }

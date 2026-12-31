@@ -1,6 +1,6 @@
 import System.Collections.Generic;
 
-class Bag
+class Bag includes Constructor
 {
     let Items: List<i32>;
 }
@@ -77,7 +77,7 @@ func inferredFromArgument() -> i32
     return consumeList(List::new());
 }
 
-class Sink
+class Sink includes Constructor
 {
     let Unused: i32;
 }

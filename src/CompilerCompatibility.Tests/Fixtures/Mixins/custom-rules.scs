@@ -24,7 +24,7 @@ public mixin Summary for class, struct
     }
 }
 
-public class Sample includes Summary
+public class Sample includes Constructor, Summary
 {
     let Count: i32;
     let Label: string;

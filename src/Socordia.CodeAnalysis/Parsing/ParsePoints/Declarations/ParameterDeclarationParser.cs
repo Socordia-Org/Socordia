@@ -52,7 +52,10 @@ public sealed class ParameterDeclarationParser : IParsePoint
         {
             iterator.NextToken();
 
-            defaultValue = Expression.Parse(parser);
+            // Only a mixin parameter of a modifier type takes a keyword as its default.
+            defaultValue = type.ToString() is "modifier" or "accessModifier"
+                ? ModifierParser.ParseValue(parser)
+                : Expression.Parse(parser);
         }
 
         return new ParameterDeclaration(type, name.Text, defaultValue, assertNotNull, attributes, isOut, isMutable);

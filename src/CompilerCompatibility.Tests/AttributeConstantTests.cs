@@ -32,7 +32,7 @@ public class AttributeConstantTests
 
             enum Plain { A = 1, B = 2 }
 
-            class PermissionAttribute : Attribute {
+            class PermissionAttribute : Attribute includes Constructor {
                 let mut Value: i32;
 
                 func new(value: i32) {

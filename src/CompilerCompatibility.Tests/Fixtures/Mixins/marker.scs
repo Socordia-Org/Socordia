@@ -24,7 +24,7 @@ mixin Tagged
     }
 }
 
-public class Pipe includes Shout, Tagged
+public class Pipe includes Constructor, Shout, Tagged
 {
     let X: i32;
 }

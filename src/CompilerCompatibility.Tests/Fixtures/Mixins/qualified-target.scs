@@ -14,7 +14,7 @@ public mixin Named for class
 
 module Shop;
 
-public class Point
+public class Point includes Constructor
 {
     let X: i32;
 }

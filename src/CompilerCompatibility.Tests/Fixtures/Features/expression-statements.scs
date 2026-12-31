@@ -2,7 +2,7 @@ import System;
 import System.Linq.Expressions;
 import System.Text;
 
-public struct Pair
+public struct Pair includes Constructor
 {
     let X: i32;
     let Y: i32;

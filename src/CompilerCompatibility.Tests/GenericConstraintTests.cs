@@ -114,7 +114,7 @@ public class GenericConstraintTests
     public void ReferenceTypeConstraint_IsChecked()
     {
         var error = CompileError("""
-            class ReferenceBox<T> where T : class { let Value: T; }
+            class ReferenceBox<T> includes Constructor where T : class { let Value: T; }
             func main() { let box = ReferenceBox<i32>::new(1); }
             """);
 
@@ -125,7 +125,7 @@ public class GenericConstraintTests
     public void ValueTypeConstraint_IsChecked()
     {
         var error = CompileError("""
-            class ValueBox<T> where T : struct { let Value: T; }
+            class ValueBox<T> includes Constructor where T : struct { let Value: T; }
             func main() { let box = ValueBox<string>::new("x"); }
             """);
 
@@ -139,7 +139,7 @@ public class GenericConstraintTests
         // interface, breaks the constraint.
         var error = CompileError("""
             interface IShape { }
-            class NewBox<T> where T : new() { let Value: T; }
+            class NewBox<T> includes Constructor where T : new() { let Value: T; }
             func main() { let box = NewBox<IShape>::new(); }
             """);
 
@@ -152,7 +152,7 @@ public class GenericConstraintTests
         var error = CompileError("""
             interface IMarker { func Mark() -> i32; }
             class NotTagged { }
-            class TaggedBox<T> where T : IMarker { let Value: T; }
+            class TaggedBox<T> includes Constructor where T : IMarker { let Value: T; }
             func main() { let box = TaggedBox<NotTagged>::new(); }
             """);
 
@@ -164,9 +164,9 @@ public class GenericConstraintTests
     {
         var error = CompileError("""
             interface IMarker { func Mark() -> i32; }
-            class Tagged : IMarker { }
+            class Tagged : IMarker includes Constructor { }
             implement Tagged { func Mark() -> i32 { return 5; } }
-            class PairConstraint<T, U> where T : U { let Value: T; }
+            class PairConstraint<T, U> includes Constructor where T : U { let Value: T; }
             func main() { let pair = PairConstraint<IMarker, Tagged>::new(); }
             """);
 
@@ -178,8 +178,8 @@ public class GenericConstraintTests
     {
         var error = CompileError("""
             interface IMarker { func Mark() -> i32; }
-            class TaggedBox<T> where T : IMarker { let Value: T; }
-            class Outer<T> { let Box: TaggedBox<T>; }
+            class TaggedBox<T> includes Constructor where T : IMarker { let Value: T; }
+            class Outer<T> includes Constructor { let Box: TaggedBox<T>; }
             func main() { }
             """);
 
@@ -190,14 +190,14 @@ public class GenericConstraintTests
     public void UnmanagedConstraint_RejectsReferenceTypesAndManagedStructs()
     {
         var reference = CompileError("""
-            class UnmanagedBox<T> where T : unmanaged { let Value: T; }
+            class UnmanagedBox<T> includes Constructor where T : unmanaged { let Value: T; }
             func main() { let box = UnmanagedBox<string>::new("x"); }
             """);
         Assert.Contains("violates the 'unmanaged' constraint", reference.Message, StringComparison.Ordinal);
 
         var managed = CompileError("""
-            struct ManagedPair { let Name: string; }
-            class UnmanagedBox<T> where T : unmanaged { let Value: T; }
+            struct ManagedPair includes Constructor { let Name: string; }
+            class UnmanagedBox<T> includes Constructor where T : unmanaged { let Value: T; }
             func main() { let box = UnmanagedBox<ManagedPair>::new(ManagedPair::new("x")); }
             """);
         Assert.Contains("violates the 'unmanaged' constraint", managed.Message, StringComparison.Ordinal);
@@ -206,20 +206,20 @@ public class GenericConstraintTests
     [Fact]
     public void InvalidConstraintDeclarations_AreReported()
     {
-        var classAndStruct = CompileError("class Bad<T> where T : class, struct { let Value: T; } func main() { }");
+        var classAndStruct = CompileError("class Bad<T> includes Constructor where T : class, struct { let Value: T; } func main() { }");
         Assert.Contains("cannot have both 'class' and 'struct'", classAndStruct.Message, StringComparison.Ordinal);
 
-        var structAndNew = CompileError("class Bad<T> where T : struct, new() { let Value: T; } func main() { }");
+        var structAndNew = CompileError("class Bad<T> includes Constructor where T : struct, new() { let Value: T; } func main() { }");
         Assert.Contains("cannot combine 'struct' and 'new()'", structAndNew.Message, StringComparison.Ordinal);
 
         var newNotLast = CompileError(
-            "interface IMarker { func Mark() -> i32; } class Bad<T> where T : new(), IMarker { let Value: T; } func main() { }");
+            "interface IMarker { func Mark() -> i32; } class Bad<T> includes Constructor where T : new(), IMarker { let Value: T; } func main() { }");
         Assert.Contains("must be the last constraint", newNotLast.Message, StringComparison.Ordinal);
 
-        var unknownParameter = CompileError("class Bad<T> where X : class { let Value: T; } func main() { }");
+        var unknownParameter = CompileError("class Bad<T> includes Constructor where X : class { let Value: T; } func main() { }");
         Assert.Contains("not declared", unknownParameter.Message, StringComparison.Ordinal);
 
-        var missingConstraint = CompileError("class Bad<T> where T : Missing { let Value: T; } func main() { }");
+        var missingConstraint = CompileError("class Bad<T> includes Constructor where T : Missing { let Value: T; } func main() { }");
         Assert.Contains("was not found", missingConstraint.Message, StringComparison.Ordinal);
     }
 }

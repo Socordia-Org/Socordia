@@ -1,6 +1,6 @@
 // `Packable` writes the fields of an instance into bytes and reads them back into another instance.
 
-public class Record includes Packable
+public class Record includes Constructor, Packable
 {
     let mut Id: i32;
     let mut Size: f64;
@@ -8,20 +8,20 @@ public class Record includes Packable
     let mut Flag: bool;
 }
 
-public mut struct Point includes Packable
+public mut struct Point includes Constructor, Packable
 {
     let mut X: i32;
     let mut Y: i32;
 }
 
 // A field of a type that is packable itself is packed with the `Pack` of that type, with its length in front.
-public mut struct Size includes Packable
+public mut struct Size includes Constructor, Packable
 {
     let mut Width: i32;
     let mut Height: i32;
 }
 
-public mut struct Box includes Packable
+public mut struct Box includes Constructor, Packable
 {
     let mut Name: string;
     let mut Dim: Size;
@@ -29,7 +29,7 @@ public mut struct Box includes Packable
 }
 
 // An array field writes its element count and then every element.
-public mut struct Shelf includes Packable
+public mut struct Shelf includes Constructor, Packable
 {
     let mut Sizes: mut Size[];
     let mut Ids: mut i32[];

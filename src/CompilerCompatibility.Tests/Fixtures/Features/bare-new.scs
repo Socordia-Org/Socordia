@@ -1,4 +1,4 @@
-public struct Obj {
+public struct Obj includes Constructor {
     let X: i32;
     let Y: i32;
 }

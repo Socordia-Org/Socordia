@@ -5,7 +5,7 @@ public mixin Pair for class includes Equality, Hashing
 {
 }
 
-public class Point includes Pair
+public class Point includes Constructor, Pair
 {
     let X: i32;
     let Y: i32;

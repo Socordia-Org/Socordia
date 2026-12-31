@@ -6,7 +6,7 @@ enum Access { Read = 1, Write = 2, Execute = 4 }
 let Limit: i32 = 10;
 let Mask: i32 = 0x0F;
 
-class PermissionAttribute : Attribute {
+class PermissionAttribute : Attribute includes Constructor {
     let mut Value: i32;
 
     func new(value: i32) {

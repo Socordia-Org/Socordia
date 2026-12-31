@@ -6,7 +6,7 @@ interface IBox<T>
     func Get() -> T;
 }
 
-class StringBox : IBox<string>
+class StringBox : IBox<string> includes Constructor
 {
 }
 
@@ -18,7 +18,7 @@ implement StringBox
     }
 }
 
-class TypedBox<T> : IBox<T>
+class TypedBox<T> : IBox<T> includes Constructor
 {
     let Value: T;
 }
@@ -37,7 +37,7 @@ interface IPair<T, U>
     func Second() -> U;
 }
 
-class PairImpl : IPair<i32, string>
+class PairImpl : IPair<i32, string> includes Constructor
 {
 }
 
@@ -54,7 +54,7 @@ implement PairImpl
     }
 }
 
-class BoundedBox<T> : IBox<T> where T : class
+class BoundedBox<T> : IBox<T> includes Constructor where T : class
 {
     let Value: T;
 }
@@ -100,7 +100,7 @@ interface IStringReadable : IReadable<string>
 {
 }
 
-class ReadBox : IStringReadable
+class ReadBox : IStringReadable includes Constructor
 {
 }
 

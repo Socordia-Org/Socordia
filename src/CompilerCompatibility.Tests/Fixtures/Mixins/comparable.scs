@@ -1,7 +1,7 @@
 // `includes Comparable` orders by each field with its own CompareTo, so a string field takes part as well.
 module ComparableMixin;
 
-public class Entry includes Comparable
+public class Entry includes Constructor, Comparable
 {
     let Rank: i32;
     let Name: string;

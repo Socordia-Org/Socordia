@@ -1,27 +1,27 @@
 // The standard mixins of the base library, applied to a class and a struct. Each one reads the fields of the type it
 // is applied to, so the type does not have to write `Equals`, `CompareTo` or `GetHashCode` itself.
 
-public class Point includes Equality, Hashing, Comparable
+public class Point includes Constructor, Equality, Hashing, Comparable
 {
     let X: i32;
     let Y: i32;
 }
 
-public struct Vec includes Equality, Hashing, Comparable
+public struct Vec includes Constructor, Equality, Hashing, Comparable
 {
     let A: i32;
 }
 
 // `Copy` has to copy a field that a later mixin of the clause declares, so the fields of the whole clause are known
 // before a body is generated.
-public class Entry includes Copy, Versioned
+public class Entry includes Constructor, Copy, Versioned
 {
     let Value: i32;
 }
 
 // The operations that change the fields in place, the aggregates, the range and the step. `IsZero` is a property of
 // `Aggregates`, so it is read without parentheses.
-public class Counter includes Arithmetic, Aggregates, Ranging, Increment
+public class Counter includes Constructor, Arithmetic, Aggregates, Ranging, Increment
 {
     let mut A: i32;
     let mut B: i32;
@@ -33,7 +33,7 @@ func isEmpty(counter: Counter) -> bool
 }
 
 // Ordering, EqualityBy and Tolerance look at the field `Id` only, which the mixin `Identity` brings.
-public class Tagged includes Identity, Versioned, Ordering(Id), EqualityBy(Id), Tolerance(3)
+public class Tagged includes Constructor, Identity, Versioned, Ordering(Id), EqualityBy(Id), Tolerance(3)
 {
     let Value: i32;
 }
@@ -53,7 +53,7 @@ mixin Facts for class, struct
     }
 }
 
-public class Plain includes Facts
+public class Plain includes Constructor, Facts
 {
     let Raw: i32;
 }
@@ -74,13 +74,13 @@ func writeStored(plain: Plain, value: i32)
 }
 
 // A string field compared by content: `Equality` compares every field with `!=`, which works for a string.
-public class Label includes Equality, Copy
+public class Label includes Constructor, Equality, Copy
 {
     let Text: string;
 }
 
 // `Serialize` writes the name of the type and every field with its name, so the text differs from `ToString`.
-public class Record includes Serialize, Deserialize
+public class Record includes Constructor, Serialize, Deserialize
 {
     let mut Id: i32;
     let mut Title: string;
@@ -106,7 +106,7 @@ public class Settings includes Serialize(ignore_fields: true)
 // `DebugPrint` shows the type and its fields the way a debugger does, and it takes a float along, which `Serialize`
 // leaves out because its text depends on the culture of the machine. A field of an own type prints by its own
 // `DebugPrint`, so the whole tree appears.
-public class Dump includes DebugPrint
+public class Dump includes Constructor, DebugPrint
 {
     let Id: i32;
     let Flag: bool;
@@ -133,7 +133,7 @@ implement Record{
     }
 }
 
-public mut struct Vec2 includes Serialize, Deserialize, DebugPrint
+public mut struct Vec2 includes Constructor, Serialize, Deserialize, DebugPrint
 {
     let mut X: i32;
     let mut Y: i32;

@@ -4,7 +4,7 @@ import System;
 import System.Collections.Generic;
 import System.Numerics;
 
-public struct Bits
+public struct Bits includes Constructor
 {
     let Value: i32;
 }

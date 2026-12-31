@@ -29,6 +29,19 @@ public static class ReferencedType
         return type is null ? null : Describe(type, typeArguments ?? []);
     }
 
+    // The parameters of the widest public constructor of a referenced class, or null when there is no such class.
+    public static IReadOnlyList<(string Name, string Type)>? ConstructorOf(string name, IEnumerable<string> assemblies) =>
+        assemblies
+            .Select(TryLoad)
+            .Where(assembly => assembly is not null)
+            .SelectMany(assembly => ExportedTypes(assembly!))
+            .FirstOrDefault(candidate => candidate.IsClass && candidate.Name == name)?
+            .GetConstructors()
+            .Select(constructor => constructor.GetParameters())
+            .MaxBy(parameters => parameters.Length)?
+            .Select(parameter => (parameter.Name!, SocordiaNameOf(parameter.ParameterType)))
+            .ToList();
+
     private static ClassDeclaration Describe(Type type, IReadOnlyList<string> typeArguments)
     {
         // The generic parameters of the metadata type, mapped to the types the declaration was written with.

@@ -1,6 +1,6 @@
 // An operator of a declared type is called from source as the language writes it: both operands are the parameters
 // of the declaration, and `+` finds the operator through the CIL name the runtime uses.
-public class Box
+public class Box includes Constructor
 {
     let Value: i32;
 }

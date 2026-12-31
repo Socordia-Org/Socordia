@@ -8,7 +8,7 @@ namespace CompilerCompatibility.Tests;
 public class MutabilityTests
 {
     private const string Definitions = """
-        public struct ReadOnlyPoint
+        public struct ReadOnlyPoint includes Constructor
         {
             let X: i32;
             let Y: i32;
@@ -20,7 +20,7 @@ public class MutabilityTests
             func Sum() -> i32 { return X + Y; }
         }
 
-        public mut struct Counter
+        public mut struct Counter includes Constructor
         {
             let mut N: i32;
             let Fixed: i32;
@@ -38,7 +38,7 @@ public class MutabilityTests
             }
         }
 
-        public mut struct Inner
+        public mut struct Inner includes Constructor
         {
             let mut X: i32;
         }
@@ -49,7 +49,7 @@ public class MutabilityTests
             mut func Bump() { X = X + 1; }
         }
 
-        public class Holder
+        public class Holder includes Constructor
         {
             let mut C: Counter;
         }
@@ -62,12 +62,12 @@ public class MutabilityTests
             func GetN() -> i32 { return C.N; }
         }
 
-        public mut struct Outer
+        public mut struct Outer includes Constructor
         {
             let mut In: Inner;
         }
 
-        public mut struct Bag
+        public mut struct Bag includes Constructor
         {
             let mut Items: mut i32[];
         }
@@ -82,7 +82,7 @@ public class MutabilityTests
             }
         }
 
-        public class BagHolder
+        public class BagHolder includes Constructor
         {
             let mut Bag: Bag;
         }
@@ -240,7 +240,7 @@ public class MutabilityTests
     public void OutArgument_FromFieldOfNonMutMember_IsRejected()
     {
         var error = CompileError("""
-            public mut struct Target
+            public mut struct Target includes Constructor
             {
                 let N: i32;
                 static func fill(out value: i32) { value = 9; }
@@ -256,7 +256,7 @@ public class MutabilityTests
     {
         var source = Source(Definitions + """
 
-            public mut struct Target
+            public mut struct Target includes Constructor
             {
                 let mut N: i32;
                 static func fill(out value: i32) { value = 9; }
@@ -304,7 +304,7 @@ public class MutabilityTests
     public void WritingFieldOfNonMutMember_IsRejected()
     {
         var error = CompileError("""
-            public mut struct Cell { let mut N: i32; }
+            public mut struct Cell includes Constructor { let mut N: i32; }
             implement Cell { func Try() { N = 1; } }
             """);
 
@@ -315,7 +315,7 @@ public class MutabilityTests
     public void MutatingNestedValueField_FromNonMutMember_IsRejected()
     {
         var error = CompileError("""
-            public mut struct Nest
+            public mut struct Nest includes Constructor
             {
                 let mut In: Inner;
                 func Try() { In.Bump(); }
@@ -382,15 +382,15 @@ public class MutabilityTests
     }
 
     [Theory]
-    [InlineData("""public struct S { let mut N: i32; }""", "'mut' can only be used on a field of a 'mut struct'")]
+    [InlineData("""public struct S includes Constructor { let mut N: i32; }""", "'mut' can only be used on a field of a 'mut struct'")]
     [InlineData("""public struct S { } implement S { mut func Bump() { } }""", "'mut' can only be used on a member of a 'mut struct'")]
-    [InlineData("""public struct S { prop X: i32 { get; set; } }""", "A property setter can only be declared in a 'mut struct'")]
-    [InlineData("""public struct S { prop X: i32 { mut get { return 1; } } }""", "'mut' can only be used on a member of a 'mut struct'")]
+    [InlineData("""public struct S includes Constructor { prop X: i32 { get; set; } }""", "A property setter can only be declared in a 'mut struct'")]
+    [InlineData("""public struct S includes Constructor { prop X: i32 { mut get { return 1; } } }""", "'mut' can only be used on a member of a 'mut struct'")]
     [InlineData("""public class C { } implement C { mut func Bump() { } }""", "'mut' can only be used on a member of a 'mut struct'")]
     [InlineData("""public class C { static let mut X: i32 = 0; }""", "'mut' cannot be used on a static member")]
     [InlineData("""public class C { } implement C { static mut func Bump() { } }""", "'mut' cannot be used on a static member")]
     [InlineData("""public mut struct S { } implement S { mut constructor() { } }""", "'mut' cannot be used on a constructor")]
-    [InlineData("""public mut struct S { prop X: i32 { get; mut set { } } }""", "'mut' cannot be used on a setter")]
+    [InlineData("""public mut struct S includes Constructor { prop X: i32 { get; mut set { } } }""", "'mut' cannot be used on a setter")]
     public void ForbiddenMutOptIn_IsRejected(string declaration, string expected)
     {
         var error = CompileError(declaration);

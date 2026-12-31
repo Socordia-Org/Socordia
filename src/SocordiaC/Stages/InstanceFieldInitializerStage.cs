@@ -38,11 +38,12 @@ public sealed class InstanceFieldInitializerStage : IHandler<Driver, Driver>
                         .SelectMany(implementation => implementation.Members.OfType<ConstructorDefinition>()))
                     .ToList();
 
-                // A class without a declared constructor still gets the parameterless one the compiler adds, and its
+                // A class without a written constructor still gets the parameterless one the compiler adds, and its
                 // fields must start with their declared values there too. The constructor is written with no parameters
                 // and only the initializers as its body, the way the primary constructor synthesizes its own. The base
                 // arguments of the class header go to it, so the base constructor receives them.
-                if (type is not StructDeclaration && constructors.Count == 0)
+                if (type is not StructDeclaration
+                    && constructors.All(constructor => constructor.Span is null && constructor.Signature.Parameters.Any()))
                 {
                     var generated = new ConstructorDefinition(
                         new Signature(new Identifier(type.Name), new SimpleTypeName("none"), [], []), false, new Block([]))
@@ -72,7 +73,8 @@ public sealed class InstanceFieldInitializerStage : IHandler<Driver, Driver>
                     for (var index = 0; index < initializers.Count; index++)
                     {
                         var field = initializers[index];
-                        var store = new BinaryOperatorExpression("=", new Identifier(field.Name),
+                        var store = new BinaryOperatorExpression("=",
+                            new BinaryOperatorExpression(".", new SelfExpression(), new Identifier(field.Name)),
                             AstCloner.Clone(field.Initializer));
 
                         body.Children.Insert(index, store);

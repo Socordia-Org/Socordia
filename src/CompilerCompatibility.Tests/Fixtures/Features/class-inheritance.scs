@@ -1,4 +1,4 @@
-class BaseBox<T>
+class BaseBox<T> includes Constructor
 {
     let Value: T;
 }
@@ -16,16 +16,16 @@ implement BaseBox
     }
 }
 
-class StringBox : BaseBox<string>
+class StringBox : BaseBox<string> includes Constructor
 {
 }
 
-class LabeledBox : BaseBox<string>
+class LabeledBox : BaseBox<string> includes Constructor
 {
     let Label: string;
 }
 
-class NamedBox : BaseBox<string>
+class NamedBox : BaseBox<string> includes Constructor
 {
     let Name: string;
 }

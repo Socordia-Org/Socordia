@@ -10,27 +10,27 @@ module Socordia.Base.Mixins;
 //   }
 //
 //   let person = Person.Builder::new().WithName("Ada").WithAge(36).Build();
-public mixin Builder for class, struct
+public mixin Builder for class, struct includes Constructor
 {
     $type Builder
     {
-        $fields
+        $members
         {
-            let mut $field: $fieldType;
+            let mut $name: $memberType;
         }
 
-        $fields
+        $members
         {
-            mut func With$field(value: $fieldType) -> Builder
+            mut func With$name(value: $memberType) -> Builder
             {
-                self.$field = value;
+                self.$name = value;
                 return self;
             }
         }
 
         func Build() -> SELF
         {
-            return SELF::new($fields(", ") { self.$field });
+            return SELF::new($members(", ") { self.$name });
         }
     }
 }

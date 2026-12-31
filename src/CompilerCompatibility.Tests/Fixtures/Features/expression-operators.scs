@@ -35,7 +35,7 @@ public func conversion() -> i64 {
     return run(7);
 }
 
-public struct Point
+public struct Point includes Constructor
 {
     let X: i32;
     let Y: i32;

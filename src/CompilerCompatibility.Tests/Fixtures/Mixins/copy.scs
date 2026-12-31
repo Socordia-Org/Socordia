@@ -1,7 +1,7 @@
 // `includes Copy` copies a value: the copy constructor `new(SELF)` reads the fields of the original, and `Copy`
 // builds on it. The type stays constructible from its fields as well.
 
-public class Point includes Copy
+public class Point includes Constructor, Copy
 {
     let X: i32;
     let Y: i32;
@@ -9,7 +9,7 @@ public class Point includes Copy
 
 // A type with a constructor of its own is copied just as well, because the copy constructor reads the fields instead of
 // taking them as arguments.
-public class Custom includes Copy
+public class Custom includes Constructor, Copy
 {
     let Value: i32;
 }

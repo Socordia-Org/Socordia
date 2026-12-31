@@ -26,7 +26,7 @@ class Counter
     }
 }
 
-struct Point
+struct Point includes Constructor
 {
     let X: i32;
     let Y: i32;

@@ -795,7 +795,7 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
         if (function is ConstructorDefinition)
         {
             name = ".ctor";
-            attributes = System.Reflection.MethodAttributes.Public | System.Reflection.MethodAttributes.HideBySig
+            attributes = AccessOf(function) | System.Reflection.MethodAttributes.HideBySig
                          | System.Reflection.MethodAttributes.SpecialName
                          | System.Reflection.MethodAttributes.RTSpecialName;
         }

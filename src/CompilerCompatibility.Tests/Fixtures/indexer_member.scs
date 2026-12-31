@@ -1,4 +1,4 @@
-class Shelf {
+class Shelf includes Constructor {
     let items: mut i32[];
     prop Items: mut i32[] {
         get { return self.items; }

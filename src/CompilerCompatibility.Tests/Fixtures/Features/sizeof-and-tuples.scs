@@ -1,4 +1,4 @@
-public struct Pair
+public struct Pair includes Constructor
 {
     let A: i32;
     let B: i64;

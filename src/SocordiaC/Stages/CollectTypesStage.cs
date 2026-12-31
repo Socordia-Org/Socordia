@@ -105,17 +105,9 @@ public class CollectTypesStage : IHandler<Driver, Driver>
 
         EmitModuleInitializer(context);
 
-        // Every type needs a constructor to be constructible. A type that declares none gets the generated one:
-        // one parameter per field, stored in order, so `Type::new(fields...)` builds the instance.
-        //
-        // A struct always gets a parameterless constructor as well, so `Type::new()` builds the instance with zeroed
-        // fields even when the type declares a constructor of its own.
-        //
-        // Only a constructor that is written in the source keeps the field constructor away. One that a mixin generates
-        // is no reason to drop it - `includes Copy` adds a copy constructor, and the type still has to be constructible
-        // from its fields.
-        var written = WrittenConstructorTargets(context);
-
+        // A class or struct without a written constructor gets a parameterless one, so `Type::new()` builds the instance.
+        // A struct always gets it, even when the type declares a constructor of its own. A constructor taking the
+        // fields is not generated here: `includes Constructor` writes it.
         var handled = new HashSet<TypeDef>();
         foreach (var (declaration, type) in Mappings.Types.OrderBy(pair => InheritanceDepth(pair.Value)).ToList())
         {
@@ -123,15 +115,6 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             if (!handled.Add(type) || type.IsInterface)
             {
                 continue;
-            }
-
-            if (!written.Contains(TypeNameSyntax.StripArity(type.Name)))
-            {
-                // A field the compiler created for an auto property does not make the type constructible with values.
-                if (CommonIR.NeedsFieldsConstructor(type))
-                {
-                    CommonIR.GenerateCtor(type);
-                }
             }
 
             // A class or struct gets a parameterless constructor unless it declares a constructor that takes parameters
@@ -205,37 +188,6 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         }
 
         return false;
-    }
-
-    // The names of the types whose constructor is written in the source. A constructor a mixin generated carries no
-    // position of its own, so it is not counted.
-    private static HashSet<string> WrittenConstructorTargets(Driver context)
-    {
-        var targets = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var tree in context.Trees)
-        {
-            foreach (var node in tree.Declarations.Children)
-            {
-                foreach (var constructor in AstTraversal.Descendants(node).OfType<ConstructorDefinition>())
-                {
-                    if (constructor.Span is null)
-                        continue;
-
-                    var target = constructor.Parent switch
-                    {
-                        ClassDeclaration type => type.Name,
-                        ImplementationDeclaration implementation => implementation.Target.ToString(),
-                        _ => null
-                    };
-
-                    if (target is { Length: > 0 })
-                        targets.Add(TypeNameSyntax.LastSegment(target));
-                }
-            }
-        }
-
-        return targets;
     }
 
     // Calls the functions carrying `@ModuleInitializer` from the type initializer of `<Module>`, in the order they

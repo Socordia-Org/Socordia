@@ -10,7 +10,7 @@ mixin Mirror for class
     }
 }
 
-class Person includes Mirror
+class Person includes Constructor, Mirror
 {
     let mut Name: string;
 }
