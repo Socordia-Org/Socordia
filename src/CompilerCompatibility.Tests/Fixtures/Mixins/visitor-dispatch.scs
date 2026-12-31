@@ -1,0 +1,31 @@
+import Socordia.Base.Mixins;
+
+class LiteralNode includes VisitorDispatch<Printer, string> { }
+class CallNode includes VisitorDispatch<Printer, string> { }
+class Marker includes VisitorDispatch<Printer> { }
+class UnknownNode includes VisitorDispatch<Printer, string> { }
+
+class Printer
+{
+    let mut Marked: bool = false;
+}
+
+implement Printer
+{
+    func Visit(node: obj) -> string { return "fallback"; }
+    func Visit(node: LiteralNode) -> string { return "literal"; }
+    func Visit(node: CallNode) -> string { return "call"; }
+    func Visit(node: Marker) { self.Marked = true; }
+    func WasMarked() -> bool { return self.Marked; }
+}
+
+func run() -> string
+{
+    let printer = Printer::new();
+    Marker::new().Accept(printer);
+    if (!printer.WasMarked()) { return "marker was not visited"; }
+    return LiteralNode::new().Accept(printer) + CallNode::new().Accept(printer)
+        + UnknownNode::new().Accept(printer);
+}
+
+func main() { }

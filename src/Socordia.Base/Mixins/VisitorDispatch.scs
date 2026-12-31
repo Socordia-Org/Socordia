@@ -1,0 +1,19 @@
+module Socordia.Base.Mixins;
+
+public mixin VisitorDispatch<TVisitor, TResult = none> for class
+{
+    implement SELF
+    {
+        func Accept(visitor: TVisitor) -> TResult
+        {
+            $if $TResult == "none"
+            {
+                visitor.Visit(self);
+            }
+            $else
+            {
+                return visitor.Visit(self);
+            }
+        }
+    }
+}
