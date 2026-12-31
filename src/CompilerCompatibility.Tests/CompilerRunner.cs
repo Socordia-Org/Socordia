@@ -30,7 +30,9 @@ public static class CompilerRunner
     [
         .. Directory.GetFiles(
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Mixins")),
-            "*.scs", SearchOption.AllDirectories)
+            "*.scs", SearchOption.AllDirectories),
+        Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Attributes",
+            "MixinApplied.scs"))
     ];
 
     // A test source is compiled without Socordia.Base, so the source of `Constructor` comes along when it is included.

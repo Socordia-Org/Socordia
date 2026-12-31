@@ -633,6 +633,9 @@ public sealed class MixinExpander(List<Message> messages)
             ? declaration.Implementations.Select(name => name.ToString()).ToList()
             : [];
 
+    private static IReadOnlyCollection<string> TargetMixins(MixinTarget? target) =>
+        target?.Includes.Select(reference => reference.Name).ToList() ?? [];
+
     private static bool HasRequirement(List<AstNode> members, MixinRequirement requirement, string targetName)
     {
         var type = NormalizeRequirementType(requirement.Type, targetName);
@@ -647,6 +650,10 @@ public sealed class MixinExpander(List<Message> messages)
                                  && NormalizeRequirementType(property.Type?.ToString() ?? "", targetName) == type),
             "function" => members.OfType<FunctionDefinition>()
                 .Any(function => Matches(function.Signature, requirement, targetName)),
+            "event" => members.OfType<EventDeclaration>()
+                .Any(@event => @event.Name == requirement.Name
+                               && LastNamePart(NormalizeRequirementType(@event.HandlerType.ToString(), targetName))
+                               == LastNamePart(type)),
             _ => false
         };
     }
@@ -654,6 +661,9 @@ public sealed class MixinExpander(List<Message> messages)
     // `Self` and `SELF` in a requirement stand for the target type, matching the return type written on a member.
     private static string NormalizeRequirementType(string type, string targetName) =>
         type is "Self" or "SELF" ? targetName : type;
+
+    // `System.EventHandler` and `EventHandler` name the same handler type when the namespace is imported.
+    private static string LastNamePart(string type) => type[(type.LastIndexOf('.') + 1)..];
 
     private static bool Matches(Signature signature, MixinRequirement requirement, string targetName)
     {
@@ -896,7 +906,7 @@ public sealed class MixinExpander(List<Message> messages)
         }
 
         var source = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
-            textMembers, targetKind, TargetInterfaces(target));
+            textMembers, targetKind, TargetInterfaces(target), TargetMixins(target));
         var unit = CompilationUnit.FromText("mixin.scs", source);
         var declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
 
@@ -905,7 +915,7 @@ public sealed class MixinExpander(List<Message> messages)
         if (declaration is null || declaration.Members.Count() != textMembers.Count)
         {
             source = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
-                null, targetKind, TargetInterfaces(target));
+                null, targetKind, TargetInterfaces(target), TargetMixins(target));
             unit = CompilationUnit.FromText("mixin.scs", source);
             declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
             instantiated = new IReadOnlyList<AstNode>?[template.Members.Count];
@@ -927,7 +937,7 @@ public sealed class MixinExpander(List<Message> messages)
         // `source` holds only the members built from text, so the graph-built ones can be inserted as nodes. The
         // preview shows the whole declaration, so it is rendered again with every member of the template.
         var preview = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
-            null, targetKind, TargetInterfaces(target));
+            null, targetKind, TargetInterfaces(target), TargetMixins(target));
 
         return (declaration, preview);
     }
@@ -990,7 +1000,8 @@ public sealed class MixinExpander(List<Message> messages)
                     ? null
                     : TryEvaluate(condition, logicState,
                         inProperty ? null : fields?.FirstOrDefault(field => field.Name == member?.Name),
-                        inProperty ? properties?.FirstOrDefault(property => property.Name == member?.Name) : null)));
+                        inProperty ? properties?.FirstOrDefault(property => property.Name == member?.Name) : null),
+                TargetMixins: TargetMixins(target)));
         var instantiated = new IReadOnlyList<AstNode>?[template.Members.Count];
 
         for (var index = 0; index < template.Members.Count; index++)
@@ -1196,7 +1207,7 @@ public sealed class MixinExpander(List<Message> messages)
         IReadOnlyDictionary<string, string> arguments, IReadOnlyList<MixinField>? fields,
         IReadOnlyList<MixinField>? properties, string mixinName, MixinLogicState logicState,
         IReadOnlyList<MixinMemberTemplate>? members = null, string? targetKind = null,
-        IReadOnlyCollection<string>? targetInterfaces = null)
+        IReadOnlyCollection<string>? targetInterfaces = null, IReadOnlyCollection<string>? targetMixins = null)
     {
         var text = new System.Text.StringBuilder();
 
@@ -1229,7 +1240,7 @@ public sealed class MixinExpander(List<Message> messages)
 
         var context = new RenderContext(targetName, arguments, fields, properties, template.Rules, mixinName, null, null,
             null, logicState, template.Parameters.Select(parameter => parameter.Name).ToList(), template.TypeParameters,
-            targetKind, targetInterfaces ?? [], QuotesOf(template));
+            targetKind, targetInterfaces ?? [], QuotesOf(template), TargetMixins: targetMixins ?? []);
         var parameterNames = template.Parameters.Select(parameter => parameter.Name).ToList();
 
         foreach (var attribute in template.Attributes)
@@ -1446,7 +1457,7 @@ public sealed class MixinExpander(List<Message> messages)
         var subject = code.Expression.Replace("$field", current.Name).Replace("$property", current.Name);
 
         var rule = MixinRuleTemplate.Select(context.Rules, code.Side, current.TypeName, context.TargetKind,
-            context.TargetInterfaces, out var ambiguous);
+            context.TargetInterfaces, out var ambiguous, context.TargetMixins);
 
         if (ambiguous)
             messages.Add(Message.Error($"Mixin '{context.MixinName}' has more than one '{code.Side}' rule that fits the "
@@ -1490,7 +1501,8 @@ public sealed class MixinExpander(List<Message> messages)
         string? TargetKind = null,
         IReadOnlyCollection<string>? TargetInterfaces = null,
         Dictionary<string, IReadOnlyList<TemplateFragment>>? Quotes = null,
-        int SpliceDepth = 0);
+        int SpliceDepth = 0,
+        IReadOnlyCollection<string>? TargetMixins = null);
 
     // The fields of a type, which a mixin can compare or hash without knowing the type: the targets of `$fields`.
     private static IReadOnlyList<MixinField> FieldsOf(MixinTarget type, string? documentText = null) =>

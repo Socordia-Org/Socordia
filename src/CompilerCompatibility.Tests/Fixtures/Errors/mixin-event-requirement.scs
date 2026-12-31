@@ -1,0 +1,10 @@
+module MixinEventRequirement;
+
+import System;
+
+// `Notifying` requires its target to declare the event `Changed`. This type does not, so the mixin is reported.
+public class Silent includes Notifying {
+    let Value: i32;
+}
+
+func main() { }

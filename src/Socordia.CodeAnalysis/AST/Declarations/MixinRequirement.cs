@@ -17,6 +17,9 @@ public sealed record MixinRequirement(
     public static MixinRequirement Property(string name, string type) =>
         new("property", name, type, [], $"prop {name}: {type}");
 
+    public static MixinRequirement Event(string name, string handlerType) =>
+        new("event", name, handlerType, [], $"event {name}: {handlerType}");
+
     public static MixinRequirement Function(string name, IReadOnlyList<string> parameterNames,
         IReadOnlyList<string> parameterTypes, string returnType)
     {

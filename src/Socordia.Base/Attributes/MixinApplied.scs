@@ -1,0 +1,15 @@
+module Socordia.Base.Attributes;
+
+import System;
+
+// Marks a type that a mixin was applied to with an `includes` clause. One attribute is written per mixin. The name is
+// the mixin's name without its arguments, so a compilation that references the type can find the mixin, for example
+// to match `*:mixin:Json` in a rule.
+@AttributeUsage(AttributeTargets::Class, AllowMultiple = true)
+public class MixinAppliedAttribute : Attribute {
+    let Name: string;
+
+    constructor(name: string) {
+        self.Name = name;
+    }
+}

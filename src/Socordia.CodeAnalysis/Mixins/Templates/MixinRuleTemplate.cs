@@ -14,14 +14,15 @@ public sealed record MixinRuleTemplate(
     // The rule that fits a declared type, with a fallback order of exact type, interface constraint, target kind,
     // array and wildcard. `ambigous` is true when two rules fit equally well, so the caller can report it.
     public static MixinRuleTemplate? Select(IReadOnlyList<MixinRuleTemplate> rules, string side, string type,
-        string? targetKind, IReadOnlyCollection<string>? interfaces, out bool ambiguous)
+        string? targetKind, IReadOnlyCollection<string>? interfaces, out bool ambiguous,
+        IReadOnlyCollection<string>? mixins = null)
     {
         var best = (Rule: (MixinRuleTemplate?)null, Score: -1, Ambigous: false);
 
         foreach (var rule in rules.Where(rule => rule.Side == side))
         {
             var score = rule.Types
-                .Select(candidate => Score(candidate, type, targetKind, interfaces))
+                .Select(candidate => Score(candidate, type, targetKind, interfaces, mixins))
                 .DefaultIfEmpty(-1).Max();
 
             if (score < 0)
@@ -40,10 +41,15 @@ public sealed record MixinRuleTemplate(
     public static MixinRuleTemplate? Select(IReadOnlyList<MixinRuleTemplate> rules, string side, string type) =>
         Select(rules, side, type, null, null, out _);
 
-    private static int Score(string candidate, string type, string? targetKind, IReadOnlyCollection<string>? interfaces)
+    private static int Score(string candidate, string type, string? targetKind, IReadOnlyCollection<string>? interfaces,
+        IReadOnlyCollection<string>? mixins)
     {
         if (candidate == type)
             return 4;
+
+        // `*:mixin:Json` matches a target that includes the mixin `Json`.
+        if (candidate.StartsWith("*:mixin:", StringComparison.Ordinal))
+            return mixins is not null && mixins.Contains(candidate[8..], StringComparer.Ordinal) ? 3 : -1;
 
         if (candidate.StartsWith("*:", StringComparison.Ordinal))
             return interfaces is not null && interfaces.Contains(candidate[2..], StringComparer.Ordinal) ? 3 : -1;

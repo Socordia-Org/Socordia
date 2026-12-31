@@ -144,6 +144,58 @@ public class StandardMixinTests
         }
     }
 
+    // A rule selected by `*:mixin:Json` applies only to a type that includes `Json`; the other type takes the fallback.
+    [Fact]
+    public void MixinSelector_AppliesTheRuleOnlyToATypeIncludingTheMixin()
+    {
+        var dll = CompilerRunner.CompileWith([
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "standard-mixins.scs"),
+            .. CompilerRunner.BaseMixinSources
+        ]);
+        var assembly = Assembly.LoadFrom(dll);
+        var tagged = assembly.GetTypes().Single(type => type.Name == "Tagged2");
+        var untagged = assembly.GetTypes().Single(type => type.Name == "Untagged");
+
+        var taggedText = tagged.GetMethod("Describe", Declared, Type.EmptyTypes)!
+            .Invoke(New(tagged, 1), null);
+        var untaggedText = untagged.GetMethod("Describe", Declared, Type.EmptyTypes)!
+            .Invoke(New(untagged, 1), null);
+
+        Assert.Equal("json", taggedText);
+        Assert.Equal("plain", untaggedText);
+    }
+
+    // A mixin that requires an event fails to compile for a type that does not declare the event.
+    [Fact]
+    public void EventRequirement_IsReportedWhenTheTypeDoesNotDeclareTheEvent()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "mixin-event-requirement.scs");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith([
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "standard-mixins.scs"),
+            fixture,
+            .. CompilerRunner.BaseMixinSources
+        ]));
+
+        Assert.Contains("requires 'event Changed: EventHandler', which 'Silent' does not provide", ex.Message);
+    }
+
+    // `Json` writes the fields as a JSON object, with the string in quotes and the number bare.
+    [Fact]
+    public void Json_WritesTheFieldsAsAJsonObject()
+    {
+        var dll = CompilerRunner.CompileWith([
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mixins", "standard-mixins.scs"),
+            .. CompilerRunner.BaseMixinSources
+        ]);
+        var note = Assembly.LoadFrom(dll).GetTypes().Single(type => type.Name == "Note");
+
+        var value = New(note, 4, "hi");
+        var json = note.GetMethod("ToJson", Declared, Type.EmptyTypes)!.Invoke(value, null);
+
+        Assert.Equal("{\"Id\":4,\"Text\":\"hi\"}", json);
+    }
+
     // `Default` returns a new instance whose fields hold their declared defaults.
     [Fact]
     public void Default_ReturnsAnInstanceWithTheDeclaredDefaults()

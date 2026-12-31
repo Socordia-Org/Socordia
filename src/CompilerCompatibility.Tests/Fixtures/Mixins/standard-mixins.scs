@@ -79,6 +79,47 @@ public class Label includes Constructor, Equality, Copy
     let Text: string;
 }
 
+// A mixin that requires its target to declare an event with the same name and handler type.
+mixin Notifying for class requires event Changed: EventHandler;
+{
+    implement SELF
+    {
+    }
+}
+
+// A rule that applies only to a type including `Json`; a field of any other type falls back to `*`.
+mixin Labelled for class
+{
+    implement SELF
+    {
+        func Describe() -> string
+        {
+            return $fields(' + ", " + ') { $code(label, $field) };
+        }
+
+        $rule(label, *:mixin:Json) { "json" }
+
+        $rule(label, *) { "plain" }
+    }
+}
+
+public class Tagged2 includes Constructor, Json, Labelled
+{
+    let Id: i32;
+}
+
+public class Untagged includes Constructor, Labelled
+{
+    let Id: i32;
+}
+
+// `Json` writes the fields as a JSON object, a string in quotes.
+public class Note includes Constructor, Json
+{
+    let Id: i32;
+    let Text: string;
+}
+
 // `Default` builds an instance whose fields hold their declared default, or the default of their type.
 public class Defaulted includes Default
 {

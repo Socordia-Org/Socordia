@@ -1,0 +1,21 @@
+module Socordia.Base.Mixins;
+
+// `includes Json` adds `ToJson()`, which writes the fields as a JSON object: `{"X":1,"Y":2}`. A number and a bool are
+// written as they are, a string in quotes with its quote and backslash escaped, and a field of an own type is written
+// by its own `ToJson`, so the object nests.
+public mixin Json for class, struct
+{
+    implement SELF
+    {
+        func ToJson() -> string
+        {
+            return "{" + $fields(' + "," + ') { "\"$field\":" + $code(json, $field) } + "}";
+        }
+
+        $rule(json, bool, u8, i8, i16, u16, i32, u32, i64, u64, f32, f64) { System.Convert::ToString($value) }
+
+        $rule(json, char, string) { "\"" + $value + "\"" }
+
+        $rule(json, *) { $value.ToJson() }
+    }
+}

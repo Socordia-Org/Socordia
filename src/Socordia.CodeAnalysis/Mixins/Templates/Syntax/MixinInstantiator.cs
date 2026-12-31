@@ -19,7 +19,8 @@ public sealed record MixinInstantiationContext(
     IReadOnlyCollection<string>? TargetInterfaces = null,
     IReadOnlyDictionary<string, TemplateSyntax>? Quotes = null,
     // Decides the condition of an `$if`; null when it cannot be decided here.
-    Func<string, TemplateField?, bool, bool?>? Condition = null);
+    Func<string, TemplateField?, bool, bool?>? Condition = null,
+    IReadOnlyCollection<string>? TargetMixins = null);
 
 // Builds the syntax tree of a mixin member from its graph: `SELF` becomes the target type, a `$name` placeholder
 // becomes the argument's syntax, and a type parameter becomes the type argument. When the graph names a placeholder
@@ -303,7 +304,7 @@ public sealed class MixinInstantiator(MixinInstantiationContext context)
                           || TemplateGraph.StringProperty(code, "Side") is not { } side
                           || Resolve(code.Children[1], field, inProperty) is not { } subject || !IsAtomic(subject)
                           || MixinRuleTemplate.Select(rules, side, field.TypeName, context.TargetKind,
-                              context.TargetInterfaces, out var ambiguous) is not { Graph: { } graph } rule
+                              context.TargetInterfaces, out var ambiguous, context.TargetMixins) is not { Graph: { } graph } rule
                           || ambiguous)
             return null;
 

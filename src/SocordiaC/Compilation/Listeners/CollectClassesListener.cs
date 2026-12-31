@@ -1,6 +1,7 @@
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.Core.CompilerService;
 using Socordia.Semantics.Binding;
 
 namespace SocordiaC.Compilation.Listeners;
@@ -26,6 +27,10 @@ public class CollectClassesListener : Listener<Driver, AstNode, ClassDeclaration
 
         Utils.EmitAttributesLater(context, node, type);
         Utils.EmitTypeParameterDefaults(node, type, context.Compilation.Module);
+
+        // One mark per mixin the type includes, so a referencing compilation can match `*:mixin:Name`.
+        foreach (var mixin in node.Includes)
+            type.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<MixinAppliedAttribute>(mixin.Name));
     }
 
     // The nested classes are collected by this listener too, so the walk goes into the children of a class.

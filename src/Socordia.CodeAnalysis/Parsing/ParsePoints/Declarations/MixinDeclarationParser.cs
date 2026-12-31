@@ -168,6 +168,15 @@ public sealed class MixinDeclarationParser : IParsePoint
 
                 memberRequirements.Add(MixinRequirement.Field(name, type.ToString()));
             }
+            else if (parser.Iterator.IsMatch(TokenType.Event))
+            {
+                parser.Iterator.NextToken();
+                var name = ParsingHelpers.Name(parser.Iterator).Text;
+                parser.Iterator.Match(TokenType.Colon);
+                var handlerType = TypeNameParser.Parse(parser);
+
+                memberRequirements.Add(MixinRequirement.Event(name, handlerType.ToString()));
+            }
             else
             {
                 requirements.Add(TypeNameParser.Parse(parser));
