@@ -352,13 +352,12 @@ public static class ConversionRules
         || (target == PrimitiveTypeKind.Decimal && IsDecimalWideningInteger(from));
 
     /// <summary>
-    /// Whether a widening primitive conversion can be emitted by the runtime backend. Unsigned source types only widen
-    /// to floating-point types because the backend does not emit a zero extension into a wider integer.
+    /// Whether a widening primitive conversion can be emitted by the runtime backend. Unsigned integers are
+    /// zero-extended when widened to integer targets and converted with <c>conv.r.un</c> for floating-point targets.
     /// </summary>
     /// <param name="from">The source primitive kind.</param>
     /// <param name="target">The destination primitive kind.</param>
-    public static bool CanEmitWidening(PrimitiveTypeKind from, PrimitiveTypeKind target) =>
-        !IsUnsigned(from) || target is PrimitiveTypeKind.F32 or PrimitiveTypeKind.F64;
+    public static bool CanEmitWidening(PrimitiveTypeKind from, PrimitiveTypeKind target) => true;
 
     /// <summary>
     /// Whether a primitive kind represents a numeric type that participates in implicit numeric widening.
@@ -422,13 +421,12 @@ public static class ConversionRules
             or PrimitiveTypeKind.I32 or PrimitiveTypeKind.U32 or PrimitiveTypeKind.I64;
 
     /// <summary>
-    /// Whether a widening numeric conversion can be emitted by the runtime backend. Unsigned source types only widen
-    /// to floating-point types because the backend does not emit a zero extension into a wider integer.
+    /// Whether a widening numeric conversion can be emitted by the runtime backend. Unsigned integers are
+    /// zero-extended when widened to integer targets and converted with <c>conv.r.un</c> for floating-point targets.
     /// </summary>
     /// <param name="from">The source primitive type.</param>
     /// <param name="target">The destination primitive type.</param>
-    public static bool CanEmitWidening(PrimType from, PrimType target) =>
-        !IsUnsigned(from) || target.StackType == StackType.Float;
+    public static bool CanEmitWidening(PrimType from, PrimType target) => true;
 
     /// <summary>
     /// Whether a type is a reference type: a class, an interface, a delegate, an array or the primitive
@@ -515,10 +513,9 @@ public static class ConversionRules
         PrimType.Single, PrimType.Double
     ];
 
-    // One operand keeps its value where the candidate is the same type; otherwise it has to be a widening the backend
-    // can emit as well.
+    // One operand keeps its value where the candidate is the same type; otherwise it has to be a widening.
     private static bool Holdable(TypeKind from, TypeKind to) =>
-        from == to || (Widens(from, to) && (!IsUnsignedKind(from) || to is TypeKind.Single or TypeKind.Double));
+        from == to || Widens(from, to);
 
     /// <summary>
     /// Whether a primitive type is one of the numeric types of the language.

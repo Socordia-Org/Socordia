@@ -68,26 +68,45 @@ public class ImplicitConversionTests
         Assert.DoesNotContain("IR verification", ex.Message);
     }
 
-    // An unsigned number reaches no wider integer yet, so the pair is reported instead of crashing while emitting.
+    // Unsigned integers zero-extend into wider integers, decimals and floats.
     [Fact]
-    public void UnsignedPromotion_ReportsThatTheTypesHaveNoCommonType()
+    public void UnsignedWidening_ZeroExtendsIntoWiderTypes()
     {
-        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unsigned-promotion.scs");
+        var source = Path.Combine(Path.GetTempPath(), $"unsigned_widening_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(source, """
+            func u8ToI64(value: u8) -> i64 { return value; }
+            func u16ToI64(value: u16) -> i64 { return value; }
+            func u32ToI64(value: u32) -> i64 { return value; }
+            func u8ToU64(value: u8) -> u64 { return value; }
+            func u16ToU64(value: u16) -> u64 { return value; }
+            func u32ToU64(value: u32) -> u64 { return value; }
+            func u32ToI64Local(value: u32) -> i64 { let wide: i64 = value; return wide; }
+            func addU8I16(a: u8, b: i16) -> i16 { return a + b; }
+            func u8ToDecimal(value: u8) -> decimal { return value; }
+            func u32ToDecimal(value: u32) -> decimal { return value; }
+            func u32ToDouble(value: u32) -> f64 { return value; }
+            func main() { }
+            """);
 
-        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
+        try
+        {
+            var globals = CompilerRunner.ProgramGlobals(Assembly.LoadFrom(CompilerRunner.Compile(source)));
 
-        Assert.Contains("no common type", ex.Message);
-        Assert.DoesNotContain("Operation is not valid", ex.Message);
-    }
-
-    [Fact]
-    public void UnsignedWidening_IsReportedAsAMismatch()
-    {
-        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "unsigned-widening.scs");
-
-        var ex = Assert.ThrowsAny<Exception>(() => CompilerRunner.Compile(fixture));
-
-        Assert.Contains("Type mismatch", ex.Message);
-        Assert.DoesNotContain("Operation is not valid", ex.Message);
+            Assert.Equal(255L, globals.GetMethod("u8ToI64")!.Invoke(null, [(byte)255]));
+            Assert.Equal(65535L, globals.GetMethod("u16ToI64")!.Invoke(null, [(ushort)65535]));
+            Assert.Equal(4294967295L, globals.GetMethod("u32ToI64")!.Invoke(null, [uint.MaxValue]));
+            Assert.Equal(255UL, globals.GetMethod("u8ToU64")!.Invoke(null, [(byte)255]));
+            Assert.Equal(65535UL, globals.GetMethod("u16ToU64")!.Invoke(null, [(ushort)65535]));
+            Assert.Equal(4294967295UL, globals.GetMethod("u32ToU64")!.Invoke(null, [uint.MaxValue]));
+            Assert.Equal(4294967295L, globals.GetMethod("u32ToI64Local")!.Invoke(null, [uint.MaxValue]));
+            Assert.Equal((short)300, globals.GetMethod("addU8I16")!.Invoke(null, [(byte)200, (short)100]));
+            Assert.Equal(255m, globals.GetMethod("u8ToDecimal")!.Invoke(null, [(byte)255]));
+            Assert.Equal(4294967295m, globals.GetMethod("u32ToDecimal")!.Invoke(null, [uint.MaxValue]));
+            Assert.Equal((double)uint.MaxValue, globals.GetMethod("u32ToDouble")!.Invoke(null, [uint.MaxValue]));
+        }
+        finally
+        {
+            File.Delete(source);
+        }
     }
 }

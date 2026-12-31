@@ -397,7 +397,7 @@ public class StrictOverloadBindingTests
         Assert.True(ConversionRules.CanAssignPrimitiveTo(
             Socordia.Semantics.Types.PrimitiveTypeKind.I32,
             Socordia.Semantics.Types.PrimitiveTypeKind.I64));
-        Assert.False(ConversionRules.CanAssignPrimitiveTo(
+        Assert.True(ConversionRules.CanAssignPrimitiveTo(
             Socordia.Semantics.Types.PrimitiveTypeKind.U8,
             Socordia.Semantics.Types.PrimitiveTypeKind.I32));
         Assert.False(ConversionRules.CanAssignPrimitiveTo(

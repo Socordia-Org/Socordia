@@ -27,13 +27,14 @@ public class SemanticRulesTests
         public void Dispose() => _resolver.Dispose();
     }
 
+    // Unsigned integers zero-extend when widened to wider integers, decimals and floats.
     [Fact]
-    public void ConversionRules_WidenBoxAndRejectUnsupportedUnsignedWidening()
+    public void ConversionRules_WidenBoxAndZeroExtendUnsigned()
     {
         Assert.True(ConversionRules.CanAssignTo(PrimType.Int32, PrimType.Int64));
         Assert.False(ConversionRules.CanAssignTo(PrimType.Int64, PrimType.Int32));
         Assert.True(ConversionRules.CanAssignTo(PrimType.Int32, PrimType.Object));
-        Assert.False(ConversionRules.CanAssignTo(PrimType.UInt32, PrimType.Int64));
+        Assert.True(ConversionRules.CanAssignTo(PrimType.UInt32, PrimType.Int64));
         Assert.True(ConversionRules.CanAssignTo(PrimType.UInt32, PrimType.Double));
     }
 
@@ -42,7 +43,7 @@ public class SemanticRulesTests
     {
         Assert.Equal(PrimType.Int64, ConversionRules.CommonNumericType(PrimType.Int32, PrimType.Int64));
         Assert.Equal(PrimType.Double, ConversionRules.CommonNumericType(PrimType.Single, PrimType.Double));
-        Assert.Null(ConversionRules.CommonNumericType(PrimType.UInt32, PrimType.Int64));
+        Assert.Equal(PrimType.Int64, ConversionRules.CommonNumericType(PrimType.UInt32, PrimType.Int64));
     }
 
     [Fact]

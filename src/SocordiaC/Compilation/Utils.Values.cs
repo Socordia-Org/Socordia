@@ -562,6 +562,31 @@ public partial class Utils
             : value;
     }
 
+    // Converts a primitive value to `target`. Cilica only accepts `srcUnsigned: true` when converting to a float
+    // (`conv.r.un`), so an unsigned integer widening into a wider integer goes through `u64` (`conv.u8`) to zero-extend
+    // instead of sign-extending `u32` via `conv.i8`.
+    private static Value EmitNumericConvert(Value value, PrimType source, TypeDesc target, BodyCompilation compilation)
+    {
+        var isUnsigned = ImplicitTypeCastTable.IsUnsigned(source);
+
+        if (isUnsigned && target is PrimType { StackType: StackType.Float })
+        {
+            return Emitted(compilation.Builder.CreateConvert(value, target, false, true), compilation);
+        }
+
+        if (isUnsigned && target is PrimType { StackType: StackType.Long } targetLong)
+        {
+            var zeroExtended = Emitted(compilation.Builder.CreateConvert(value, PrimType.UInt64, false, false),
+                compilation);
+
+            return targetLong == PrimType.UInt64
+                ? zeroExtended
+                : Emitted(compilation.Builder.CreateConvert(zeroExtended, targetLong, false, false), compilation);
+        }
+
+        return Emitted(compilation.Builder.CreateConvert(value, target, false, false), compilation);
+    }
+
     public static Value ConvertTo(Value value, TypeDesc target, BodyCompilation compilation)
     {
         var from = value.ResultType;
@@ -618,8 +643,7 @@ public partial class Utils
         if (from is PrimType integerSource && target is TypeDefOrSpec { Namespace: "System", Name: "Decimal" } decimalTarget
             && ImplicitTypeCastTable.IsWidening(from, target))
         {
-            var asLong = Emitted(compilation.Builder.CreateConvert(value, PrimType.Int64, false,
-                ImplicitTypeCastTable.IsUnsigned(integerSource)), compilation);
+            var asLong = EmitNumericConvert(value, integerSource, PrimType.Int64, compilation);
             var fromLong = decimalTarget.FindMethod(".ctor", new MethodSig(PrimType.Void, [new TypeSig(PrimType.Int64)]));
 
             return Emitted(compilation.Builder.CreateNewObj(fromLong, asLong), compilation);
@@ -627,8 +651,7 @@ public partial class Utils
 
         if (ImplicitTypeCastTable.IsWidening(from, target) && from is PrimType source)
         {
-            return Emitted(compilation.Builder.CreateConvert(value, target, false,
-                ImplicitTypeCastTable.IsUnsigned(source)), compilation);
+            return EmitNumericConvert(value, source, target, compilation);
         }
 
         if (ImplicitTypeCastTable.IsBoxing(from, target))

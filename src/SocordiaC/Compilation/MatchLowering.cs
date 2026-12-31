@@ -1032,7 +1032,10 @@ public static partial class Utils
             return ConstInt.Create(target, (long)real.Value);
         }
 
-        return Emitted(compilation.Builder.CreateConvert(value, target, false, IsUnsignedPrimitive(fromPrim)),
+        // Cilica only accepts `srcUnsigned: true` for float targets (`conv.r.un`).
+        var unsigned = IsUnsignedPrimitive(fromPrim) && target is PrimType { StackType: StackType.Float };
+
+        return Emitted(compilation.Builder.CreateConvert(value, target, false, unsigned),
             compilation);
     }
 
