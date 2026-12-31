@@ -203,8 +203,19 @@ public class Driver
 
     private static void SetAttributes(ModuleDef module, ModuleResolver moduleResolver, string? targetFrameworkMoniker)
     {
+        // FrameworkDisplayName is a named argument: it is set on the attribute after the constructor has run.
         var attribute = new CustomAttrib(moduleResolver.Import(typeof(TargetFrameworkAttribute))
-            .FindMethod(".ctor", new MethodSig(default, [PrimType.String])), [FrameworkName(targetFrameworkMoniker)]);
+                .FindMethod(".ctor", new MethodSig(default, [PrimType.String])),
+            [FrameworkName(targetFrameworkMoniker)],
+            [
+                new CustomAttribProp
+                {
+                    Name = nameof(TargetFrameworkAttribute.FrameworkDisplayName),
+                    Type = PrimType.String,
+                    Value = FrameworkDisplayName(targetFrameworkMoniker),
+                    IsField = false
+                }
+            ]);
 
         module.GetCustomAttribs(true).Add(attribute);
     }
@@ -212,16 +223,30 @@ public class Driver
     // The name the runtime reads from TargetFrameworkAttribute. A moniker such as net11.0 becomes
     // .NETCoreApp,Version=v11.0; without one, the default of the compiler is kept.
     private const string DefaultFrameworkName = ".NETCoreApp,Version=v9.0";
+    private const string DefaultFrameworkDisplayName = ".NET 9.0";
 
     public static string FrameworkName(string? moniker)
     {
+        var version = FrameworkVersion(moniker);
+        return version is null ? DefaultFrameworkName : $".NETCoreApp,Version=v{version}";
+    }
+
+    // The display name the SDK shows for the target, such as ".NET 11.0".
+    public static string FrameworkDisplayName(string? moniker)
+    {
+        var version = FrameworkVersion(moniker);
+        return version is null ? DefaultFrameworkDisplayName : $".NET {version}";
+    }
+
+    private static string? FrameworkVersion(string? moniker)
+    {
         if (string.IsNullOrWhiteSpace(moniker))
         {
-            return DefaultFrameworkName;
+            return null;
         }
 
         var match = System.Text.RegularExpressions.Regex.Match(moniker.Trim(), @"^net(\d+\.\d+)$");
-        return match.Success ? $".NETCoreApp,Version=v{match.Groups[1].Value}" : DefaultFrameworkName;
+        return match.Success ? match.Groups[1].Value : null;
     }
 
     // Stores the macro source in the module, so a program that references this assembly can use its macros.

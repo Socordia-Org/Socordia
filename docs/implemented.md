@@ -1183,6 +1183,7 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
 ## TargetFramework und Assembly-Metadaten (Phase 20)
 
 - **TFM aus dem Projekt:** `TargetFrameworkAttribute` wird nicht mehr hart auf `.NETCoreApp,Version=v9.0` gesetzt. `Driver.FrameworkName` bildet ein Moniker `netX.Y` auf `.NETCoreApp,Version=vX.Y` ab. Ohne Moniker oder bei einem Nicht-.NET-Core-Moniker bleibt der bisherige Standard v9.0.
+- **FrameworkDisplayName:** Das Attribut bekommt zusätzlich das benannte Argument `FrameworkDisplayName` (z. B. `.NET 11.0`), gesetzt als `CustomAttribProp` nach dem Konstruktor. Ohne Moniker bleibt `.NET 9.0`.
 - **Durchreichung:** Option `--target-framework` in `DriverSettings`; MSBuild-Property `$(TargetFramework)` wird über `Socordia.CoreCompile.targets` an `SocordiaBuildTask` und von dort an den Compiler gereicht.
 - **Assembly-Name und Version:** Der Name kommt aus `RootNamespace`, die Version aus `$(Version)` (`ToFullVersion`). Beides war bereits umgesetzt und ist hier nur bestätigt.
 - **`InformationalVersion` bleibt unbeschrieben:** Kein Verbraucher im Compiler oder in den Tests liest es. Wird es gebraucht, kommt es als eigener Schritt dazu.

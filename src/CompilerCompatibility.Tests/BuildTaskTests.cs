@@ -288,6 +288,7 @@ public class BuildTaskTests
         var attribute = Assembly.LoadFrom(task.OutputPath).GetCustomAttribute<TargetFrameworkAttribute>();
         Assert.NotNull(attribute);
         Assert.Equal(".NETCoreApp,Version=v10.0", attribute.FrameworkName);
+        Assert.Equal(".NET 10.0", attribute.FrameworkDisplayName);
     }
 
     // Language features with a minimum target framework are rejected by the build task when the project targets less.
