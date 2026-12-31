@@ -1,0 +1,64 @@
+enum Color : string
+{
+    Red = "red",
+    Green = "green"
+}
+
+func parsed() -> Color
+{
+    return Color::Parse("green");
+}
+
+func parsedRed() -> Color
+{
+    return Color::Parse("red");
+}
+
+func greenIndex() -> i32
+{
+    return Color::Green.Index;
+}
+
+func matchRed() -> i32
+{
+    let r = match Color::Red {
+        Color::Red => 1,
+        Color::Green => 2,
+        _ => 3,
+    };
+    return r;
+}
+
+func matchExhaustive() -> i32
+{
+    let r = match Color::Green {
+        Color::Red => 1,
+        Color::Green => 2,
+    };
+    return r;
+}
+
+func matchGreen() -> i32
+{
+    let r = match Color::Green {
+        Color::Red => 1,
+        Color::Green => 2,
+        _ => 3,
+    };
+    return r;
+}
+
+func fromInt() -> Color
+{
+    let c: Color = 1;
+    return c;
+}
+
+func parseUnknown() -> Color
+{
+    return Color::Parse("blue");
+}
+
+func main() -> none
+{
+}

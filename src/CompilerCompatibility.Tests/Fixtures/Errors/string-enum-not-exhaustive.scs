@@ -1,0 +1,17 @@
+enum Color : string
+{
+    Red = "red",
+    Green = "green"
+}
+
+func name() -> i32
+{
+    let r = match Color::Red {
+        Color::Red => 1,
+    };
+    return r;
+}
+
+func main() -> none
+{
+}

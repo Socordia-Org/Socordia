@@ -25,6 +25,10 @@ public class CollectClassesListener : Listener<Driver, AstNode, ClassDeclaration
         Mappings.Types[node] = type;
         Utils.RecordMarkedType(context, node, type);
 
+        // A class generated from a string enum is marked, so a match over it can check that every member has an arm.
+        if (node.IsStringEnum)
+            type.GetCustomAttribs(false).Add(context.KnownAttributes.GetAttribute<StringEnumAttribute>());
+
         Utils.EmitAttributesLater(context, node, type);
         Utils.EmitTypeParameterDefaults(node, type, context.Compilation.Module);
 

@@ -996,6 +996,70 @@ public class ExtensionMethodTests
         Assert.Contains("Ambiguous extension method 'Twice'", error.Message);
     }
 
+    private static readonly Lazy<Assembly> StringEnumMatch = new(() => Assembly.LoadFrom(CompilerRunner.CompileWith(
+        [Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "string-enum-match.scs")],
+        "--root-namespace", "StringEnumMatchOut")));
+
+    [Fact]
+    public void StringEnum_ParseReturnsTheMemberWithThatText()
+    {
+        var color = CompilerRunner.ProgramGlobals(StringEnumMatch.Value)
+            .GetMethod("parsed", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null)!;
+
+        Assert.Equal("green", color.GetType().GetField("Value")!.GetValue(color));
+    }
+
+    [Fact]
+    public void StringEnum_MatchPicksTheRedArm()
+    {
+        Assert.Equal(1, Call(StringEnumMatch.Value, "matchRed"));
+    }
+
+    [Fact]
+    public void StringEnum_MatchPicksTheGreenArm()
+    {
+        Assert.Equal(2, Call(StringEnumMatch.Value, "matchGreen"));
+    }
+
+    [Fact]
+    public void StringEnum_MatchWithAnArmPerCase_NeedsNoCatchAll()
+    {
+        Assert.Equal(2, Call(StringEnumMatch.Value, "matchExhaustive"));
+    }
+
+    [Fact]
+    public void StringEnum_MatchMissingACase_IsReported()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Errors", "string-enum-not-exhaustive.scs");
+        var error = Assert.ThrowsAny<Exception>(() =>
+            CompilerRunner.CompileWith([path], "--root-namespace", "StringEnumNotExhaustiveOut"));
+        Assert.Contains("missing values: Green", error.Message);
+    }
+
+    [Fact]
+    public void StringEnum_CaseIndexIsItsPositionInTheDeclaration()
+    {
+        Assert.Equal(1, Call(StringEnumMatch.Value, "greenIndex"));
+    }
+
+    [Fact]
+    public void StringEnum_IntConvertsToTheCaseAtThatIndex()
+    {
+        var color = CompilerRunner.ProgramGlobals(StringEnumMatch.Value)
+            .GetMethod("fromInt", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null)!;
+
+        Assert.Equal("green", color.GetType().GetField("Value")!.GetValue(color));
+    }
+
+    [Fact]
+    public void StringEnum_ParseOfUnknownText_Throws()
+    {
+        var method = CompilerRunner.ProgramGlobals(StringEnumMatch.Value)
+            .GetMethod("parseUnknown", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Throws<TargetInvocationException>(() => method.Invoke(null, null));
+    }
+
     // The base library declares units such as `A` and `B`. An `implement` block still takes these names as the type
     // parameters of the extension.
     [Fact]

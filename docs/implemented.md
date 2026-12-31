@@ -850,7 +850,7 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   `typeof` emittiert seine `GetTypeFromHandle`-Instruktion, und die Modul-Typauflösung unterstützt Array-/Pointer-
   Typen.
 - **Grenzen:** Generische Definitionen sind für Klassen, Structs, Interfaces, Funktionen, Methoden und Mixins möglich;
-  generische Unions sind noch offen (Enums sind bewusst nicht generisch). Generic methods/functions are described below.
+  generische Unions sind inzwischen umgesetzt (Enums sind bewusst nicht generisch). Generic methods/functions are described below.
 - **Tests:** `GenericTypeTests` (10 Tests) mit Fixture `Fixtures/Features/generic-types.scs`.
 
 ## Generische Typauflösung ohne Typargumente (`List::new()`)
@@ -885,7 +885,8 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   (`TypeSpec` mit eigenen Parametern), und Felder im Methodenrumpf werden über die `FieldSpec` des Self-Typs
   referenziert, damit Cilica MemberRef-Token statt FieldDef-Token in generische Methoden schreibt.
   `WrittenConstructorTargets` vergleicht Namen ohne Arity-Suffix.
-- **Grenzen:** Generische Unions sind noch nicht implementiert; Enums sind bewusst nicht generisch. Generische
+- **Grenzen:** Enums sind bewusst nicht generisch. Generische Unions sind inzwischen umgesetzt (Proposal
+  `1.0/generic-unions`, Tests `GenericUnionTests`). Generische
   Funktionen, Methoden und Mixins sowie generische Interface-Namen in Mixin-Templates sind inzwischen umgesetzt
   (siehe unten).
 - **Tests:** `GenericDeclarationTests` (7 Tests) mit Fixture `Fixtures/Features/generic-declarations.scs`.
@@ -940,7 +941,7 @@ Diese Punkte waren nötig, um einen Mixin zu schreiben, der über die BCL Binär
   markiert implementierende Methoden rekursiv für geerbte Verträge. `GenericTypeName.ToString()` behält Namespace und
   Typargumente, `MixinExpander` ersetzt `SELF` in `implements`-Listen der Mixin-Rümpfe, und die Standardmixins
   `Equality`/`Comparable` implementieren `System.IEquatable<SELF>`/`System.IComparable<SELF>`.
-- **Grenzen:** Generische Unions sind noch offen; Enums sind bewusst nicht generisch. Mixin-Templates transportieren
+- **Grenzen:** Generische Unions sind umgesetzt; Enums sind bewusst nicht generisch. Mixin-Templates transportieren
   generische Interface-Namen und eigene Typparameter auf `mixin` inzwischen vollständig (siehe unten).
 - **Tests:** `GenericInterfaceTests` (2 Tests), `StandardMixinTests` (Interface-Mapping) mit Fixture
   `Fixtures/Features/generic-interfaces.scs`.
@@ -1845,8 +1846,12 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 
 - [x] **`enum X : string`:** Ein Enum mit `string` als Basistyp wird vor der Typensammlung in eine Klasse umgeschrieben. Jeder Member ist eine statische Instanz, die seinen Text in `Value` trägt. `==` und `!=` vergleichen den Text.
 - [x] **Fehler:** Member ohne Text, doppelter Text und Mixins am String-Enum werden gemeldet.
-- Belege: `StringEnumRewriter` und `StringEnumStage` (eingehängt in `Driver` nach `MixinExpansionStage`); Fixture `Fixtures/Features/string-enum.scs`; Fehler-Fixtures `Fixtures/Errors/string-enum-*.scs`; Tests `ExtensionMethodTests` (`StringEnum_*`); Proposal `Proposals/planned/string-enums.md`.
-- Grenzen: Der `==`-Operator steht im Generator, nicht im `Equality`-Mixin, weil der Mixin bei statischen Feldern mit `field.IsInstance` scheitert. Pattern-Matching, Switch, Serialisierung und `Parse` aus Text sind nicht umgesetzt. Ein Enum ohne Wert ist nicht als Standard definiert.
+- [x] **Index:** Jeder Fall bekommt `Index`, seine Position in der Deklaration. `==` und `match` vergleichen den Index; `Value` bleibt der Text.
+- [x] **`Parse(text)`:** Liefert den Fall mit diesem Text und wirft bei unbekanntem Text.
+- [x] **Impliziter Cast `i32` → String-Enum:** `let c: Color = 1;` liefert den Fall an Position 1. Eine Zahl ohne Fall wirft wie `Parse`.
+- [x] **`match` und Vollständigkeit:** Ein `match` über ein String-Enum prüft die Fälle wie ein CLR-Enum. Ein fehlender Fall ist ein Fehler, ein Catch-all ist nicht nötig, wenn jeder Fall einen Arm hat. Die Erkennung läuft über `StringEnumAttribute`, das der Compiler an die generierte Klasse hängt (`ClassDeclaration.IsStringEnum`).
+- Belege: `StringEnumRewriter` und `StringEnumStage` (eingehängt in `Driver` nach `MixinExpansionStage`); `CollectClassesListener` (setzt `StringEnumAttribute`); `MatchLowering` (`IsEnumLike`); Runtime-Attribut `StringEnumAttribute`; Fixtures `Fixtures/Features/string-enum.scs`, `Fixtures/Features/string-enum-match.scs`, Fehler-Fixtures `Fixtures/Errors/string-enum-*.scs`; Tests `ExtensionMethodTests` (`StringEnum_*`); Proposal `Proposals/1.0/string-enums.md`.
+- Grenzen: Der `==`-Operator steht im Generator, nicht im `Equality`-Mixin, weil der Mixin bei statischen Feldern mit `field.IsInstance` scheitert. Der Index ist nur zur Laufzeit relevant und wird nicht in den Metadaten gespeichert. Ein Enum ohne Wert ist nicht als Standard definiert.
 
 ## Verschachtelte Typen und `$type` (aus Issue-Entwurf `nested-types.md`)
 

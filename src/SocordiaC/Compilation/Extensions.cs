@@ -28,6 +28,16 @@ public static class Extensions
             );
     }
 
+    public static void AddStringEnumAttribute(this TypeDef type, Cilica.Compilation compilation)
+    {
+        type.GetCustomAttribs(false)
+            .Add(new CustomAttrib(
+                    compilation.Resolver.Import(typeof(Socordia.Core.CompilerService.StringEnumAttribute))
+                        .FindMethod(".ctor")
+                )
+            );
+    }
+
     public static void AddCompilerGeneratedAttribute(this ModuleEntity entity, Cilica.Compilation compilation)
     {
         entity.GetCustomAttribs(false)

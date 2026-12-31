@@ -11,6 +11,7 @@ namespace SocordiaC.Stages;
 // collected. Each member becomes a static instance that carries its text in `Value`, and `Equality` compares the texts.
 public static class StringEnumRewriter
 {
+
     public static void Rewrite(CompilationUnit unit, List<Message> messages)
     {
         foreach (var declaration in unit.Declarations.Children.OfType<EnumDeclaration>().ToList())
@@ -30,6 +31,7 @@ public static class StringEnumRewriter
 
             foreach (var type in replacement.Declarations.Children.OfType<ClassDeclaration>().ToList())
             {
+                type.IsStringEnum = true;
                 replacement.Declarations.Children.Remove(type);
                 unit.Declarations.Children.Insert(index++, type);
             }
@@ -64,22 +66,50 @@ public static class StringEnumRewriter
         }
     }
 
+    // The position of a case in the declaration, which is the index its instance is built with.
+    private static int ReadIndex(EnumDeclaration declaration, EnumMemberDeclaration member) =>
+        declaration.Children.OfType<EnumMemberDeclaration>().ToList().IndexOf(member);
+
     private static string ClassSource(EnumDeclaration declaration)
     {
         var name = declaration.Name;
         var builder = new StringBuilder();
 
         builder.Append($"public class {name}\n{{\n");
-        builder.Append($"    let Value: string;\n\n");
-        builder.Append($"    constructor(value: string)\n    {{\n        self.Value = value;\n    }}\n\n");
+        builder.Append($"    let Value: string;\n");
+        builder.Append($"    let Index: i32;\n\n");
+        builder.Append($"    constructor(value: string, index: i32)\n    {{\n");
+        builder.Append($"        self.Value = value;\n        self.Index = index;\n    }}\n\n");
         builder.Append($"    operator func equality(lhs: {name}, rhs: {name}) -> bool\n    {{\n");
-        builder.Append("        return lhs.Value == rhs.Value;\n    }\n");
+        builder.Append("        return lhs.Index == rhs.Index;\n    }\n");
 
+        // The index is the case's position in the declaration, so matching and equality compare numbers, not texts.
+        var index = 0;
         foreach (var member in declaration.Children.OfType<EnumMemberDeclaration>())
         {
             var text = member.Value is LiteralNode { Value: string literal } ? literal : string.Empty;
-            builder.Append($"\n    static let {member.Name.Name}: {name} = {name}::new(\"{text}\");\n");
+            builder.Append($"\n    static let {member.Name.Name}: {name} = {name}::new(\"{text}\", {index++});\n");
         }
+
+        // An integer converts to the case at that position, the same index a CLR enum's value would select. An integer
+        // without a case throws, as Parse does for an unknown text.
+        builder.Append($"\n    operator func implicit(value: i32) -> {name}\n    {{\n");
+        foreach (var member in declaration.Children.OfType<EnumMemberDeclaration>())
+        {
+            builder.Append($"        if value == {ReadIndex(declaration, member)} {{ return {name}::{member.Name.Name}; }}\n");
+        }
+
+        builder.Append("        throw System.ArgumentException::new(\"Unknown value\");\n    }\n");
+
+        // Parse turns a text into its member and throws when no member has that text, as EnumMembers.Parse does.
+        builder.Append($"\n    static func Parse(text: string) -> {name}\n    {{\n");
+        foreach (var member in declaration.Children.OfType<EnumMemberDeclaration>())
+        {
+            var text = member.Value is LiteralNode { Value: string literal } ? literal : string.Empty;
+            builder.Append($"        if text == \"{text}\" {{ return {name}::{member.Name.Name}; }}\n");
+        }
+
+        builder.Append("        throw System.ArgumentException::new(\"Unknown value\");\n    }\n");
 
         builder.Append("}\n");
 

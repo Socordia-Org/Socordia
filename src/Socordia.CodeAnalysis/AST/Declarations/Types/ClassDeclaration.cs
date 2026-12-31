@@ -58,6 +58,9 @@ public class ClassDeclaration : Declaration
     public List<MixinReference> Includes =>
         Properties.GetOrDefault<List<MixinReference>>(nameof(Includes)) ?? [];
 
+    // True for a class the compiler generated from an enum with `string` as its base type.
+    public bool IsStringEnum { get; set; }
+
     // True for a type of a referenced assembly described from its metadata, rather than declared in the compilation.
     public bool FromReference { get; init; }
 

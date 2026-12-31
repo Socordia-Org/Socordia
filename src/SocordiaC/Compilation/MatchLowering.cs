@@ -1067,6 +1067,10 @@ public static partial class Utils
         _ => null
     };
 
+    // A CLR enum, or a class generated from a string enum, whose static members are its cases.
+    private static bool IsEnumLike(TypeDef def) =>
+        def.IsEnum || def.GetCustomAttribs(false).Any(attribute => attribute.Type.Name == "StringEnumAttribute");
+
     private static bool IsTaggedUnion(TypeDef def) =>
         (DisjunctionTypes.IsUnion(def)
             || def.GetCustomAttribs(false).Any(attribute => attribute.Type.Name == "UnionAttribute"))
@@ -1297,7 +1301,7 @@ public static partial class Utils
             return;
         }
 
-        if (subjectType is TypeDef { IsEnum: true } enumDef)
+        if (subjectType is TypeDef enumDef && IsEnumLike(enumDef))
         {
             var missing = enumDef.Fields
                 .Where(field => field.IsStatic && field.Name != "value__")
@@ -1364,7 +1368,7 @@ public static partial class Utils
             return covered.Contains(true) && covered.Contains(false);
         }
 
-        if (subjectType is TypeDef { IsEnum: true } enumDef)
+        if (subjectType is TypeDef enumDef && IsEnumLike(enumDef))
         {
             return enumDef.Fields
                 .Where(field => field.IsStatic && field.Name != "value__")
@@ -1390,7 +1394,7 @@ public static partial class Utils
                     Right: Identifier identifier
                 }
             }
-            && TryResolveTypeName(left, compilation) is TypeDef { IsEnum: true } owner
+            && TryResolveTypeName(left, compilation) is TypeDef owner && IsEnumLike(owner)
             && owner == enumDef
             && enumDef.Fields.Any(field =>
                 field.IsStatic && field.Name != "value__" && field.Name == identifier.Name))
