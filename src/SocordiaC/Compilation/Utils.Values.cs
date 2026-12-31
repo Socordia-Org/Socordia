@@ -3236,7 +3236,7 @@ public partial class Utils
         // gets the value itself.
         var takesIndex = array.ResultType is TypeDefOrSpec receiverType
                          && receiverType.Methods.Any(m => m.Name == "get_Item" && m.ParamSig.Count == 2
-                                                          && m.ParamSig[1].Type is TypeSpec { Definition.Name: "Index" });
+                                                          && IsSystemIndex(m.ParamSig[1].Type));
         if (takesIndex)
         {
             return created;
@@ -3245,6 +3245,14 @@ public partial class Utils
         var customLength = CallLengthOf(array, receiverNode, compilation);
         return compilation.Builder.CreateSub(customLength, offset);
     }
+
+    // Whether a type is `System.Index`, which is a struct and so may appear as a definition or as a reference to it.
+    private static bool IsSystemIndex(TypeDesc type) => type switch
+    {
+        TypeSpec { Definition: { } definition } => definition.Namespace == "System" && definition.Name == "Index",
+        TypeDef definition => definition.Namespace == "System" && definition.Name == "Index",
+        _ => false
+    };
 
     // The `Length` of an immutable array, read through its `Length` property.
     private static Value CallLengthOf(Value array, AstNode receiverNode, BodyCompilation compilation)

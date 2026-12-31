@@ -1,0 +1,21 @@
+import System;
+
+class Bag includes Constructor {
+    let items: mut i32[];
+}
+
+implement Bag {
+    func self(i: Index) -> i32 {
+        get { return i.GetOffset(3) * 10; }
+    }
+}
+
+func makeBag() -> Bag {
+    return Bag::new([4, 5, 6]);
+}
+
+func readFromEnd(b: Bag) -> i32 {
+    return b[^1];
+}
+
+func main() { }

@@ -76,6 +76,16 @@ public class IndexerTests
         Assert.Equal(20, Call(globals, "lastOfBag", bag));
     }
 
+    // `bag[^1]` on a type whose indexer takes a `System.Index` passes the Index itself: GetOffset(3) is 2, so 20.
+    [Fact]
+    public void Indexer_TakingIndex_ReceivesTheFromEndIndex()
+    {
+        var globals = CompileGlobals("Features/indexer-takes-index.scs");
+        var bag = Call(globals, "makeBag");
+
+        Assert.Equal(20, Call(globals, "readFromEnd", bag));
+    }
+
     private static object? Call(Type globals, string name, params object[] arguments) =>
         globals.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, arguments);
