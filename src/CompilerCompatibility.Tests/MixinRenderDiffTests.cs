@@ -27,6 +27,8 @@ public class MixinRenderDiffTests(ITestOutputHelper output)
         var unit = CompilationUnit.FromText(path, text);
         var mixin = Assert.Single(unit.Declarations.Children.OfType<MixinDeclaration>());
 
+        // The description of the mixin becomes the doc of each generated member, which the declaration does not have.
+        mixin.DocComment = null!;
         var model = MixinTemplateModelBuilder.FromDeclaration(mixin, text);
         var rendered = CompilationUnit.FromText("rendered.scs", MixinTemplateRenderer.ToSource(model));
         var again = Assert.Single(rendered.Declarations.Children.OfType<MixinDeclaration>());

@@ -1,8 +1,10 @@
 module Socordia.Base.Mixins;
 
-// `includes Hashing` adds `GetHashCode`, which combines the fields with `System.HashCode`, so a field of any type can be
-// hashed and the result follows the same rules the runtime uses. It is an `override`, so the runtime calls it through a
-// reference of the base type, which is what a hash code is for.
+/// <summary>
+/// `includes Hashing` adds `GetHashCode`, which combines the fields with `System.HashCode`, so a field of any type can be
+/// hashed and the result follows the same rules the runtime uses. It is an `override`, so the runtime calls it through a
+/// reference of the base type, which is what a hash code is for.
+/// </summary>
 public mixin Hashing for class, struct
 {
     implement SELF

@@ -1,8 +1,10 @@
 module Socordia.Base.Mixins;
 
-// `includes Identity` adds the field `Id`, the identity of a type. `Identity<Guid>` names the type of the id, and
-// `Identity` without an argument uses `i32`. It is a field like any other, so a type can pair it with
-// `EqualityBy(Id)` or `Ordering(Id)` and be the same or ordered by its identity alone.
+/// <summary>
+/// `includes Identity` adds the field `Id`, the identity of a type. `Identity&lt;Guid&gt;` names the type of the id, and
+/// `Identity` without an argument uses `i32`. It is a field like any other, so a type can pair it with
+/// `EqualityBy(Id)` or `Ordering(Id)` and be the same or ordered by its identity alone.
+/// </summary>
 public mixin Identity<TId = i32> for class, struct
 {
     let mut Id: TId;

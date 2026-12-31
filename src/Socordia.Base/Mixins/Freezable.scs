@@ -1,28 +1,30 @@
 module Socordia.Base.Mixins;
 
-// `includes Freezable` lets a value be made read-only once it is built, like a frozen object of a UI toolkit. It adds
-// the state field `__frozen`, `Freeze`, the property `IsFrozen` and `EnsureMutable`:
-//
-//   class Settings includes Freezable {
-//       let mut Volume: i32;
-//   }
-//
-//   implement Settings {
-//       func SetVolume(value: i32) {
-//           self.EnsureMutable();
-//           Volume = value;
-//       }
-//   }
-//
-//   let settings = Settings::new(3);
-//   settings.Freeze();
-//   settings.SetVolume(5);   // throws System.InvalidOperationException
-//
-// The state field starts with `__`, so the field constructor leaves it out and a value is always built unfrozen.
-//
-// A mixin cannot guard an assignment to a field, so the type calls `EnsureMutable` in the members that change it.
-// A frozen value stays frozen: there is no way back, which is what makes it safe to share between threads. A copy
-// starts unfrozen, because `Copy` builds a new instance.
+/// <summary>
+/// `includes Freezable` lets a value be made read-only once it is built, like a frozen object of a UI toolkit. It adds
+/// the state field `__frozen`, `Freeze`, the property `IsFrozen` and `EnsureMutable`:
+/// 
+///   class Settings includes Freezable {
+///       let mut Volume: i32;
+///   }
+/// 
+///   implement Settings {
+///       func SetVolume(value: i32) {
+///           self.EnsureMutable();
+///           Volume = value;
+///       }
+///   }
+/// 
+///   let settings = Settings::new(3);
+///   settings.Freeze();
+///   settings.SetVolume(5);   // throws System.InvalidOperationException
+/// 
+/// The state field starts with `__`, so the field constructor leaves it out and a value is always built unfrozen.
+/// 
+/// A mixin cannot guard an assignment to a field, so the type calls `EnsureMutable` in the members that change it.
+/// A frozen value stays frozen: there is no way back, which is what makes it safe to share between threads. A copy
+/// starts unfrozen, because `Copy` builds a new instance.
+/// </summary>
 public mixin Freezable for class, struct
 {
     implement SELF

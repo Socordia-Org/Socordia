@@ -1,5 +1,9 @@
 module Socordia.Base.Mixins;
 
+/// <summary>
+/// `class Literal includes VisitorDispatch&lt;IMyVisitor&gt;` adds `Accept(visitor)`, which calls the `Visit` overload of
+/// the visitor for this class. The second type argument is the result type of `Accept`; without it, `Accept` returns nothing.
+/// </summary>
 public mixin VisitorDispatch<TVisitor, TResult = none> for class
 {
     implement SELF

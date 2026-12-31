@@ -4,6 +4,7 @@ using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Mixins;
 using Socordia.CodeAnalysis.Mixins.Templates.Syntax;
+using Socordia.CodeAnalysis.Parsing.ParsePoints;
 
 namespace Socordia.CodeAnalysis.Mixins.Templates;
 
@@ -79,10 +80,13 @@ public static class MixinTemplateModelBuilder
                     continue;
             }
 
+            var inheritsDescription = pendingDocs.Count == 0 && description is not null;
             var docDirective = pendingDocs.Count > 0
                 ? string.Join("\n    ", pendingDocs)
                 : descriptionDirective;
             pendingDocs.Clear();
+
+            var sourceWithoutDoc = source;
 
             if (docDirective is not null && member is ImplementationDeclaration implementation)
                 source = InjectDoc(source, implementation, docDirective, documentText);
@@ -104,8 +108,16 @@ public static class MixinTemplateModelBuilder
                 ? binding with { Graph = QuoteGraphOf(binding.Body, parameters, typeParameters) }
                 : fragment)];
 
-            yield return new MixinMemberTemplate(KindOf(member), body,
-                GraphOf(member, body, parameters, typeParameters));
+            // The graph carries an inherited description on its nodes, so it is built from the code without it. A
+            // description with placeholders, such as a type parameter, differs per use and is left to the text path.
+            var graph = inheritsDescription && MixinFragmenter.Fragmentize(docDirective!, parameters,
+                    typeParameters: typeParameters).All(fragment => fragment is TemplateLiteral)
+                ? WithDescription(GraphOf(member, MixinFragmenter.Fragmentize(sourceWithoutDoc, parameters,
+                    typeParameters: typeParameters, variadicName: variadicName), parameters, typeParameters),
+                    body, member, description!)
+                : inheritsDescription ? null : GraphOf(member, body, parameters, typeParameters);
+
+            yield return new MixinMemberTemplate(KindOf(member), body, graph);
         }
     }
 
@@ -116,6 +128,38 @@ public static class MixinTemplateModelBuilder
         var inner = mixin.DocCommentOrDefault?.Document.DocumentElement?.InnerXml;
         return string.IsNullOrWhiteSpace(inner) ? null : inner.Trim();
     }
+
+    // The graph with the description on each generated member that has no doc comment of its own, as the text path
+    // writes it. Null when only the text path can do that: the description is plain text, or the
+    // member generates its declarations through a loop or condition.
+    private static TemplateSyntax? WithDescription(TemplateSyntax? graph, IReadOnlyList<TemplateFragment> body,
+        AstNode member, string description)
+    {
+        if (graph is null || !description.Contains('<')
+            || member is not ImplementationDeclaration
+                && body.Any(fragment => fragment is TemplateMemberLoop or TemplateTypeCondition))
+            return null;
+
+        // The lines as the lexer keeps them in a `///` comment.
+        var lines = description.Split('\n')
+            .Select(line => line.Trim().TrimStart('/').Trim())
+            .Where(line => line.Length > 0);
+        var doc = new PrimitiveValue(string.Concat(lines.Select(line => line + Environment.NewLine)));
+
+        if (member is not ImplementationDeclaration)
+            return WithDocProperty(graph, doc);
+
+        return new TemplateSyntax(graph.Kind, graph.Properties,
+            [.. graph.Children.Select(child => WithDocProperty(child, doc))]);
+    }
+
+    private static TemplateSyntax WithDocProperty(TemplateSyntax syntax, PrimitiveValue doc) =>
+        new(syntax.Kind,
+            [.. syntax.Properties.Select(pair =>
+                pair.Key == nameof(Declaration.DocComment) && pair.Value is PrimitiveValue { Value: null }
+                    ? new KeyValuePair<string, SyntaxValue>(pair.Key, doc)
+                    : pair)],
+            syntax.Children);
 
     // Adds the doc to each member the fragments generate: before a member directly, or inside the loop or type
     // condition when the member is written as one, so every generated member receives it. A member whose own doc
@@ -182,12 +226,38 @@ public static class MixinTemplateModelBuilder
 
         foreach (var inner in insertions)
         {
-            var offset = inner.Span!.Value.Start - blockSpan.Start;
+            var offset = BeforeModifiers(source, inner.Span!.Value.Start - blockSpan.Start);
             var indent = IndentationAt(source, offset);
             text = text.Insert(offset, directive + "\n" + indent);
         }
 
         return text;
+    }
+
+    // The span of a member starts after its modifiers, such as `operator` or a placeholder like `$access`. A doc
+    // comment has to go in front of them, or it ends up between a modifier and the member and is lost.
+    private static int BeforeModifiers(string source, int offset)
+    {
+        while (true)
+        {
+            var end = offset;
+            while (end > 0 && char.IsWhiteSpace(source[end - 1]))
+                end--;
+
+            var start = end;
+            while (start > 0 && MixinSourceText.TextPart(source[start - 1]))
+                start--;
+
+            if (start == end)
+                return offset;
+
+            if (start > 0 && source[start - 1] == '$')
+                offset = start - 1;
+            else if (ModifierParser.IsModifier(source[start..end]))
+                offset = start;
+            else
+                return offset;
+        }
     }
 
     private static bool HasDoc(string source)

@@ -2,8 +2,10 @@ module Socordia.Base.Mixins;
 
 import System;
 
-// `includes Flags` marks an enum with `FlagsAttribute`, so its members combine with `|`, `&` and `^`, and adds
-// `HasFlag`, which tells whether every bit of the argument is set.
+/// <summary>
+/// `includes Flags` marks an enum with `FlagsAttribute`, so its members combine with `|`, `&amp;` and `^`, and adds
+/// `HasFlag`, which tells whether every bit of the argument is set.
+/// </summary>
 public mixin Flags for enum
 {
     @Flags

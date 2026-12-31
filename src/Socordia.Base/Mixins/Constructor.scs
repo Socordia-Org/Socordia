@@ -1,13 +1,15 @@
 module Socordia.Base.Mixins;
 
-// `includes Constructor` adds `new(…)`: the parameters of the base constructor, then one per field and per property
-// with a setter. The base constructor receives the leading arguments; static fields and fields starting with `__` are
-// left out.
-//
-// `use` picks the members: `all` (default), `fields` or `properties`. `access` is the modifier of the constructor:
-// `public` (default), `internal`, `protected` or `private`.
-//
-//   class Account includes Constructor(use: properties, access: internal) { … }
+/// <summary>
+/// `includes Constructor` adds `new(…)`: the parameters of the base constructor, then one per field and per property
+/// with a setter. The base constructor receives the leading arguments; static fields and fields starting with `__` are
+/// left out.
+/// 
+/// `use` picks the members: `all` (default), `fields` or `properties`. `access` is the modifier of the constructor:
+/// `public` (default), `internal`, `protected` or `private`.
+/// 
+///   class Account includes Constructor(use: properties, access: internal) { … }
+/// </summary>
 public mixin Constructor(use: name = all, access: accessModifier = public) for class, struct
 {
     implement SELF

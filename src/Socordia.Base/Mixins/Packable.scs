@@ -1,16 +1,18 @@
 module Socordia.Base.Mixins;
 
-// `includes Packable` adds `Pack` and `Unpack`. `Pack` writes every field with a `System.IO.BinaryWriter` and returns
-// the bytes, `Unpack` reads them back with a `System.IO.BinaryReader` and writes them into the fields.
-//
-// The mixin walks the fields with `$fields` and asks for the code that fits the declared type of a field with
-// `$code(write, $field)` and `$code(read, $field)`. Which code that is, the mixin declares itself in the `$rule`
-// blocks below: a rule names the side (`write`, `read`), the declared types it applies to, and what to do with `$value`.
-// `*[]` applies to every array, `*` to every other type — that is how a field of a packable type is packed with its own
-// `Pack` and `Unpack`.
-//
-// `Pack` writes the fields in declaration order and `Unpack` reads them in the same order, so both sides of a binary
-// format stay in step. The bytes are little-endian, the layout of the runtime.
+/// <summary>
+/// `includes Packable` adds `Pack` and `Unpack`. `Pack` writes every field with a `System.IO.BinaryWriter` and returns
+/// the bytes, `Unpack` reads them back with a `System.IO.BinaryReader` and writes them into the fields.
+/// 
+/// The mixin walks the fields in a loop and asks for the code that fits the declared type of a field with
+/// the code to write and to read it. Which code that is, the mixin declares itself in its rule
+/// blocks below: a rule names the side (`write`, `read`), the declared types it applies to, and what to do with the value.
+/// `*[]` applies to every array, `*` to every other type — that is how a field of a packable type is packed with its own
+/// `Pack` and `Unpack`.
+/// 
+/// `Pack` writes the fields in declaration order and `Unpack` reads them in the same order, so both sides of a binary
+/// format stay in step. The bytes are little-endian, the layout of the runtime.
+/// </summary>
 public mixin Packable for class, struct
 {
     implement SELF

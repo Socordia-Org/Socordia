@@ -43,6 +43,12 @@ public sealed class Lexer : BaseLexer
 
         SkipComments();
 
+        // A doc comment may follow a line or block comment.
+        if (IsMatch("///"))
+        {
+            return LexDocComment();
+        }
+
         if (_position >= _document.Text.Length)
         {
             return new Token(TokenType.EOF, "\0", _position, _position, _line, _column);
@@ -412,7 +418,8 @@ public sealed class Lexer : BaseLexer
 
     private void SkipComments()
     {
-        while (IsMatch("/*") || IsMatch("//"))
+        // `///` ends the skipping, because it is a doc comment; `////` is a plain separator line.
+        while (IsMatch("/*") || IsMatch("//") && (!IsMatch("///") || IsMatch("////")))
         {
             if (IsMatch("//"))
             {

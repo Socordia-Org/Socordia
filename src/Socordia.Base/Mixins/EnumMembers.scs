@@ -1,7 +1,9 @@
 module Socordia.Base.Mixins;
 
-// Adds `Name`, `Value` and `Parse` to an enum. `Name` is the member's name, `Value` its underlying integer and
-// `Parse` turns a name into the member, throwing when the text names no member.
+/// <summary>
+/// Adds `Name`, `Value` and `Parse` to an enum. `Name` is the member's name, `Value` its underlying integer and
+/// `Parse` turns a name into the member, throwing when the text names no member.
+/// </summary>
 mixin EnumMembers for enum
 {
     implement SELF

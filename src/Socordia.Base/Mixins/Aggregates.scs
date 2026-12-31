@@ -1,7 +1,9 @@
 module Socordia.Base.Mixins;
 
-// `includes Aggregates` adds the questions a whole number has about its fields: their sum, whether all of them are
-// zero, and a way to clear them. `IsZero` is a property, so it is read without parentheses.
+/// <summary>
+/// `includes Aggregates` adds the questions a whole number has about its fields: their sum, whether all of them are
+/// zero, and a way to clear them. `IsZero` is a property, so it is read without parentheses.
+/// </summary>
 public mixin Aggregates for class, struct
 {
     implement SELF

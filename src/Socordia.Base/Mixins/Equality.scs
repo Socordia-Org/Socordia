@@ -1,10 +1,12 @@
 module Socordia.Base.Mixins;
 
-// `includes Equality` adds `Equals`, `==` and `!=` to a type. `Equals` compares the fields and properties of the type; the mixin
-// reads them from the type it is applied to, so it does not have to know them.
-//
-// `Equals` has the shape `System.IEquatable<SELF>` expects, so the type claims that interface and a call through it
-// dispatches to the generated member.
+/// <summary>
+/// `includes Equality` adds `Equals`, `==` and `!=` to a type. `Equals` compares the fields and properties of the type; the mixin
+/// reads them from the type it is applied to, so it does not have to know them.
+/// 
+/// `Equals` has the shape `System.IEquatable&lt;T&gt;` expects, so the type claims that interface and a call through it
+/// dispatches to the generated member.
+/// </summary>
 public mixin Equality for class, struct
 {
     implements System.IEquatable<SELF>;

@@ -1,15 +1,17 @@
 module Socordia.Base.Mixins;
 
-// includes Builder adds a nested class named Builder to the type. It holds its own copy of each field, set by the
-// With<Field> methods, and Build passes those values to the constructor of the type.
-//
-//   class Person includes Builder {
-//       let mut Name: string;
-//       let mut Age: i32;
-//       constructor(name: string, age: i32) { self.Name = name; self.Age = age; }
-//   }
-//
-//   let person = Person.Builder::new().WithName("Ada").WithAge(36).Build();
+/// <summary>
+/// includes Builder adds a nested class named Builder to the type. It holds its own copy of each field, set by the
+/// With&lt;Field&gt; methods, and Build passes those values to the constructor of the type.
+/// 
+///   class Person includes Builder {
+///       let mut Name: string;
+///       let mut Age: i32;
+///       constructor(name: string, age: i32) { self.Name = name; self.Age = age; }
+///   }
+/// 
+///   let person = Person.Builder::new().WithName("Ada").WithAge(36).Build();
+/// </summary>
 public mixin Builder for class, struct includes Constructor
 {
     $type Builder

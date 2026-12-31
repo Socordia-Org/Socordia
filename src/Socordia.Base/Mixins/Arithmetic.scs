@@ -1,7 +1,9 @@
 module Socordia.Base.Mixins;
 
-// `includes Arithmetic` adds the operations that change the type in place. Every field takes part, so the fields must
-// be whole numbers: they are added, subtracted, multiplied and negated.
+/// <summary>
+/// `includes Arithmetic` adds the operations that change the type in place. Every field takes part, so the fields must
+/// be whole numbers: they are added, subtracted, multiplied and negated.
+/// </summary>
 public mixin Arithmetic for class, struct
 {
     implement SELF

@@ -1,8 +1,10 @@
 module Socordia.Base.Mixins;
 
-// `includes Default` adds `Default()`, which returns a new instance with every field at its default value: the declared
-// default of a field, or the default of its type. It needs the parameterless constructor, which a type without a
-// constructor of its own gets from the compiler.
+/// <summary>
+/// `includes Default` adds `Default()`, which returns a new instance with every field at its default value: the declared
+/// default of a field, or the default of its type. It needs the parameterless constructor, which a type without a
+/// constructor of its own gets from the compiler.
+/// </summary>
 public mixin Default for class, struct
 {
     implement SELF

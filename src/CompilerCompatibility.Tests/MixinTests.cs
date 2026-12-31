@@ -1366,6 +1366,45 @@ public class MixinTests
     }
 
     [Fact]
+    public void MultiLineMixinDescription_StandsBeforeAPlaceholderModifier()
+    {
+        var unit = Expand("""
+            /// <summary>
+            /// First line.
+            /// Second line.
+            /// </summary>
+            mixin Described(access: accessModifier = public) for class
+            {
+                implement SELF
+                {
+                    $access func Run()
+                    {
+                    }
+
+                    // A line comment before the member.
+                    operator func equality(lhs: SELF, rhs: SELF) -> bool
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            class Point includes Described(access: internal)
+            {
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var functions = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>())
+            .Members.OfType<FunctionDefinition>().ToList();
+
+        Assert.Equal(2, functions.Count);
+        Assert.All(functions, function => Assert.Contains("Second line.",
+            function.DocCommentOrDefault!.Document.DocumentElement!.InnerXml));
+    }
+
+    [Fact]
     public void OwnDoc_OverridesMixinDescription()
     {
         var unit = Expand("""

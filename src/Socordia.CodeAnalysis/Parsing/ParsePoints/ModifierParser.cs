@@ -42,6 +42,12 @@ public sealed class ModifierParser
         return name;
     }
 
+    public static bool IsModifier(string word) =>
+        PossibleModifiers.Values.Any(modifier => string.Equals(word, KeywordOf(modifier), StringComparison.Ordinal));
+
+    private static string KeywordOf(Modifier modifier) =>
+        modifier == Modifier.Mutable ? "mut" : modifier.ToString().ToLowerInvariant();
+
     public static bool TryParse(Parser parser, out List<Modifier> node)
     {
         var modifiers = new List<Modifier>();

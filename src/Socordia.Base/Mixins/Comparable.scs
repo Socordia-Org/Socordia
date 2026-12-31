@@ -1,8 +1,10 @@
 module Socordia.Base.Mixins;
 
-// `includes Comparable` adds `CompareTo`, which returns -1, 0 or 1 from the first field that differs. Each field is
-// compared with its own `CompareTo`, so a field of any type that can be ordered takes part, a string included. The type
-// claims `System.IComparable<SELF>`, whose member has the substituted signature.
+/// <summary>
+/// `includes Comparable` adds `CompareTo`, which returns -1, 0 or 1 from the first field that differs. Each field is
+/// compared with its own `CompareTo`, so a field of any type that can be ordered takes part, a string included. The type
+/// claims `System.IComparable&lt;T&gt;` of the type itself, whose member has the substituted signature.
+/// </summary>
 public mixin Comparable for class, struct
 {
     implements System.IComparable<SELF>;

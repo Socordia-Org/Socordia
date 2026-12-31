@@ -1,15 +1,17 @@
 module Socordia.Base.Mixins;
 
-// `includes Copy` adds a copy constructor and `Copy`, the pair a C# record gets from the compiler.
-//
-// The copy constructor `new(SELF)` takes the original and reads its fields, so a type with a constructor of its own is
-// copied without passing values through that constructor. `Copy` builds on it: `SELF::new(self)`.
-//
-// A constructor a mixin generates keeps the field constructor of `includes Constructor` in place - only a constructor
-// written in the source replaces it - so a type that includes both mixins stays constructible both ways.
-//
-// Only classes for now: a struct passes its receiver as a managed pointer, and `Type::new(…)` of a struct that carries
-// two constructors is not resolved yet.
+/// <summary>
+/// `includes Copy` adds a copy constructor and `Copy`, the pair a C# record gets from the compiler.
+/// 
+/// The copy constructor `new(original)` takes the original and reads its fields, so a type with a constructor of its own is
+/// copied without passing values through that constructor. `Copy` builds on it by calling that constructor with `self`.
+/// 
+/// A constructor a mixin generates keeps the field constructor of `includes Constructor` in place - only a constructor
+/// written in the source replaces it - so a type that includes both mixins stays constructible both ways.
+/// 
+/// Only classes for now: a struct passes its receiver as a managed pointer, and `Type::new(…)` of a struct that carries
+/// two constructors is not resolved yet.
+/// </summary>
 public mixin Copy for class
 {
     implement SELF

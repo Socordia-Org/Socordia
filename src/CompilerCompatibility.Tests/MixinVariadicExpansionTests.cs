@@ -47,6 +47,26 @@ public class MixinVariadicExpansionTests
     }
 
     [Fact]
+    public void WithoutSeparator_GeneratesOneVisitPerType()
+    {
+        var overloads = MethodNamesOf("""
+            class Literal { }
+            class Call { }
+
+            mixin Visitor<...TNode> for interface
+            {
+                $types { func Visit(node: $value); }
+            }
+
+            interface IMyVisitor includes Visitor<Literal, Call> { }
+
+            func main() { }
+            """, "IMyVisitor");
+
+        Assert.Equal(2, overloads.Count(name => name == "Visit"));
+    }
+
+    [Fact]
     public void OneType_GeneratesOneVisit()
     {
         var overloads = MethodNamesOf("""

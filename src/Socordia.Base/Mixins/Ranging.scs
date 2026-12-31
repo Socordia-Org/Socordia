@@ -1,7 +1,9 @@
 module Socordia.Base.Mixins;
 
-// `includes Ranging` keeps the fields inside a range. `Clamp` moves every field into the range, `IsWithin` asks
-// whether all of them are inside it. The bounds must be whole numbers, like the fields.
+/// <summary>
+/// `includes Ranging` keeps the fields inside a range. `Clamp` moves every field into the range, `IsWithin` asks
+/// whether all of them are inside it. The bounds must be whole numbers, like the fields.
+/// </summary>
 public mixin Ranging for class, struct
 {
     implement SELF
