@@ -86,6 +86,48 @@ public class IndexerTests
         Assert.Equal(20, Call(globals, "readFromEnd", bag));
     }
 
+    // `s[1..^1]` on a type whose indexer takes a `System.Range` passes both bounds as Index values: start 1, end
+    // from the end of 5 elements, so 1 * 10 + 4 = 14.
+    [Fact]
+    public void Indexer_TakingRange_ReceivesBothBoundsAsIndices()
+    {
+        var globals = CompileGlobals("Features/indexer-takes-range.scs");
+        var span = Call(globals, "makeSegment");
+
+        Assert.Equal(14, Call(globals, "readRange", span));
+    }
+
+    // A range on a type without an indexer that takes a `System.Range` is a compile error, not a guess.
+    [Fact]
+    public void Indexer_RangeWithoutRangeIndexer_IsReported()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"range_without_indexer_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(path, """
+            import System;
+
+            class Plain includes Constructor {
+                let items: mut i32[];
+            }
+
+            func slice(p: Plain) -> i32 {
+                return p[1..2];
+            }
+
+            func main() {
+            }
+            """);
+
+        try
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileLibrary(path));
+            Assert.Contains("requires an indexer that takes a `System.Range`", error.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static object? Call(Type globals, string name, params object[] arguments) =>
         globals.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, arguments);

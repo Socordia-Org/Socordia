@@ -1,0 +1,21 @@
+import System;
+
+class Segment includes Constructor {
+    let items: mut i32[];
+}
+
+implement Segment {
+    func self(r: Range) -> i32 {
+        get { return r.Start.GetOffset(5) * 10 + r.End.GetOffset(5); }
+    }
+}
+
+func makeSegment() -> Segment {
+    return Segment::new([1, 2, 3, 4, 5]);
+}
+
+func readRange(s: Segment) -> i32 {
+    return s[1..^1];
+}
+
+func main() { }

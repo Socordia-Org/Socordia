@@ -3246,6 +3246,57 @@ public partial class Utils
         return compilation.Builder.CreateSub(customLength, offset);
     }
 
+    // `obj[a..b]` on a user type: the bounds become `Index` values, the `Range` is built from them, and the type's
+    // `get_Item` taking a `System.Range` is called. A type without such an indexer is an error.
+    private static Value CreateRangeIndexer(BinaryOperatorExpression range, Value receiver, TypeDefOrSpec receiverType,
+        AstNode receiverNode, IndexExpression index, BodyCompilation compilation)
+    {
+        var rangeIndexer = receiverType.Methods.FirstOrDefault(m => m.Name == "get_Item" && m.ParamSig.Count == 2
+            && IsSystemRange(m.ParamSig[1].Type));
+        if (rangeIndexer is null)
+        {
+            range.AddError("Range access (`a..b`) requires an indexer that takes a `System.Range`");
+            return new Undef(PrimType.Void);
+        }
+
+        var builder = compilation.Builder;
+        var indexType = builder.Resolver.Import(typeof(System.Index));
+        var indexCtor = indexType.Methods.Single(m => m.Name == ".ctor" && m.ParamSig.Count == 3);
+        var rangeType = builder.Resolver.Import(typeof(System.Range));
+        var rangeCtor = rangeType.Methods.Single(m => m.Name == ".ctor" && m.ParamSig.Count == 3);
+
+        var start = RangeBoundIndex(range.Left, indexType, indexCtor, compilation);
+        var end = RangeBoundIndex(range.Right, indexType, indexCtor, compilation);
+        var built = builder.CreateNewObj(rangeCtor, [start, end]);
+
+        if (!Mutability.EnsureMutatingReceiver(receiverNode, receiver.ResultType, rangeIndexer, compilation, index))
+        {
+            return new Undef(PrimType.Void);
+        }
+
+        var receiverValue = TagRules.IsValueType(receiver.ResultType) && receiver.ResultType is not ByrefType
+            ? ReceiverStorage(receiver, receiverNode, compilation)
+            : receiver;
+        return builder.CreateCall(rangeIndexer, [receiverValue, built]);
+    }
+
+    // One bound of a range as a `System.Index`: `^n` counts from the end, any other value counts from the start.
+    private static Value RangeBoundIndex(AstNode node, TypeDesc indexType, MethodDesc constructor, BodyCompilation compilation)
+    {
+        var fromEnd = node is UnaryOperatorExpression { Operator: "^", Kind: UnaryOperatorKind.Prefix };
+        var operand = fromEnd ? ((UnaryOperatorExpression)node).Operand : node;
+        var value = ConvertTo(CreateValue(operand, compilation), PrimType.Int32, compilation);
+        return compilation.Builder.CreateNewObj(constructor, [value, ConstInt.Create(PrimType.Bool, fromEnd ? 1 : 0)]);
+    }
+
+    // Whether a type is `System.Range`.
+    private static bool IsSystemRange(TypeDesc type) => type switch
+    {
+        TypeSpec { Definition: { } definition } => definition.Namespace == "System" && definition.Name == "Range",
+        TypeDef definition => definition.Namespace == "System" && definition.Name == "Range",
+        _ => false
+    };
+
     // Whether a type is `System.Index`, which is a struct and so may appear as a definition or as a reference to it.
     private static bool IsSystemIndex(TypeDesc type) => type switch
     {
@@ -3423,6 +3474,13 @@ public partial class Utils
                 || ConversionRules.IsImmutableArray(array.ResultType, out _)))
         {
             return CreateSlice(range, array, receiverNode ?? index.Array, compilation);
+        }
+
+        // `obj[a..b]` on a user type calls its indexer that takes a `System.Range`, with both bounds as `Index` values.
+        if (indexNodes.Count == 1 && indexNodes[0] is BinaryOperatorExpression { Operator: ".." or "..<" } userRange
+            && array.ResultType is TypeDefOrSpec userType && array.ResultType is not ArrayType)
+        {
+            return CreateRangeIndexer(userRange, array, userType, receiverNode ?? index.Array, index, compilation);
         }
 
         var indices = indexNodes.Select(i => IndexValue(i, array, receiverNode ?? index.Array, compilation)).ToList();
