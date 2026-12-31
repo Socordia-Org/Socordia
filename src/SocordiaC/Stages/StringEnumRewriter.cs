@@ -11,7 +11,6 @@ namespace SocordiaC.Stages;
 // collected. Each member becomes a static instance that carries its text in `Value`, and `Equality` compares the texts.
 public static class StringEnumRewriter
 {
-
     public static void Rewrite(CompilationUnit unit, List<Message> messages)
     {
         foreach (var declaration in unit.Declarations.Children.OfType<EnumDeclaration>().ToList())
