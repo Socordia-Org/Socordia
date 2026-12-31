@@ -419,7 +419,7 @@ public sealed class Lexer : BaseLexer
     private void SkipComments()
     {
         // `///` ends the skipping, because it is a doc comment; `////` is a plain separator line.
-        while (IsMatch("/*") || IsMatch("//") && (!IsMatch("///") || IsMatch("////")))
+        while (IsMatch("/*") || (IsMatch("//") && (!IsMatch("///") || IsMatch("////"))))
         {
             if (IsMatch("//"))
             {
