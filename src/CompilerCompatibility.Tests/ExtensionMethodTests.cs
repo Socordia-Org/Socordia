@@ -397,6 +397,7 @@ public class ExtensionMethodTests
     [InlineData("subIntLeft", "15")]
     [InlineData("mulInt", "10")]
     [InlineData("divInt", "2")]
+    [InlineData("modInt", "1")]
     [InlineData("addLong", "4000000000005")]
     [InlineData("bigWithBig", "12")]
     public void BigIntegerOperators_AcceptPlainIntegers(string function, string expected)

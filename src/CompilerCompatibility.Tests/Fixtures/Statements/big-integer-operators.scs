@@ -32,6 +32,11 @@ func divInt() -> BigInteger
     return big(5) / 2;
 }
 
+func modInt() -> BigInteger
+{
+    return big(7) % 3;
+}
+
 func addLong() -> BigInteger
 {
     let base: i64 = 2000000;

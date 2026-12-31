@@ -48,6 +48,16 @@ implement System.Numerics.BigInteger with i8..i64
         return BigInteger::new(lhs) / rhs;
     }
 
+    operator func mod(lhs: BigInteger, rhs: SELF) -> BigInteger
+    {
+        return lhs % BigInteger::new(rhs);
+    }
+
+    operator func mod(lhs: SELF, rhs: BigInteger) -> BigInteger
+    {
+        return BigInteger::new(lhs) % rhs;
+    }
+
     operator func equality(lhs: BigInteger, rhs: SELF) -> bool
     {
         return lhs == BigInteger::new(rhs);
