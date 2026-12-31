@@ -2064,12 +2064,16 @@ public partial class Utils
         var inner = new BodyCompilation(compilation.Driver, method, builder, scope)
         {
             CapturedNames = LambdaCaptures.NamesReadByLambdas(body, compilation.Driver.TreeCallees),
-            RootScope = scope
+            RootScope = scope,
+            SourceName = compilation.SourceName,
+            SourceText = compilation.SourceText
         };
 
         // A block body runs its statements; a void delegate then returns with nothing. An expression body is the value.
         if (body is Block block)
         {
+            var sequencePoints = DebugLocations.SequencePointsFor(compilation.Driver, method,
+                compilation.SourceName, compilation.SourceText);
             BodyCompilation.ListenWithLocation(inner, block);
             if (!BodyCompilation.IsTerminated(builder.Block))
             {
@@ -2078,7 +2082,10 @@ public partial class Utils
                     : new ReturnInst(builder.CreateDefaultOf(returnType)));
             }
 
-            method.ILBody = ILGenerator.GenerateCode(method.Body);
+            method.ILBody = ILGenerator.GenerateCode(method.Body, sequencePoints);
+            sequencePoints?.BuildAndReplace();
+            if (sequencePoints is not null)
+                DebugLocations.AttachLocalScopes(method);
             return CreateDelegateValue(compilation, closure, fields, captures, method, delegateType);
         }
 

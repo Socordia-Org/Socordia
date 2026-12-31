@@ -164,6 +164,61 @@ public class DebugSymbolsTests
         }
     }
 
+    [Fact]
+    public void DebugBuild_NestedBlockAndLambda_WriteNamedLocals()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "scc-debug-nested-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var sourcePath = Path.Combine(directory, "nested.scs");
+        File.WriteAllText(sourcePath, """
+            import System;
+
+            func nested(flag: bool) -> i32 {
+                let outer = 1;
+                if flag {
+                    let inner = 2;
+                    return outer + inner;
+                }
+                let f: Func<i32, i32> = (x: i32) => {
+                    let inside = x + 1;
+                    return inside;
+                };
+                return f(outer);
+            }
+
+            func main() {
+                let result = nested(true);
+            }
+            """);
+
+        try
+        {
+            var output = CompilerRunner.CompileWith([sourcePath], "--debug-symbols", "--is-debug");
+            var pdbPath = Path.ChangeExtension(output, ".pdb");
+
+            using var provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(pdbPath));
+            var pdb = provider.GetMetadataReader();
+
+            var locals = Locals(pdb);
+            Assert.Contains("outer", locals);
+            Assert.Contains("inner", locals);
+            Assert.Contains("f", locals);
+            Assert.Contains("inside", locals);
+            Assert.Contains("result", locals);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // A leftover temp folder must not fail the test.
+            }
+        }
+    }
+
     private const string IteratorSource = """
         import System.Collections.Generic;
 

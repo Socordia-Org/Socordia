@@ -234,6 +234,8 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
 
             sequencePoints?.BuildAndReplace();
             SpliceIlBlocks(def, sourceName, sourceText, sequencePoints is not null);
+            if (sequencePoints is not null)
+                DebugLocations.AttachLocalScopes(def);
         }
 
         Mappings.CurrentSelf = null;

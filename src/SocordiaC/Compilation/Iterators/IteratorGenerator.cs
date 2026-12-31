@@ -433,6 +433,8 @@ public static class IteratorGenerator
             }
 
             sequencePoints?.BuildAndReplace();
+            if (sequencePoints is not null)
+                DebugLocations.AttachLocalScopes(moveNext);
         }
 
         if (info.IsAsync)

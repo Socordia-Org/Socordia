@@ -1,7 +1,7 @@
 using Cilica.AsmIO;
 using Cilica.CodeGen.Cil;
+using Cilica.IR;
 using Socordia.CodeAnalysis.AST;
-using SocordiaC.Compilation;
 
 namespace SocordiaC.Compilation;
 
@@ -44,6 +44,88 @@ public static class DebugLocations
 
         return new SequencePointBuilder(method);
     }
+
+    // Populates DebugLocalScope rows on the method's debug symbols so Cilica writes LocalScope/LocalVariable rows
+    // into the Portable PDB itself. Call after ILGenerator.GenerateCode and BuildAndReplace (and after any IL splice).
+    public static void AttachLocalScopes(MethodDef method)
+    {
+        if (method.Module.GetDebugSymbols(create: false) is not { } store
+            || store.GetMethodSymbols(method) is not { } symbols)
+            return;
+
+        var body = method.Body;
+        var il = method.ILBody;
+        if (body is null || il is null || il.Locals.Length == 0 || il.Instructions.Count == 0)
+            return;
+
+        var variables = SourceLocals(body, il);
+        if (variables.Count == 0)
+            return;
+
+        store.SetMethodSymbols(method, new MethodDebugSymbols
+        {
+            Document = symbols.Document,
+            SequencePoints = symbols.SequencePoints,
+            StateMachineKickoffMethod = symbols.StateMachineKickoffMethod,
+            LocalScopes = [new DebugLocalScope { StartOffset = 0, Variables = variables }]
+        });
+    }
+
+    // Cilica sorts IL locals by use count, so the signature index is not the declaration order. The slot objects
+    // still carry the source name and their IR use count; matching by use count and type recovers the index.
+    private static List<DebugLocalVariable> SourceLocals(MethodBody body, ILMethodBody il)
+    {
+        var slots = body.LocalVars().Where(slot => slot.NumUses > 0)
+            .OrderByDescending(slot => slot.NumUses)
+            .ToList();
+        if (slots.Count == 0)
+            return [];
+
+        var names = body.GetSymbolTable();
+        var used = new bool[slots.Count];
+        var usedNames = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<DebugLocalVariable>();
+
+        foreach (var local in il.Locals)
+        {
+            var slotIndex = -1;
+            for (var s = 0; s < slots.Count; s++)
+            {
+                if (used[s] || !SameType(slots[s].Type, local.Type))
+                    continue;
+
+                slotIndex = s;
+                break;
+            }
+
+            if (slotIndex < 0)
+            {
+                for (var s = 0; s < slots.Count; s++)
+                {
+                    if (used[s])
+                        continue;
+
+                    slotIndex = s;
+                    break;
+                }
+            }
+
+            if (slotIndex < 0)
+                break;
+
+            used[slotIndex] = true;
+            var name = names.GetName(slots[slotIndex]);
+            if (name is null || !NameText.IsSimpleIdentifier(name) || !usedNames.Add(name))
+                continue;
+
+            result.Add(new DebugLocalVariable(local.Index, name));
+        }
+
+        return result;
+    }
+
+    private static bool SameType(TypeDesc left, TypeDesc right) =>
+        string.Equals(left.ToString(), right.ToString(), StringComparison.Ordinal);
 
     private static DebugSourceDocument DocumentFor(string fileName)
     {

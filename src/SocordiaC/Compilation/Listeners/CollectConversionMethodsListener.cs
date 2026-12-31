@@ -68,6 +68,8 @@ public class CollectConversionMethodsListener : Listener<Driver, AstNode, RulesD
         var sequencePoints = DebugLocations.SequencePointsFor(context, method, sourceName, sourceText);
         method.ILBody = ILGenerator.GenerateCode(method.Body, sequencePoints);
         sequencePoints?.BuildAndReplace();
+        if (sequencePoints is not null)
+            DebugLocations.AttachLocalScopes(method);
     }
 
     private static bool IsTerminated(BasicBlock block)
