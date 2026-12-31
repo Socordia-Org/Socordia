@@ -3357,9 +3357,10 @@ public partial class Utils
         var invalid = builder.CreateOr(builder.CreateOr(outside, pastEnd), backwards);
         builder.ForkIf(invalid, (irBuilder, _) =>
         {
-            var type = compilation.Driver.ModuleResolver.Import(typeof(ArgumentOutOfRangeException));
-            var ctor = type.FindMethod(".ctor", new MethodSig(PrimType.Void, [new TypeSig(PrimType.String)]));
-            var exception = irBuilder.CreateNewObj(ctor!, ConstString.Create("The slice bounds are outside the sequence"));
+            // A bad slice bound is an index error, the same exception an ordinary out-of-range index throws.
+            var type = compilation.Driver.ModuleResolver.Import(typeof(IndexOutOfRangeException));
+            var ctor = type.FindMethod(".ctor", new MethodSig(PrimType.Void, []));
+            var exception = irBuilder.CreateNewObj(ctor!);
             irBuilder.Emit(new ThrowInst(exception));
         });
 

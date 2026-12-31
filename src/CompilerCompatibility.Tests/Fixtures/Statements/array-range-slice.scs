@@ -45,4 +45,9 @@ func emptyExclusiveLength() -> i32 {
     return part.Length;
 }
 
+func singleOutOfRange() -> i32 {
+    let arr = [4, 5, 6, 7];
+    return arr[9];
+}
+
 func main() { }

@@ -87,14 +87,14 @@ public class ArrayAccessTests
     public void RangeSlice_StartAfterEnd_Throws()
     {
         var ex = Assert.Throws<TargetInvocationException>(() => CallRangeSlice("backwardsLength"));
-        Assert.IsType<ArgumentOutOfRangeException>(ex.InnerException);
+        Assert.IsType<IndexOutOfRangeException>(ex.InnerException);
     }
 
     [Fact]
     public void RangeSlice_EndPastTheLength_Throws()
     {
         var ex = Assert.Throws<TargetInvocationException>(() => CallRangeSlice("endPastLength"));
-        Assert.IsType<ArgumentOutOfRangeException>(ex.InnerException);
+        Assert.IsType<IndexOutOfRangeException>(ex.InnerException);
     }
 
     [Fact]
@@ -102,6 +102,13 @@ public class ArrayAccessTests
     {
         Assert.Equal(0, CallRangeSlice("emptyInclusiveLength"));
         Assert.Equal(0, CallRangeSlice("emptyExclusiveLength"));
+    }
+
+    [Fact]
+    public void SingleIndex_OutOfRange_ThrowsIndexOutOfRange()
+    {
+        var ex = Assert.Throws<TargetInvocationException>(() => CallRangeSlice("singleOutOfRange"));
+        Assert.IsType<IndexOutOfRangeException>(ex.InnerException);
     }
 
     [Fact]
@@ -151,3 +158,4 @@ public class ArrayAccessTests
         Assert.Equal(129, CallFromEnd("writeFromEnd"));
     }
 }
+
