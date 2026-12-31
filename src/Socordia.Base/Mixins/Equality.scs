@@ -13,6 +13,11 @@ public mixin Equality for class, struct
     {
         func Equals(other: SELF) -> bool
         {
+            if (System.Object::ReferenceEquals(other, default(System.Object)))
+            {
+                return false;
+            }
+
             $fields { if ($field != other.$field) { return false; } }
             $properties { if ($property != other.$property) { return false; } }
             return true;
@@ -20,13 +25,18 @@ public mixin Equality for class, struct
 
         operator func equality(lhs: SELF, rhs: SELF) -> bool
         {
+            if (System.Object::ReferenceEquals(lhs, default(System.Object)))
+            {
+                return System.Object::ReferenceEquals(rhs, default(System.Object));
+            }
+
             return lhs.Equals(rhs);
         }
 
         // `!` on a bool does not compile yet, so the result is written with two returns.
         operator func inequality(lhs: SELF, rhs: SELF) -> bool
         {
-            if (lhs.Equals(rhs))
+            if (lhs == rhs)
             {
                 return false;
             }
