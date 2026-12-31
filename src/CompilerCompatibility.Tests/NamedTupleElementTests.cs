@@ -98,6 +98,34 @@ public class NamedTupleElementTests
     }
 
     [Fact]
+    public void ImportedNamedParameter_MatchingNames_CompilesAndRuns()
+    {
+        var library = CompilerRunner.CompileLibrary(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "named-tuple-param-library.scs"),
+            "NtParamLib");
+        var consumer = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference",
+            "named-tuple-param-consumer.scs");
+        var dll = CompilerRunner.Compile(consumer, library, "NtParamLib", "NtParamOkOut");
+        Assembly.LoadFrom(library);
+
+        Assert.Equal(11, Call(Assembly.LoadFrom(dll), "sum"));
+    }
+
+    [Fact]
+    public void ImportedNamedParameter_MismatchedNames_IsReported()
+    {
+        var library = CompilerRunner.CompileLibrary(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference", "named-tuple-param-library.scs"),
+            "NtParamLib");
+        var consumer = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Reference",
+            "named-tuple-param-mismatch-consumer.scs");
+        var ex = Assert.ThrowsAny<Exception>(() =>
+            CompilerRunner.Compile(consumer, library, "NtParamLib", "NtParamBadOut"));
+
+        Assert.Contains("do not match the declared names", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NamedTupleArgument_WithMatchingNames_Compiles()
     {
         var source = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "named-tuple-argument.scs");

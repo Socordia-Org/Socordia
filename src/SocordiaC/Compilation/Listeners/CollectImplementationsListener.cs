@@ -320,6 +320,11 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                     paramDef.AddParamArrayAttribute(context.Compilation);
                 }
 
+                if (param.Type is TupleTypeName { ElementNames.Count: > 0 } tupleType)
+                {
+                    paramDef.AddTupleElementNamesAttribute(tupleType.ElementNames, context.Compilation);
+                }
+
                 parameters.Add(paramDef);
             }
 
@@ -754,6 +759,11 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
             if (param.IsParams)
             {
                 paramDef.AddParamArrayAttribute(compilation);
+            }
+
+            if (param.Type is TupleTypeName { ElementNames.Count: > 0 } tupleType)
+            {
+                paramDef.AddTupleElementNamesAttribute(tupleType.ElementNames, compilation);
             }
 
             // The marker is what a call reads to fill the omitted argument; see CollectFunctionsListener.

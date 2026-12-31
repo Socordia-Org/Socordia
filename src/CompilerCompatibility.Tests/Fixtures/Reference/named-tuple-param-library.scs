@@ -1,0 +1,7 @@
+module NtParamLib;
+
+// Exports a function taking a named tuple parameter; its element names travel in TupleElementNamesAttribute.
+public func sumPair(pair: (x: i32, y: i32)) -> i32
+{
+    return pair.x + pair.y;
+}

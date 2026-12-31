@@ -66,9 +66,6 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
             var parameterIndex = binding[source].Parameter;
             evaluated[source] = Utils.CreateValue(binding[source].Node, context,
                 expected: expectedArguments is { } expected && parameterIndex < expected.Length ? expected[parameterIndex] : null);
-
-            // A named tuple literal passed to a parameter of a named tuple type must use that type's element names.
-            CheckTupleArgumentNames(binding[source].Node, binding[source].Parameter, node, context);
         }
 
         // The values go to their parameters; a parameter the call leaves out is not in the list, so it is filled later.
@@ -370,6 +367,7 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         var arguments = node.Arguments.ToList();
         CheckConstantExpectedArguments(definition, node, arguments, context, receiverCount);
         CheckRegexArguments(definition, arguments, context, receiverCount);
+        CheckTupleArgumentNames(definition, node, receiverCount);
         var parameterCount = definition.Params.Length - receiverCount;
         var filled = new Value[Math.Max(args.Length, parameterCount)];
         Array.Copy(args, filled, args.Length);
@@ -531,43 +529,43 @@ public partial class CallExpressionListener(bool shouldEmit, TypeDesc? expected 
         return last < 0 ? [] : values[..(last + 1)];
     }
 
-    // A named tuple literal passed to a parameter declared as a named tuple must use that tuple's element names. Only a
-    // call to a function of this compilation that has one overload of the name is checked; otherwise the call could mean
-    // another overload, so it is left alone.
-    private static void CheckTupleArgumentNames(AstNode argument, int parameterIndex, CallExpression call,
-        BodyCompilation context)
+    // A named tuple literal passed to a parameter declared as a named tuple must use that tuple's element names.
+    // Checking against the resolved target method's parameter metadata covers both same-compilation functions
+    // (including overloads) and imported functions whose parameters carry TupleElementNamesAttribute.
+    private static void CheckTupleArgumentNames(MethodDef definition, CallExpression call, int receiverCount)
     {
-        if (argument is not TupleLiteral { ElementNames: var literalNames } || literalNames.All(name => name is null))
+        var arguments = call.Arguments.ToList();
+        for (var index = 0; index < arguments.Count; index++)
         {
-            return;
-        }
+            var rawArgument = arguments[index];
+            var argument = rawArgument is NamedArgument named ? named.Value : rawArgument;
+            if (argument is not TupleLiteral { ElementNames: var literalNames } || literalNames.All(name => name is null))
+            {
+                continue;
+            }
 
-        if (call.Callee is not Identifier callee)
-        {
-            return;
-        }
+            var targetIndex = rawArgument is NamedArgument namedArg
+                ? definition.Params.ToList().FindIndex(parameter => parameter.Name == namedArg.Name)
+                : index + receiverCount;
+            if (targetIndex < 0 || targetIndex >= definition.Params.Length)
+            {
+                continue;
+            }
 
-        var overloads = Mappings.AllFunctions()
-            .Where(entry => entry.Node.Signature.Name.Name == callee.Name)
-            .Select(entry => entry.Node)
-            .ToList();
-        if (overloads.Count != 1)
-        {
-            return;
-        }
+            var attribute = definition.Params[targetIndex].GetCustomAttribs(false)
+                .FirstOrDefault(data => data.Type.Name == "TupleElementNamesAttribute");
+            if (attribute?.Args.FirstOrDefault() is not string[] rawNames || rawNames.Length == 0)
+            {
+                continue;
+            }
 
-        var parameters = overloads[0].Signature.Parameters.ToList();
-        if (parameterIndex >= parameters.Count
-            || parameters[parameterIndex].Type is not TupleTypeName { ElementNames.Count: > 0 } declared)
-        {
-            return;
-        }
-
-        if (!literalNames.SequenceEqual(declared.ElementNames))
-        {
-            argument.AddError(
-                $"Tuple element names ({string.Join(", ", literalNames.Select(n => n ?? "_"))}) do not match " +
-                $"the declared names ({string.Join(", ", declared.ElementNames.Select(n => n ?? "_"))})");
+            var declaredNames = rawNames.Select(name => string.IsNullOrEmpty(name) ? null : name).ToList();
+            if (!literalNames.SequenceEqual(declaredNames))
+            {
+                argument.AddError(
+                    $"Tuple element names ({string.Join(", ", literalNames.Select(n => n ?? "_"))}) do not match " +
+                    $"the declared names ({string.Join(", ", declaredNames.Select(n => n ?? "_"))})");
+            }
         }
     }
 

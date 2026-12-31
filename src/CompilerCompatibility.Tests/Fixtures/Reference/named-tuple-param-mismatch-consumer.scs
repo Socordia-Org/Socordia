@@ -1,0 +1,8 @@
+import NtParamLib;
+
+func sum() -> i32
+{
+    return sumPair((a: 4, b: 7));
+}
+
+func main() { }
