@@ -1,6 +1,9 @@
 # Hinweise für Beiträge (auch für KI-Agenten)
 
 - Stelle sicher dass in Socordia.Base immer xmldoics verwendet werden wo möglich
+- **Mixins mit XML-Doku:** Generierte oder geänderte Mixins in `Socordia.Base/Mixins` beschreiben Typen, Member und
+  Mixin-Deklarationen mit XML-Dokumentationskommentaren (`///`) statt mit `//`. Normale `//`-Kommentare nur dort, wo
+  etwas erklärungsbedürftig ist, das `///` nicht trägt.
 
 ## Ein Issue abschließen
 
