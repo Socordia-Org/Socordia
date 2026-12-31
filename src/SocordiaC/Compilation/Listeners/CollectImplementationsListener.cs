@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Cilica.AsmIO;
 using Cilica.CodeGen.Cil;
 using Cilica.IR;
@@ -532,17 +531,12 @@ public class CollectImplementationsListener : Listener<Driver, AstNode, Implemen
                 // Reflection finds a property by its own metadata entry, not by the names of its accessors.
                 var signature = new MethodSig(new TypeSig(propertyType), [],
                     !property.HasModifier(Modifier.Static), 0);
-                target.Properties.Add(NewProperty(target, property.Name, signature, getter!, setter!, [], null!,
-                    System.Reflection.PropertyAttributes.None));
+                var created = target.CreateProperty(property.Name, signature, getter!, setter!, [], null!,
+                    System.Reflection.PropertyAttributes.None);
+                Utils.EmitAttributesLater(driver, property, created);
             }
         }
     }
-
-    // Cilica has no public way to create a property.
-    [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
-    private static extern PropertyDef NewProperty(TypeDef declaringType, string name, MethodSig signature,
-        MethodDef getter, MethodDef setter, MethodDef[] otherAccessors, object defaultValue,
-        System.Reflection.PropertyAttributes attributes);
 
     // A property accessor carries no parameters of its own: the getter takes the receiver and returns the value, the
     // setter takes the receiver and the value. Both are special names, as the runtime expects for an accessor.

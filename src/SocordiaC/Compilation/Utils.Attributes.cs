@@ -97,14 +97,7 @@ public static partial class Utils
             arguments[index] = ConvertRawValue(arguments[index], constructor.ParamSig[index + ConstructorReceiver].Type.Kind);
         }
 
-        // Cilica cannot write named arguments into the metadata yet (CustomAttrib.EncodeNamedArgs is not implemented), so an
-        // attribute with a named argument is not emitted. Its arguments are still checked and folded above.
-        if (properties.Count > 0)
-        {
-            return;
-        }
-
-        var attrib = new CustomAttrib(constructor, [.. arguments]);
+        var attrib = new CustomAttrib(constructor, [.. arguments], [.. properties]);
         entity.GetCustomAttribs(false).Add(attrib);
         return;
 

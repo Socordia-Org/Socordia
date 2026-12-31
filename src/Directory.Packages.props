@@ -18,7 +18,7 @@
 
     <ItemGroup Label="Compiler">
         <!-- Cilica is preview only; the version is shared by the compiler, the code analysis and the SDK task. -->
-        <PackageVersion Include="Cilica.Core" Version="0.20.9-preview"/>
+        <PackageVersion Include="Cilica.Core" Version="0.21.0-preview"/>
         <PackageVersion Include="CommandLineParser" Version="2.9.1"/>
         <PackageVersion Include="Flo" Version="0.3.0"/>
         <PackageVersion Include="LanguageSdk.Templates.Core" Version="3.0.0"/>

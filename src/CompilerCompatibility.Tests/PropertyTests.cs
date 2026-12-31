@@ -108,6 +108,50 @@ public class PropertyTests
         Assert.Equal(typeof(int), setter.GetParameters().Single().ParameterType);
     }
 
+    // Libraries such as LiteDB find a property by its metadata entry, and read the named arguments of its attributes.
+    [Fact]
+    public void Property_IsInTheMetadataWithItsAttribute()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"property_metadata_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(path, """
+            import System;
+
+            public class ColumnAttribute : Attribute {
+                prop Name: string {
+                    get;
+                    set;
+                }
+            }
+
+            public class Book {
+                @Column(Name = "book_title")
+                prop Title: string {
+                    get;
+                    set;
+                }
+            }
+
+            func main() {
+            }
+            """);
+
+        try
+        {
+            var assembly = Assembly.LoadFrom(CompilerRunner.CompileLibrary(path));
+
+            var property = assembly.GetTypes().Single(type => type.Name == "Book").GetProperty("Title");
+
+            Assert.NotNull(property);
+            var named = property.GetCustomAttributesData().Single().NamedArguments.Single();
+            Assert.Equal("Name", named.MemberName);
+            Assert.Equal("book_title", named.TypedValue.Value);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     // `box.Doubled` reads through the getter, which computes the value from the field.
     [Fact]
     public void ReadOnlyProperty_IsReadThroughTheGetter()

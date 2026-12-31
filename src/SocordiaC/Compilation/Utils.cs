@@ -1411,6 +1411,7 @@ public static partial class Utils
         {
             TypeDef type => type,
             MethodDef method => method.DeclaringType,
+            PropertyDef property => property.DeclaringType,
             _ => throw new InvalidOperationException($"Attributes cannot be emitted on {entity.GetType().Name}")
         };
 
