@@ -79,11 +79,21 @@ public class CommonIR
         ctor.Body = new MethodBody(ctor);
         var irBuilder = new IRBuilder(ctor.Body.CreateBlock());
 
-        if (!type.IsValueType && self.BaseType is TypeDefOrSpec baseType && !IsObjectOrValueType(baseType)
-            && baseType.Methods.FirstOrDefault(method => method.IsConstructor && !method.IsStatic
-                                                         && method.ParamSig.Count == 1) is { } baseCtor)
+        if (!type.IsValueType && self.BaseType is TypeDefOrSpec baseType && !IsObjectOrValueType(baseType))
         {
-            irBuilder.CreateCall(baseCtor, [ctor.Body.Args[0]]);
+            var constructors = baseType.Methods.Where(method => method.IsConstructor && !method.IsStatic).ToList();
+            var baseCtor = constructors.FirstOrDefault(method => method.ParamSig.Count == 1)
+                           ?? constructors.OrderBy(method => method.ParamSig.Count).FirstOrDefault();
+            if (baseCtor is not null)
+            {
+                var arguments = new List<Value> { ctor.Body.Args[0] };
+                for (var index = 1; index < baseCtor.ParamSig.Count; index++)
+                {
+                    arguments.Add(irBuilder.CreateDefaultOf(baseCtor.ParamSig[index].Type));
+                }
+
+                irBuilder.CreateCall(baseCtor, [.. arguments]);
+            }
         }
 
         irBuilder.Emit(new ReturnInst());

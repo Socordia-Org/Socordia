@@ -57,4 +57,25 @@ public class ClassDefaultConstructorTests
         var seed = derived.BaseType!.GetField("Seed", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!;
         Assert.Equal(3, seed.GetValue(instance));
     }
+
+    [Fact]
+    public void DerivedClassWithoutInitializers_ChainsToBaseConstructorWithDefaults()
+    {
+        var assembly = Compile();
+        var child = assembly.GetTypes().Single(type => type.Name == "UntypedChild");
+
+        var instance = Activator.CreateInstance(child)!;
+
+        var tag = child.BaseType!.GetField("Tag", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!;
+        Assert.Equal(0, tag.GetValue(instance));
+    }
+
+    [Fact]
+    public void ClassWithExplicitConstructor_DoesNotGetAParameterlessConstructor()
+    {
+        var explicitType = Compile().GetTypes().Single(type => type.Name == "OnlyExplicit");
+
+        Assert.DoesNotContain(explicitType.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance),
+            candidate => candidate.GetParameters().Length == 0);
+    }
 }

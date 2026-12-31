@@ -16,6 +16,23 @@ public class Derived : Base
     let Total: i32 = 9;
 }
 
+public class Tagged
+{
+    let Tag: i32;
+    constructor(tag: i32) { self.Tag = tag; }
+}
+
+public class UntypedChild : Tagged
+{
+    let Extra: i32;
+}
+
+public class OnlyExplicit
+{
+    let Value: i32;
+    constructor(value: i32) { self.Value = value; }
+}
+
 func countOf() -> i32
 {
     let counter = Counter::new();
