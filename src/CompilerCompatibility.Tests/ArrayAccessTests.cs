@@ -39,4 +39,74 @@ public class ArrayAccessTests
         // 1, 2 become 2, 1: 2 * 10 + 1.
         Assert.Equal(21, Call("swapElements"));
     }
+
+    private static readonly Lazy<Assembly> FromEnd = new(() => Assembly.LoadFrom(
+        CompilerRunner.CompileWith([Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "array-from-end.scs")],
+            "--root-namespace", "ArrayFromEndOut")));
+
+    private static object? CallFromEnd(string name) =>
+        CompilerRunner.ProgramGlobals(FromEnd.Value)
+            .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null);
+
+    [Fact]
+    public void FromEnd_ReadsTheLastElement()
+    {
+        Assert.Equal(6, CallFromEnd("lastElement"));
+    }
+
+    [Fact]
+    public void FromEnd_ReadsTheElementCountedFromTheEnd()
+    {
+        Assert.Equal(5, CallFromEnd("secondToLastElement"));
+    }
+
+    private static readonly Lazy<Assembly> RangeSlice = new(() => Assembly.LoadFrom(
+        CompilerRunner.CompileWith([Path.Combine(AppContext.BaseDirectory, "Fixtures", "Statements", "array-range-slice.scs")],
+            "--root-namespace", "ArrayRangeSliceOut")));
+
+    private static object? CallRangeSlice(string name) =>
+        CompilerRunner.ProgramGlobals(RangeSlice.Value)
+            .GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null);
+
+    [Fact]
+    public void RangeSlice_FromEndBound_LeavesOutTheFirstAndLastElement()
+    {
+        Assert.Equal(2, CallRangeSlice("middleLength"));
+        Assert.Equal(5, CallRangeSlice("middleFirst"));
+    }
+
+    [Fact]
+    public void RangeSlice_ExclusiveEnd_StopsBeforeTheBound()
+    {
+        Assert.Equal(2, CallRangeSlice("exclusiveLength"));
+    }
+
+    [Fact]
+    public void RangeSlice_StartAfterEnd_Throws()
+    {
+        var ex = Assert.Throws<TargetInvocationException>(() => CallRangeSlice("backwardsLength"));
+        Assert.IsType<ArgumentOutOfRangeException>(ex.InnerException);
+    }
+
+    [Fact]
+    public void RangeSlice_EndPastTheLength_Throws()
+    {
+        var ex = Assert.Throws<TargetInvocationException>(() => CallRangeSlice("endPastLength"));
+        Assert.IsType<ArgumentOutOfRangeException>(ex.InnerException);
+    }
+
+    [Fact]
+    public void RangeSlice_OfAString_ReturnsTheSubstring()
+    {
+        Assert.Equal("ocordi", CallRangeSlice("stringSlice"));
+    }
+
+    [Fact]
+    public void FromEnd_WritesTheLastElement()
+    {
+        // 1, 2, 9: 1 * 100 + 2 * 10 + 9.
+        Assert.Equal(129, CallFromEnd("writeFromEnd"));
+    }
 }

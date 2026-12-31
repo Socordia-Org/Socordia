@@ -66,6 +66,16 @@ public class IndexerTests
         Assert.Equal(7, Call(globals, "readProperty", shelf));
     }
 
+    // `bag[^1]` on a user type reads its `Length` (3) and passes `3 - 1 = 2` to the indexer, which returns 2 * 10.
+    [Fact]
+    public void Indexer_FromEnd_UsesTheLengthProperty()
+    {
+        var globals = CompileGlobals("Features/custom-indexer-from-end.scs");
+        var bag = Call(globals, "makeBag");
+
+        Assert.Equal(20, Call(globals, "lastOfBag", bag));
+    }
+
     private static object? Call(Type globals, string name, params object[] arguments) =>
         globals.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, arguments);

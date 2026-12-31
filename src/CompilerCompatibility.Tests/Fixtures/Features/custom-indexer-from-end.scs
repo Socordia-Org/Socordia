@@ -1,0 +1,24 @@
+class Bag includes Constructor {
+    let items: mut i32[];
+}
+
+implement Bag {
+    prop Length: i32 {
+        get { return self.items.Length; }
+    }
+
+    func this(i: i32) -> i32 {
+        get { return i * 10; }
+        set { let unused: i32 = value; }
+    }
+}
+
+func makeBag() -> Bag {
+    return Bag::new([4, 5, 6]);
+}
+
+func lastOfBag(b: Bag) -> i32 {
+    return b[^1];
+}
+
+func main() { }

@@ -3091,7 +3091,7 @@ public partial class Utils
     public static void EmitArrayElementStore(IndexExpression index, Value array, Value value,
         BodyCompilation compilation, AstNode? receiverNode = null)
     {
-        var indices = index.Indices.Select(i => CreateValue(i, compilation)).ToList();
+        var indices = index.Indices.Select(i => IndexValue(i, array, receiverNode ?? index.Array, compilation)).ToList();
 
         if (array.ResultType is MDArrayType md)
         {
@@ -3198,6 +3198,186 @@ public partial class Utils
         return indexer;
     }
 
+    // The value of one index. `^n` in an index position is `Length - n`, so `^1` is the last element. An array reads
+    // its length from the IR; any other type reads it from its `Length` or `Count` property, and the indexer receives
+    // the resulting ordinary index.
+    private static Value IndexValue(AstNode node, Value array, AstNode receiverNode, BodyCompilation compilation)
+    {
+        if (node is not UnaryOperatorExpression { Operator: "^", Kind: UnaryOperatorKind.Prefix } fromEnd)
+        {
+            return CreateValue(node, compilation);
+        }
+
+        // `^n` is a `System.Index` counted from the end, as in C#: `new Index(n, fromEnd: true)`.
+        var offset = CreateValue(fromEnd.Operand, compilation);
+        var indexType = compilation.Builder.Resolver.Import(typeof(System.Index));
+        var constructor = indexType.Methods.Single(m => m.Name == ".ctor" && m.ParamSig.Count == 3);
+        var created = compilation.Builder.CreateNewObj(constructor, [offset, ConstInt.Create(PrimType.Bool, 1)]);
+
+        // An array, or an immutable array, has no indexer that takes an `Index`, so its position is resolved against
+        // its length here with `Index.GetOffset`.
+        var isPlainArray = array.ResultType is ArrayType;
+        var isImmutable = ConversionRules.IsImmutableArray(array.ResultType, out _);
+        if (isPlainArray || isImmutable)
+        {
+            var length = isPlainArray
+                ? compilation.Builder.CreateArrayLen(array)
+                : CallLengthOf(array, receiverNode, compilation);
+            Value lengthInt = length.ResultType == PrimType.Int32
+                ? length
+                : compilation.Builder.Emit(new ConvertInst(length, PrimType.Int32));
+            var getOffset = indexType.Methods.Single(m => m.Name == "GetOffset" && m.ParamSig.Count == 2);
+            var stored = compilation.Method.Body!.CreateVar(indexType, GenerateIdentifier());
+            compilation.Builder.CreateStore(stored, created);
+            return compilation.Builder.CreateCall(getOffset, [stored, lengthInt]);
+        }
+
+        // A user type whose indexer takes an `int` gets `Length - n`, as C# does. An indexer that takes an `Index`
+        // gets the value itself.
+        var takesIndex = array.ResultType is TypeDefOrSpec receiverType
+                         && receiverType.Methods.Any(m => m.Name == "get_Item" && m.ParamSig.Count == 2
+                                                          && m.ParamSig[1].Type is TypeSpec { Definition.Name: "Index" });
+        if (takesIndex)
+        {
+            return created;
+        }
+
+        var customLength = CallLengthOf(array, receiverNode, compilation);
+        return compilation.Builder.CreateSub(customLength, offset);
+    }
+
+    // The `Length` of an immutable array, read through its `Length` property.
+    private static Value CallLengthOf(Value array, AstNode receiverNode, BodyCompilation compilation)
+    {
+        var getter = ((TypeDefOrSpec)array.ResultType).Methods.Single(m => m.Name == "get_Length" && m.ParamSig.Count == 1);
+        var receiver = TagRules.IsValueType(array.ResultType) && array.ResultType is not ByrefType
+            ? ReceiverStorage(array, receiverNode, compilation)
+            : array;
+        return compilation.Builder.CreateCall(getter, [receiver]);
+    }
+
+    // `values[a..b]` and `values[a..<b]`: a part of an array, an immutable array or a string. A `^n` bound counts from
+    // the end, so `values[1..^1]` leaves out the first and the last element.
+    private static Value CreateSlice(BinaryOperatorExpression range, Value sequence, AstNode receiverNode,
+        BodyCompilation compilation)
+    {
+        var builder = compilation.Builder;
+        var scope = compilation.Method.Body!;
+        var lengthVar = scope.CreateVar(PrimType.Int32, GenerateIdentifier());
+        builder.CreateStore(lengthVar, SequenceLength(sequence, receiverNode, compilation));
+        var length = builder.CreateLoad(lengthVar);
+
+        var startVar = scope.CreateVar(PrimType.Int32, GenerateIdentifier());
+        builder.CreateStore(startVar, SliceBound(range.Left, length, compilation));
+
+        // As in C#, the end is exclusive in an index position for both `..` and `..<`: `1..^1` stops before the last
+        // element.
+        var endVar = scope.CreateVar(PrimType.Int32, GenerateIdentifier());
+        builder.CreateStore(endVar, SliceBound(range.Right, length, compilation));
+
+        var countVar = scope.CreateVar(PrimType.Int32, GenerateIdentifier());
+        builder.CreateStore(countVar, builder.CreateSub(builder.CreateLoad(endVar), builder.CreateLoad(startVar)));
+
+        // A slice must start inside the sequence, end inside it too, and not end before it starts.
+        var outside = builder.CreateCmp(CompareOp.Slt, builder.CreateLoad(startVar), ConstInt.CreateI(0));
+        var pastEnd = builder.CreateCmp(CompareOp.Sgt, builder.CreateLoad(endVar), length);
+        var backwards = builder.CreateCmp(CompareOp.Slt, builder.CreateLoad(countVar), ConstInt.CreateI(0));
+        var invalid = builder.CreateOr(builder.CreateOr(outside, pastEnd), backwards);
+        builder.ForkIf(invalid, (irBuilder, _) =>
+        {
+            var type = compilation.Driver.ModuleResolver.Import(typeof(ArgumentOutOfRangeException));
+            var ctor = type.FindMethod(".ctor", new MethodSig(PrimType.Void, [new TypeSig(PrimType.String)]));
+            var exception = irBuilder.CreateNewObj(ctor!, ConstString.Create("The slice bounds are outside the sequence"));
+            irBuilder.Emit(new ThrowInst(exception));
+        });
+
+        var start = builder.CreateLoad(startVar);
+        var count = builder.CreateLoad(countVar);
+
+        if (sequence.ResultType == PrimType.String)
+        {
+            var stringType = builder.Resolver.Import(typeof(string));
+            var substring = stringType.Methods.Single(m => m.Name == "Substring" && m.ParamSig.Count == 3);
+            return Emitted(builder.CreateCall(substring, [sequence, start, count]), compilation);
+        }
+
+        if (ConversionRules.IsImmutableArray(sequence.ResultType, out _))
+        {
+            var slice = ((TypeDefOrSpec)sequence.ResultType).Methods.Single(m => m.Name == "Slice"
+                && m.ParamSig.Count == 3);
+            var receiver = TagRules.IsValueType(sequence.ResultType) && sequence.ResultType is not ByrefType
+                ? ReceiverStorage(sequence, receiverNode, compilation)
+                : sequence;
+            return builder.CreateCall(slice, [receiver, start, count]);
+        }
+
+        // A plain array is copied element by element into a new array of the slice's length.
+        var elemType = ((ArrayType)sequence.ResultType).ElemType;
+        var source = scope.CreateVar(sequence.ResultType, GenerateIdentifier());
+        builder.CreateStore(source, sequence);
+        var result = scope.CreateVar(elemType.CreateArray(), GenerateIdentifier());
+        builder.CreateStore(result, builder.CreateNewArray(elemType, builder.CreateLoad(countVar)));
+        var index = scope.CreateVar(PrimType.Int32, GenerateIdentifier());
+        builder.CreateStore(index, ConstInt.CreateI(0));
+
+        var cond = builder.Method.CreateBlock();
+        cond.SetName("sliceCond");
+        var body = builder.Method.CreateBlock();
+        body.SetName("sliceBody");
+        var after = builder.Method.CreateBlock();
+        after.SetName("sliceAfter");
+
+        builder.Block.SetBranch(cond);
+
+        builder.SetPosition(cond);
+        var more = builder.CreateCmp(CompareOp.Slt, builder.CreateLoad(index), builder.CreateLoad(countVar));
+        cond.SetBranch(new BranchInst(more, body, after));
+
+        builder.SetPosition(body);
+        var from = builder.CreateAdd(builder.CreateLoad(startVar), builder.CreateLoad(index));
+        var element = builder.CreateArrayLoad(builder.CreateLoad(source), from, elemType, false);
+        builder.CreateArrayStore(builder.CreateLoad(result), builder.CreateLoad(index), element, elemType, false);
+        builder.CreateStore(index, builder.CreateAdd(builder.CreateLoad(index), ConstInt.CreateI(1)));
+        builder.Block.SetBranch(cond);
+
+        builder.SetPosition(after);
+
+        return ArrayExpressionResult(builder.CreateLoad(result), elemType, null, compilation);
+    }
+
+    // The number of elements of an array, an immutable array or a string, as an `i32`.
+    private static Value SequenceLength(Value sequence, AstNode receiverNode, BodyCompilation compilation)
+    {
+        if (sequence.ResultType == PrimType.String)
+        {
+            var getter = compilation.Builder.Resolver.Import(typeof(string)).Methods
+                .Single(m => m.Name == "get_Length" && m.ParamSig.Count == 1);
+            return compilation.Builder.CreateCall(getter, [sequence]);
+        }
+
+        if (sequence.ResultType is ArrayType)
+        {
+            var length = compilation.Builder.CreateArrayLen(sequence);
+            return length.ResultType == PrimType.Int32
+                ? length
+                : compilation.Builder.Emit(new ConvertInst(length, PrimType.Int32));
+        }
+
+        return CallLengthOf(sequence, receiverNode, compilation);
+    }
+
+    // One bound of a slice as a position from the start: `^n` is the length minus `n`, any other value is used as is.
+    private static Value SliceBound(AstNode node, Value length, BodyCompilation compilation)
+    {
+        if (node is UnaryOperatorExpression { Operator: "^", Kind: UnaryOperatorKind.Prefix } fromEnd)
+        {
+            var offset = ConvertTo(CreateValue(fromEnd.Operand, compilation), PrimType.Int32, compilation);
+            return compilation.Builder.CreateSub(length, offset);
+        }
+
+        return ConvertTo(CreateValue(node, compilation), PrimType.Int32, compilation);
+    }
+
     // `arr[i]` reads one element; `arr[i, j]` reads a multi-dimensional element. `T[n]` creates an array of `n`
     // elements of the type `T`, which is the only way to get an array whose length is only known at runtime.
     private static Value CreateArrayAccess(IndexExpression index, BodyCompilation compilation,
@@ -3229,7 +3409,15 @@ public partial class Utils
     private static Value CreateArrayElementAccess(IndexExpression index, Value array,
         IReadOnlyList<AstNode> indexNodes, BodyCompilation compilation, AstNode? receiverNode = null)
     {
-        var indices = indexNodes.Select(i => CreateValue(i, compilation)).ToList();
+        // `values[a..b]` is a slice rather than an element.
+        if (indexNodes.Count == 1 && indexNodes[0] is BinaryOperatorExpression { Operator: ".." or "..<" } range
+            && (array.ResultType is ArrayType || array.ResultType == PrimType.String
+                || ConversionRules.IsImmutableArray(array.ResultType, out _)))
+        {
+            return CreateSlice(range, array, receiverNode ?? index.Array, compilation);
+        }
+
+        var indices = indexNodes.Select(i => IndexValue(i, array, receiverNode ?? index.Array, compilation)).ToList();
 
         // `ptr[i]` reads the element at the pointer's address plus `i` elements, as in C#.
         if (array.ResultType is PointerType pointerType)

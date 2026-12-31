@@ -1,0 +1,36 @@
+func middleLength() -> i32 {
+    let arr = [4, 5, 6, 7];
+    let mid = arr[1..^1];
+    return mid.Length;
+}
+
+func middleFirst() -> i32 {
+    let arr = [4, 5, 6, 7];
+    let mid = arr[1..^1];
+    return mid[0];
+}
+
+func exclusiveLength() -> i32 {
+    let arr = [4, 5, 6, 7];
+    let part = arr[0..<2];
+    return part.Length;
+}
+
+func stringSlice() -> string {
+    let text = "socordia";
+    return text[1..^1];
+}
+
+func backwardsLength() -> i32 {
+    let arr = [4, 5, 6, 7];
+    let part = arr[3..1];
+    return part.Length;
+}
+
+func endPastLength() -> i32 {
+    let arr = [4, 5, 6, 7];
+    let part = arr[1..9];
+    return part.Length;
+}
+
+func main() { }
