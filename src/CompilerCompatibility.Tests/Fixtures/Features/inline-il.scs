@@ -1,0 +1,159 @@
+import System;
+import System.Numerics;
+
+func add(a: i32, b: i32) -> i32
+{
+    il {
+        ldarg a
+        ldarg b
+        add
+        ret
+    }
+}
+
+func loopy(n: i32) -> i32
+{
+    let mut local: i32 = 0;
+    il {
+        loop:
+        ldloc local
+        ldarg n
+        add
+        stloc local
+        ldloc local
+        ldc.i4 10
+        blt loop
+        ldloc local
+        ret
+    }
+}
+
+func make() -> i32
+{
+    let result: i32 = il -> i32 {
+        ldc.i4.1
+        ldc.i4.2
+        add
+    };
+    return result;
+}
+
+func absValue(value: i32) -> i32
+{
+    il {
+        ldarg value
+        call System.Math::Abs(i32)
+        ret
+    }
+}
+
+func absFromStack(value: i32) -> i32
+{
+    il { ldarg value; call System.Math::Abs; ret }
+}
+
+func bigFromInt(value: i32) -> BigInteger
+{
+    il {
+        ldarg value
+        newobj System.Numerics.BigInteger::.ctor(i32)
+        ret
+    }
+}
+
+func typedStruct() -> BigInteger
+{
+    return il -> BigInteger { ldc.i4.5; newobj System.Numerics.BigInteger::.ctor(i32) };
+}
+
+public class Holder
+{
+    let mut Value: i32;
+
+    constructor(value: i32)
+    {
+        Value = value;
+    }
+}
+
+func readValue(holder: Holder) -> i32
+{
+    il {
+        ldarg holder
+        ldfld Holder::Value
+        ret
+    }
+}
+
+func greeting() -> string
+{
+    il {
+        ldstr "https://example.invalid;hi" // The slashes and semicolon inside the string are not separators.
+        ret
+    }
+}
+
+func conv(value: i32) -> i64
+{
+    il {
+        ldarg value
+        conv.i8
+        ret
+    }
+}
+
+func mid(a: i32) -> i32
+{
+    let mut x: i32 = a;
+    il {
+        ldloc x
+        ldc.i4.5
+        add
+        stloc x
+    }
+    return x + 1;
+}
+
+func useMake() -> i32
+{
+    return make() + 4;
+}
+
+func choose(value: i32) -> i32
+{
+    il {
+        ldarg value
+        switch one, two, three
+        ldc.i4 10
+        ret
+        one:
+        ldc.i4.1
+        ret
+        two:
+        ldc.i4.2
+        ret
+        three:
+        ldc.i4.3
+        ret
+    }
+}
+
+func multipleBlocks() -> i32
+{
+    let mut value: i32 = 0;
+    il { nop; ldc.i4.2; stloc value }
+    il { ldloc value; ldc.i4.3; add; stloc value }
+    return value;
+}
+
+func conditionalBlock(run: bool) -> i32
+{
+    let mut value: i32 = 1;
+    if run
+    {
+        value = il -> i32 { nop; ldc.i4.2; ldc.i4.3; add };
+    }
+    return value;
+}
+
+func main() { }

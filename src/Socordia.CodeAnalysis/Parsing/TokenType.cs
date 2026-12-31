@@ -254,6 +254,8 @@ public enum TokenType
 
     [Keyword("if")] If,
 
+    [Keyword("il")] Il,
+
     [Keyword("else")] Else,
 
     [Keyword("while")] While,

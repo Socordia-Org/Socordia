@@ -36,6 +36,10 @@ public static class Mappings
     // The type `SELF` stands for while a copy is emitted or its body is compiled, or null outside a copy.
     public static TypeDesc? CurrentSelf;
 
+    // The splice plans an `il` block recorded while its method body was compiled, by method. Consumed and removed
+    // when the method's IL body is assembled in `CompileFunctionsStage`.
+    public static readonly Dictionary<MethodDef, List<SocordiaC.Compilation.Listeners.Body.IlSplicePlan>> PendingIl = [];
+
     // Every function with the method compiled from it, including the copies of `implement ... with`.
     // A snapshot, so a caller can compile bodies while it goes through the list: compiling a body may register more
     // functions, which would otherwise change the dictionaries during the enumeration.
@@ -94,6 +98,7 @@ public static class Mappings
         Types.Clear();
         SynthesizedOrigins.Clear();
         PrivateMembers.Clear();
+        PendingIl.Clear();
         IndexerUses.Clear();
         ReflectedUses.Clear();
         Enums.Clear();

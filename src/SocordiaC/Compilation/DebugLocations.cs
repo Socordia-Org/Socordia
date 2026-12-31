@@ -14,7 +14,12 @@ public static class DebugLocations
     // The location of a node, or null when the node has no span, which hides its sequence point.
     public static DebugSourceLocation? For(AstNode node, string fileName, string text)
     {
-        if (node.Span is not { } span || span.Start < 0 || span.End > text.Length || span.Start > span.End)
+        return node.Span is { } span ? For(span, fileName, text) : null;
+    }
+
+    public static DebugSourceLocation? For((int Start, int End) span, string fileName, string text)
+    {
+        if (span.Start < 0 || span.End > text.Length || span.Start > span.End)
             return null;
 
         var (startLine, startColumn) = LineAndColumn(text, span.Start);

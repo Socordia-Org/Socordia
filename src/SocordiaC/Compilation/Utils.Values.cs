@@ -6,6 +6,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Macros;
 using Socordia.CodeAnalysis.Parsing;
@@ -944,6 +945,8 @@ public partial class Utils
             SizeOfExpression sizeOf => CreateSizeOf(sizeOf, compilation),
             StackAllocExpression stackAlloc => CreateStackAlloc(stackAlloc, compilation, expected),
             TupleLiteral tuple => CreateTuple(tuple, compilation),
+            IlStatement ilBlock => SocordiaC.Compilation.Listeners.Body.IlStatementListener.Lower(ilBlock, compilation)
+                ?? throw new InvalidOperationException("An untyped il block cannot be used as a value"),
             // A named argument is bound to its parameter by the call, so it has no value of its own. It is reported here
             // until the call binds names, instead of failing with an unimplemented exception.
             NamedArgument named => ReportNamedArgument(named, compilation),

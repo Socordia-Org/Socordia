@@ -121,6 +121,49 @@ public class DebugSymbolsTests
         }
     }
 
+    [Fact]
+    public void DebugBuild_InlineIlMapsInstructionsAndFollowingCode()
+    {
+        var source = Path.Combine(Path.GetTempPath(), $"inline-il-pdb-{Guid.NewGuid():N}.scs");
+        File.WriteAllText(source, """
+            func adjust(a: i32) -> i32 {
+                let mut value = a;
+                il {
+                    ldloc value
+                    ldc.i4.2
+                    add
+                    stloc value
+                }
+                return value;
+            }
+            func main() { }
+            """);
+
+        try
+        {
+            var output = CompilerRunner.CompileWith([source], "--debug-symbols", "--is-debug");
+            using var pe = new PEReader(File.OpenRead(output));
+            var metadata = pe.GetMetadataReader();
+            using var provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(Path.ChangeExtension(output, ".pdb")));
+            var pdb = provider.GetMetadataReader();
+            var method = metadata.MethodDefinitions.Single(handle =>
+                metadata.GetString(metadata.GetMethodDefinition(handle).Name) == "adjust");
+            var body = pe.GetMethodBody(metadata.GetMethodDefinition(method).RelativeVirtualAddress).GetILBytes()!;
+            var points = pdb.GetMethodDebugInformation(method).GetSequencePoints().Where(point => !point.IsHidden).ToArray();
+
+            Assert.Equal(0x18, body[Assert.Single(points, point => point.StartLine == 5).Offset]);
+            Assert.Equal(0x58, body[Assert.Single(points, point => point.StartLine == 6).Offset]);
+            Assert.Contains(points, point => point.StartLine == 4);
+            Assert.Contains(points, point => point.StartLine == 7);
+            Assert.True(Assert.Single(points, point => point.StartLine == 9).Offset
+                > Assert.Single(points, point => point.StartLine == 7).Offset);
+        }
+        finally
+        {
+            File.Delete(source);
+        }
+    }
+
     private const string IteratorSource = """
         import System.Collections.Generic;
 
