@@ -136,8 +136,8 @@ public static class MixinTemplateModelBuilder
         AstNode member, string description)
     {
         if (graph is null || !description.Contains('<')
-            || member is not ImplementationDeclaration
-                && body.Any(fragment => fragment is TemplateMemberLoop or TemplateTypeCondition))
+            || (member is not ImplementationDeclaration
+                && body.Any(fragment => fragment is TemplateMemberLoop or TemplateTypeCondition)))
             return null;
 
         // The lines as the lexer keeps them in a `///` comment.
@@ -467,8 +467,8 @@ public static class MixinTemplateModelBuilder
         });
 
     private static bool LoopBodyStartsWithParenthesis(string separator, IReadOnlyList<TemplateFragment> body) =>
-        separator.Length > 0 && body.FirstOrDefault() is TemplateLiteral literal
-                             && literal.Text.TrimStart().StartsWith('(')
+        (separator.Length > 0 && body.FirstOrDefault() is TemplateLiteral literal
+                             && literal.Text.TrimStart().StartsWith('('))
         || StartsWithParenthesis(body);
 
     private static bool HasTypeCondition(IEnumerable<TemplateFragment> body) =>
