@@ -33,7 +33,7 @@ public static class MixinFragmenter
 
     private static readonly string[] TransformNames =
         ["upper", "lower", "pascal", "camel", "snake", "prefix", "suffix", "concat", "length", "trim", "replace",
-            "gensym", "raw"];
+            "gensym", "raw", "quote"];
 
     // `variadicName` is the variadic type parameter of the mixin, or null when it has none; `$types` loops over it.
     public static IReadOnlyList<TemplateFragment> Fragmentize(string code, IReadOnlyCollection<string> parameters,

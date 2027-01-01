@@ -219,7 +219,7 @@ internal static class MixinLogic
 
     private static readonly string[] Transforms =
         ["upper", "lower", "pascal", "camel", "snake", "prefix", "suffix", "concat", "length", "trim", "replace",
-            "gensym", "raw"];
+            "gensym", "raw", "quote"];
 
     public static string Render(string raw, MixinLogicState state, Func<string, string> renderCode)
     {
@@ -534,6 +534,14 @@ internal static class MixinLogic
         state.Variables["attributes"] = string.Join(",", item.Attributes);
         state.Variables["attributeText"] = item.Text ?? string.Empty;
         state.Variables["arguments"] = string.Join(",", item.Arguments ?? []);
+
+        // Each argument of the attribute on its own, `arg0`, `arg1`, …, so a value with a comma is not split, and the
+        // number of arguments in `argCount`. A mixin reads `$arg(n)` as `$argN`.
+        var arguments = item.Arguments ?? [];
+        state.Variables["argCount"] = arguments.Count.ToString(CultureInfo.InvariantCulture);
+
+        for (var argument = 0; argument < arguments.Count; argument++)
+            state.Variables["arg" + argument.ToString(CultureInfo.InvariantCulture)] = arguments[argument];
     }
 
     private static object EvaluateLoopExpression(string expression, MixinLogicMember item, string kind,
@@ -1195,6 +1203,9 @@ internal static class MixinLogic
                     ToText(arguments.ElementAtOrDefault(1)), StringComparison.Ordinal),
                 // The text of a string argument without its quotes, so it can stand in the code as written.
                 "raw" => text.Length > 1 && text[0] is '"' or '\'' && text[^1] == text[0] ? text[1..^1] : text,
+                // The text as a string literal, escaped, so it can stand in the code as a value.
+                "quote" => "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal)
+                    .Replace("\"", "\\\"", StringComparison.Ordinal) + "\"",
                 "gensym" => text + (++_state.GensymCounter).ToString(CultureInfo.InvariantCulture),
                 _ => text
             };

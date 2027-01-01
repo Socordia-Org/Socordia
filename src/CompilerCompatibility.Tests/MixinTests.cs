@@ -204,6 +204,35 @@ public class MixinTests
         Assert.Contains("ContainsText0", names);
     }
 
+    // A value with a comma stays one argument: `$arg0` and `$arg1` are the two values, and `$argCount` their number.
+    [Fact]
+    public void Logic_Attributes_ReadEachArgumentOnItsOwn()
+    {
+        var unit = Expand("""
+            mixin Reads for class
+            {
+                $attributes(where: $argCount == "2") { let Two$index: bool; }
+                $attributes(where: $arg0 == "Address, City") { let Split$index: bool; }
+                $attributes(where: $arg1 == "City") { let Second$index: bool; }
+            }
+
+            @Map("Address, City", "City")
+            class Point includes Reads
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = point.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("Two0", names);
+        Assert.Contains("Split0", names);
+        Assert.Contains("Second0", names);
+    }
+
     [Fact]
     public void AttributeArguments_SurviveTheLibraryTemplate()
     {
