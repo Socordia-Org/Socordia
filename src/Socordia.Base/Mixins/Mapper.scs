@@ -1,0 +1,397 @@
+module Socordia.Base.Mixins;
+
+/// <summary>
+/// `includes Mapper&lt;Person, PersonDto&gt;` adds `ToTarget(source)` and `ToSource(target)`, which copy one type into
+/// the other at compile time. Members of the same name are mapped by themselves; attributes on the mapper configure
+/// the rest:
+/// 
+///   @Map("Address.City", "City")                          paths, in both directions
+///   @Map("Born", "Birthday", "FormatDate", "ParseDate")   through static methods of the mapper
+///   @Ignore("Id")               a target member that is left out
+///   @IgnoreSource("Secret")     a source member that is not read back
+///   @Constant("Origin", "crm")  a fixed value of the target
+///   @Default("City", "?")       the value when the source yields `none`
+///   @Uses("AddressMapper")      the mapper of a pair of nested types
+/// 
+///   class PersonMapper includes Mapper&lt;Person, PersonDto&gt; { }
+/// 
+/// `direction` is `both`, `forward` (only `ToTarget`) or `reverse` (only `ToSource`). A method the mapper declares
+/// replaces the generated one.
+/// </summary>
+public mixin Mapper<TSource, TTarget>(direction: name = both) for class
+{
+    // The body of `ToTarget` (forward) or `ToSource`. Both directions use the same rules.
+    $let mapping = $quote(forward: bool) {
+        $let from = TSource;
+        $let to = TTarget;
+        $let parameter = "source";
+        $let method = "ToTarget";
+        $let ruleFrom = 0;
+        $let ruleTo = 1;
+        $let ruleConverter = 2;
+        $if !forward {
+            $set from = TTarget;
+            $set to = TSource;
+            $set parameter = "target";
+            $set method = "ToSource";
+            $set ruleFrom = 1;
+            $set ruleTo = 0;
+            $set ruleConverter = 3;
+        }
+
+        $let declared = false;
+        $for m in methods(SELF) {
+            $if m.name == method && count(m.parameters) == 1 { $set declared = true; }
+        }
+
+        $if declared { return default($to); }
+        $else if !isKnownType(from) || !isKnownType(to) {
+            $error("A mapped type of '" + SELF + "' is not known to the mapper.");
+            return default($to);
+        }
+        $else {
+            // An ignored target path is never written, so there is nothing to read back from it.
+            $let neverWritten = list();
+            $for a in attributes("Ignore") { $set neverWritten = append(neverWritten, argument(a, 0)); }
+
+            $let ignored = neverWritten;
+            $if !forward {
+                $set ignored = list();
+                $for a in attributes("IgnoreSource") { $set ignored = append(ignored, argument(a, 0)); }
+            }
+
+            $let rules = list();
+            $for m in attributes("Map") {
+                $if forward || !contains(neverWritten, argument(m, 1)) { $set rules = append(rules, m); }
+
+                $if !forward && argument(m, 2) != "" && argument(m, 3) == ""
+                    && !contains(ignored, argument(m, 0)) && !contains(neverWritten, argument(m, 1)) {
+                    $error("Mapping '" + argument(m, 0) + "' to '" + argument(m, 1) + "' has a converter but no reverse converter. Add one, exclude '" + argument(m, 0) + "' with @IgnoreSource or use direction 'forward'.", at: m);
+                }
+            }
+
+            $splice(checkConfiguration);
+
+            $if canBeNone(from) {
+                if ($splice(isNone, parameter, from)) { return default($to); }
+            }
+
+            $let result = local();
+            let mut $result: $to = default($to);
+            $splice(build, to, "", result);
+            return $result;
+        }
+    };
+
+    // Every path an attribute names has to exist, whichever direction reads it.
+    $let checkConfiguration = $quote() {
+        $for m in attributes("Map") {
+            $splice(checkPath, TSource, argument(m, 0), m);
+            $splice(checkPath, TTarget, argument(m, 1), m);
+        }
+
+        $for kind in list("Constant", "Default", "Ignore") {
+            $let seen = list();
+            $for a in attributes(kind) {
+                $splice(checkPath, TTarget, argument(a, 0), a);
+                $if kind != "Ignore" && contains(seen, argument(a, 0)) {
+                    $error("'" + argument(a, 0) + "' is given a value more than once.", at: a);
+                }
+                $set seen = append(seen, argument(a, 0));
+            }
+        }
+
+        $for a in attributes("IgnoreSource") { $splice(checkPath, TSource, argument(a, 0), a); }
+
+        $for c in attributes("Constant") {
+            $for m in attributes("Map") {
+                $if argument(m, 1) == argument(c, 0) {
+                    $error("'" + argument(c, 0) + "' has both a mapping and a constant.", at: c);
+                }
+            }
+        }
+    };
+
+    $let checkPath = $quote(root: type, path: string, attribute: attribute) {
+        $let current = root;
+        $let missing = false;
+        $for segment in split(path, ".") {
+            $if !missing {
+                $let found = member(current, segment);
+                $if found == null {
+                    $error("Path '" + path + "' does not exist: '" + current + "' has no public member '" + segment + "'.", at: attribute);
+                    $set missing = true;
+                }
+                $else { $set current = found.type; }
+            }
+        }
+    };
+
+    // An unset immutable array is a value and not `none`, and reading its length would throw.
+    $let isNone = $quote(value: string, valueType: type) {$if isImmutableArray(valueType) {$value.IsDefault} $else {System.Object::ReferenceEquals($value, default(System.Object))}};
+
+    // Creates an object of `type` for the destination paths below `prefix` and stores it in `slot`. The constructor
+    // with the most parameters that all name a member is used; a type without constructors takes `new()`.
+    $let build = $quote(type: type, prefix: string, slot: string) {
+        $let chosen = null;
+        $for c in constructors(type) {
+            $let usable = true;
+            $for p in c.parameters {
+                $if memberIgnoringCase(type, p.name) == null { $set usable = false; }
+            }
+            $if usable && (chosen == null || count(c.parameters) > count(chosen.parameters)) { $set chosen = c; }
+        }
+
+        $if count(constructors(type)) > 0 && chosen == null {
+            $error("'" + type + "' has no constructor the mapper can call: every parameter has to be named like a member.");
+        }
+        $else {
+            $let passed = list();
+            $let covered = list();
+            $if chosen != null {
+                $for p in chosen.parameters {
+                    $let found = memberIgnoringCase(type, p.name);
+                    $let argumentSlot = local();
+                    $set covered = append(covered, found.name);
+                    $set passed = append(passed, argumentSlot);
+                    let mut $argumentSlot: $(p.type) = default($(p.type));
+                    $splice(value, prefix + found.name, p.type, argumentSlot);
+                }
+            }
+
+            $let created = local();
+            $if isStruct(type) { let mut $created = $type::new($join(passed, ", ")); }
+            $else { let $created = $type::new($join(passed, ", ")); }
+
+            $for m in members(type) {
+                $let path = prefix + m.name;
+                $if !contains(covered, m.name) && !contains(ignored, path) {
+                    $if m.canWrite {
+                        $let memberSlot = local();
+                        let mut $memberSlot: $(m.type) = default($(m.type));
+                        $splice(value, path, m.type, memberSlot);
+                        $created.$(m.name) = $memberSlot;
+                    }
+                    $else {
+                        $let ruleAt = null;
+                        $for r in rules {
+                            $if argument(r, ruleTo) == path { $set ruleAt = r; }
+                        }
+                        // A computed property is no destination, so only a mapping that names it is an error.
+                        $if m.isStored || ruleAt != null {
+                            $error("'" + path + "' cannot be set: '" + m.name + "' of '" + type + "' is not mutable and no constructor takes it.", at: ruleAt);
+                        }
+                    }
+                }
+            }
+
+            $slot = $created;
+        }
+    };
+
+    // Stores the value of the destination member at `path` in `slot`.
+    $let value = $quote(path: string, slotType: type, slot: string) {
+        $if !contains(ignored, path) {
+            $let constant = null;
+            $let fallback = "";
+            $let nested = false;
+            $if forward {
+                $for a in attributes("Constant") {
+                    $if argument(a, 0) == path { $set constant = a; }
+                    $if startsWith(argument(a, 0), path + ".") { $set nested = true; }
+                }
+                $for a in attributes("Default") {
+                    $if startsWith(argument(a, 0), path + ".") { $set nested = true; }
+                    $if argument(a, 0) == path {
+                        $let written = literal(argument(a, 1), slotType);
+                        $if written == null {
+                            $error("'" + argument(a, 1) + "' is no value of type '" + slotType + "' for '" + path + "'.", at: a);
+                        }
+                        $else { $set fallback = written; }
+                    }
+                }
+            }
+
+            $let matching = list();
+            $for r in rules {
+                $if argument(r, ruleTo) == path { $set matching = append(matching, r); }
+                $if startsWith(argument(r, ruleTo), path + ".") { $set nested = true; }
+            }
+
+            $if constant != null {
+                $let text = literal(argument(constant, 1), slotType);
+                $if text == null {
+                    $error("'" + argument(constant, 1) + "' is no value of type '" + slotType + "' for '" + path + "'.", at: constant);
+                }
+                $else { $slot = $text; }
+            }
+            $else if count(matching) > 1 {
+                $if forward {
+                    $error("'" + path + "' is the target of more than one mapping.", at: item(matching, 1));
+                }
+                $else {
+                    $error("'" + path + "' is mapped to several target paths, so ToSource cannot choose one. Exclude it with @IgnoreSource or use direction 'forward'.", at: item(matching, 1));
+                }
+            }
+            $else if count(matching) == 1 {
+                $let rule = item(matching, 0);
+                $if nested { $error("'" + path + "' is mapped as a whole and by its members.", at: rule); }
+                $splice(read, argument(rule, ruleFrom), slotType, argument(rule, ruleConverter), fallback, slot, rule);
+            }
+            $else if nested {
+                $if isKnownType(slotType) { $splice(build, slotType, path + ".", slot); }
+                $else { $error("'" + path + "' of type '" + slotType + "' cannot be built member by member."); }
+            }
+            $else {
+                // A path an explicit mapping reads is not matched by its name as well.
+                $let taken = false;
+                $for r in rules {
+                    $if argument(r, ruleFrom) == path { $set taken = true; }
+                }
+
+                $if !taken && memberType(from, path) != null { $splice(read, path, slotType, "", fallback, slot, null); }
+                $else if fallback != "" { $slot = $fallback; }
+                $else if forward {
+                    $error("Target member '" + path + "' has no source. Map it, give it a @Constant or a @Default, or @Ignore it.");
+                }
+                $else {
+                    $error("Source member '" + path + "' has no target. Map it or exclude it with @IgnoreSource.");
+                }
+            }
+        }
+    };
+
+    // Reads a source path. A `none` object on the way leaves `slot` at the fallback.
+    $let read = $quote(path: string, slotType: type, converter: string, fallback: string, slot: string, attribute: attribute) {
+        $if memberType(from, path) != null {
+            $if fallback != "" { $slot = $fallback; }
+
+            $let current = parameter;
+            $let currentType = from;
+            $let segments = split(path, ".");
+            $let passedSegments = 0;
+            $let closers = list();
+            $for segment in segments {
+                $let found = member(currentType, segment);
+                $let step = local();
+                let $step = $current.$segment;
+                $set current = step;
+                $set currentType = found.type;
+                $set passedSegments = passedSegments + 1;
+
+                $if canBeNone(currentType) && (passedSegments < count(segments) || fallback != "") {
+                    if ($splice(isNone, current, currentType)) $("{ } else {")
+                    $set closers = append(closers, "}");
+                }
+            }
+
+            $if converter != "" { $splice(converted, converter, current, currentType, slotType, slot, attribute); }
+            $else { $splice(convert, current, currentType, slotType, path, slot, attribute); }
+
+            $join(closers, " ")
+        }
+    };
+
+    $let converted = $quote(name: string, value: string, valueType: type, slotType: type, slot: string, attribute: attribute) {
+        $let chosenMethod = null;
+        $for m in methods(SELF) {
+            $if m.name == name && m.isStatic && count(m.parameters) == 1 { $set chosenMethod = m; }
+        }
+
+        $if chosenMethod == null {
+            $error("'" + SELF + "' has no static method '" + name + "' with one parameter.", at: attribute);
+        }
+        $else {
+            $let takes = item(chosenMethod.parameters, 0).type;
+            $if isAssignable(valueType, takes) && isAssignable(chosenMethod.returnType, slotType) {
+                $slot = SELF::$(name)($value);
+            }
+            $else {
+                $error("Converter '" + name + "' takes '" + takes + "' and returns '" + chosenMethod.returnType + "', but has to take '" + valueType + "' and return '" + slotType + "'.", at: attribute);
+            }
+        }
+    };
+
+    $let convert = $quote(value: string, valueType: type, slotType: type, path: string, slot: string, attribute: attribute) {
+        $if elementOf(valueType) != null && elementOf(slotType) != null {
+            $splice(collection, value, valueType, slotType, path, slot, attribute);
+        }
+        $else if isAssignable(valueType, slotType) { $slot = $value; }
+        $else if wideningMethod(valueType, slotType) != null {
+            $slot = System.Convert::$(wideningMethod(valueType, slotType))($value);
+        }
+        $else {
+            $let done = false;
+            $for u in attributes("Uses") {
+                $if !done {
+                    $let mapper = argument(u, 0);
+                    $let used = mixinOf(mapper, "Mapper");
+                    $if used == null { $error("'" + mapper + "' named by @Uses is no mapper.", at: u); }
+                    $else {
+                        $let usedSource = item(used.typeArguments, 0);
+                        $let usedTarget = item(used.typeArguments, 1);
+                        $let usedDirection = item(used.arguments, 0);
+                        $if isSameType(usedSource, valueType) && isSameType(usedTarget, slotType) && usedDirection != "reverse" {
+                            $slot = $mapper::ToTarget($value);
+                            $set done = true;
+                        }
+                        $else if isSameType(usedTarget, valueType) && isSameType(usedSource, slotType) && usedDirection != "forward" {
+                            $slot = $mapper::ToSource($value);
+                            $set done = true;
+                        }
+                    }
+                }
+            }
+
+            $if !done {
+                $error("Cannot map '" + path + "' from '" + valueType + "' to '" + slotType + "' without losing information. Name a converter in @Map or a mapper with @Uses.", at: attribute);
+            }
+        }
+    };
+
+    // Arrays and lists are copied element by element.
+    $let collection = $quote(value: string, valueType: type, slotType: type, path: string, slot: string, attribute: attribute) {
+        $let toElement = elementOf(slotType);
+        $let items = local();
+        $let position = local();
+        $let element = local();
+        $let mapped = local();
+        $let size = "Count";
+        $if isArray(valueType) { $set size = "Length"; }
+
+        if ($splice(isNone, value, valueType)) $("{ } else {")
+        let $items = System.Collections.Generic.List<$toElement>::new();
+        let mut $position: i32 = 0;
+        while ($position < $value.$size) {
+            let $element = $value[$position];
+            let mut $mapped: $toElement = default($toElement);
+            $splice(convert, element, elementOf(valueType), toElement, path, mapped, attribute);
+            $items.Add($mapped);
+            $position = $position + 1;
+        }
+        $if isArray(slotType) { $slot = $items.ToArray(); }
+        $else { $slot = $items; }
+        $("}")
+    };
+
+    implement SELF
+    {
+        $if direction != "both" && direction != "forward" && direction != "reverse" {
+            $error("The direction of a mapper is both, forward or reverse, not '" + direction + "'.");
+        }
+
+        $if direction != "reverse" {
+            static func ToTarget(source: TSource) -> TTarget
+            {
+                $splice(mapping, true);
+            }
+        }
+
+        $if direction != "forward" {
+            static func ToSource(target: TTarget) -> TSource
+            {
+                $splice(mapping, false);
+            }
+        }
+    }
+}

@@ -474,14 +474,10 @@ internal static class MixinLogic
 
         // `of: Type` repeats over the members of another type, which the resolver finds. Only fields and properties
         // of another type are read; other kinds keep to the type the mixin is applied to.
-        // `of: $fieldType` names the declared type of the field the enclosing field loop is on, so a nested rebuild can
-        // loop over its members.
-        var ofType = options.Of == "$fieldType" ? state.Field?.Type : options.Of;
-
-        var items = ofType is not null
+        var items = options.Of is not null
             ? kind == "parameters"
-                ? OtherTypeParameters(ofType, state)
-                : OtherTypeMembers(kind, ofType, state)
+                ? OtherTypeParameters(options.Of, state)
+                : OtherTypeMembers(kind, options.Of, state)
             : kind switch
         {
             "fields" => state.Fields,
@@ -1226,7 +1222,6 @@ internal static class MixinLogic
                 "has" => Has(arguments),
                 "attributeCount" => AttributeCount(arguments),
                 "attributeCountByHead" => AttributeCountByHead(arguments),
-                "nestedAttributeCount" => NestedAttributeCount(arguments),
                 "head" => PathHead(ToText(arguments.ElementAtOrDefault(0))),
                 "tail" => PathTail(ToText(arguments.ElementAtOrDefault(0))),
                 "hasMemberOf" => HasMemberOf(arguments),
@@ -1258,20 +1253,6 @@ internal static class MixinLogic
             var head = ToText(arguments.ElementAtOrDefault(1));
 
             return _state.Attributes.Count(attribute => attribute.Arguments is { Count: > 0 } values
-                                                         && string.Equals(PathHead(values[0]), head, StringComparison.Ordinal)
-                                                         && (string.Equals(attribute.Name, attributeName, StringComparison.Ordinal)
-                                                             || string.Equals(attribute.Name, attributeName + "Attribute", StringComparison.Ordinal)));
-        }
-
-        // `$nestedAttributeCount(Attribute, head)` counts like `$attributeCountByHead`, but only the attributes whose path
-        // goes into the head (`Address.City`), so a flat mapping of a field of the same name does not count.
-        private object NestedAttributeCount(List<object> arguments)
-        {
-            var attributeName = ToText(arguments.ElementAtOrDefault(0));
-            var head = ToText(arguments.ElementAtOrDefault(1));
-
-            return _state.Attributes.Count(attribute => attribute.Arguments is { Count: > 0 } values
-                                                         && PathTail(values[0]).Length > 0
                                                          && string.Equals(PathHead(values[0]), head, StringComparison.Ordinal)
                                                          && (string.Equals(attribute.Name, attributeName, StringComparison.Ordinal)
                                                              || string.Equals(attribute.Name, attributeName + "Attribute", StringComparison.Ordinal)));

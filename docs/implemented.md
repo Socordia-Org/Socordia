@@ -1898,3 +1898,8 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
   - Umsetzung: Die Zuordnung hieß `suf?`, der Lookup sucht aber mit dem Operatortext `?`, deshalb wurde sie nie gefunden. Jetzt ist der Schlüssel `?` (`OperatorOverloadingHelpers`).
   - Belege: Fixture `unpacking` und `UnpackingTests`.
 - Grenzen: Ein Standard auf einem nicht nachgestellten Parameter wird angenommen, kann aber nie weggelassen werden, weil ein Parameter ohne Standard folgt. Die Standards sind Text in den Metadaten, daher werden nur einfache Namen und frühere Typparameter aufgelöst, keine zusammengesetzten Typen. Enums bleiben nicht-generisch, generische Unions nehmen keine Standards.
+
+## Rekursive Mixin-Vorlagen und `Mapper`
+
+- [x] **Parametrisierte Quotes:** `$let name = $quote(a: string) { … };` mit `$splice(name, …)`, Rekursion, `$for`, `$set`, `$if`/`$else`, Typ- und Attributabfragen und `$error(…, at:)`. Proposal `experimental/mixin-recursive-templates.md`; Tests `MixinScriptTests`.
+- [x] **`Mapper<TSource, TTarget>`:** vollständig in `Socordia.Base/Mixins/Mapper.scs`, ohne Mapper-Code im Compiler; dazu die Attribute `@IgnoreSource` und `@Uses`. Tests `MapperMixinTests`.

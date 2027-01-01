@@ -1,0 +1,13 @@
+module Socordia.Base.Attributes;
+
+import System;
+
+// Names a mapper that a `Mapper` calls for a pair of nested types, also for the elements of arrays and lists.
+@AttributeUsage(AttributeTargets::Class, AllowMultiple = true)
+public class UsesAttribute : Attribute {
+    let Mapper: string;
+
+    constructor(mapper: string) {
+        self.Mapper = mapper;
+    }
+}

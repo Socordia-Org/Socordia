@@ -53,7 +53,7 @@ internal sealed record MixinTarget(Declaration Declaration)
 
 // Applies the mixins of an `includes` clause. The declaration of a mixin is parsed again for every type that uses it,
 // with `SELF` replaced by that type and the arguments pasted in, so every generated member has its own parent.
-public sealed class MixinExpander(List<Message> messages)
+public sealed partial class MixinExpander(List<Message> messages)
 {
     private readonly Dictionary<string, MixinSource> _mixins = new(StringComparer.Ordinal);
 
@@ -93,7 +93,20 @@ public sealed class MixinExpander(List<Message> messages)
         var documentText = unit.Document.Text.ToString();
 
         foreach (var type in unit.Declarations.Children.OfType<ClassDeclaration>())
+        {
             _types[type.Name] = type;
+            _units[type] = unit;
+        }
+
+        foreach (var block in unit.Declarations.Children.OfType<ImplementationDeclaration>())
+        {
+            var target = NameText.WithoutTypeArguments(NameText.LastSegment(block.Target.ToString()));
+
+            if (!_collectedBlocks.TryGetValue(target, out var blocks))
+                _collectedBlocks[target] = blocks = [];
+
+            blocks.Add(block);
+        }
 
         foreach (var @enum in unit.Declarations.Children.OfType<EnumDeclaration>())
             _enums[@enum.Name] = @enum;
@@ -246,7 +259,8 @@ public sealed class MixinExpander(List<Message> messages)
 
     private void ExpandType(CompilationUnit unit, MixinTarget type, string documentText)
     {
-        if (type.Includes.Count == 0)
+        if (type.Includes.Count == 0
+            || type.Declaration is ClassDeclaration declared && !_expanded.Add(declared))
             return;
 
         // A member the type declares itself wins over a generated one, so its signatures are collected first.
@@ -957,6 +971,7 @@ public sealed class MixinExpander(List<Message> messages)
         // A member whose graph keeps every placeholder is built directly as syntax nodes. The others (a `$fields` or
         // `$properties` block the parser skipped, a rule without a graph, a placeholder inside a string) take the text
         // path as before.
+        var script = ScriptContextOf(template, targetName, target?.Declaration, reference, document, arguments);
         var instantiated = InstantiateMembers(template, reference, targetName, fields, properties, target,
             logicState);
         var textMembers = new List<MixinMemberTemplate>();
@@ -968,7 +983,7 @@ public sealed class MixinExpander(List<Message> messages)
         }
 
         var source = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
-            textMembers, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists);
+            textMembers, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists, script);
         var unit = CompilationUnit.FromText("mixin.scs", source);
         var declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
 
@@ -977,7 +992,7 @@ public sealed class MixinExpander(List<Message> messages)
         if (declaration is null || declaration.Members.Count() != textMembers.Count)
         {
             source = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
-                null, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists);
+                null, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists, script);
             unit = CompilationUnit.FromText("mixin.scs", source);
             declaration = unit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault();
             instantiated = new IReadOnlyList<AstNode>?[template.Members.Count];
@@ -999,7 +1014,7 @@ public sealed class MixinExpander(List<Message> messages)
         // `source` holds only the members built from text, so the graph-built ones can be inserted as nodes. The
         // preview shows the whole declaration, so it is rendered again with every member of the template.
         var preview = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
-            null, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists);
+            null, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists, script);
 
         return (declaration, preview);
     }
@@ -1137,7 +1152,7 @@ public sealed class MixinExpander(List<Message> messages)
     }
 
     private static bool IsQuoteBindingOnly(IReadOnlyList<TemplateFragment> body) =>
-        body.Any(fragment => fragment is TemplateQuoteBinding)
+        IsScriptQuote(body) || body.Any(fragment => fragment is TemplateQuoteBinding)
         && body.All(fragment => fragment is TemplateQuoteBinding
                              || fragment is TemplateLiteral literal && literal.Text.Trim().Length == 0);
 
@@ -1270,7 +1285,7 @@ public sealed class MixinExpander(List<Message> messages)
         IReadOnlyList<MixinField>? properties, string mixinName, MixinLogicState logicState,
         IReadOnlyList<MixinMemberTemplate>? members = null, string? targetKind = null,
         IReadOnlyCollection<string>? targetInterfaces = null, IReadOnlyCollection<string>? targetMixins = null,
-        IReadOnlyDictionary<string, List<string>>? variadicLists = null)
+        IReadOnlyDictionary<string, List<string>>? variadicLists = null, ScriptContext? script = null)
     {
         var text = new System.Text.StringBuilder();
 
@@ -1319,7 +1334,14 @@ public sealed class MixinExpander(List<Message> messages)
                 .AppendLine(";");
 
         foreach (var member in members ?? template.Members)
-            text.Append("    ").AppendLine(RenderBody(member.Body, context));
+        {
+            if (IsScriptQuote(member.Body))
+                continue;
+
+            text.Append("    ").AppendLine(script is not null && IsScriptMember(member.Body)
+                ? RunScript(script, member.Body)
+                : RenderBody(member.Body, context));
+        }
 
         text.Append('}');
 

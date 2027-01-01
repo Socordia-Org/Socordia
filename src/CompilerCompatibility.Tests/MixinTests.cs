@@ -327,39 +327,6 @@ public class MixinTests
         Assert.DoesNotContain("PairName", names);
     }
 
-    // `$nestedAttributeCount` counts only the mappings that go into a head, so a flat mapping of a field of that name does
-    // not count, unlike `$attributeCountByHead`.
-    [Fact]
-    public void Logic_NestedAttributeCount_IgnoresFlatMappingsOfTheSameName()
-    {
-        var unit = Expand("""
-            mixin Counts for class
-            {
-                $fields
-                {
-                    $if $nestedAttributeCount(Map, $name) == 2 { let Pair$name: i32; }
-                }
-            }
-
-            @Map("Address.City", "City")
-            @Map("Address.Street", "Street")
-            @Map("Name", "Name")
-            class PersonDto includes Counts
-            {
-                let Address: string;
-                let Name: string;
-            }
-            """);
-
-        Assert.Empty(unit.Messages);
-
-        var dto = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
-        var names = dto.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
-
-        Assert.Contains("PairAddress", names);
-        Assert.DoesNotContain("PairName", names);
-    }
-
     // `$head` and `$tail` split a dotted path at its first dot. `distinct:` repeats the body once per group, in order of
     // first appearance, so two paths under one head give one group.
     [Fact]

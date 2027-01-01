@@ -57,16 +57,29 @@ public static class MixinTemplateModelBuilder
     private static string ConstraintText(GenericConstraintClause clause) =>
         clause.Parameter + " : " + string.Join(", ", clause.Constraints.Select(constraint => constraint.ToString()));
 
+    // `$let name = $quote(parameter: kind) { ... };`: a fragment a script splices with arguments.
+    public static bool IsParameterizedQuote(string source) =>
+        System.Text.RegularExpressions.Regex.IsMatch(source.TrimStart(), @"^\$(let|const)\s+\$?\w+\s*=\s*\$quote\s*\(");
+
     private static IEnumerable<MixinMemberTemplate> MembersOf(MixinDeclaration mixin, string documentText,
         IReadOnlyCollection<string> parameters, IReadOnlyCollection<string> typeParameters)
     {
         var description = DescriptionOf(mixin);
         var descriptionDirective = description is null ? null : DocDirective(description);
         var pendingDocs = new List<string>();
+        var isScript = mixin.Members.Any(member => IsParameterizedQuote(SourceOf(member, documentText)));
 
         foreach (var member in mixin.Members)
         {
             var source = SourceOf(member, documentText);
+
+            // The code of a script is kept as written: its `$` constructs are run when it is spliced.
+            if (IsParameterizedQuote(source) || isScript && source.Contains("$splice(", StringComparison.Ordinal))
+            {
+                pendingDocs.Clear();
+                yield return new MixinMemberTemplate(KindOf(member), [new TemplateLiteral(source)], null);
+                continue;
+            }
 
             if (member is EmptyNode)
             {

@@ -42,6 +42,27 @@ public static class ReferencedType
             .Select(parameter => (parameter.Name!, SocordiaNameOf(parameter.ParameterType)))
             .ToList();
 
+    // The parameters of every public constructor of a referenced type.
+    public static IReadOnlyList<IReadOnlyList<(string Name, string Type)>> ConstructorsOf(string name,
+        IEnumerable<string> assemblies) =>
+        Find(name, assemblies)?.GetConstructors()
+            .Select(IReadOnlyList<(string, string)> (constructor) => constructor.GetParameters()
+                .Select(parameter => (parameter.Name!, SocordiaNameOf(parameter.ParameterType)))
+                .ToList())
+            .ToList()
+        ?? [];
+
+    // The member names of a referenced enum, or null when the name is no enum.
+    public static IReadOnlyList<string>? EnumMembersOf(string name, IEnumerable<string> assemblies) =>
+        Find(name, assemblies) is { IsEnum: true } type ? type.GetEnumNames() : null;
+
+    private static Type? Find(string name, IEnumerable<string> assemblies) =>
+        assemblies
+            .Select(TryLoad)
+            .Where(assembly => assembly is not null)
+            .SelectMany(assembly => ExportedTypes(assembly!))
+            .FirstOrDefault(candidate => candidate.Name == name);
+
     private static ClassDeclaration Describe(Type type, IReadOnlyList<string> typeArguments)
     {
         // The generic parameters of the metadata type, mapped to the types the declaration was written with.

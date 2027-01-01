@@ -1,0 +1,14 @@
+module Socordia.Base.Attributes;
+
+import System;
+
+// Leaves a source member of a `Mapper` out of `ToSource`: no target value is read back into it. The path is relative
+// to the source type.
+@AttributeUsage(AttributeTargets::Class, AllowMultiple = true)
+public class IgnoreSourceAttribute : Attribute {
+    let Source: string;
+
+    constructor(source: string) {
+        self.Source = source;
+    }
+}
