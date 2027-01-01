@@ -777,6 +777,58 @@ public class MixinVariadicRoundTripTests
         Assert.Equal(40, source.GetField("Age")!.GetValue(result));
     }
 
+    // A `@Default` gives the target field its value when the source path yields `none`. The check runs in the generated
+    // code, so a `none` object in the middle of the path does not reach the field access.
+    [Fact]
+    public void Map_Default_IsUsedWhenTheIntermediateObjectIsNone()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-default.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $attributes(where: $arg1 == $outer) { source.Address == none ? "Unknown" : source.$arg0 }
+                        });
+                    }
+                }
+            }
+
+            public class Address includes Constructor
+            {
+                let City: string;
+            }
+
+            public class Source includes Constructor
+            {
+                let Address: Address;
+            }
+
+            @Map("Address.City", "City")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let City: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        var result = target.GetMethod("ToTarget", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [Activator.CreateInstance(source, new object?[] { null })]);
+
+        Assert.Equal("Unknown", target.GetField("City")!.GetValue(result));
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
