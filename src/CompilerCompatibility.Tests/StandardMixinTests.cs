@@ -62,6 +62,24 @@ public class StandardMixinTests
         Assert.Equal(false, operatorInequality.Invoke(null, [point12, samePoint]));
     }
 
+    [Fact]
+    public void Equality_HandlesNullOnEitherSide()
+    {
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+        var (globals, point) = Compile();
+        var value = New(point, 1, 2);
+        var equal = point.GetMethod("op_Equality", BindingFlags.Public | BindingFlags.Static)!;
+        var different = point.GetMethod("op_Inequality", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal(false, Method(point, "Equals").Invoke(value, [null]));
+        Assert.Equal(false, globals.GetMethod("equalsNull", flags)!.Invoke(null, [value]));
+        Assert.Equal(true, globals.GetMethod("nullDiffersFrom", flags)!.Invoke(null, [value]));
+        Assert.Equal(false, equal.Invoke(null, [null, value]));
+        Assert.Equal(true, different.Invoke(null, [value, null]));
+        Assert.Equal(true, equal.Invoke(null, [null, null]));
+        Assert.Equal(false, different.Invoke(null, [null, null]));
+    }
+
     // `Equality` and `Comparable` declare the generic BCL interfaces, and the generated members implement them.
     [Fact]
     public void EqualityAndComparable_ImplementTheGenericBclInterfaces()
@@ -228,6 +246,12 @@ public class StandardMixinTests
         Assert.Contains("Equals", vec.GetMethods(Declared).Select(method => method.Name));
         Assert.Contains("CompareTo", vec.GetMethods(Declared).Select(method => method.Name));
         Assert.Contains("GetHashCode", vec.GetMethods(Declared).Select(method => method.Name));
+
+        var zero = Activator.CreateInstance(vec)!;
+        var one = Activator.CreateInstance(vec)!;
+        vec.GetField("A", Declared)!.SetValue(one, 1);
+        Assert.Equal(true, vec.GetMethod("op_Equality")!.Invoke(null, [zero, zero]));
+        Assert.Equal(true, vec.GetMethod("op_Inequality")!.Invoke(null, [zero, one]));
     }
 
     // The type and the free function that takes it have to come from the same compilation, so the assembly is loaded

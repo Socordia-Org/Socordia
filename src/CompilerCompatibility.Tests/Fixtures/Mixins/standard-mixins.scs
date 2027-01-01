@@ -12,6 +12,16 @@ public struct Vec includes Constructor, Equality, Hashing, Comparable
     let A: i32;
 }
 
+func equalsNull(point: Point) -> bool
+{
+    return point == default(Point);
+}
+
+func nullDiffersFrom(point: Point) -> bool
+{
+    return default(Point) != point;
+}
+
 // `Copy` has to copy a field that a later mixin of the clause declares, so the fields of the whole clause are known
 // before a body is generated.
 public class Entry includes Constructor, Copy, Versioned
