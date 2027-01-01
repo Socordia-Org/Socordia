@@ -469,6 +469,37 @@ public class MixinTests
         Assert.Contains(unit.Messages, message => message.Text.Contains("Missing", StringComparison.Ordinal));
     }
 
+    // `$parameters(of:)` repeats over the parameters of the widest constructor of another type.
+    [Fact]
+    public void Logic_ParametersOf_ReadsTheWidestConstructorOfAnotherType()
+    {
+        var unit = Expand("""
+            class Source
+            {
+                let Id: i32;
+
+                constructor() { }
+                constructor(id: i32, name: string) { }
+            }
+
+            mixin Copies for class
+            {
+                $parameters(of: Source) { let Param$name: bool; }
+            }
+
+            class Target includes Copies
+            {
+                let X: i32;
+            }
+            """);
+
+        var target = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(), type => type.Name == "Target");
+        var names = target.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("Paramid", names);
+        Assert.Contains("Paramname", names);
+    }
+
     // `$members(of:)` repeats over the mutable instance fields of another type, the members a value is built from.
     [Fact]
     public void Logic_MembersOf_ReadsAnotherTypesMembers()

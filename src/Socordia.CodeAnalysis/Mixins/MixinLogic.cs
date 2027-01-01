@@ -459,7 +459,9 @@ internal static class MixinLogic
         // `of: Type` repeats over the members of another type, which the resolver finds. Only fields and properties
         // of another type are read; other kinds keep to the type the mixin is applied to.
         var items = options.Of is not null
-            ? OtherTypeMembers(kind, options.Of, state)
+            ? kind == "parameters"
+                ? OtherTypeParameters(options.Of, state)
+                : OtherTypeMembers(kind, options.Of, state)
             : kind switch
         {
             "fields" => state.Fields,
@@ -556,6 +558,34 @@ internal static class MixinLogic
                 .ToList(),
             _ => []
         };
+    }
+
+    // The parameters of the widest declared constructor of another type, as loop items, for `$parameters(of:)`. The
+    // widest constructor is the one with the most parameters, the same choice the referenced types make.
+    private static List<MixinLogicMember> OtherTypeParameters(string typeName, MixinLogicState state)
+    {
+        var type = state.TypeResolver?.Invoke(typeName.Trim());
+
+        if (type is null)
+        {
+            state.OnError?.Invoke($"Type '{typeName.Trim()}' is not known to the mixin.");
+            return [];
+        }
+
+        var constructors = type.Children.OfType<ConstructorDefinition>().ToList();
+        ConstructorDefinition? widest = null;
+
+        foreach (var constructor in constructors)
+        {
+            if (widest is null || constructor.Signature.Parameters.Count() > widest.Signature.Parameters.Count())
+                widest = constructor;
+        }
+
+        // Each parameter is a member of kind `parameter`, as the constructor loops build them for the body.
+        return widest is null
+            ? []
+            : [.. widest.Signature.Parameters.Select(parameter => new MixinLogicMember(parameter.Name, parameter.Type.ToString(),
+                "parameter", false, !parameter.IsMutable, [], [], IsMutable: parameter.IsMutable))];
     }
 
     private static void SetLoopVariables(string kind, MixinLogicMember item, MixinLogicState state, int index, int count)
