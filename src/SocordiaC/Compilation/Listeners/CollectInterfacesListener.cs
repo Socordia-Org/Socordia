@@ -20,7 +20,7 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
         // An interface has no base type and no `BeforeFieldInit`: both make the emitted type unloadable, so the
         // flags of a class are reduced to the ones an interface may carry.
         var type = context.Compilation.Module.CreateType(ns, typeName,
-            Utils.GetTypeModifiers(node) & ~TypeAttributes.BeforeFieldInit
+            (Utils.GetTypeModifiers(node) & ~TypeAttributes.BeforeFieldInit)
             | TypeAttributes.Interface | TypeAttributes.Abstract,
             null!, genericParameters.Length == 0 ? null! : genericParameters);
 
