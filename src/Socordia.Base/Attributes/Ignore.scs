@@ -1,0 +1,14 @@
+module Socordia.Base.Attributes;
+
+import System;
+
+// Leaves a target member of a `Mapper` out of the mapping: it gets its default value and no source is read for it. The
+// path is relative to the target type, such as `Address.City`.
+@AttributeUsage(AttributeTargets::Class, AllowMultiple = true)
+public class IgnoreAttribute : Attribute {
+    let Target: string;
+
+    constructor(target: string) {
+        self.Target = target;
+    }
+}

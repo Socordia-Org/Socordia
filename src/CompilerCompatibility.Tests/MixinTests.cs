@@ -264,6 +264,34 @@ public class MixinTests
         Assert.Equal("FullName", Assert.IsType<LiteralNode>(members["Target1"].Initializer).Value);
     }
 
+    // `@Ignore` and `@Constant` of the base library are ordinary attributes: a mixin reads their arguments like any other.
+    [Fact]
+    public void Logic_Attributes_ReadMapperConfiguration()
+    {
+        var unit = Expand("""
+            mixin Configured for class
+            {
+                $attributes(where: $attributeText.Contains("Ignore")) { let Skip$index: string = $arg0|quote; }
+                $attributes(where: $attributeText.Contains("Constant")) { let Fixed$index: string = $arg1|quote; }
+            }
+
+            @Ignore("Birthday")
+            @Constant("Origin", "crm")
+            class PersonDto includes Configured
+            {
+                let Origin: string;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var dto = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var members = dto.Children.OfType<VariableStatement>().ToDictionary(member => member.Name);
+
+        Assert.Equal("Birthday", Assert.IsType<LiteralNode>(members["Skip0"].Initializer).Value);
+        Assert.Equal("crm", Assert.IsType<LiteralNode>(members["Fixed0"].Initializer).Value);
+    }
+
     // An `$argN` past the last argument is an error at the attribute, not the text of the placeholder.
     [Fact]
     public void Logic_Attributes_ArgumentOutOfRangeIsAnError()
