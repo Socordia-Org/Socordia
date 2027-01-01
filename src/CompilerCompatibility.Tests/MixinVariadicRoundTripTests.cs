@@ -177,6 +177,53 @@ public class MixinVariadicRoundTripTests
         Assert.Contains("CopyName", names);
     }
 
+    // The flat mapper's `ToTarget`: a static method of the target takes the source and builds the target from its members
+    // by the constructor, one argument per field of the source.
+    [Fact]
+    public void StaticMethod_BuildsTargetFromSourceMembers()
+    {
+        var unit = CompilerRunner.CompileWith([Write("flat-to-target.scs", """
+            public class Source includes Constructor
+            {
+                let Id: i32;
+                let Name: string;
+            }
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(of: TSource, separator: ", ") { source.$name });
+                    }
+                }
+            }
+
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let Id: i32;
+                let Name: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+        var method = target.GetMethod("ToTarget", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(method);
+
+        var input = Activator.CreateInstance(source, 7, "Ada");
+        var result = method.Invoke(null, [input]);
+
+        Assert.Equal(7, target.GetField("Id")!.GetValue(result));
+        Assert.Equal("Ada", target.GetField("Name")!.GetValue(result));
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
