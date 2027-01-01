@@ -1222,6 +1222,7 @@ internal static class MixinLogic
             {
                 "has" => Has(arguments),
                 "attributeCount" => AttributeCount(arguments),
+                "attributeCountByHead" => AttributeCountByHead(arguments),
                 "head" => PathHead(ToText(arguments.ElementAtOrDefault(0))),
                 "tail" => PathTail(ToText(arguments.ElementAtOrDefault(0))),
                 "hasMemberOf" => HasMemberOf(arguments),
@@ -1245,6 +1246,19 @@ internal static class MixinLogic
             };
         }
 
+        // `$attributeCountByHead(Attribute, head)` counts the attributes named `Attribute` whose first argument has the head
+        // `head`, so a nested source field counts the attributes that map into it. It names no attribute of its own.
+        private object AttributeCountByHead(List<object> arguments)
+        {
+            var attributeName = ToText(arguments.ElementAtOrDefault(0));
+            var head = ToText(arguments.ElementAtOrDefault(1));
+
+            return _state.Attributes.Count(attribute => attribute.Arguments is { Count: > 0 } values
+                                                         && string.Equals(PathHead(values[0]), head, StringComparison.Ordinal)
+                                                         && (string.Equals(attribute.Name, attributeName, StringComparison.Ordinal)
+                                                             || string.Equals(attribute.Name, attributeName + "Attribute", StringComparison.Ordinal)));
+        }
+
         // `$head(path)` is the first segment of a dotted path, and `$tail(path)` the rest after it, empty when there is none.
         private static string PathHead(string path)
         {
@@ -1263,16 +1277,6 @@ internal static class MixinLogic
         // layout of `@Ignore` and `@Constant`.
         private object AttributeCount(List<object> arguments)
         {
-            // `$attributeCount(name, source)` counts the mappings whose source path begins with `name`, by its head.
-            if (arguments.Count == 2 && string.Equals(ToText(arguments[1]), "source", StringComparison.Ordinal))
-            {
-                var head = ToText(arguments[0]);
-
-                return _state.Attributes.Count(attribute => attribute.Name is "Map" or "MapAttribute"
-                                                             && attribute.Arguments is { Count: > 0 } values
-                                                             && string.Equals(PathHead(values[0]), head, StringComparison.Ordinal));
-            }
-
             if (arguments.Count >= 2)
             {
                 var attributeName = ToText(arguments[0]);

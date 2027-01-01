@@ -294,17 +294,17 @@ public class MixinTests
         Assert.DoesNotContain("MappedAge", names);
     }
 
-    // `$attributeCount(name, source)` counts the mappings whose source path starts with `name`, so a nested source field
-    // counts its mappings and a flat one with none counts 0.
+    // `$attributeCountByHead(Attribute, head)` counts the attributes of that name whose first argument starts with `head`,
+    // so a nested source field counts its mappings and a flat one with none counts 0.
     [Fact]
-    public void Logic_AttributeCountBySource_CountsMappingsByTheirSourceHead()
+    public void Logic_AttributeCountByHead_CountsAttributesByTheirFirstArgumentHead()
     {
         var unit = Expand("""
             mixin Counts for class
             {
                 $fields
                 {
-                    $if $attributeCount($name, source) == 2 { let Pair$name: i32; }
+                    $if $attributeCountByHead(Map, $name) == 2 { let Pair$name: i32; }
                 }
             }
 
