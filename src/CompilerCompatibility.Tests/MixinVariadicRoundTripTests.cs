@@ -792,7 +792,7 @@ public class MixinVariadicRoundTripTests
                     static func ToTarget(source: TSource) -> SELF
                     {
                         return SELF::new($fields(separator: ", ") {
-                            $attributes(where: $arg1 == $outer) { source.Address == none ? "Unknown" : source.$arg0 }
+                            $attributes(where: $arg1 == $outer) { source.Address == none ? $attributes(where: $name == "Default" && $arg0 == $outer) { $arg1|quote } : source.$arg0 }
                         });
                     }
                 }
@@ -809,6 +809,7 @@ public class MixinVariadicRoundTripTests
             }
 
             @Map("Address.City", "City")
+            @Default("City", "Unknown")
             public class Target includes Constructor, FlatMap<Source>
             {
                 let City: string;

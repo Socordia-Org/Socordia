@@ -1,0 +1,16 @@
+module Socordia.Base.Attributes;
+
+import System;
+
+// Gives a target member of a `Mapper` the value to use when its source path yields `none`, including a `none` object in
+// the middle of the path. The value is written as a constant, like the one of `@Constant`.
+@AttributeUsage(AttributeTargets::Class, AllowMultiple = true)
+public class DefaultAttribute : Attribute {
+    let Target: string;
+    let Value: string;
+
+    constructor(target: string, value: string) {
+        self.Target = target;
+        self.Value = value;
+    }
+}
