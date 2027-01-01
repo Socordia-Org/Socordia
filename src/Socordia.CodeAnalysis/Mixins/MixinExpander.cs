@@ -1378,6 +1378,27 @@ public sealed class MixinExpander(List<Message> messages)
                     context.State.OnError?.Invoke($"Attribute argument '{argument.Parameter}' is out of range: the attribute has "
                                                   + $"{context.State.Variables.GetValueOrDefault("argCount", "0")} argument(s).");
                     break;
+                // `$fields(of: Type)` and `$properties(of: Type)`: the members of another type, found through the resolver.
+                case TemplateMemberLoop loop when loop.Of is not null && loop.Kind == MixinMemberKindName.Field:
+                    foreach (var (index, member) in OtherTypeFields(loop.Of, context.State).Index())
+                    {
+                        if (index > 0 && loop.Separator.Length > 0)
+                            text.Append(loop.Separator);
+
+                        text.Append(RenderBody(loop.Body, context with { Field = member }));
+                    }
+
+                    break;
+                case TemplateMemberLoop loop when loop.Of is not null && loop.Kind == MixinMemberKindName.Property:
+                    foreach (var (index, member) in OtherTypeProperties(loop.Of, context.State).Index())
+                    {
+                        if (index > 0 && loop.Separator.Length > 0)
+                            text.Append(loop.Separator);
+
+                        text.Append(RenderBody(loop.Body, context with { Property = member }));
+                    }
+
+                    break;
                 case TemplateMemberLoop loop when loop.Kind == MixinMemberKindName.Field
                                                   && context.Fields is { } fields:
                     for (var index = 0; index < fields.Count; index++)
@@ -1563,6 +1584,34 @@ public sealed class MixinExpander(List<Message> messages)
                 .ToList(),
             _ => []
         };
+
+    // The fields of another type named by `of:`, found through the resolver. An unknown type is reported and has none.
+    private static IReadOnlyList<MixinField> OtherTypeFields(string typeName, MixinLogicState state)
+    {
+        var type = state.TypeResolver?.Invoke(typeName);
+
+        if (type is null)
+        {
+            state.OnError?.Invoke($"Type '{typeName}' is not known to the mixin.");
+            return [];
+        }
+
+        return FieldsOf(type);
+    }
+
+    // The properties of another type named by `of:`, found through the resolver. An unknown type is reported.
+    private IReadOnlyList<MixinField> OtherTypeProperties(string typeName, MixinLogicState state)
+    {
+        var type = state.TypeResolver?.Invoke(typeName);
+
+        if (type is null)
+        {
+            state.OnError?.Invoke($"Type '{typeName}' is not known to the mixin.");
+            return [];
+        }
+
+        return PropertiesOf(type);
+    }
 
     private static IReadOnlyList<MixinField> FieldsOf(ClassDeclaration type, string? documentText = null) =>
         type.Children.OfType<VariableStatement>()

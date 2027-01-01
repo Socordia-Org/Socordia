@@ -286,6 +286,36 @@ public class MixinTests
         Assert.DoesNotContain("HasMissing", names);
     }
 
+    // `$fields(of: Type)` repeats over the fields of another type, once per field, in the target.
+    [Fact]
+    public void Logic_FieldsOf_RepeatsOverAnotherTypesFields()
+    {
+        var unit = Expand("""
+            class Source
+            {
+                let Id: i32;
+                let Name: string;
+            }
+
+            mixin Copies for class
+            {
+                $fields(of: Source) { let Copy$name: bool; }
+            }
+
+            class Target includes Copies
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var target = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(), type => type.Name == "Target");
+        var names = target.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.True(names.Contains("CopyId") && names.Contains("CopyName"), $"Members: [{string.Join(",", names)}]");
+    }
+
     // A member inherited from a base type of the other type counts as a member of it.
     [Fact]
     public void Logic_HasMemberOf_SeesInheritedMembers()

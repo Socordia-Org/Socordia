@@ -69,6 +69,11 @@ public static class MixinTemplateWriter
                     case TemplateArgument argument:
                         Text("Argument", argument.Parameter);
                         break;
+                    case TemplateMemberLoop loop when loop.Of is not null:
+                        Call("MemberLoopOf", ConstInt.CreateI((int)KindOf(loop.Kind)), ConstString.Create(loop.Of));
+                        Body(loop.Body);
+                        Call("End");
+                        break;
                     case TemplateMemberLoop loop:
                         Call("MemberLoop", ConstInt.CreateI((int)KindOf(loop.Kind)), ConstString.Create(loop.Separator));
                         Body(loop.Body);

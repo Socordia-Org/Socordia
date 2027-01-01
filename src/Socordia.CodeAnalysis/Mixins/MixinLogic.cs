@@ -122,8 +122,7 @@ internal sealed class MixinLogicState
         _ => kind == "class"
     };
 
-    private static bool IsMutableProperty(PropertyDeclaration property) =>
-        property.Setter is not null || property.Getter?.HasModifier(Modifier.Mutable) == true;
+    private static bool IsMutableProperty(PropertyDeclaration property) => MixinLogic.IsMutableProperty(property);
 
     private static bool IsMutableIndexer(IndexerDeclaration indexer) =>
         indexer.Setter is not null || indexer.Getter?.HasModifier(Modifier.Mutable) == true;
@@ -269,6 +268,10 @@ internal static class MixinLogic
     internal static bool IsArgumentPlaceholder(string key) =>
         key.Length > 3 && key.StartsWith("arg", StringComparison.Ordinal)
         && key[3..].All(char.IsAsciiDigit);
+
+    // A property a mixin can write: it has a setter, or a getter marked `mutable`.
+    internal static bool IsMutableProperty(PropertyDeclaration property) =>
+        property.Setter is not null || property.Getter?.HasModifier(Modifier.Mutable) == true;
 
     // The text of a placeholder with its transforms applied, such as `name|pascal` with the text `user_name`.
     public static string ApplyTransforms(string text, string transforms, MixinLogicState state)
@@ -450,7 +453,12 @@ internal static class MixinLogic
 
         var header = text[(kind.Length + 1)..brace].Trim();
         var options = ParseLoopHeader(header, state);
-        var items = kind switch
+
+        // `of: Type` repeats over the members of another type, which the resolver finds. Only fields and properties
+        // of another type are read; other kinds keep to the type the mixin is applied to.
+        var items = options.Of is not null
+            ? OtherTypeMembers(kind, options.Of, state)
+            : kind switch
         {
             "fields" => state.Fields,
             "properties" => state.Properties,
@@ -512,6 +520,31 @@ internal static class MixinLogic
         return builder.ToString();
     }
 
+    // The fields or properties of another type, as loop items. An unknown type is reported and gives no items.
+    private static List<MixinLogicMember> OtherTypeMembers(string kind, string typeName, MixinLogicState state)
+    {
+        var type = state.TypeResolver?.Invoke(typeName.Trim());
+
+        if (type is null)
+        {
+            state.OnError?.Invoke($"Type '{typeName.Trim()}' is not known to the mixin.");
+            return [];
+        }
+
+        return kind switch
+        {
+            "fields" => type.Children.OfType<VariableStatement>()
+                .Select(field => new MixinLogicMember(field.Name, field.Type?.ToString() ?? "", "field", false, false, [], [],
+                    IsMutable: true))
+                .ToList(),
+            "properties" => type.Children.OfType<PropertyDeclaration>()
+                .Select(property => new MixinLogicMember(property.Name, property.Type?.ToString() ?? "", "property", false,
+                    !MixinLogic.IsMutableProperty(property), [], [], IsMutable: MixinLogic.IsMutableProperty(property)))
+                .ToList(),
+            _ => []
+        };
+    }
+
     private static void SetLoopVariables(string kind, MixinLogicMember item, MixinLogicState state, int index, int count)
     {
         var name = kind switch
@@ -565,7 +598,8 @@ internal static class MixinLogic
         return value;
     }
 
-    private sealed record LoopOptions(string? Separator, string? Where, string? Order, bool Descending);
+    // `Of` names another type whose members the loop repeats over, instead of the mixin's own.
+    private sealed record LoopOptions(string? Separator, string? Where, string? Order, bool Descending, string? Of = null);
 
     private static LoopOptions ParseLoopHeader(string header, MixinLogicState state)
     {
@@ -573,6 +607,7 @@ internal static class MixinLogic
         var where = (string?)null;
         var order = (string?)null;
         var descending = false;
+        var of = (string?)null;
         var rest = header.Trim();
 
         if (rest.StartsWith('('))
@@ -585,7 +620,8 @@ internal static class MixinLogic
                 var isOptions = content.StartsWith("where:", StringComparison.Ordinal)
                                 || content.StartsWith("order:", StringComparison.Ordinal)
                                 || content.StartsWith("descending:", StringComparison.Ordinal)
-                                || content.StartsWith("separator:", StringComparison.Ordinal);
+                                || content.StartsWith("separator:", StringComparison.Ordinal)
+                                || content.StartsWith("of:", StringComparison.Ordinal);
 
                 if (isOptions)
                 {
@@ -601,7 +637,7 @@ internal static class MixinLogic
 
         var positions = new List<(string Name, int Start, int ValueStart)>();
 
-        foreach (var option in new[] { "where", "order", "descending", "separator" })
+        foreach (var option in new[] { "where", "order", "descending", "separator", "of" })
         {
             var index = FindOption(rest, option);
             if (index >= 0)
@@ -641,11 +677,14 @@ internal static class MixinLogic
                     case "separator":
                         separator = ToText(Evaluate(value, state));
                         break;
+                    case "of":
+                        of = value;
+                        break;
                 }
             }
         }
 
-        return new LoopOptions(separator, where, order, descending);
+        return new LoopOptions(separator, where, order, descending, of);
     }
 
     private static int FindOption(string text, string option)

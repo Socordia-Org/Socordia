@@ -108,6 +108,10 @@ public sealed class MixinTemplateBuilder
     public void MemberLoop(int kind, string separator) =>
         _scopes.Push(new Scope(false, separator, [], [], (MixinMemberKind)kind));
 
+    // `$fields(of: Type) { … }`: the loop repeats over the members of another type. An empty `of` is the included type.
+    public void MemberLoopOf(int kind, string of) =>
+        _scopes.Push(new Scope(false, string.Empty, [], [], (MixinMemberKind)kind, MemberLoopOf: of));
+
     // `$rule(side, Type, …) { … }`: the fragments that follow are the code of the rule until `End()`. The member before
     // the rule is finished first, so the graph of the rule does not replace the graph of the last member.
     public void Rule(string side, string types)
@@ -146,6 +150,10 @@ public sealed class MixinTemplateBuilder
         else if (scope.TypeLoopName is { } typeLoopName)
         {
             Body().Add(new TypeLoop(typeLoopName, scope.Side, [.. scope.Body]));
+        }
+        else if (scope.MemberLoopOf is { } ofType)
+        {
+            Body().Add(new MemberLoop(scope.Kind, string.Empty, [.. scope.Body]) { Of = ofType.Length > 0 ? ofType : null });
         }
         else
         {
@@ -241,7 +249,7 @@ public sealed class MixinTemplateBuilder
     // An open `$fields`/`$properties` block or rule: `Side` is the separator of a loop, or the side of a rule, and
     // `Kind` is the member kind of a loop.
     private sealed record Scope(bool IsRule, string Side, string[] Types, List<Fragment> Body, MixinMemberKind Kind,
-        bool IsQuote = false, bool IsConst = false, string? TypeLoopName = null);
+        bool IsQuote = false, bool IsConst = false, string? TypeLoopName = null, string? MemberLoopOf = null);
 
     // An open node or list of the graph. `Kind` is the kind of a node, or the element type of a list.
     private sealed class GraphFrame(string key, string kind, bool isList)

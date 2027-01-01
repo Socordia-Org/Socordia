@@ -175,7 +175,7 @@ public static class MixinTemplateModelBuilder
             return [.. body.Select(fragment => fragment switch
             {
                 TemplateMemberLoop loop => new TemplateMemberLoop(loop.Kind, loop.Separator,
-                    ApplyDoc(loop.Body, doc, recurse: true)),
+                    ApplyDoc(loop.Body, doc, recurse: true), loop.Of),
                 TemplateTypeCondition condition => new TemplateTypeCondition(condition.Prefix,
                     ApplyDoc(condition.Body, doc, recurse: true)),
                 _ => fragment

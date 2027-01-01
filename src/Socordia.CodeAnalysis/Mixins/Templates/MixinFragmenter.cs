@@ -138,14 +138,18 @@ public static class MixinFragmenter
 
             if (IdentifierEnd(code, after))
             {
-                var separator = MixinSourceText.ReadSeparator(code, ref after);
+                var option = MixinSourceText.ReadSeparator(code, ref after);
                 var open = code.IndexOf('{', after);
 
                 if (open >= 0 && MixinSourceText.MatchingBrace(code, open) is var close && close > open)
                 {
                     var body = Fragmentize(code[(open + 1)..close], parameters, inRule, typeParameters);
 
-                    return (new TemplateMemberLoop(loopKind, separator ?? string.Empty, body), close + 1);
+                    // `$fields(of: Type)` names another type; any other text in the parentheses is the separator.
+                    if (option is not null && option.StartsWith("of:", StringComparison.Ordinal))
+                        return (new TemplateMemberLoop(loopKind, string.Empty, body, option[3..].Trim()), close + 1);
+
+                    return (new TemplateMemberLoop(loopKind, option ?? string.Empty, body), close + 1);
                 }
             }
         }

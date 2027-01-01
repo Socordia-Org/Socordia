@@ -147,7 +147,7 @@ public static class MixinTemplateReader
         Socordia.Core.CompilerService.Templates.SelfType => new TemplateSelf(),
         Socordia.Core.CompilerService.Templates.Argument argument => new TemplateArgument(argument.Parameter),
         Socordia.Core.CompilerService.Templates.MemberLoop loop =>
-            new TemplateMemberLoop(NameOf(loop.Kind), loop.Separator, Fragments(loop.Body)),
+            new TemplateMemberLoop(NameOf(loop.Kind), loop.Separator, Fragments(loop.Body), loop.Of),
         Socordia.Core.CompilerService.Templates.TypeLoop typeLoop =>
             new TemplateTypeLoop(typeLoop.Name, typeLoop.Separator, Fragments(typeLoop.Body)),
         Socordia.Core.CompilerService.Templates.MemberName name => new TemplateMemberName(NameOf(name.Kind)),
