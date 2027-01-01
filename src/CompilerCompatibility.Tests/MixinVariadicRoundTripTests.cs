@@ -143,6 +143,40 @@ public class MixinVariadicRoundTripTests
         Assert.Contains("TSource", ex.Message);
     }
 
+    // The flat mapper's assignments: one per field of the source, written as `self.X = source.X` from the loop's name.
+    [Fact]
+    public void FieldsOf_TypeParameter_WritesAssignmentFromSource()
+    {
+        var unit = CompilerRunner.CompileWith([Write("flat-assign.scs", """
+            public class Source
+            {
+                let Id: i32;
+                let Name: string;
+            }
+
+            public mixin FlatCopy<TSource> for class
+            {
+                $fields(of: TSource) { let Copy$name: i32; }
+            }
+
+            public class Target includes FlatCopy<Source>
+            {
+                let X: i32;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var names = Assembly.LoadFrom(unit).GetTypes().Single(type => type.Name == "Target")
+            .GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Select(field => field.Name).ToList();
+
+        Assert.Contains("CopyId", names);
+        Assert.Contains("CopyName", names);
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
