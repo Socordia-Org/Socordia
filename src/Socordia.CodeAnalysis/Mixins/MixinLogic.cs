@@ -11,7 +11,7 @@ internal sealed record MixinLogicParameter(string Name, string Type, bool IsMuta
 
 internal sealed record MixinLogicMember(string Name, string Type, string Kind, bool IsStatic, bool IsReadOnly,
     IReadOnlyList<string> Attributes, IReadOnlyList<MixinLogicParameter> Parameters, bool IsMutable = false,
-    string? DefaultValue = null, string? Text = null, IReadOnlyList<string>? Arguments = null);
+    string? DefaultValue = null, string? Text = null, IReadOnlyList<string>? Arguments = null, AstNode? Node = null);
 
 // Everything a compile-time construct can ask about the type a mixin is applied to.
 internal sealed class MixinLogicState
@@ -43,14 +43,42 @@ internal sealed class MixinLogicState
     public Action<string>? OnWarning { get; set; }
     public int GensymCounter { get; set; }
 
-    // Finds a type by its name, in the compilation or a referenced library. The expander sets it, so a mixin can read
-    // the members of a type it is not applied to.
-    public Func<string, ClassDeclaration?>? TypeResolver { get; set; }
+    // Reports a message at a node of the target, such as the attribute an `at:` names.
+    public Action<string, bool, AstNode>? OnReportAt { get; set; }
 
-    // The type named by `of:` or `$hasMemberOf`. A type parameter of the mixin is replaced by the type it is bound to,
-    // also inside type arguments, so `List<TSource>` becomes `List<Person>`; any other name goes to the resolver as written.
-    public ClassDeclaration? ResolveType(string name) => TypeResolver?.Invoke(BindTypeParameters(name.Trim()));
+    // The attribute an `$attributes` loop stands at.
+    public MixinLogicMember? CurrentAttribute { get; set; }
 
+    // Finds a type by its name, in the compilation or a referenced library, and reads its members. The expander sets
+    // them, so a mixin can read a type it is not applied to.
+    public Func<string, TypeLookup>? TypeResolver { get; set; }
+    public Func<ClassDeclaration, ReadType>? TypeReader { get; set; }
+
+    // A message about the code that asked stands at the attribute being looked at, otherwise at the `includes` clause.
+    public void ReportError(string message)
+    {
+        if (CurrentAttribute?.Node is { } node && OnReportAt is not null)
+            OnReportAt(message, false, node);
+        else
+            OnError?.Invoke(message);
+    }
+
+    // The type named by `of:`, `$hasMemberOf` or `$typeof`. A type parameter of the mixin is replaced by the type it is
+    // bound to, also inside type arguments, so `List<TSource>` becomes `List<Person>`.
+    public ClassDeclaration? ResolveType(string name)
+    {
+        var lookup = TypeResolver?.Invoke(BindTypeParameters(name.Trim()));
+
+        if (lookup is { Type: { } type })
+            return type;
+
+        ReportError(lookup is { Candidates.Count: > 1 }
+            ? $"Type '{name.Trim()}' is ambiguous between '{string.Join("', '", lookup.Candidates)}'. Write the full name."
+            : $"Type '{name.Trim()}' is not known to the mixin.");
+        return null;
+    }
+
+    public ReadType? ReadOtherType(string name) => ResolveType(name) is { } type ? TypeReader?.Invoke(type) : null;
     private string BindTypeParameters(string name)
     {
         if (Arguments.TryGetValue(name, out var bound))
@@ -82,7 +110,7 @@ internal sealed class MixinLogicState
             state.Attributes.AddRange(declaration.Attributes.Select(attribute => new MixinLogicMember(
                 attribute.SimpleName?.ToString() ?? attribute.Name.ToString(), "", "attribute", false, false, [], [],
                 Text: MixinSourceText.AttributeText(attribute),
-                Arguments: MixinSourceText.AttributeArguments(attribute))));
+                Arguments: MixinSourceText.AttributeArguments(attribute), Node: attribute)));
 
             switch (declaration)
             {
@@ -475,9 +503,7 @@ internal static class MixinLogic
         // `of: Type` repeats over the members of another type, which the resolver finds. Only fields and properties
         // of another type are read; other kinds keep to the type the mixin is applied to.
         var items = options.Of is not null
-            ? kind == "parameters"
-                ? OtherTypeParameters(options.Of, state)
-                : OtherTypeMembers(kind, options.Of, state)
+            ? OtherTypeItems(kind, options.Of, state)
             : kind switch
         {
             "fields" => state.Fields,
@@ -519,6 +545,10 @@ internal static class MixinLogic
             var savedParameters = state.CurrentParameters;
             var savedField = state.Field;
             var savedProperty = state.Property;
+            var savedAttribute = state.CurrentAttribute;
+
+            if (kind == "attributes")
+                state.CurrentAttribute = item;
 
             SetLoopVariables(kind, item, state, index, items.Count);
 
@@ -551,75 +581,31 @@ internal static class MixinLogic
             state.CurrentParameters = savedParameters;
             state.Field = savedField;
             state.Property = savedProperty;
+            state.CurrentAttribute = savedAttribute;
         }
 
         return builder.ToString();
     }
 
-    // The fields or properties of another type, as loop items. An unknown type is reported and gives no items.
-    private static List<MixinLogicMember> OtherTypeMembers(string kind, string typeName, MixinLogicState state)
+    // The members of another type, as loop items.
+    private static List<MixinLogicMember> OtherTypeItems(string kind, string typeName, MixinLogicState state)
     {
-        var type = state.ResolveType(typeName);
-
-        if (type is null)
-        {
-            state.OnError?.Invoke($"Type '{typeName.Trim()}' is not known to the mixin.");
+        if (state.ReadOtherType(typeName) is not { } type)
             return [];
-        }
 
         return kind switch
         {
-            "fields" => type.Children.OfType<VariableStatement>()
-                .Select(field => new MixinLogicMember(field.Name, field.Type?.ToString() ?? "", "field", false, false, [], [],
-                    IsMutable: true))
-                .ToList(),
-            "properties" => type.Children.OfType<PropertyDeclaration>()
-                .Select(property => new MixinLogicMember(property.Name, property.Type?.ToString() ?? "", "property", false,
-                    !MixinLogic.IsMutableProperty(property), [], [], IsMutable: MixinLogic.IsMutableProperty(property)))
-                .ToList(),
-            // What a value of the other type is built from: its mutable instance fields that do not begin with `__`, then
-            // its mutable properties, the same rule as the members of the type the mixin is included in.
-            "members" => type.Children.OfType<VariableStatement>()
-                .Where(field => !field.HasModifier(Modifier.Static) && !field.Name.StartsWith("__", StringComparison.Ordinal))
-                .Select(field => new MixinLogicMember(field.Name, field.Type?.ToString() ?? "", "field", false, false, [], [],
-                    IsMutable: true))
-                .Concat(type.Children.OfType<PropertyDeclaration>()
-                    .Where(property => MixinLogic.IsMutableProperty(property) && !property.HasModifier(Modifier.Static))
-                    .Select(property => new MixinLogicMember(property.Name, property.Type?.ToString() ?? "", "property", false,
-                        false, [], [], IsMutable: true)))
-                .ToList(),
+            "fields" => type.Fields.Select(field => Item(field, "field")).ToList(),
+            "properties" => type.Properties.Select(property => Item(property, "property")).ToList(),
+            "members" => [.. type.Members],
+            "parameters" => [.. type.Parameters],
             _ => []
         };
+
+        static MixinLogicMember Item(MixinField member, string kind) =>
+            new(member.Name, member.TypeName, kind, member.IsStatic, !member.IsMutable, [], [],
+                IsMutable: member.IsMutable);
     }
-
-    // The parameters of the widest declared constructor of another type, as loop items, for `$parameters(of:)`. The
-    // widest constructor is the one with the most parameters, the same choice the referenced types make.
-    private static List<MixinLogicMember> OtherTypeParameters(string typeName, MixinLogicState state)
-    {
-        var type = state.ResolveType(typeName);
-
-        if (type is null)
-        {
-            state.OnError?.Invoke($"Type '{typeName.Trim()}' is not known to the mixin.");
-            return [];
-        }
-
-        var constructors = type.Children.OfType<ConstructorDefinition>().ToList();
-        ConstructorDefinition? widest = null;
-
-        foreach (var constructor in constructors)
-        {
-            if (widest is null || constructor.Signature.Parameters.Count() > widest.Signature.Parameters.Count())
-                widest = constructor;
-        }
-
-        // Each parameter is a member of kind `parameter`, as the constructor loops build them for the body.
-        return widest is null
-            ? []
-            : [.. widest.Signature.Parameters.Select(parameter => new MixinLogicMember(parameter.Name, parameter.Type.ToString(),
-                "parameter", false, !parameter.IsMutable, [], [], IsMutable: parameter.IsMutable))];
-    }
-
     private static void SetLoopVariables(string kind, MixinLogicMember item, MixinLogicState state, int index, int count)
     {
         var name = kind switch
@@ -1164,7 +1150,7 @@ internal static class MixinLogic
 
             while (true)
             {
-                arguments.Add(ParseOr());
+                arguments.Add(ConsumeAt() ? new AtArgument(ParseOr()) : ParseOr());
                 SkipWhitespace();
 
                 if (Consume(")"))
@@ -1226,8 +1212,8 @@ internal static class MixinLogic
                 "tail" => PathTail(ToText(arguments.ElementAtOrDefault(0))),
                 "hasMemberOf" => HasMemberOf(arguments),
                 "typeof" => TypeOf(arguments),
-                "error" => ReportMixinMessage(arguments, _state.OnError),
-                "warning" => ReportMixinMessage(arguments, _state.OnWarning),
+                "error" => ReportMixinMessage(arguments, false),
+                "warning" => ReportMixinMessage(arguments, true),
                 "hasAttribute" => HasAttribute(arguments),
                 "implements" => HasInterface(arguments),
                 "is" => string.Equals(ToText(arguments.FirstOrDefault()), _state.Kind, StringComparison.Ordinal),
@@ -1301,106 +1287,84 @@ internal static class MixinLogic
             return MembersOf(kind).Any(item => string.Equals(item.Name, name, StringComparison.Ordinal));
         }
 
-        // `$hasMemberOf(Type, name)`: a field or property of another type, found through the resolver. An unknown type
-        // or a missing resolver is reported and the result is false.
+        // `$hasMemberOf(Type, name)`: a field or property of another type, inherited ones included.
         private object HasMemberOf(List<object> arguments)
         {
-            var typeName = ToText(arguments.ElementAtOrDefault(0));
             var name = ToText(arguments.ElementAtOrDefault(1));
-            var type = _state.ResolveType(typeName);
 
-            if (type is null)
-            {
-                _state.OnError?.Invoke($"Type '{typeName}' is not known to the mixin.");
-                return false;
-            }
-
-            return DeclaresMember(type, name, []);
+            return _state.ReadOtherType(ToText(arguments.ElementAtOrDefault(0))) is { } type
+                   && type.Fields.Concat(type.Properties).Any(member => member.Name == name);
         }
-
         // `$typeof(Type.member.member)`: the declared type of the last member of the path, read from the type named by
         // the first segment. A segment that names no member is reported and the result is empty.
         private object TypeOf(List<object> arguments) => TypeOfPath(ToText(arguments.ElementAtOrDefault(0)));
 
-        // `$error(text)` and `$warning(text)`: report the text through the channel of the message. The text is the only
-        // argument used; a `at:` option is accepted and ignored, because the logic has no source position of the attribute.
-        private object ReportMixinMessage(List<object> arguments, Action<string>? channel)
+        // `$error(text, at: attribute)` and `$warning(text, at: attribute)`: report the text at the named attribute of the
+        // target, or at the `includes` clause without `at:`.
+        private object ReportMixinMessage(List<object> arguments, bool warning)
         {
-            var text = ToText(arguments.ElementAtOrDefault(0));
-            channel?.Invoke(text);
+            var text = ToText(arguments.FirstOrDefault(argument => argument is not AtArgument));
+            var at = arguments.OfType<AtArgument>().FirstOrDefault();
+            var node = at is null ? null : AttributeNamed(ToText(at.Value));
+
+            if (node is not null && _state.OnReportAt is not null)
+                _state.OnReportAt(text, warning, node);
+            else
+                (warning ? _state.OnWarning : _state.OnError)?.Invoke(text);
+
             return string.Empty;
         }
 
+        private AstNode? AttributeNamed(string name) =>
+            _state.CurrentAttribute is { } current && current.Name == name
+                ? current.Node
+                : _state.Attributes.FirstOrDefault(attribute => attribute.Name == name)?.Node;
+
+        private bool ConsumeAt()
+        {
+            SkipWhitespace();
+
+            var match = System.Text.RegularExpressions.Regex.Match(_text[_position..], @"^at\s*:(?!:)");
+            _position += match.Length;
+            return match.Success;
+        }
         private object TypeOfPath(string text)
         {
             var path = text.Split('.', StringSplitOptions.RemoveEmptyEntries);
 
             if (path.Length < 2)
             {
-                _state.OnError?.Invoke("A typeof path needs a type and at least one member, such as Person.Address.");
+                _state.ReportError("A typeof path needs a type and at least one member, such as Person.Address.");
                 return string.Empty;
             }
 
-            var type = _state.TypeResolver?.Invoke(path[0]);
+            // The type can be written with its full name, so the longest start that names a type wins.
+            var start = path.Length - 1;
+            while (start > 1 && _state.TypeResolver?.Invoke(string.Join('.', path[..start])) is null or { Type: null, Candidates.Count: 0 })
+                start--;
+
+            var type = _state.ResolveType(string.Join('.', path[..start]));
             var memberType = string.Empty;
 
-            for (var index = 1; index < path.Length; index++)
+            for (var index = start; index < path.Length && type is not null; index++)
             {
-                if (type is null)
+                var members = _state.TypeReader?.Invoke(type);
+
+                if (members?.Fields.Concat(members.Properties).FirstOrDefault(member => member.Name == path[index]) is not { } found)
                 {
-                    _state.OnError?.Invoke($"Type '{path[index - 1]}' on the path '{string.Join('.', path)}' is not known to the mixin.");
+                    _state.ReportError($"Member '{path[index]}' is not found on the path '{text}'.");
                     return string.Empty;
                 }
 
-                var found = MemberTypeOf(type, path[index]);
-
-                if (found is null)
-                {
-                    _state.OnError?.Invoke($"Member '{path[index]}' is not found on the path '{string.Join('.', path)}'.");
-                    return string.Empty;
-                }
-
-                memberType = found;
+                memberType = found.TypeName;
 
                 // The next member is read from the type of this one.
-                type = _state.TypeResolver?.Invoke(NameText.WithoutTypeArguments(NameText.LastSegment(memberType)));
+                if (index + 1 < path.Length)
+                    type = _state.ResolveType(memberType);
             }
 
             return memberType;
         }
-
-        // The declared type of a field or property of `type`, as written, or null when the type has no such member.
-        private static string? MemberTypeOf(ClassDeclaration type, string name)
-        {
-            var field = type.Children.OfType<VariableStatement>().FirstOrDefault(item => item.Name == name);
-            if (field is not null)
-                return field.Type?.ToString() ?? string.Empty;
-
-            var property = type.Children.OfType<PropertyDeclaration>().FirstOrDefault(item => item.Name == name);
-            return property is null ? null : property.Type?.ToString() ?? string.Empty;
-        }
-
-        // A field or property of the type or of a base type. `visited` stops a cycle of base types.
-        private bool DeclaresMember(ClassDeclaration type, string name, HashSet<ClassDeclaration> visited)
-        {
-            if (!visited.Add(type))
-                return false;
-
-            if (type.Children.OfType<VariableStatement>().Any(field => field.Name == name)
-                || type.Children.OfType<PropertyDeclaration>().Any(property => property.Name == name))
-                return true;
-
-            foreach (var inheritance in type.Implementations)
-            {
-                var baseName = NameText.WithoutTypeArguments(NameText.LastSegment(inheritance.ToString()));
-
-                if (_state.TypeResolver?.Invoke(baseName) is { } baseType && DeclaresMember(baseType, name, visited))
-                    return true;
-            }
-
-            return false;
-        }
-
         private object IsMutable(List<object> arguments)
         {
             if (arguments.Count < 2)

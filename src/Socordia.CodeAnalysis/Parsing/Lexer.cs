@@ -290,7 +290,7 @@ public sealed class Lexer : BaseLexer
                 Messages.Add(Message.Error("Unterminated String-Literal", range));
 
                 return new Token(TokenType.StringLiteral,
-                    _document.Text.Substring(oldpos, _position - oldpos - 1), oldpos - 1, _position, _line,
+                    _document.Text.Substring(oldpos, Math.Max(0, _position - oldpos - 1)), oldpos - 1, _position, _line,
                     oldColumn);
             }
 

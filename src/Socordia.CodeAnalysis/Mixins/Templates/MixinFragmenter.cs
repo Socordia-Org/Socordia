@@ -35,6 +35,9 @@ public static class MixinFragmenter
         ["upper", "lower", "pascal", "camel", "snake", "prefix", "suffix", "concat", "length", "trim", "replace",
             "gensym", "raw", "quote"];
 
+    private static readonly System.Text.RegularExpressions.Regex OtherTypeOption = new(
+        """^of:(?<type>[^,<]+(?:<.*>)?)\s*(?:,\s*(?:separator:\s*)?["'](?<separator>.*?)["']?)?$""");
+
     // `variadicName` is the variadic type parameter of the mixin, or null when it has none; `$types` loops over it.
     public static IReadOnlyList<TemplateFragment> Fragmentize(string code, IReadOnlyCollection<string> parameters,
         bool inRule = false, IReadOnlyCollection<string>? typeParameters = null, string? variadicName = null)
@@ -146,8 +149,11 @@ public static class MixinFragmenter
                     var body = Fragmentize(code[(open + 1)..close], parameters, inRule, typeParameters);
 
                     // `$fields(of: Type)` names another type; any other text in the parentheses is the separator.
-                    if (option is not null && option.StartsWith("of:", StringComparison.Ordinal))
-                        return (new TemplateMemberLoop(loopKind, string.Empty, body, option[3..].Trim()), close + 1);
+                    if (option is not null && OtherTypeOption.Match(option) is { Success: true } of)
+                    {
+                        return (new TemplateMemberLoop(loopKind, of.Groups["separator"].Value, body,
+                            of.Groups["type"].Value.Trim()), close + 1);
+                    }
 
                     return (new TemplateMemberLoop(loopKind, option ?? string.Empty, body), close + 1);
                 }
@@ -477,6 +483,22 @@ public static class MixinFragmenter
     {
         if (code[index] != '$')
             return null;
+
+        // A call stays whole, so variables in its arguments are read by the expression and not split off as code.
+        foreach (var call in new[] { "error", "warning", "typeof" })
+        {
+            var open = index + call.Length + 1;
+
+            if (StartsAt(code, index, "$" + call + "(") && MatchingParen(code, open) is var paren
+                                                        && paren > open)
+            {
+                var after = paren + 1;
+                if (call != "typeof" && after < code.Length && code[after] == ';')
+                    after++;
+
+                return (code[index..(paren + 1)], after);
+            }
+        }
 
         foreach (var keyword in new[] { "if", "when", "let", "const", "init", "factory", "type" })
         {

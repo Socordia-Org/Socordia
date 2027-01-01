@@ -87,13 +87,18 @@ public sealed partial class MixinExpander(List<Message> messages)
     private readonly Dictionary<string, List<ImplementationDeclaration>> _implementationBlocks =
         new(StringComparer.Ordinal);
 
+    private readonly Dictionary<ImplementationDeclaration, CompilationUnit> _blockUnits = new();
+
     // The mixins a unit declares, read as the model the expansion applies.
     public void Collect(CompilationUnit unit)
     {
         var documentText = unit.Document.Text.ToString();
 
+        var module = unit.Declarations.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
+
         foreach (var type in unit.Declarations.Children.OfType<ClassDeclaration>())
         {
+            IndexType(type, module);
             _types[type.Name] = type;
             _units[type] = unit;
         }
@@ -106,6 +111,7 @@ public sealed partial class MixinExpander(List<Message> messages)
                 _collectedBlocks[target] = blocks = [];
 
             blocks.Add(block);
+            _blockUnits[block] = unit;
         }
 
         foreach (var @enum in unit.Declarations.Children.OfType<EnumDeclaration>())
@@ -263,6 +269,9 @@ public sealed partial class MixinExpander(List<Message> messages)
             || type.Declaration is ClassDeclaration declared && !_expanded.Add(declared))
             return;
 
+        if (type.Declaration is ClassDeclaration expanding)
+            _expanding.Add(expanding);
+
         // A member the type declares itself wins over a generated one, so its signatures are collected first.
         var own = type.Declaration.Children.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
 
@@ -380,6 +389,9 @@ public sealed partial class MixinExpander(List<Message> messages)
             }
         }
 
+        if (type.Declaration is ClassDeclaration done)
+            _expanding.Remove(done);
+
         CheckRequirements(type, applied, extensions);
     }
 
@@ -400,7 +412,7 @@ public sealed partial class MixinExpander(List<Message> messages)
     // block; interfaces and attributes need the declaration of the type.
     private void ExpandImplementation(ImplementationDeclaration implementation, string documentText, TextFile document)
     {
-        if (implementation.Includes.Count == 0)
+        if (implementation.Includes.Count == 0 || !_expandedBlocks.Add(implementation))
             return;
 
         var targetName = implementation.Target.ToString();
@@ -952,18 +964,19 @@ public sealed partial class MixinExpander(List<Message> messages)
             if (reported.Add("warning:" + message))
                 messages.Add(AtWarningAt(message, reference, document));
         };
-        // A name with type arguments, such as `Holder<Source>`, is found by its bare name; the arguments select the
-        // generic type of a referenced assembly by their number.
-        logicState.TypeResolver = name =>
+        logicState.OnReportAt = (message, warning, node) =>
         {
-            var bareName = NameText.WithoutTypeArguments(NameText.LastSegment(name));
-            if (_types.TryGetValue(bareName, out var declared))
-                return declared;
+            if (!reported.Add($"{(warning ? "warning" : "error")}:{node.Span?.Start}:{message}"))
+                return;
 
-            NameText.TryGetTypeArguments(name, out var typeArguments);
-            return ReferencedType.Of(NameText.WithoutTypeArguments(name), ReferenceAssemblies,
-                typeArguments.Count > 0 ? typeArguments : null);
+            var position = PositionOf(node, document) ?? PositionOf(reference, document);
+
+            messages.Add(position is null
+                ? warning ? Message.Warning(message) : Message.Error(message)
+                : warning ? Message.Warning(message, position) : Message.Error(message, position));
         };
+        logicState.TypeResolver = LookUpType;
+        logicState.TypeReader = ReadTypeMembers;
 
         if (target?.Declaration is ClassDeclaration declaring)
             logicState.Members.AddRange(MembersOf(declaring, fields ?? [], properties ?? [], []));
@@ -1098,9 +1111,12 @@ public sealed partial class MixinExpander(List<Message> messages)
         var saved = ApplyMemberVariables(state, field, property);
         var report = state.OnError;
         var failed = false;
+        var reportAt = state.OnReportAt;
+        state.OnReportAt = null;
         state.OnError = _ => failed = true;
         var holds = MixinLogic.EvaluateCondition(condition, state);
         state.OnError = report;
+        state.OnReportAt = reportAt;
         state.Variables.Clear();
 
         foreach (var pair in saved)
@@ -1378,8 +1394,13 @@ public sealed partial class MixinExpander(List<Message> messages)
                         {
                             var loopParameters = context.Parameters.Concat(state.Variables.Keys)
                                 .Distinct(StringComparer.Ordinal).ToList();
-                            return RenderBody(MixinFragmenter.Fragmentize(code, loopParameters,
-                                typeParameters: context.TypeParameters), context);
+                            var fragments = MixinFragmenter.Fragmentize(code, loopParameters,
+                                typeParameters: context.TypeParameters);
+
+                            // Code that stays the same literal cannot be read further; rendering it again would not end.
+                            return fragments is [TemplateLiteral same] && same.Text == literal.Text
+                                ? same.Text
+                                : RenderBody(fragments, context);
                         }));
                     }
                     else
@@ -1435,7 +1456,7 @@ public sealed partial class MixinExpander(List<Message> messages)
                     break;
                 // `$fields(of: Type)` and `$properties(of: Type)`: the members of another type, found through the resolver.
                 case TemplateMemberLoop loop when loop.Of is not null && loop.Kind == MixinMemberKindName.Field:
-                    foreach (var (index, member) in OtherTypeFields(loop.Of, context.State).Index())
+                    foreach (var (index, member) in (context.State.ReadOtherType(loop.Of)?.Fields ?? []).Index())
                     {
                         if (index > 0 && loop.Separator.Length > 0)
                             text.Append(loop.Separator);
@@ -1445,7 +1466,7 @@ public sealed partial class MixinExpander(List<Message> messages)
 
                     break;
                 case TemplateMemberLoop loop when loop.Of is not null && loop.Kind == MixinMemberKindName.Property:
-                    foreach (var (index, member) in OtherTypeProperties(loop.Of, context.State).Index())
+                    foreach (var (index, member) in (context.State.ReadOtherType(loop.Of)?.Properties ?? []).Index())
                     {
                         if (index > 0 && loop.Separator.Length > 0)
                             text.Append(loop.Separator);
@@ -1641,34 +1662,6 @@ public sealed partial class MixinExpander(List<Message> messages)
                 .ToList(),
             _ => []
         };
-
-    // The fields of another type named by `of:`, found through the resolver. An unknown type is reported and has none.
-    private static IReadOnlyList<MixinField> OtherTypeFields(string typeName, MixinLogicState state)
-    {
-        var type = state.ResolveType(typeName);
-
-        if (type is null)
-        {
-            state.OnError?.Invoke($"Type '{typeName}' is not known to the mixin.");
-            return [];
-        }
-
-        return FieldsOf(type);
-    }
-
-    // The properties of another type named by `of:`, found through the resolver. An unknown type is reported.
-    private IReadOnlyList<MixinField> OtherTypeProperties(string typeName, MixinLogicState state)
-    {
-        var type = state.ResolveType(typeName);
-
-        if (type is null)
-        {
-            state.OnError?.Invoke($"Type '{typeName}' is not known to the mixin.");
-            return [];
-        }
-
-        return PropertiesOf(type);
-    }
 
     private static IReadOnlyList<MixinField> FieldsOf(ClassDeclaration type, string? documentText = null) =>
         type.Children.OfType<VariableStatement>()
@@ -1922,9 +1915,6 @@ public sealed partial class MixinExpander(List<Message> messages)
 
     private static bool IsMutableProperty(PropertyDeclaration property) =>
         property.Setter is not null || property.Getter?.HasModifier(Modifier.Mutable) == true;
-
-    private sealed record MixinField(string Name, string TypeName, bool IsMutable = false, bool IsStatic = false,
-        string? Initializer = null);
 
     private static string ReplaceTypeParameters(string text, IReadOnlyList<string> typeParameters,
         IReadOnlyDictionary<string, string> arguments)

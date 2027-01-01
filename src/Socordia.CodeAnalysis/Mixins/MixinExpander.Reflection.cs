@@ -20,12 +20,18 @@ public sealed partial class MixinExpander
     // expanded already is read as it stands.
     private void ExpandOnDemand(ClassDeclaration type)
     {
-        if (type.Includes.Count == 0 || _expanded.Contains(type) || !_units.TryGetValue(type, out var unit))
+        if (_expanded.Contains(type) || !_units.TryGetValue(type, out var unit))
             return;
 
         // A tree that was expanded earlier, such as an open document of the editor, is left as it is.
         if (type.Children.Any(child => child.Origin is not null)
-            || BlocksOf(type.Name).Any(block => block.Origin is not null))
+            || BlocksOf(type.Name).Any(block => block.Origin is not null
+                                                || block.Members.Any(member => member.Origin is not null)))
+            return;
+
+        ExpandBlocksOnDemand(type);
+
+        if (type.Includes.Count == 0)
             return;
 
         var written = _collectedBlocks.GetValueOrDefault(type.Name, []);

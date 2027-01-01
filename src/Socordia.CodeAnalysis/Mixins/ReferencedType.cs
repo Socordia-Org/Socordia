@@ -19,15 +19,31 @@ public static class ReferencedType
     {
         var arity = typeArguments?.Count ?? 0;
 
-        var type = assemblies
-            .Select(TryLoad)
-            .Where(assembly => assembly is not null)
-            .SelectMany(assembly => ExportedTypes(assembly!))
-            .FirstOrDefault(candidate => NameText.StripArity(candidate.Name) == name
-                                         && (candidate.IsGenericTypeDefinition ? candidate.GetGenericArguments().Length : 0) == arity);
+        var type = Matching(name, assemblies, arity).FirstOrDefault();
 
         return type is null ? null : Describe(type, typeArguments ?? []);
     }
+
+    // The full names of the referenced types a short or full name can stand for.
+    public static IReadOnlyList<string> FullNamesOf(string name, IEnumerable<string> assemblies, int arity = 0) =>
+        Matching(name, assemblies, arity)
+            .Select(FullNameOf)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+    private static IEnumerable<Type> Matching(string name, IEnumerable<string> assemblies, int arity) =>
+        assemblies
+            .Select(TryLoad)
+            .Where(assembly => assembly is not null)
+            .SelectMany(assembly => ExportedTypes(assembly!))
+            .Where(candidate => (name.Contains('.') ? FullNameOf(candidate) == name : NameText.StripArity(candidate.Name) == name)
+                                && (candidate.IsGenericTypeDefinition ? candidate.GetGenericArguments().Length : 0) == arity);
+
+    private static string FullNameOf(Type type) =>
+        string.IsNullOrEmpty(type.Namespace)
+            ? NameText.StripArity(type.Name)
+            : $"{type.Namespace}.{NameText.StripArity(type.Name)}";
 
     // The parameters of the widest public constructor of a referenced class, or null when there is no such class.
     public static IReadOnlyList<(string Name, string Type)>? ConstructorOf(string name, IEnumerable<string> assemblies) =>
@@ -61,7 +77,7 @@ public static class ReferencedType
             .Select(TryLoad)
             .Where(assembly => assembly is not null)
             .SelectMany(assembly => ExportedTypes(assembly!))
-            .FirstOrDefault(candidate => candidate.Name == name);
+            .FirstOrDefault(candidate => name.Contains('.') ? FullNameOf(candidate) == name : candidate.Name == name);
 
     private static ClassDeclaration Describe(Type type, IReadOnlyList<string> typeArguments)
     {
@@ -92,6 +108,7 @@ public static class ReferencedType
         return new ClassDeclaration(NameText.StripArity(type.Name), null, [], members)
         {
             FromReference = true,
+            FromReferenceFullName = FullNameOf(type),
             FromReferenceValueType = type.IsValueType,
             FromReferenceInterface = type.IsInterface
         };

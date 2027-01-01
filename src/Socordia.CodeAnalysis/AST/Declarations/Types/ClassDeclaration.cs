@@ -67,4 +67,6 @@ public class ClassDeclaration : Declaration
     // Metadata facts of a referenced type, used when a mixin asks about the target at compile time.
     public bool FromReferenceValueType { get; init; }
     public bool FromReferenceInterface { get; init; }
+
+    public string? FromReferenceFullName { get; init; }
 }

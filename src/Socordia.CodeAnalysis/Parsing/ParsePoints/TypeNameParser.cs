@@ -90,11 +90,24 @@ public sealed class TypeNameParser
             // A `$` placeholder stands where a type is expected, so a mixin can take a type as a parameter:
             // `func Make() -> $target`. The expander replaces it before the declaration is used.
             var dollarToken = iterator.NextToken();
-            var placeholder = iterator.Match(TokenType.Identifier);
+            var placeholder = iterator.IsMatch(TokenType.TypeOf) ? iterator.NextToken() : iterator.Match(TokenType.Identifier);
 
-            typeNode = new SimpleTypeName("$" + placeholder.Text)
+            var written = "$" + placeholder.Text;
+            var end = placeholder.End;
+
+            // `$typeof(Type.member)` names the type of a member, so its path belongs to the placeholder.
+            if (placeholder.Text == "typeof" && iterator.IsMatch(TokenType.OpenParen))
             {
-                Span = (dollarToken.Start, placeholder.End)
+                while (!iterator.IsMatch(TokenType.CloseParen) && !iterator.IsMatch(TokenType.EOF))
+                    iterator.NextToken();
+
+                end = iterator.Match(TokenType.CloseParen).End;
+                written = parser.Document.Text.Substring(dollarToken.Start, end - dollarToken.Start).ToString();
+            }
+
+            typeNode = new SimpleTypeName(written)
+            {
+                Span = (dollarToken.Start, end)
             };
 
             // A placeholder takes the same array and pointer suffixes as a name, so `mut $elementType[]` is an array.
