@@ -316,6 +316,39 @@ public class MixinTests
         Assert.True(names.Contains("CopyId") && names.Contains("CopyName"), $"Members: [{string.Join(",", names)}]");
     }
 
+    // The proposal's example: `$fields(of:)` and `$typeof` in one mixin, checked together.
+    [Fact]
+    public void Logic_ProposalExample_CombinesFieldsOfAndTypeOf()
+    {
+        var unit = Expand("""
+            class Person
+            {
+                let Name: string;
+                let Address: string;
+            }
+
+            mixin Copies for class
+            {
+                $fields(of: Person) { let Copy$name: bool; }
+                $if $typeof(Person.Address) == "string" { let HasAddress: bool; }
+            }
+
+            class PersonCopy includes Copies
+            {
+                let Extra: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var copy = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(), type => type.Name == "PersonCopy");
+        var names = copy.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("CopyName", names);
+        Assert.Contains("CopyAddress", names);
+        Assert.Contains("HasAddress", names);
+    }
+
     // `$typeof(Type.member)` yields the declared type of the member, here the `string` of `Name`.
     [Fact]
     public void Logic_TypeOf_YieldsTheTypeOfAMember()
