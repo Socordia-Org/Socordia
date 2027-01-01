@@ -713,6 +713,60 @@ public class MixinVariadicRoundTripTests
         Assert.Equal("older", target.GetField("Label")!.GetValue(result));
     }
 
+    // A `@Map` converter can take a whole list: the converter maps each element with a query, and the target gets the result.
+    [Fact]
+    public void Map_Converter_MapsAListThroughAQuery()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("list-map-converter.scs", """
+            module Lib;
+
+            import System.Collections.Generic;
+            import System.Linq;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $attributes(where: $arg1 == $outer) { $if $argCount == 3 { SELF::$arg2(source.$arg0) } $else { source.$arg0 } }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Ages: i32[];
+            }
+
+            @Map("Ages", "Labels", "Describe")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let Labels: IEnumerable<string>;
+
+                static func Describe(ages: i32[]) -> IEnumerable<string>
+                {
+                    return from age in ages select age > 30 ? "older" : "younger";
+                }
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        var input = Activator.CreateInstance(source, System.Collections.Immutable.ImmutableArray.Create(20, 40));
+        var result = target.GetMethod("ToTarget", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        Assert.Equal(new[] { "younger", "older" }, ((IEnumerable<string>)target.GetField("Labels")!.GetValue(result)!).ToArray());
+    }
+
     // A `@Map` with a fourth argument passes the target value back through the method of that name when `ToSource`
     // rebuilds the source field.
     [Fact]
