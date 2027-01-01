@@ -233,6 +233,56 @@ public class MixinTests
         Assert.Contains("Second0", names);
     }
 
+    // An attribute without arguments has an `argCount` of zero, so a loop over it still compiles.
+    [Fact]
+    public void Logic_Attributes_ArgumentCountIsZeroWithoutArguments()
+    {
+        var unit = Expand("""
+            mixin Counts for class
+            {
+                $attributes(where: $argCount == "0") { let Bare$index: bool; }
+            }
+
+            @Flag
+            class Point includes Counts
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = point.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("Bare0", names);
+    }
+
+    // `|quote` writes a value as an escaped string literal, so a quote and a backslash stay inside the value.
+    [Fact]
+    public void Logic_Attributes_QuoteEscapesTheArgument()
+    {
+        var unit = Expand("""
+            mixin Quoted for class
+            {
+                $attributes(where: $argCount == "1") { let Text$index: string = $arg0|quote; }
+            }
+
+            @Label("say \"hi\"\\")
+            class Point includes Quoted
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var text = Assert.Single(point.Children.OfType<VariableStatement>(), member => member.Name == "Text0");
+        // The quoted text is a literal in the generated code, so its value is the original argument.
+        Assert.Equal("say \"hi\"\\", Assert.IsType<LiteralNode>(text.Initializer).Value);
+    }
+
     [Fact]
     public void AttributeArguments_SurviveTheLibraryTemplate()
     {
