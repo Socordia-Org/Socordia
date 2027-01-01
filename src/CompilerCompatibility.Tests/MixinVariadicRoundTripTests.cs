@@ -610,6 +610,58 @@ public class MixinVariadicRoundTripTests
         Assert.Contains("a @Map names a source field that does not exist", exception.Message);
     }
 
+    // A `@Map` whose source path goes through a nested object reads that object's field: `Address.City` flattens into `City`.
+    [Fact]
+    public void Map_NestedSourcePath_FlattensIntoTheTargetField()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-nested.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $attributes(where: $arg1 == $outer) { source.$arg0 }
+                        });
+                    }
+                }
+            }
+
+            public class Address includes Constructor
+            {
+                let City: string;
+            }
+
+            public class Source includes Constructor
+            {
+                let Address: Address;
+            }
+
+            @Map("Address.City", "City")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let City: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var address = assembly.GetTypes().Single(type => type.Name == "Address");
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        var input = Activator.CreateInstance(source, Activator.CreateInstance(address, "Berlin"));
+        var result = target.GetMethod("ToTarget", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        Assert.Equal("Berlin", target.GetField("City")!.GetValue(result));
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
