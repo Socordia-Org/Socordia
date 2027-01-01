@@ -28,6 +28,11 @@ public static class UnitTypeFactory
             FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.Literal | FieldAttributes.HasDefault,
             unitName);
 
+        // The spelling of the unit is its parse symbol, even when the generated type has a different name.
+        var symbol = type.CreateField("ParseSymbol", new TypeSig(PrimType.String), nameField.Attribs, unitName);
+        symbol.AddCompilerGeneratedAttribute(context.Compilation);
+        context.UnitParseSymbols.Add(symbol);
+
         var valueType = Utils.GetTypeFromNode(rawType, type);
         var valueField = type.CreateField("value__", new TypeSig(valueType));
 

@@ -309,6 +309,13 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
     `--is-debug` aktiviert die Messung und die Ausgabe auf stderr, nicht `--debug-symbols` allein.
   - Nachweis: `CheckCommandTests.Metrics_RequireDebugMode_NotJustDebugSymbols`. Die Zeiten sind Wandzeiten
     zwischen den Phasengrenzen, keine CPU-Zeiten einzelner Methoden.
+- [x] #218 working unit of measure types
+  - Die Einheiten veröffentlichen ihr `ParseSymbol`. Der Modul-Initializer registriert die Symbole vor den
+    eigenen Initialisierern, auch für Präfixe und erst in Funktionskörpern gebildete Produkte.
+  - `Measurement::Parse("11 kg")` liefert Wert und Symbol. Die Zahl ist kulturunabhängig, der Abstand optional.
+    Unbekannte und mehrdeutige Symbole sind Fehler. Die Funktion rechnet Einheiten nicht um.
+  - Belege: Fixture `unit-measurement-parse` mit `11<kg>`, `MeasurementTests` für Typen, Referenzen und Konflikte
+    sowie `SdkImplicitReferenceTests` für das Kilogramm aus der Basisbibliothek.
 - [x] #220 implement decimal type use (Feature)
   - `decimal` ist ein primitiver Typname wie `i32`: ohne Namespace geschrieben, als Rückgabetyp, Parameter, Feld und in
     `let price: decimal = 1.5m;` (`Decimal_IsAPrimitiveType`). Aufgelöst wird er auf `System.Decimal` — einen

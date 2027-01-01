@@ -23,7 +23,7 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     // way; the module is listed so the namespace belongs to every compilation like the other two.
     public static readonly IReadOnlyList<string> DefaultImports = ModuleNames.DefaultImports;
 
-    [CommandLine.Option("no-default-imports", HelpText = "Do not import Socordia.Base, Socordia.Base.Units, Socordia.Base.Macros, Socordia.Base.Mixins and Socordia.Base.Extensions.")]
+    [CommandLine.Option("no-default-imports", HelpText = "Do not import Socordia.Base and its submodules, System.Collections.Immutable or Socordia.Core.Units.")]
     public bool NoDefaultImports { get; set; }
 
     // The target framework of the output. Language features that need a newer runtime are rejected for older targets.

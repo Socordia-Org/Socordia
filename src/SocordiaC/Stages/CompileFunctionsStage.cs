@@ -240,6 +240,8 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
 
         Mappings.CurrentSelf = null;
         EmitGlobalInitializers(context);
+        // Bodies can introduce more composed units. Register them before the first user initializer runs.
+        ModuleInitializerEmitter.Emit(context);
 
         return await next.Invoke(context);
     }

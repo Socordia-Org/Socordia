@@ -1,7 +1,4 @@
 using Cilica.AsmIO;
-using Cilica.CodeGen.Cil;
-using Cilica.IR;
-using Cilica.IR.Utils;
 using Flo;
 using MrKWatkins.Ast.Listening;
 using Socordia.CodeAnalysis.AST;
@@ -103,8 +100,6 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             }
         }
 
-        EmitModuleInitializer(context);
-
         // A class or struct without a written constructor gets a parameterless one, so `Type::new()` builds the instance.
         // A struct always gets it, even when the type declares a constructor of its own. A constructor taking the
         // fields is not generated here: `includes Constructor` writes it.
@@ -188,39 +183,5 @@ public class CollectTypesStage : IHandler<Driver, Driver>
         }
 
         return false;
-    }
-
-    // Calls the functions carrying `@ModuleInitializer` from the type initializer of `<Module>`, in the order they
-    // are declared. The module initializer is the CLI's own construct: the runtime runs `<Module>..cctor` at or before
-    // the first access to any static field or method of the module, and no other code of the module runs before it.
-    private static void EmitModuleInitializer(Driver context)
-    {
-        if (context.ModuleInitializers.Count == 0)
-        {
-            return;
-        }
-
-        var module = context.Compilation.Module;
-
-        // Every module has a `<Module>` type without a namespace; it is the one that carries the initializer, and the
-        // writer requires it. Creating a second one would leave the assembly with two types of that name.
-        var moduleType = module.FindType(null, "<Module>", false, false)
-                         ?? throw new InvalidOperationException("The module has no `<Module>` type.");
-
-        var cctor = moduleType.CreateMethod(".cctor", new TypeSig(PrimType.Void), [],
-            System.Reflection.MethodAttributes.Private | System.Reflection.MethodAttributes.Static
-            | System.Reflection.MethodAttributes.SpecialName
-            | System.Reflection.MethodAttributes.RTSpecialName);
-        cctor.AddCompilerGeneratedAttribute(context.Compilation);
-        cctor.Body = new MethodBody(cctor);
-
-        var builder = new IRBuilder(cctor.Body.CreateBlock());
-        foreach (var initializer in context.ModuleInitializers)
-        {
-            builder.CreateCall(initializer, []);
-        }
-
-        builder.Emit(new ReturnInst());
-        cctor.ILBody = ILGenerator.GenerateCode(cctor.Body);
     }
 }
