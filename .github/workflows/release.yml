@@ -73,7 +73,9 @@ jobs:
         include-prerelease: true
 
     - name: Pack SocordiaC tool
-      run: dotnet pack src/SocordiaC/SocordiaC.csproj --configuration Release --output artifacts/packages
+      run: |
+        dotnet build src/Socordia.Base/Socordia.Base.scsproj --configuration Release --nologo
+        dotnet pack src/SocordiaC/SocordiaC.csproj --configuration Release --no-restore --output artifacts/packages
 
     - name: Sign in to NuGet with Trusted Publishing
       id: nuget_login
