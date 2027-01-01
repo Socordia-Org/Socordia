@@ -527,6 +527,89 @@ public class MixinVariadicRoundTripTests
         Assert.Equal(36, source.GetField("Age")!.GetValue(rebuilt));
     }
 
+    // Two `@Map`s that name the same target field are an error at the mixin's use, not a silent choice of one of them.
+    [Fact]
+    public void Map_DuplicateTarget_IsAnError()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-duplicate.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $if $attributeCount($outer) > 1 { $error("more than one @Map names this target field") }
+                            $else { $attributes(where: $arg1 == $outer) { source.$arg0 } }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Name: string;
+            }
+
+            @Map("Name", "FullName")
+            @Map("Name", "FullName")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let FullName: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]));
+
+        Assert.Contains("more than one @Map names this target field", exception.Message);
+    }
+
+    // A `@Map` that names a source field the source type does not have is an error at the mixin's use.
+    [Fact]
+    public void Map_UnknownSourceField_IsAnError()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-unknown.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $attributes(where: $arg1 == $outer) {
+                                $if $hasMemberOf(TSource, $arg0) { source.$arg0 }
+                                $else { $error("a @Map names a source field that does not exist") }
+                            }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Name: string;
+            }
+
+            @Map("Nickname", "FullName")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let FullName: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]));
+
+        Assert.Contains("a @Map names a source field that does not exist", exception.Message);
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
