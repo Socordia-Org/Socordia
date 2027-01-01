@@ -884,6 +884,53 @@ public class MixinVariadicRoundTripTests
         Assert.Equal("Unknown", target.GetField("City")!.GetValue(result));
     }
 
+    // A `@Default` also applies when the mapped source field itself is `none`, not only an object in the middle of its path.
+    [Fact]
+    public void Map_Default_IsUsedWhenTheLeafFieldIsNone()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-leaf-default.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $attributes(where: $arg1 == $outer) { source.$arg0 == none ? $attributes(where: $name == "Default" && $arg0 == $outer) { $arg1|quote } : source.$arg0 }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Name: string;
+            }
+
+            @Map("Name", "Name")
+            @Default("Name", "Unknown")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let Name: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        var result = target.GetMethod("ToTarget", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [Activator.CreateInstance(source, new object?[] { null })]);
+
+        Assert.Equal("Unknown", target.GetField("Name")!.GetValue(result));
+    }
+
     // A query over an array yields the selected value of each element, in order.
     [Fact]
     public void Query_OverArray_SelectsEachElement()
