@@ -1,4 +1,14 @@
-<Project Sdk="Socordia.Sdk/0.3.5">
+<Project>
+
+    <!-- The sources use the language of this tree, which a published SDK can be behind or not exist at all, so the SDK
+         files and the compiler of the tree build the library. The release roundtrip sets UseSdkCompiler to test the
+         packed SDK instead. -->
+    <PropertyGroup>
+        <_UseTreeCompiler Condition="'$(UseSdkCompiler)' != 'true'">true</_UseTreeCompiler>
+    </PropertyGroup>
+
+    <Import Project="..\Socordia.Build.Tasks\Sdk\Sdk.props" Condition="'$(_UseTreeCompiler)' == 'true'"/>
+    <Import Project="Sdk.props" Sdk="Socordia.Sdk" Version="0.3.5" Condition="'$(_UseTreeCompiler)' != 'true'"/>
 
     <PropertyGroup>
         <OutputType>Library</OutputType>
@@ -8,10 +18,7 @@
         <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     </PropertyGroup>
 
-    <!-- The sources use the language of this tree, which the published SDK can be behind, so the compiler of the tree
-         builds the library. The release roundtrip sets UseSdkCompiler to test the packed SDK instead. -->
     <PropertyGroup>
-        <_UseTreeCompiler Condition="'$(UseSdkCompiler)' != 'true'">true</_UseTreeCompiler>
         <_TreeTasks>$(MSBuildThisFileDirectory)..\Socordia.Build.Tasks\bin\$(Configuration)\net11.0\</_TreeTasks>
     </PropertyGroup>
 
@@ -30,4 +37,7 @@
             <HintPath Condition="'$(_UseTreeCompiler)' == 'true'">$(_TreeTasks)Socordia.Runtime.dll</HintPath>
         </Reference>
     </ItemGroup>
+    <Import Project="..\Socordia.Build.Tasks\Sdk\Sdk.targets" Condition="'$(_UseTreeCompiler)' == 'true'"/>
+    <Import Project="Sdk.targets" Sdk="Socordia.Sdk" Version="0.3.5" Condition="'$(_UseTreeCompiler)' != 'true'"/>
+
 </Project>

@@ -39,7 +39,7 @@ jobs:
         # The freshly packed SDK is consumed from the local feed, so the roundtrip does not depend on nuget.org
         # having the new version yet.
         dotnet nuget add source "$PWD/artifacts/packages" --name socordia-local
-        dotnet restore src/Socordia.Base/Socordia.Base.scsproj \
+        dotnet restore src/Socordia.Base/Socordia.Base.scsproj -p:UseSdkCompiler=true \
           --source "$PWD/artifacts/packages" \
           --source https://api.nuget.org/v3/index.json
         dotnet build src/Socordia.Base/Socordia.Base.scsproj --configuration Release --no-restore -p:UseSdkCompiler=true

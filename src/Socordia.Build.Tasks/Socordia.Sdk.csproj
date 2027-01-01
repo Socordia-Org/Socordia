@@ -54,8 +54,12 @@
         <ItemGroup>
             <_BaseLibrarySource Include="..\Socordia.Base\**\*.scs" Exclude="..\Socordia.Base\bin\**;..\Socordia.Base\obj\**"/>
         </ItemGroup>
+        <PropertyGroup>
+            <!-- Normalized, because a backslash left in a quoted command is part of the file name on Linux. -->
+            <_TreeCompiler>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '..', 'SocordiaC', 'bin', '$(Configuration)', '$(TargetFramework)', 'SocordiaC.dll'))</_TreeCompiler>
+        </PropertyGroup>
         <MakeDir Directories="$(_BaseLibraryDirectory)"/>
-        <Exec Command="dotnet &quot;$(MSBuildProjectDirectory)\..\SocordiaC\bin\$(Configuration)\$(TargetFramework)\SocordiaC.dll&quot; @(_BaseLibrarySource->'&quot;%(FullPath)&quot;', ' ') --root-namespace Socordia.Base --output-type Library --documentation --output-path &quot;$(_BaseLibraryDirectory)Socordia.Base.dll&quot;"
+        <Exec Command="dotnet &quot;$(_TreeCompiler)&quot; @(_BaseLibrarySource->'&quot;%(FullPath)&quot;', ' ') --root-namespace Socordia.Base --output-type Library --documentation --output-path &quot;$(_BaseLibraryDirectory)Socordia.Base.dll&quot;"
               IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low"/>
         <ItemGroup>
             <!-- Read here, after the build: at evaluation time the output folder still holds an earlier build or none. -->
