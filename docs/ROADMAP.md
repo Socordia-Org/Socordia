@@ -12,9 +12,6 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 
 ### 4.1 Sprachfeatures (Compiler)
 
-- [ ] #218 working unit of measure types
-  - Parse-Symbol pro Einheit erzeugen, die Einheiten über den vorhandenen Modul-Initializer registrieren und `Measurement::Parse` ergänzen.
-  - Den früher beobachteten Backend-Fehler bei `11<kg>` (`Argument 0 must match the parameter type`) gezielt nachprüfen.
 - [ ] #237 sample dsl macro (Feature)
   - Ein Beispiel für eine eigene DSL über `#makro`-Blöcke. Hängt am Tutorial zu XML-Bäumen (siehe Makro-Abschnitt der Roadmap).
 - [ ] #240 add ExpandoObject support (Feature)
