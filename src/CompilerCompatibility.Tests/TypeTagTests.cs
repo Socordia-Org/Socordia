@@ -30,6 +30,16 @@ public class TypeTagTests
         return Assembly.LoadFrom(dll);
     }
 
+    // Loads the program into a context that also holds the base library, so a tag of `Socordia.Base` resolves when the
+    // program's types are read. The default context cannot resolve it.
+    private static Assembly CompileProgramWithBaseLibrary(string text)
+    {
+        var dll = CompilerRunner.CompileWith([Source(text)], "--reference", BaseLibrary.Value);
+        var context = new System.Runtime.Loader.AssemblyLoadContext($"tags-{Guid.NewGuid():N}", isCollectible: false);
+        context.LoadFromAssemblyPath(BaseLibrary.Value);
+        return context.LoadFromAssemblyPath(dll);
+    }
+
     private static Type GlobalsOf(Assembly assembly) =>
         CompilerRunner.ProgramGlobals(assembly);
 
@@ -433,7 +443,7 @@ public class TypeTagTests
     [Fact]
     public void CollectionTags_CheckGenericListAndArray()
     {
-        var asm = CompileProgram("""
+        var asm = CompileProgramWithBaseLibrary("""
             import System.Collections.Generic;
             func requireNotEmptyList(items: not_empty List<i32>) -> i32 { return items.Count; }
             func requireEmptyList(items: empty List<i32>) -> i32 { return items.Count; }
@@ -471,7 +481,7 @@ public class TypeTagTests
     [Fact]
     public void CollectionTags_CheckConcreteCollections()
     {
-        var asm = CompileProgram("""
+        var asm = CompileProgramWithBaseLibrary("""
             func requireNotEmptyList(items: not_empty System.Collections.ArrayList) -> i32 { return items.Count; }
             func requireEmptyList(items: empty System.Collections.ArrayList) -> i32 { return items.Count; }
             func main() { }
