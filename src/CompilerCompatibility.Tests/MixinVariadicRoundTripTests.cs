@@ -46,6 +46,52 @@ public class MixinVariadicRoundTripTests
         Assert.True(File.Exists(output));
     }
 
+    // A loop over a type declared in another file of the same compilation reads that type's members, not the including
+    // type's.
+    [Fact]
+    public void FieldsOfMixin_ReadsTypeFromAnotherFile()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"fieldsof_files_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+
+        var source = Path.Combine(directory, "source.scs");
+        File.WriteAllText(source, """
+            public class Source
+            {
+                let Id: i32;
+            }
+            """);
+
+        var mixin = Path.Combine(directory, "copies.scs");
+        File.WriteAllText(mixin, """
+            public mixin Copies for class
+            {
+                $fields(of: Source) { let Copy$name: bool; }
+            }
+            """);
+
+        var target = Path.Combine(directory, "target.scs");
+        File.WriteAllText(target, """
+            public class Target includes Copies
+            {
+                let X: i32;
+            }
+
+            func main() -> none
+            {
+            }
+            """);
+
+        var output = CompilerRunner.CompileWith([source, mixin, target]);
+
+        var names = Assembly.LoadFrom(output).GetTypes().Single(type => type.Name == "Target")
+            .GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Select(field => field.Name).ToList();
+
+        Assert.Contains("CopyId", names);
+        Assert.DoesNotContain("CopyX", names);
+    }
+
     // A loop over another type's fields (`$fields(of: Source)`) written in a library keeps its `of:` through the library,
     // so an including type of another compilation still compiles with the loop over that type's fields.
     [Fact]
