@@ -9,6 +9,11 @@
         <PackageReference Include="MrKWatkins.Ast"/>
     </ItemGroup>
 
+    <!-- Tools compare it with the SDK version of a project. -->
+    <ItemGroup>
+        <AssemblyMetadata Include="SocordiaSdkVersion" Value="$(SocordiaSdkVersion)"/>
+    </ItemGroup>
+
     <ItemGroup>
         <Compile Update="Properties\Resources.Designer.cs">
             <DesignTime>True</DesignTime>
