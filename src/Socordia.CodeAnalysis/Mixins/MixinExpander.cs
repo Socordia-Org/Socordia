@@ -610,6 +610,18 @@ public sealed class MixinExpander(List<Message> messages)
             {
                 var name = requirement.ToString();
 
+                // An attribute class is required through the attributes of the type, not its interfaces.
+                if (name.EndsWith("Attribute", StringComparison.Ordinal))
+                {
+                    // `Attribute.Is` takes the short name the declaration writes (`Map`), or the full class name.
+                    var shortName = name[..^"Attribute".Length];
+                    if (!type.Declaration.Attributes.Any(attribute => attribute.Is(shortName)))
+                        messages.Add(Message.Error(
+                            $"Mixin '{mixin.Name}' requires '{name}', which '{type.Name}' does not carry."));
+
+                    continue;
+                }
+
                 if (provided.Contains(name) || name == type.Name)
                     continue;
 

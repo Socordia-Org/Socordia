@@ -264,6 +264,36 @@ public class MixinTests
         Assert.Equal("FullName", Assert.IsType<LiteralNode>(members["Target1"].Initializer).Value);
     }
 
+    // A mixin that requires an attribute class applies only to a type that carries one of that class.
+    [Fact]
+    public void Requires_AttributeClass_IsCheckedOnTheType()
+    {
+        var unit = Expand("""
+            mixin Mapped for class requires MapAttribute;
+            {
+                implement SELF
+                {
+                    func Mapped() -> bool { return true; }
+                }
+            }
+
+            @Map("Name", "FullName")
+            class Carried includes Mapped
+            {
+                let FullName: string;
+            }
+
+            class Bare includes Mapped
+            {
+                let FullName: string;
+            }
+            """);
+
+        Assert.Single(unit.Messages, message => message.Text.Contains("requires 'MapAttribute'", StringComparison.Ordinal)
+            && message.Text.Contains("'Bare' does not carry", StringComparison.Ordinal));
+        Assert.DoesNotContain(unit.Messages, message => message.Text.Contains("'Carried'", StringComparison.Ordinal));
+    }
+
     // `$outer` outside a field or property loop names no member, so it is an error at the mixin.
     [Fact]
     public void Logic_Outer_OutsideAFieldLoop_IsAnError()
