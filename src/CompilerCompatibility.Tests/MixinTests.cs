@@ -234,6 +234,36 @@ public class MixinTests
         Assert.Contains("Second0", names);
     }
 
+    // Each `@Map` of a class is read on its own: the arguments of one attribute do not leak into the next.
+    [Fact]
+    public void Logic_Attributes_ReadEachOfSeveralMapAttributesOnItsOwn()
+    {
+        var unit = Expand("""
+            mixin Maps for class
+            {
+                $attributes(where: $attributeText.Contains("Map")) { let Source$index: string = $arg0|quote; }
+                $attributes(where: $attributeText.Contains("Map")) { let Target$index: string = $arg1|quote; }
+            }
+
+            @Map("Address.City", "City")
+            @Map("Name", "FullName")
+            class Person includes Maps
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var person = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var members = person.Children.OfType<VariableStatement>().ToDictionary(member => member.Name);
+
+        Assert.Equal("Address.City", Assert.IsType<LiteralNode>(members["Source0"].Initializer).Value);
+        Assert.Equal("City", Assert.IsType<LiteralNode>(members["Target0"].Initializer).Value);
+        Assert.Equal("Name", Assert.IsType<LiteralNode>(members["Source1"].Initializer).Value);
+        Assert.Equal("FullName", Assert.IsType<LiteralNode>(members["Target1"].Initializer).Value);
+    }
+
     // An `$argN` past the last argument is an error at the attribute, not the text of the placeholder.
     [Fact]
     public void Logic_Attributes_ArgumentOutOfRangeIsAnError()
