@@ -43,14 +43,8 @@ jobs:
         tag=$(git describe --tags --abbrev=0)
         release_name="Socordia-$tag-${{ matrix.target }}"
 
-        # Build everything
+        dotnet build src/Socordia.Base/Socordia.Base.scsproj --configuration Release --nologo
         dotnet publish src/SocordiaC/SocordiaC.csproj --runtime "${{ matrix.target }}" -p:PublishSingleFile=true -c Release -o "$release_name"
-
-    - name: Upload Nuget Packages
-      uses: actions/upload-artifact@v7
-      with:
-        name: nuget_packages
-        path: /**/*.nupkg
 
     - name: Publish
       uses: softprops/action-gh-release@v3
