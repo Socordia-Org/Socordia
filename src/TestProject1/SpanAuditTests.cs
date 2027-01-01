@@ -161,7 +161,7 @@ public class SpanAuditTests
         foreach (var declaration in Walk(unit.Declarations).OfType<Declaration>())
         {
             // The span of a property accessor covers `get` or `set`; the name belongs to the property.
-            if (declaration.Span is not { } span || declaration.HasParent && declaration.Parent is PropertyDeclaration)
+            if (declaration.Span is not { } span || (declaration.HasParent && declaration.Parent is PropertyDeclaration))
                 continue;
 
             var name = DeclarationName(declaration);
