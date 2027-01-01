@@ -79,6 +79,47 @@ public class MixinVariadicRoundTripTests
         Assert.DoesNotContain("CopyX", names);
     }
 
+    // A type parameter inside a type argument, `Holder<TSource>`, is bound too, so the loop reads the members of `Holder`
+    // instantiated with the bound type.
+    [Fact]
+    public void FieldsOf_GenericTypeWithTypeParameter_ReadsTheBoundType()
+    {
+        var unit = CompilerRunner.CompileWith([Write("generic-holder-of.scs", """
+            public class Source
+            {
+                let Id: i32;
+            }
+
+            public class Holder<T>
+            {
+                let Item: T;
+                let Count: i32;
+            }
+
+            public mixin Copies<TSource> for class
+            {
+                $fields(of: Holder<TSource>) { let Copy$name: bool; }
+            }
+
+            public class Target includes Copies<Source>
+            {
+                let X: i32;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var names = Assembly.LoadFrom(unit).GetTypes().Single(type => type.Name == "Target")
+            .GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Select(field => field.Name).ToList();
+
+        Assert.Contains("CopyItem", names);
+        Assert.Contains("CopyCount", names);
+        Assert.DoesNotContain("CopyX", names);
+    }
+
     // An unbound type parameter is an error at the loop, not a lookup of a type that has the parameter's name.
     [Fact]
     public void FieldsOf_TypeParameter_WithoutArgument_IsAnError()

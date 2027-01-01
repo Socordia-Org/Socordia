@@ -47,16 +47,20 @@ internal sealed class MixinLogicState
     // the members of a type it is not applied to.
     public Func<string, ClassDeclaration?>? TypeResolver { get; set; }
 
-    // The type named by `of:` or `$hasMemberOf`: a type parameter of the mixin is replaced by the type it is bound to, and
-    // any other name goes to the resolver as it is written.
-    public ClassDeclaration? ResolveType(string name)
+    // The type named by `of:` or `$hasMemberOf`. A type parameter of the mixin is replaced by the type it is bound to,
+    // also inside type arguments, so `List<TSource>` becomes `List<Person>`; any other name goes to the resolver as written.
+    public ClassDeclaration? ResolveType(string name) => TypeResolver?.Invoke(BindTypeParameters(name.Trim()));
+
+    private string BindTypeParameters(string name)
     {
-        var trimmed = name.Trim();
+        if (Arguments.TryGetValue(name, out var bound))
+            return bound.Trim();
 
-        if (Arguments.TryGetValue(trimmed, out var bound))
-            return TypeResolver?.Invoke(bound.Trim());
+        if (!NameText.TryGetTypeArguments(name, out var typeArguments))
+            return name;
 
-        return TypeResolver?.Invoke(trimmed);
+        var boundArguments = typeArguments.Select(argument => BindTypeParameters(argument.Trim()));
+        return $"{NameText.WithoutTypeArguments(name)}<{string.Join(", ", boundArguments)}>";
     }
 
     public static MixinLogicState FromTarget(Declaration? declaration, string targetName, string kind,

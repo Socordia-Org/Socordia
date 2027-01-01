@@ -926,9 +926,18 @@ public sealed class MixinExpander(List<Message> messages)
             if (reported.Add("warning:" + message))
                 messages.Add(AtWarningAt(message, reference, document));
         };
-        logicState.TypeResolver = name => _types.TryGetValue(NameText.LastSegment(name), out var declared)
-            ? declared
-            : ReferencedType.Of(name, ReferenceAssemblies);
+        // A name with type arguments, such as `Holder<Source>`, is found by its bare name; the arguments select the
+        // generic type of a referenced assembly by their number.
+        logicState.TypeResolver = name =>
+        {
+            var bareName = NameText.WithoutTypeArguments(NameText.LastSegment(name));
+            if (_types.TryGetValue(bareName, out var declared))
+                return declared;
+
+            NameText.TryGetTypeArguments(name, out var typeArguments);
+            return ReferencedType.Of(NameText.WithoutTypeArguments(name), ReferenceAssemblies,
+                typeArguments.Count > 0 ? typeArguments : null);
+        };
 
         if (target?.Declaration is ClassDeclaration declaring)
             logicState.Members.AddRange(MembersOf(declaring, fields ?? [], properties ?? [], []));
