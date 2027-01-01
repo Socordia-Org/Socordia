@@ -41,6 +41,10 @@ internal sealed class MixinLogicState
     public Action<string>? OnError { get; set; }
     public int GensymCounter { get; set; }
 
+    // Finds a type by its name, in the compilation or a referenced library. The expander sets it, so a mixin can read
+    // the members of a type it is not applied to.
+    public Func<string, ClassDeclaration?>? TypeResolver { get; set; }
+
     public static MixinLogicState FromTarget(Declaration? declaration, string targetName, string kind,
         IReadOnlyDictionary<string, string> arguments,
         IReadOnlyList<(string Name, string Type, bool IsMutable, bool IsStatic, string? DefaultValue)>? fields,
@@ -1077,6 +1081,7 @@ internal static class MixinLogic
             return key switch
             {
                 "has" => Has(arguments),
+                "hasMemberOf" => HasMemberOf(arguments),
                 "hasAttribute" => HasAttribute(arguments),
                 "implements" => HasInterface(arguments),
                 "is" => string.Equals(ToText(arguments.FirstOrDefault()), _state.Kind, StringComparison.Ordinal),
@@ -1100,6 +1105,24 @@ internal static class MixinLogic
             var name = ToText(arguments.ElementAtOrDefault(1));
 
             return MembersOf(kind).Any(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+        }
+
+        // `$hasMemberOf(Type, name)`: a field or property of another type, found through the resolver. An unknown type
+        // or a missing resolver is reported and the result is false.
+        private object HasMemberOf(List<object> arguments)
+        {
+            var typeName = ToText(arguments.ElementAtOrDefault(0));
+            var name = ToText(arguments.ElementAtOrDefault(1));
+            var type = _state.TypeResolver?.Invoke(typeName);
+
+            if (type is null)
+            {
+                _state.OnError?.Invoke($"Type '{typeName}' is not known to the mixin.");
+                return false;
+            }
+
+            return type.Children.OfType<VariableStatement>().Any(field => field.Name == name)
+                || type.Children.OfType<PropertyDeclaration>().Any(property => property.Name == name);
         }
 
         private object IsMutable(List<object> arguments)

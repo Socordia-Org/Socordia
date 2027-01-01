@@ -255,6 +255,56 @@ public class MixinTests
             && message.Text.Contains("out of range", StringComparison.Ordinal));
     }
 
+    // `$hasMemberOf` reads the members of another type of the compilation, not of the type the mixin is applied to.
+    [Fact]
+    public void Logic_HasMemberOf_ReadsAnotherTypesMembers()
+    {
+        var unit = Expand("""
+            class Source
+            {
+                let Id: i32;
+            }
+
+            mixin Checks for class
+            {
+                $if $hasMemberOf(Source, "Id") { let HasId: bool; }
+                $if $hasMemberOf(Source, "Missing") { let HasMissing: bool; }
+            }
+
+            class Target includes Checks
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var target = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(), type => type.Name == "Target");
+        var names = target.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("HasId", names);
+        Assert.DoesNotContain("HasMissing", names);
+    }
+
+    // An unknown type name is reported at the mixin, not taken as a false answer.
+    [Fact]
+    public void Logic_HasMemberOf_UnknownTypeIsReported()
+    {
+        var unit = Expand("""
+            mixin Checks for class
+            {
+                $if $hasMemberOf(Nowhere, "Id") { let HasId: bool; }
+            }
+
+            class Target includes Checks
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("Nowhere", StringComparison.Ordinal));
+    }
+
     // Outside an attribute loop no attribute is read, so `$arg0` there is an error rather than the word `arg0`.
     [Fact]
     public void Logic_Attributes_ArgumentOutsideALoopIsAnError()
