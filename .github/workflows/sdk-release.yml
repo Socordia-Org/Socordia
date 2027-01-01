@@ -42,7 +42,7 @@ jobs:
         dotnet restore src/Socordia.Base/Socordia.Base.scsproj \
           --source "$PWD/artifacts/packages" \
           --source https://api.nuget.org/v3/index.json
-        dotnet build src/Socordia.Base/Socordia.Base.scsproj --configuration Release --no-restore
+        dotnet build src/Socordia.Base/Socordia.Base.scsproj --configuration Release --no-restore -p:UseSdkCompiler=true
 
     - name: Sign in to NuGet with Trusted Publishing
       id: nuget_login

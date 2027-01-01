@@ -100,7 +100,7 @@ public class PrivateMemberTests
 
     private const string Shelf = """
         public class Shelf {
-            private func this(i: i32) -> i32 { get { return i; } set { } }
+            private func self(i: i32) -> i32 { get { return i; } set { } }
         }
 
         """;

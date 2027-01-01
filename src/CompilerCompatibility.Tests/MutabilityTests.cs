@@ -75,7 +75,7 @@ public class MutabilityTests
         implement Bag
         {
             constructor() { Items = [0, 0]; }
-            func this(i: i32) -> i32
+            func self(i: i32) -> i32
             {
                 mut get { Items[i] = Items[i] + 1; return Items[i]; }
                 set { Items[i] = value; }

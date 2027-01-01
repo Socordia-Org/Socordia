@@ -8,11 +8,26 @@
         <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     </PropertyGroup>
 
+    <!-- The sources use the language of this tree, which the published SDK can be behind, so the compiler of the tree
+         builds the library. The release roundtrip sets UseSdkCompiler to test the packed SDK instead. -->
+    <PropertyGroup>
+        <_UseTreeCompiler Condition="'$(UseSdkCompiler)' != 'true'">true</_UseTreeCompiler>
+        <_TreeTasks>$(MSBuildThisFileDirectory)..\Socordia.Build.Tasks\bin\$(Configuration)\net11.0\</_TreeTasks>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_UseTreeCompiler)' == 'true'">
+        <ProjectReference Include="..\Socordia.Build.Tasks\Socordia.Sdk.csproj" ReferenceOutputAssembly="false"/>
+    </ItemGroup>
+
+    <!-- The first registration of a task wins over the one of the SDK. -->
+    <UsingTask TaskName="Socordia.Build.Tasks.SocordiaBuildTask" AssemblyFile="$(_TreeTasks)Socordia.Build.Tasks.dll"
+               Condition="'$(_UseTreeCompiler)' == 'true'"/>
+
     <!-- The compiler marks every unit declaration with MeasureAttribute, which the runtime provides. -->
     <ItemGroup>
         <Reference Include="Socordia.Runtime">
             <HintPath>$(NuGetPackageRoot)socordia.sdk\$(SocordiaSdkVersion)\Tasks\bin\Socordia.Runtime.dll</HintPath>
+            <HintPath Condition="'$(_UseTreeCompiler)' == 'true'">$(_TreeTasks)Socordia.Runtime.dll</HintPath>
         </Reference>
     </ItemGroup>
-
 </Project>

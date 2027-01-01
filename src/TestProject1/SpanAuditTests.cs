@@ -53,7 +53,7 @@ public class SpanAuditTests
         }
         class Holder includes Named {
             prop Size: i32 { get; set; }
-            func this(index: i32) -> i32 { get { return index; } }
+            func self(index: i32) -> i32 { get { return index; } }
         }
         macro twice(x: i32) { <[ $x + $x; ]>; }
         func Use(n: i32) -> i32 {
@@ -160,7 +160,8 @@ public class SpanAuditTests
 
         foreach (var declaration in Walk(unit.Declarations).OfType<Declaration>())
         {
-            if (declaration.Span is not { } span)
+            // The span of a property accessor covers `get` or `set`; the name belongs to the property.
+            if (declaration.Span is not { } span || declaration.HasParent && declaration.Parent is PropertyDeclaration)
                 continue;
 
             var name = DeclarationName(declaration);

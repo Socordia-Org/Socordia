@@ -904,7 +904,7 @@ public class MacroCallTests : ParserTestBase
 
         Assert.AreEqual(0, unit.Messages.Count(m => m.ToString().Contains("error")));
         var cache = unit.Declarations.Children.OfType<VariableStatement>().Single(v => v.Name == "known__cache");
-        Assert.AreEqual("Dictionary", cache.Type!.ToString());
+        Assert.AreEqual("Dictionary<string, bool>", cache.Type!.ToString());
         Assert.AreEqual("string", ((GenericTypeName)cache.Type).GenericArguments[0].ToString());
         Assert.AreEqual("bool", ((GenericTypeName)cache.Type).GenericArguments[1].ToString());
     }

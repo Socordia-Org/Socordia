@@ -84,6 +84,9 @@ public sealed class IdentifierParser : IParsePoint
 
             if (!iterator.ConsumeIfMatch(TokenType.Comma))
                 break;
+
+            if (iterator.IsMatch(TokenType.CloseParen))
+                parser.AddError("Trailing comma is forbidden");
         }
 
         iterator.Match(TokenType.CloseParen);

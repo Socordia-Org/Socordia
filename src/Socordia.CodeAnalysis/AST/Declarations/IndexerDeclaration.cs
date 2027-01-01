@@ -2,7 +2,7 @@ using Socordia.CodeAnalysis.AST.Declarations;
 
 namespace Socordia.CodeAnalysis.AST;
 
-// func this(<index>) -> <type> { get { ... } set { ... } }: the indexer of a type, made of its accessors.
+// func self(<index>) -> <type> { get { ... } set { ... } }: the indexer of a type, made of its accessors.
 // Each accessor is its own function, so the compiler handles it like any other function body.
 public class IndexerDeclaration : Declaration
 {
