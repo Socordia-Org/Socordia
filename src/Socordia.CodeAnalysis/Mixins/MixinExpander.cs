@@ -1600,7 +1600,7 @@ public sealed class MixinExpander(List<Message> messages)
     // The fields of another type named by `of:`, found through the resolver. An unknown type is reported and has none.
     private static IReadOnlyList<MixinField> OtherTypeFields(string typeName, MixinLogicState state)
     {
-        var type = state.TypeResolver?.Invoke(typeName);
+        var type = state.ResolveType(typeName);
 
         if (type is null)
         {
@@ -1614,7 +1614,7 @@ public sealed class MixinExpander(List<Message> messages)
     // The properties of another type named by `of:`, found through the resolver. An unknown type is reported.
     private IReadOnlyList<MixinField> OtherTypeProperties(string typeName, MixinLogicState state)
     {
-        var type = state.TypeResolver?.Invoke(typeName);
+        var type = state.ResolveType(typeName);
 
         if (type is null)
         {

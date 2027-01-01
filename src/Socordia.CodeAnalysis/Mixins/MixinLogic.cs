@@ -47,6 +47,18 @@ internal sealed class MixinLogicState
     // the members of a type it is not applied to.
     public Func<string, ClassDeclaration?>? TypeResolver { get; set; }
 
+    // The type named by `of:` or `$hasMemberOf`: a type parameter of the mixin is replaced by the type it is bound to, and
+    // any other name goes to the resolver as it is written.
+    public ClassDeclaration? ResolveType(string name)
+    {
+        var trimmed = name.Trim();
+
+        if (Arguments.TryGetValue(trimmed, out var bound))
+            return TypeResolver?.Invoke(bound.Trim());
+
+        return TypeResolver?.Invoke(trimmed);
+    }
+
     public static MixinLogicState FromTarget(Declaration? declaration, string targetName, string kind,
         IReadOnlyDictionary<string, string> arguments,
         IReadOnlyList<(string Name, string Type, bool IsMutable, bool IsStatic, string? DefaultValue)>? fields,
@@ -527,7 +539,7 @@ internal static class MixinLogic
     // The fields or properties of another type, as loop items. An unknown type is reported and gives no items.
     private static List<MixinLogicMember> OtherTypeMembers(string kind, string typeName, MixinLogicState state)
     {
-        var type = state.TypeResolver?.Invoke(typeName.Trim());
+        var type = state.ResolveType(typeName);
 
         if (type is null)
         {
@@ -564,7 +576,7 @@ internal static class MixinLogic
     // widest constructor is the one with the most parameters, the same choice the referenced types make.
     private static List<MixinLogicMember> OtherTypeParameters(string typeName, MixinLogicState state)
     {
-        var type = state.TypeResolver?.Invoke(typeName.Trim());
+        var type = state.ResolveType(typeName);
 
         if (type is null)
         {
@@ -1211,7 +1223,7 @@ internal static class MixinLogic
         {
             var typeName = ToText(arguments.ElementAtOrDefault(0));
             var name = ToText(arguments.ElementAtOrDefault(1));
-            var type = _state.TypeResolver?.Invoke(typeName);
+            var type = _state.ResolveType(typeName);
 
             if (type is null)
             {

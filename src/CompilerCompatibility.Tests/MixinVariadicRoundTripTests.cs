@@ -46,6 +46,71 @@ public class MixinVariadicRoundTripTests
         Assert.True(File.Exists(output));
     }
 
+    // A loop whose `of:` names a type parameter reads the members of the type argument the mixin is included with.
+    [Fact]
+    public void FieldsOf_TypeParameter_ReadsTheBoundType()
+    {
+        var unit = CompilerRunner.CompileWith([Write("generic-of.scs", """
+            public class Source
+            {
+                let Id: i32;
+            }
+
+            public mixin Copies<TSource> for class
+            {
+                $fields(of: TSource) { let Copy$name: bool; }
+            }
+
+            public class Target includes Copies<Source>
+            {
+                let X: i32;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var names = Assembly.LoadFrom(unit).GetTypes().Single(type => type.Name == "Target")
+            .GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Select(field => field.Name).ToList();
+
+        Assert.Contains("CopyId", names);
+        Assert.DoesNotContain("CopyX", names);
+    }
+
+    // An unbound type parameter is an error at the loop, not a lookup of a type that has the parameter's name.
+    [Fact]
+    public void FieldsOf_TypeParameter_WithoutArgument_IsAnError()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith([Write("unbound-of.scs", """
+            public mixin Copies<TSource> for class
+            {
+                $fields(of: TSource) { let Copy$name: bool; }
+            }
+
+            public class Target includes Copies
+            {
+                let X: i32;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]));
+
+        Assert.Contains("TSource", ex.Message);
+    }
+
+    private static string Write(string name, string source)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, name);
+        File.WriteAllText(path, source);
+        return path;
+    }
+
     // A loop over a type declared in another file of the same compilation reads that type's members, not the including
     // type's.
     [Fact]
