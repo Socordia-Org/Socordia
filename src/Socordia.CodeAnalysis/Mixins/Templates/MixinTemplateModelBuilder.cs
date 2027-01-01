@@ -74,7 +74,7 @@ public static class MixinTemplateModelBuilder
             var source = SourceOf(member, documentText);
 
             // The code of a script is kept as written: its `$` constructs are run when it is spliced.
-            if (IsParameterizedQuote(source) || isScript && source.Contains("$splice(", StringComparison.Ordinal))
+            if (IsParameterizedQuote(source) || (isScript && source.Contains("$splice(", StringComparison.Ordinal)))
             {
                 pendingDocs.Clear();
                 yield return new MixinMemberTemplate(KindOf(member), [new TemplateLiteral(source)], null);

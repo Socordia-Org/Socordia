@@ -260,7 +260,7 @@ public sealed partial class MixinExpander(List<Message> messages)
     private void ExpandType(CompilationUnit unit, MixinTarget type, string documentText)
     {
         if (type.Includes.Count == 0
-            || type.Declaration is ClassDeclaration declared && !_expanded.Add(declared))
+            || (type.Declaration is ClassDeclaration declared && !_expanded.Add(declared)))
             return;
 
         // A member the type declares itself wins over a generated one, so its signatures are collected first.
@@ -1152,9 +1152,9 @@ public sealed partial class MixinExpander(List<Message> messages)
     }
 
     private static bool IsQuoteBindingOnly(IReadOnlyList<TemplateFragment> body) =>
-        IsScriptQuote(body) || body.Any(fragment => fragment is TemplateQuoteBinding)
+        IsScriptQuote(body) || (body.Any(fragment => fragment is TemplateQuoteBinding)
         && body.All(fragment => fragment is TemplateQuoteBinding
-                             || fragment is TemplateLiteral literal && literal.Text.Trim().Length == 0);
+                             || (fragment is TemplateLiteral literal && literal.Text.Trim().Length == 0)));
 
     // The quoted fragments of the mixin by name, in declaration order; a later binding of the same name replaces an
     // earlier one. Nested quotes are collected too.
@@ -1366,9 +1366,9 @@ public sealed partial class MixinExpander(List<Message> messages)
             {
                 // A literal inside a loop can hold a placeholder in the middle of a name, such as `Copy$name`.
                 case TemplateLiteral literal when literal.Text.TrimStart().StartsWith('$')
-                                                       || literal.Text.Contains('$')
+                                                       || (literal.Text.Contains('$')
                                                        && (context.SpliceDepth > 0 || context.Field is not null
-                                                           || context.Property is not null):
+                                                           || context.Property is not null)):
                     var state = context.State;
                     var savedVariables = ApplyMemberVariables(state, context.Field, context.Property);
 
