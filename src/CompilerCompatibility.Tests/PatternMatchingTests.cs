@@ -680,6 +680,27 @@ public class PatternMatchingTests
     }
 
     [Fact]
+    public void TypePattern_OfSameReferenceType_DoesNotMatchNull()
+    {
+        const string source = """
+            public class Box { }
+            public func empty() -> Box { return default(Box); }
+            public func make() -> Box { return Box::new(); }
+            public func check(value: Box) -> i32 {
+                if (value is Box box) {
+                    return 1;
+                }
+                return 0;
+            }
+            public func matchesNull() -> i32 { return check(empty()); }
+            public func matchesInstance() -> i32 { return check(make()); }
+            """;
+
+        Assert.Equal(0, Call(source, "matchesNull"));
+        Assert.Equal(1, Call(source, "matchesInstance"));
+    }
+
+    [Fact]
     public void IfStatement_IsTypePatternWithoutBinding()
     {
         const string source = """

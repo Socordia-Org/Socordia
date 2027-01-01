@@ -762,6 +762,16 @@ public static partial class Utils
     {
         if (subject.Type == target)
         {
+            // A null reference is not an instance of its own type, so it fails the pattern like any other mismatch.
+            if (IsReference(Mutability.UnwrapType(subject.Type)))
+            {
+                var notNull = NewBlock(compilation, "match_not_null");
+                var hasValue = Emitted(
+                    compilation.Builder.CreateNe(LoadSubject(subject, compilation), ConstNull.Create()), compilation);
+                BranchOn(hasValue, notNull, fail, compilation);
+                compilation.Builder.SetPosition(notNull);
+            }
+
             return subject;
         }
 
