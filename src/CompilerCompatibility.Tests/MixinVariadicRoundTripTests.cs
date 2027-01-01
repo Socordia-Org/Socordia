@@ -476,6 +476,57 @@ public class MixinVariadicRoundTripTests
         Assert.Equal(hasToSource, target.GetMethod("ToSource", BindingFlags.Public | BindingFlags.Static) is not null);
     }
 
+    // `ToSource` rebuilds the source from the target: a source field with a `@Map` reads the target field the attribute
+    // names, so `Name` is rebuilt from `FullName`.
+    [Fact]
+    public void Map_ToSourceRebuildsTheMappedSourceField()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-reverse.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToSource(target: SELF) -> TSource
+                    {
+                        return TSource::new($fields(of: TSource, separator: ", ") {
+                            $if $attributeCount(Map, $outer) > 0 { $attributes(where: $name == "Map" && $arg0 == $outer) { target.$arg1 } }
+                            $else { target.$outer }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Name: string;
+                let Age: i32;
+            }
+
+            @Map("Name", "FullName")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let FullName: string;
+                let Age: i32;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        var input = Activator.CreateInstance(target, "Ada", 36);
+        var rebuilt = target.GetMethod("ToSource", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        Assert.Equal("Ada", source.GetField("Name")!.GetValue(rebuilt));
+        Assert.Equal(36, source.GetField("Age")!.GetValue(rebuilt));
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
