@@ -195,6 +195,12 @@ public sealed partial class MixinExpander
             _ => null
         });
 
+    // What a value of a type of the compilation is built from, the list a generated constructor takes.
+    private IReadOnlyList<ReflectedParameter> ConstructionMembers(string typeName) =>
+        _types.TryGetValue(NameText.WithoutTypeArguments(NameText.LastSegment(typeName)), out var type)
+            ? ReadTypeMembers(type, new HashSet<ClassDeclaration>()).Members.Select(member => new ReflectedParameter(member.Name, member.Type)).ToList()
+            : [];
+
     private string? MemberTypeAt(string root, string path)
     {
         var type = root;

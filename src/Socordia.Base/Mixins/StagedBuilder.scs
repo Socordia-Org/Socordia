@@ -1,0 +1,130 @@
+module Socordia.Base.Mixins;
+
+/// <summary>
+/// `class Export includes StagedBuilder(Input, Format)` adds a builder that only offers `Build` once `Input` and `Format`
+/// are set, in that order: `Export.Builder::new().WithInput("a").WithFormat("pdf").Build()`. The values that are not
+/// named are optional and set on the last stage. Every `With` returns a new stage, so a kept stage can be branched.
+/// </summary>
+public mixin StagedBuilder(...required: name) for class, struct includes Constructor
+{
+    $let stages = $quote() {
+        $let values = constructionMembers(SELF);
+
+        $let chosen = list();
+        $let chosenNames = list();
+        $if required != "" {
+            $for wanted in split(required, ",") {
+                $let found = null;
+                $for v in values { $if v.name == wanted { $set found = v; } }
+
+                $if found == null { $error("'" + SELF + "' has no member '" + wanted + "' to build from."); }
+                $else if contains(chosenNames, wanted) { $error("'" + wanted + "' is required more than once."); }
+                $else {
+                    $set chosen = append(chosen, found);
+                    $set chosenNames = append(chosenNames, wanted);
+                }
+            }
+        }
+
+        // The first stage is `Builder`, each following one is named after the value it asks for.
+        $let stageNames = list("Builder");
+        $let first = true;
+        $for c in chosen {
+            $if !first { $set stageNames = append(stageNames, c.name + "Stage"); }
+            $set first = false;
+        }
+        $if count(chosen) > 0 {
+            $if contains(stageNames, "ReadyStage") { $error("The required member 'Ready' collides with the last stage."); }
+            $set stageNames = append(stageNames, "ReadyStage");
+        }
+
+        $for stageName in stageNames {
+            $if declares(SELF, stageName) { $error("'" + SELF + "' already has a member named '" + stageName + "'."); }
+        }
+
+        $let done = list();
+        $let parameters = list();
+        $let passed = list();
+        $for c in chosen {
+            $let current = item(stageNames, count(done));
+            $set done = append(done, c.name);
+            $let next = item(stageNames, count(done));
+
+            // The arguments of the next stage: what this one holds, the new value and, for the last, the optional ones.
+            $let arguments = passed;
+            $set arguments = append(arguments, "value");
+            $if count(done) == count(chosen) {
+                $for v in values {
+                    $if !contains(chosenNames, v.name) { $set arguments = append(arguments, "default(" + v.type + ")"); }
+                }
+            }
+
+            public class $current {
+                $for p in parameters { private let held$(p.name): $(p.type); }
+                $if count(parameters) > 0 {
+                    $let header = list();
+                    $for p in parameters { $set header = append(header, "from" + p.name + ": " + p.type); }
+                    constructor($join(header, ", ")) {
+                        $for p in parameters { self.held$(p.name) = from$(p.name); }
+                    }
+                }
+
+                func With$(c.name)(value: $(c.type)) -> $next {
+                    return $next::new($join(arguments, ", "));
+                }
+            }
+
+            $set parameters = append(parameters, c);
+            $set passed = append(passed, "self.held" + c.name);
+        }
+
+        // The last stage holds every value and builds the product.
+        $for v in values {
+            $if !contains(chosenNames, v.name) { $set parameters = append(parameters, v); }
+        }
+
+        $let last = item(stageNames, count(done));
+        $let header = list();
+        $let held = list();
+        $let defaults = list();
+        $for p in parameters {
+            $set header = append(header, "from" + p.name + ": " + p.type);
+            $set held = append(held, "self.held" + p.name);
+            $set defaults = append(defaults, "default(" + p.type + ")");
+        }
+
+        public class $last {
+            $for p in parameters { private let held$(p.name): $(p.type); }
+            $if count(parameters) > 0 {
+                constructor($join(header, ", ")) {
+                    $for p in parameters { self.held$(p.name) = from$(p.name); }
+                }
+                // Without a required value the first stage is the last one, which starts with the defaults.
+                $if count(chosen) == 0 {
+                    constructor() {
+                        $for p in parameters { self.held$(p.name) = default($(p.type)); }
+                    }
+                }
+            }
+
+            $for v in values {
+                $if !contains(chosenNames, v.name) {
+                    $let arguments = list();
+                    $for p in parameters {
+                        $if p.name == v.name { $set arguments = append(arguments, "value"); }
+                        $else { $set arguments = append(arguments, "self.held" + p.name); }
+                    }
+                    func With$(v.name)(value: $(v.type)) -> $last {
+                        return $last::new($join(arguments, ", "));
+                    }
+                }
+            }
+
+            func Build() -> SELF {
+                return SELF::new($join(held, ", "));
+            }
+        }
+    };
+
+    implement SELF { $splice(stages) }
+}

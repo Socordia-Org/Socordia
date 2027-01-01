@@ -33,6 +33,7 @@ public sealed partial class MixinExpander
         Add("constructors", a => Type(a)?.Constructors ?? []);
         Add("methods", a => DeclaredMethods(Text(a, 0)));
         Add("declares", a => Declares(Text(a, 0), Text(a, 1)));
+        Add("constructionMembers", a => ConstructionMembers(Text(a, 0)));
         Add("mixinOf", a => MixinOf(Text(a, 0), Text(a, 1)));
         Add("simpleName", a => NameText.WithoutTypeArguments(NameText.LastSegment(Text(a, 0))));
         Add("isKnownType", a => Type(a) is not null);
