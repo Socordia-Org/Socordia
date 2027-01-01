@@ -25,7 +25,7 @@ public sealed class TokenIterator
         _tokens = MergeEmbeddedPlaceholders(tokens);
         _document = document;
         _cancellationToken = options.CancellationToken;
-        _stepLimit = (long)options.TokenBudget * _tokens.Count + 10_000;
+        _stepLimit = ((long)options.TokenBudget * _tokens.Count) + 10_000;
     }
 
     // A mixin names a local after the member it repeats for, such as `__array_$field`, `With$property` or `Get$name`.
