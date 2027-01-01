@@ -11,6 +11,21 @@ public sealed class TypeMemberParser : IParsePoint
 {
     public static AstNode Parse(TokenIterator iterator, Parser parser)
     {
+        using var nesting = parser.Nest();
+
+        var errorsBefore = parser.ErrorCount;
+        var member = ParseMember(iterator, parser);
+
+        if (parser.ErrorCount > errorsBefore)
+        {
+            parser.RecoverAfterError();
+        }
+
+        return Parser.IsUnnamed(member) ? new EmptyNode() : member;
+    }
+
+    private static AstNode ParseMember(TokenIterator iterator, Parser parser)
+    {
         var startToken = iterator.Current;
 
         // A doc comment may stand in front of a member, as it does in front of a top-level declaration.

@@ -1045,6 +1045,7 @@ internal static class MixinLogic
 
         private object ParseUnary()
         {
+            System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
             if (Consume("!"))
                 return !Truthy(ParseUnary());
             if (Consume("-"))

@@ -89,16 +89,19 @@ public sealed class ClassDeclarationParser : IParsePoint
                 variance = TypeParameterVariance.Covariant;
 
             var parameter = iterator.Match(TokenType.Identifier);
-            result.Add(parameter.Text);
-            variances.Add(variance);
-
             TypeName? defaultType = null;
             if (iterator.ConsumeIfMatch(TokenType.EqualsToken))
             {
                 defaultType = TypeNameParser.Parse(parser);
             }
 
-            defaults.Add(defaultType);
+            // A failed match has no name, and the three lists stay aligned.
+            if (parameter.Text.Length > 0)
+            {
+                result.Add(parameter.Text);
+                variances.Add(variance);
+                defaults.Add(defaultType);
+            }
 
             if (!iterator.ConsumeIfMatch(TokenType.Comma))
                 break;

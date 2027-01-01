@@ -1,7 +1,10 @@
-﻿namespace Socordia.CodeAnalysis.AST;
+namespace Socordia.CodeAnalysis.AST;
 
 public class Declaration : AstNode
 {
+    // A mixin or macro that did not parse is not expanded.
+    public bool HasParseErrors { get; set; }
+
     public List<Attribute> Attributes => Properties.GetOrAdd<List<Attribute>>(nameof(Attributes), _ => []);
 
     public DocComment? DocComment {

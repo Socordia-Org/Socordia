@@ -48,8 +48,14 @@ public static class Expression
         return BinaryOperators.GetValueOrDefault(kind);
     }
 
-    public static AstNode Parse(Parser parser, ParsePointCollection parsePoints = null, int parentPrecedence = 0)
+    // A missing expression is an empty node, so a declaration or statement built around it stays a valid tree.
+    public static AstNode Parse(Parser parser, ParsePointCollection parsePoints = null, int parentPrecedence = 0) =>
+        ParseOrNull(parser, parsePoints, parentPrecedence) ?? new EmptyNode();
+
+    // Null when no expression stands here, for callers that try a parse or stop a list.
+    public static AstNode? ParseOrNull(Parser parser, ParsePointCollection parsePoints = null, int parentPrecedence = 0)
     {
+        using var nesting = parser.Nest();
         var startToken = parser.Iterator.Current;
         AstNode left = null;
         var preUnaryOperatorPrecedence = GetPreUnaryOperatorPrecedence(parser.Iterator.Current.Type);
@@ -59,7 +65,7 @@ public static class Expression
         if (parser.Iterator.Current.Type == TokenType.Await)
         {
             var awaitToken = parser.Iterator.NextToken();
-            var operand = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Hat);
+            var operand = ParseOrNull(parser, parsePoints, (int)BinaryOpPrecedences.Hat);
             if (operand is null)
             {
                 return null;
@@ -87,7 +93,7 @@ public static class Expression
                             ? preUnaryOperatorPrecedence
                             : preUnaryOperatorPrecedence + 1;
 
-                    var operand = Parse(parser, parsePoints, operandPrecedence);
+                    var operand = ParseOrNull(parser, parsePoints, operandPrecedence);
 
                     // Incomplete input such as `!` has no operand, so there is no expression to build.
                     if (operand is null)
@@ -192,7 +198,7 @@ public static class Expression
                 continue;
             }
 
-            var right = Parse(parser, parsePoints, precedence);
+            var right = ParseOrNull(parser, parsePoints, precedence);
 
             // Incomplete input such as `a +` or `A::` has no right operand; keep what was parsed so far.
             if (right is null || left is null)
@@ -240,13 +246,13 @@ public static class Expression
         var iteratorMessageCount = parser.Iterator.Messages.Count;
         parser.Iterator.NextToken();
 
-        var isTernary = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Ternary) is not null
+        var isTernary = ParseOrNull(parser, parsePoints, (int)BinaryOpPrecedences.Ternary) is not null
                         && parser.Iterator.Current.Type == TokenType.Colon;
 
         if (isTernary)
         {
             parser.Iterator.NextToken();
-            isTernary = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Ternary) is not null;
+            isTernary = ParseOrNull(parser, parsePoints, (int)BinaryOpPrecedences.Ternary) is not null;
         }
 
         // The lookahead's diagnostics belong to a parse that is not taken, so they are dropped with it.
@@ -280,7 +286,7 @@ public static class Expression
     {
         parser.Iterator.NextToken();
 
-        return Parse(parser, parsePoints, precedence);
+        return ParseOrNull(parser, parsePoints, precedence);
     }
 
     // `%` is the postfix percentage of `50%` and the modulo of `a % b`. It is the modulo when a value follows it, so
@@ -297,7 +303,7 @@ public static class Expression
         var iteratorMessageCount = parser.Iterator.Messages.Count;
         parser.Iterator.NextToken();
 
-        var hasOperand = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Percent) is not null;
+        var hasOperand = ParseOrNull(parser, parsePoints, (int)BinaryOpPrecedences.Percent) is not null;
 
         // A speculative parse must not leave the diagnostics of the operand it may not use, as in `50%;`.
         parser.Messages.RemoveRange(messageCount, parser.Messages.Count - messageCount);
@@ -313,9 +319,9 @@ public static class Expression
     {
         parser.Iterator.NextToken();
 
-        var whenTrue = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Ternary);
+        var whenTrue = ParseOrNull(parser, parsePoints, (int)BinaryOpPrecedences.Ternary);
         parser.Iterator.NextToken();
-        var whenFalse = Parse(parser, parsePoints, (int)BinaryOpPrecedences.Ternary);
+        var whenFalse = ParseOrNull(parser, parsePoints, (int)BinaryOpPrecedences.Ternary);
 
         var ternary = new TernaryExpression(condition, whenTrue, whenFalse);
         ternary.Span = (startToken.Start, parser.Iterator.Prev.End);

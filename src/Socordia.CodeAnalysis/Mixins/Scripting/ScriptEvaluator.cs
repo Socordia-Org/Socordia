@@ -137,6 +137,7 @@ internal sealed class ScriptEvaluator
 
     private object? Unary()
     {
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         if (Consume("!"))
             return !Truthy(Unary());
 

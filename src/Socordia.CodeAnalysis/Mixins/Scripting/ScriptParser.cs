@@ -22,6 +22,7 @@ internal static class ScriptParser
 
     public static IReadOnlyList<ScriptNode> Parse(string source)
     {
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         var nodes = new List<ScriptNode>();
         var start = 0;
         var index = 0;
@@ -44,7 +45,11 @@ internal static class ScriptParser
             if (index > start)
                 nodes.Add(new ScriptText(source[start..index]));
 
+            var before = index;
             nodes.Add(ParseConstruct(source, ref index));
+            if (index <= before)
+                throw new ScriptException("A '$' construct is not complete.");
+
             start = index;
         }
 

@@ -9,6 +9,7 @@ public static class PatternParser
 {
     public static Pattern Parse(TokenIterator iterator, Parser parser, bool allowBindingIdentifier = false)
     {
+        using var nesting = parser.Nest();
         var start = iterator.Current;
         Pattern pattern;
 

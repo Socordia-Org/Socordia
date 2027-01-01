@@ -70,7 +70,7 @@ internal static class MatchParser
             var pattern = PatternParser.Parse(iterator, parser);
             var guard = ParseGuard(iterator, parser);
             iterator.Match(TokenType.GoesTo);
-            var body = Expression.Parse(parser);
+            var body = Expression.ParseOrNull(parser);
 
             // An arm without an expression after `=>` has no body to hold, so it is reported instead of built.
             if (body is null)

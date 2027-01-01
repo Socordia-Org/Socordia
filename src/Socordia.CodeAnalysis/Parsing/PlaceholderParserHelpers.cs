@@ -97,6 +97,7 @@ internal static class PlaceholderParserHelpers
                 }
                 else
                 {
+                    PlaceholderDirectives.CheckBlock(parser, iterator.Prev);
                     parser.SkipPlaceholderArguments();
                 }
 
@@ -198,6 +199,7 @@ internal static class PlaceholderParserHelpers
     // parse, so the caller skips the construct as it always did.
     private static MixinCondition? TryParseCondition(TokenIterator iterator, Parser parser, bool members)
     {
+        using var nesting = parser.Nest();
         var position = iterator.Position;
         var messages = iterator.Messages.Count;
         var parserMessages = parser.Messages.Count;

@@ -1,4 +1,4 @@
-﻿using MrKWatkins.Ast.Position;
+using MrKWatkins.Ast.Position;
 using Socordia.CodeAnalysis.Parsing;
 
 namespace Socordia.CodeAnalysis.Core;
@@ -18,11 +18,24 @@ public abstract class BaseLexer
         var tokens = new List<Token>();
 
         Token newToken;
+        var cancellationToken = ParseOptions.Current.CancellationToken;
         do
         {
+            var before = _position;
             newToken = NextToken();
 
+            // A scanner that did not move would produce the same token forever.
+            if (newToken.Type != TokenType.EOF && _position <= before)
+            {
+                _position = before + 1;
+            }
+
             tokens.Add(newToken);
+
+            if ((tokens.Count & 1023) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
         } while (newToken.Type != TokenType.EOF);
 
         return tokens;
@@ -59,7 +72,7 @@ public abstract class BaseLexer
     {
         _column++;
 
-        var pos = _document.CreatePosition(_position, 1, _line, _column);
+        var pos = _document.SafePosition(_position, 1, _line, _column);
         Messages.Add(Message.Error($"Unknown Character '{Current()}'", pos));
         Advance();
     }

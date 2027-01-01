@@ -1,4 +1,4 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
 
 namespace Socordia.CodeAnalysis.Parsing.ParsePoints.Statements;
@@ -79,7 +79,7 @@ public sealed class TryStatementParser : IParsePoint
             return null;
         }
 
-        var expression = Expression.Parse(parser);
+        var expression = Expression.ParseOrNull(parser);
         if (expression is null)
         {
             parser.AddError("Expected a filter expression after 'when'", whenPosition);

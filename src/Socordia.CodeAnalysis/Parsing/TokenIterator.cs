@@ -8,12 +8,24 @@ public sealed class TokenIterator
 {
     private readonly TextFile _document;
     private readonly List<Token> _tokens;
+    private const int MaxMessages = 10_000;
+
     public readonly List<Message> Messages = [];
 
-    public TokenIterator(List<Token> tokens, TextFile document)
+    private readonly CancellationToken _cancellationToken;
+    private readonly long _stepLimit;
+    private long _steps;
+
+    public TokenIterator(List<Token> tokens, TextFile document) : this(tokens, document, ParseOptions.Current)
+    {
+    }
+
+    public TokenIterator(List<Token> tokens, TextFile document, ParseOptions options)
     {
         _tokens = MergeEmbeddedPlaceholders(tokens);
         _document = document;
+        _cancellationToken = options.CancellationToken;
+        _stepLimit = (long)options.TokenBudget * _tokens.Count + 10_000;
     }
 
     // A mixin names a local after the member it repeats for, such as `__array_$field`, `With$property` or `Get$name`.
@@ -53,7 +65,8 @@ public sealed class TokenIterator
     {
         var field = kind.GetType().GetField(Enum.GetName(kind));
 
-        var lexeme = field.GetCustomAttribute<LexemeAttribute>();
+        // A token with two spellings has two lexemes; the first one names it.
+        var lexeme = field.GetCustomAttributes<LexemeAttribute>().FirstOrDefault();
         var keyword = field.GetCustomAttribute<KeywordAttribute>();
 
         if (lexeme is not null)
@@ -134,8 +147,19 @@ public sealed class TokenIterator
     // True once the current token is the last one of the document.
     public bool AtEnd => Position >= _tokens.Count - 1;
 
+    // Every rule looks at tokens through here, so a rule that stops making progress runs out of steps.
     public Token Peek(int offset)
     {
+        if (++_steps > _stepLimit || Messages.Count > MaxMessages)
+        {
+            throw new ParseAbortedException("The parser gave up: this file needs too many steps to read");
+        }
+
+        if ((_steps & 1023) == 0)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+        }
+
         var index = Position + offset;
         if (index >= _tokens.Count)
         {

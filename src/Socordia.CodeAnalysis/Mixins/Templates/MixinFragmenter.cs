@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Socordia.CodeAnalysis.Mixins.Templates;
@@ -42,6 +43,7 @@ public static class MixinFragmenter
     public static IReadOnlyList<TemplateFragment> Fragmentize(string code, IReadOnlyCollection<string> parameters,
         bool inRule = false, IReadOnlyCollection<string>? typeParameters = null, string? variadicName = null)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         var fragments = new List<TemplateFragment>();
         var text = new StringBuilder();
         var index = 0;
@@ -72,6 +74,10 @@ public static class MixinFragmenter
             }
 
             var marker = MarkerAt(code, index, parameters, inRule, typeParameters, variadicName);
+
+            // A marker that consumes nothing would be matched here again and again.
+            if (marker is { } empty && empty.End <= index)
+                throw new InvalidOperationException($"The mixin could not be read at offset {index}.");
 
             if (marker is null)
             {
@@ -225,7 +231,7 @@ public static class MixinFragmenter
         {
             foreach (var typeParameter in typeParameters)
             {
-                if (!partOfName && StartsAt(code, index, typeParameter)
+                if (!partOfName && typeParameter.Length > 0 && StartsAt(code, index, typeParameter)
                                 && IdentifierEnd(code, index + typeParameter.Length))
                     return (new TemplateArgument(typeParameter), index + typeParameter.Length);
             }

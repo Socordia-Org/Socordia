@@ -40,6 +40,7 @@ public sealed class PlaceholderStatementParser : IParsePoint
                 return code;
 
             iterator.Position = afterName;
+            PlaceholderDirectives.CheckBlock(parser, iterator.Prev);
             parser.SkipPlaceholderArguments();
 
             return new SkippedPlaceholder();

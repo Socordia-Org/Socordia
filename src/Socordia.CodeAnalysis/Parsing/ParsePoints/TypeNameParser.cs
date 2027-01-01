@@ -45,6 +45,7 @@ public sealed class TypeNameParser
     }
     private static TypeName ParseCore(Parser parser, bool allowTags = true)
     {
+        using var nesting = parser.Nest();
         TypeName typeNode;
         var iterator = parser.Iterator;
         var typeToken = iterator.Current;
@@ -134,8 +135,11 @@ public sealed class TypeNameParser
             }
 
             var isGeneric = false;
+            var suffixes = 0;
             while (true)
             {
+                CheckSuffixCount(parser, ++suffixes);
+
                 if (iterator.IsMatch(TokenType.Star))
                 {
                     iterator.NextToken();
@@ -310,8 +314,11 @@ public sealed class TypeNameParser
     // for example `(string | i32)[]`.
     private static TypeName ParsePostfix(Parser parser, TokenIterator iterator, TypeName typeNode, bool allowGeneric)
     {
+        var suffixes = 0;
         while (true)
         {
+            CheckSuffixCount(parser, ++suffixes);
+
             if (iterator.IsMatch(TokenType.Star))
             {
                 iterator.NextToken();
@@ -339,6 +346,13 @@ public sealed class TypeNameParser
         }
 
         return typeNode;
+    }
+
+    // Each suffix such as `*` or `[]` wraps the type once more, and the type is printed and compared recursively.
+    private static void CheckSuffixCount(Parser parser, int suffixes)
+    {
+        if (suffixes > parser.MaxDepth)
+            throw new NestingTooDeepException(parser.MaxDepth);
     }
 
     private static TypeName ParseGenericType(TokenIterator iterator, Parser parser, TypeName baseName)

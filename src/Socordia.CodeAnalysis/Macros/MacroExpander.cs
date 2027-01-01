@@ -31,6 +31,12 @@ public sealed class MacroExpander
     // Statements produced by `defer`, mapped to the expansion they came from, so each `defer` stays one group.
     private readonly Dictionary<AstNode, int> _deferred = new(ReferenceEqualityComparer.Instance);
 
+    // Macros that did not parse. Their error is reported at the declaration, so a call stays silent.
+    private readonly HashSet<string> _broken = new(StringComparer.Ordinal);
+
+    // The characters pasted by all expansions. The depth limit alone allows a macro to double at every level.
+    private long _expandedSize;
+
     // Macros read from referenced libraries, so a local declaration can take precedence over them.
     private readonly HashSet<MacroDeclaration> _referenced = new(ReferenceEqualityComparer.Instance);
 
@@ -227,6 +233,12 @@ public sealed class MacroExpander
                 continue;
             }
 
+            if (macro.HasParseErrors)
+            {
+                _broken.Add(name);
+                continue;
+            }
+
             if (_infos.TryGetValue(name, out var existing))
             {
                 var existingIsReference = _referenced.Contains(existing.Declaration);
@@ -274,8 +286,19 @@ public sealed class MacroExpander
     {
         _root = root;
         _document = document;
-        ExpandNode(root, 0);
-        WarnDeprecatedCalls(root);
+        _expandedSize = 0;
+
+        try
+        {
+            ExpandNode(root, 0);
+            WarnDeprecatedCalls(root);
+        }
+        catch (Exception e)
+        {
+            _messages.Add(Message.Error(e is OperationCanceledException
+                ? "Expanding the macros was stopped because it took too long"
+                : $"The macros could not be expanded: {e.Message}"));
+        }
     }
 
     // Expands every macro call in the subtree. A call replaced by its expansion is expanded again at the next
@@ -488,6 +511,13 @@ public sealed class MacroExpander
     private List<AstNode> ExpandCall(MacroCallExpression call, int depth, bool expandTyped = false)
     {
         var name = call.Callee.Name;
+        var options = ParseOptions.Current;
+        options.CancellationToken.ThrowIfCancellationRequested();
+
+        if (_expandedSize > options.MaxExpansionSize || _broken.Contains(name))
+        {
+            return [new EmptyNode()];
+        }
 
         if (depth >= MaxDepth)
         {
@@ -581,6 +611,15 @@ public sealed class MacroExpander
         for (var i = 0; i < parameters.Count; i++)
         {
             bindings[parameters[i]] = sources[i];
+        }
+
+        _expandedSize += quote.Source.Length + sources.Sum(source => (long)source.Length)
+                                             + (call.BlockSource?.Length ?? 0);
+        if (_expandedSize > options.MaxExpansionSize)
+        {
+            AddError($"Macro expansion of '{name}' generates more than {options.MaxExpansionSize} characters "
+                     + "and was stopped.", call);
+            return [new EmptyNode()];
         }
 
         var blockIsLambda = info.BlockParameter is not null
@@ -919,7 +958,9 @@ public sealed class MacroExpander
                     break;
                 }
 
-                if (value is < int.MinValue or > int.MaxValue)
+                // Each value pastes the block once, so the block size counts for every value.
+                var pasted = (long)(values.Count + 1) * Math.Max(1, call.BlockSource!.Length);
+                if (value is < int.MinValue or > int.MaxValue || pasted > ParseOptions.Current.MaxExpansionSize)
                 {
                     AddError("Macro 'unroll' range is too large.", call);
                     return null;

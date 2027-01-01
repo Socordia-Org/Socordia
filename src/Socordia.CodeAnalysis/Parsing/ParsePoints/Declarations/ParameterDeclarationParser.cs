@@ -140,6 +140,8 @@ public sealed class ParameterDeclarationParser : IParsePoint
         var parameters = ParsingHelpers
             .ParseSeperated<ParameterDeclarationParser, ParameterDeclaration>(parser, TokenType.CloseParen);
 
+        parameters.RemoveAll(parameter => !parameter.IsParams && string.IsNullOrEmpty(parameter.Name));
+
         // A params parameter takes the trailing arguments of the call, so nothing may follow it.
         foreach (var parameter in parameters)
         {

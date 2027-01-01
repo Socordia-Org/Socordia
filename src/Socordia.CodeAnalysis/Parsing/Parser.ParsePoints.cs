@@ -92,14 +92,14 @@ public sealed partial class Parser
     }
 
     public List<Declaration> InvokeDeclarationParsePoints(TokenType terminator = TokenType.EOF,
-        ParsePointCollection parsePoints = null)
+        ParsePointCollection parsePoints = null, List<Declaration>? declarations = null)
     {
         if (parsePoints == null)
         {
             parsePoints = DeclarationParsePoints;
         }
 
-        var declarations = new List<Declaration>();
+        declarations ??= [];
 
         // An unterminated body leaves the end of the file as the current token, where a further round would never
         // consume anything.
@@ -111,38 +111,66 @@ public sealed partial class Parser
                 break;
             }
 
-            _ = DocCommentParser.TryParse(this, out var docComment);
-            _ = AttributeParser.TryParse(this, out var attributes);
-            // The comment may also stand between the attributes and the declaration.
-            if (DocCommentParser.TryParse(this, out var lateDocComment))
+            var start = Iterator.Position;
+            var depth = Depth;
+            try
             {
-                docComment ??= lateDocComment;
+                ParseDeclaration(parsePoints, declarations);
             }
-
-            _ = ModifierParser.TryParse(this, out var modifiers);
-
-            var errorsBefore = Messages.Count;
-            var node = (Declaration?)InvokeParsePoint(parsePoints);
-
-            // A declaration that failed is skipped to the next boundary, so its tokens do not give more errors.
-            if (Messages.Count > errorsBefore)
+            catch (NestingTooDeepException e)
             {
-                SkipToRecoveryPoint();
+                Depth = depth;
+                Iterator.Position = start;
+                AddError(e.Message);
+                SkipDeclaration();
             }
+        }
+        return declarations;
+    }
 
-            if (node == null)
-            {
-                // No parse point accepted the token; skip it so the loop always advances.
-                continue;
-            }
+    private void ParseDeclaration(ParsePointCollection parsePoints, List<Declaration> declarations)
+    {
+        using var nesting = Nest();
 
-            node.Attributes.AddRange(attributes);
-            node.DocComment = docComment;
-            node.Modifiers = modifiers;
-            declarations.Add(node);
+        _ = DocCommentParser.TryParse(this, out var docComment);
+        _ = AttributeParser.TryParse(this, out var attributes);
+        // The comment may also stand between the attributes and the declaration.
+        if (DocCommentParser.TryParse(this, out var lateDocComment))
+        {
+            docComment ??= lateDocComment;
         }
 
-        return declarations;
+        _ = ModifierParser.TryParse(this, out var modifiers);
+
+        var start = Iterator.Current;
+        var errorsBefore = Messages.Count;
+        var allErrorsBefore = ErrorCount;
+        var node = (Declaration?)InvokeParsePoint(parsePoints);
+
+        // A declaration that failed is skipped to the next boundary, so its tokens do not give more errors.
+        if (Messages.Count > errorsBefore)
+        {
+            RecoverAfterError();
+        }
+
+        // No parse point accepted the token; it was skipped, so the loop always advances.
+        if (node == null || IsUnnamed(node))
+        {
+            return;
+        }
+
+        if (IsTooDeep(node))
+        {
+            AddError(new NestingTooDeepException(_options.MaxTreeDepth).Message,
+                Document.SafePosition(start.Start, start.Text.Length, start.Line, start.Column));
+            return;
+        }
+
+        node.HasParseErrors = ErrorCount > allErrorsBefore;
+        node.Attributes.AddRange(attributes);
+        node.DocComment = docComment;
+        node.Modifiers = modifiers;
+        declarations.Add(node);
     }
 
     // A doc comment with no declaration after it documents nothing, so it is ignored like any other comment.
@@ -205,6 +233,7 @@ public sealed partial class Parser
 
     public AstNode InvokeStatementParsePoint()
     {
+        using var nesting = Nest();
         var type = Iterator.Current.Type;
 
         if (StatementParsePoints.ContainsKey(type))

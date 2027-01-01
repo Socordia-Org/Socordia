@@ -93,7 +93,8 @@ public sealed partial class Parser
         TokenType.Function, TokenType.Let, TokenType.Class, TokenType.Struct, TokenType.Union, TokenType.Enum,
         TokenType.Mixin, TokenType.Implement, TokenType.Import, TokenType.Module, TokenType.Return,
         TokenType.For, TokenType.While, TokenType.If, TokenType.Match, TokenType.Property, TokenType.Public,
-        TokenType.Private, TokenType.Internal
+        TokenType.Private, TokenType.Internal, TokenType.Constructor, TokenType.Destructor, TokenType.Finalizer,
+        TokenType.Event
     ];
 
     public Identifier ParseIdentifier()
@@ -593,7 +594,7 @@ public sealed partial class Parser
             var side = Iterator.NextToken().Text;
             Iterator.NextToken();
 
-            var subject = Expression.Parse(this);
+            var subject = Expression.ParseOrNull(this);
 
             if (subject is not null && Iterator.IsMatch(TokenType.CloseParen)
                 && Messages.Count == messages && Iterator.Messages.Count == iteratorMessages)
@@ -635,7 +636,7 @@ public sealed partial class Parser
                 && ReadSeparator(separator) is var (@operator, text))
             {
                 Iterator.NextToken();
-                var body = Expression.Parse(this);
+                var body = Expression.ParseOrNull(this);
 
                 if (body is not null && Iterator.IsMatch(TokenType.CloseCurly)
                     && Messages.Count == messages && Iterator.Messages.Count == iteratorMessages)
@@ -725,6 +726,13 @@ public sealed partial class Parser
         }
     }
 
+    // A missing closing token has no position, so the range of incomplete input can be empty or inverted.
+    private string SourceBetween(int start, int end)
+    {
+        start = Math.Clamp(start, 0, Document.Length);
+        return Document.Text.Substring(start, Math.Clamp(end, start, Document.Length) - start);
+    }
+
     // <[ statements ]>: the body ends at a `]` directly followed by `>`.
     private AstNode ParseQuasiQuote()
     {
@@ -749,7 +757,7 @@ public sealed partial class Parser
         Iterator.Match(TokenType.GreaterThan);
 
         // The source between the brackets is kept so macro expansion can parse a fresh copy of the template.
-        var source = Document.Text.Substring(openToken.End, closeToken.Start - openToken.End);
+        var source = SourceBetween(openToken.End, closeToken.Start);
 
         return new QuasiQuote(body, source);
     }
@@ -789,7 +797,7 @@ public sealed partial class Parser
                 }
 
                 var endToken = Iterator.Prev;
-                sources.Add(Document.Text.Substring(startToken.Start, endToken.End - startToken.Start));
+                sources.Add(SourceBetween(startToken.Start, endToken.End));
 
                 if (!Iterator.ConsumeIfMatch(TokenType.Comma))
                 {
@@ -807,7 +815,7 @@ public sealed partial class Parser
             var openToken = Iterator.Current;
             Statement.ParseBlock(this);
             var closeToken = Iterator.Prev;
-            blockSource = Document.Text.Substring(openToken.Start + 1, closeToken.Start - openToken.Start - 1);
+            blockSource = SourceBetween(openToken.Start + 1, closeToken.Start);
         }
 
         return new MacroCallExpression(name, arguments, sources, blockSource);
@@ -848,7 +856,7 @@ public sealed partial class Parser
                     break;
                 }
 
-                var source = Expression.Parse(this);
+                var source = Expression.ParseOrNull(this);
                 if (source is null)
                 {
                     break;
@@ -858,7 +866,7 @@ public sealed partial class Parser
             }
             else
             {
-                item = Expression.Parse(this);
+                item = Expression.ParseOrNull(this);
             }
 
             if (item is null)
@@ -950,6 +958,8 @@ public sealed partial class Parser
 
         if (!parseSuccess)
         {
+            AddError($"'{valueToken.Text}' is not a hexadecimal number that fits");
+
             return null;
         }
 
@@ -1274,8 +1284,8 @@ public sealed partial class Parser
         var holeDocument = new TextFile(Document.Name, padded);
         var lexer = new Lexer();
         var tokens = lexer.Tokenize(holeDocument);
-        var holeParser = new Parser(holeDocument, tokens, Messages);
-        var node = Expression.Parse(holeParser);
+        var holeParser = new Parser(holeDocument, tokens, Messages) { Depth = Depth };
+        var node = Expression.ParseOrNull(holeParser);
         Messages.AddRange(lexer.Messages);
 
         return node;

@@ -1,4 +1,4 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
 
@@ -12,7 +12,7 @@ public sealed class ImportStatementParser : IParsePoint
         //import <identifier>.<identifier>
         //import <identifier>.<identifier>.*
         var wildcard = IsWildcard(iterator);
-        AstNode path = wildcard ? ParsePath(iterator) : Expression.Parse(parser);
+        AstNode? path = wildcard ? ParsePath(iterator) : Expression.ParseOrNull(parser);
 
         // Incomplete input such as `import` alone has no path, so there is no import to build.
         if (path is null)
