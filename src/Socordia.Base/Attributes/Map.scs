@@ -1,0 +1,16 @@
+module Socordia.Base.Attributes;
+
+import System;
+
+// Maps a member of the source type of a `Mapper` to a member of the target type. `source` and `target` are paths, such
+// as `Address.City`, and each attribute is written once per mapping.
+@AttributeUsage(AttributeTargets::Class, AllowMultiple = true)
+public class MapAttribute : Attribute {
+    let Source: string;
+    let Target: string;
+
+    constructor(source: string, target: string) {
+        self.Source = source;
+        self.Target = target;
+    }
+}

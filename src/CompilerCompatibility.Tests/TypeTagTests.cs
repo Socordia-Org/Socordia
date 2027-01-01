@@ -248,6 +248,35 @@ public class TypeTagTests
         Assert.Equal(false, evaluate.Invoke(null, [70000]));
     }
 
+    // `@Map` is written once per mapping, so a class carries several of them, each with its source and target.
+    [Fact]
+    public void MapAttribute_CanBeRepeatedOnOneClass()
+    {
+        var dll = CompilerRunner.CompileWith([Source("""
+            import Socordia.Base.Attributes;
+
+            @Map("Address.City", "City")
+            @Map("Name", "FullName")
+            public class PersonDto { }
+
+            func main() { }
+            """)], "--reference", BaseLibrary.Value);
+
+        // The program and the base library share one context, so the attribute type of the library resolves.
+        var context = new System.Runtime.Loader.AssemblyLoadContext($"map-{Guid.NewGuid():N}", isCollectible: false);
+        context.LoadFromAssemblyPath(BaseLibrary.Value);
+        var asm = context.LoadFromAssemblyPath(dll);
+
+        var dto = asm.GetTypes().Single(type => type.Name == "PersonDto");
+        var mappings = dto.GetCustomAttributesData()
+            .Where(data => data.AttributeType.Name == "MapAttribute")
+            .Select(data => (Source: (string?)data.ConstructorArguments[0].Value,
+                Target: (string?)data.ConstructorArguments[1].Value))
+            .ToList();
+
+        Assert.Equal([("Address.City", "City"), ("Name", "FullName")], mappings);
+    }
+
     [Fact]
     public void GenericTagDeclaration_EmitsTypeParametersAndEvaluate()
     {
