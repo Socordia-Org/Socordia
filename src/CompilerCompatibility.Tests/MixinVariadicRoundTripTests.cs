@@ -662,6 +662,57 @@ public class MixinVariadicRoundTripTests
         Assert.Equal("Berlin", target.GetField("City")!.GetValue(result));
     }
 
+    // A `@Map` with a third argument passes the source value through the static method of that name on the target type.
+    [Fact]
+    public void Map_Converter_PassesTheSourceValueThroughTheNamedMethod()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-converter.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $attributes(where: $arg1 == $outer) { $if $argCount == 3 { SELF::$arg2(source.$arg0) } $else { source.$arg0 } }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Age: i32;
+            }
+
+            @Map("Age", "Label", "Describe")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let Label: string;
+
+                static func Describe(age: i32) -> string
+                {
+                    return age > 30 ? "older" : "younger";
+                }
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        var input = Activator.CreateInstance(source, 36);
+        var result = target.GetMethod("ToTarget", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        Assert.Equal("older", target.GetField("Label")!.GetValue(result));
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
