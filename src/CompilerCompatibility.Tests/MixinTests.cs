@@ -264,6 +264,27 @@ public class MixinTests
         Assert.Equal("FullName", Assert.IsType<LiteralNode>(members["Target1"].Initializer).Value);
     }
 
+    // `$outer` outside a field or property loop names no member, so it is an error at the mixin.
+    [Fact]
+    public void Logic_Outer_OutsideAFieldLoop_IsAnError()
+    {
+        var unit = Expand("""
+            mixin Labels for class
+            {
+                $attributes(where: $arg0 == $outer) { let Label$index: bool; }
+            }
+
+            @Label("Name")
+            class Person includes Labels
+            {
+                let Name: string;
+            }
+            """);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("$outer", StringComparison.Ordinal)
+            && message.Text.Contains("outside", StringComparison.Ordinal));
+    }
+
     // `@Ignore` and `@Constant` of the base library are ordinary attributes: a mixin reads their arguments like any other.
     [Fact]
     public void Logic_Attributes_ReadMapperConfiguration()

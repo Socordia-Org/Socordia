@@ -1171,6 +1171,13 @@ internal static class MixinLogic
             if (_state.Variables.TryGetValue(key, out var variable))
                 return variable;
 
+            // `$outer` is set only by a field or property loop; elsewhere it has no member to name.
+            if (key == "outer")
+            {
+                _state.OnError?.Invoke("`$outer` is used outside a field or property loop, so it names no member.");
+                return string.Empty;
+            }
+
             if (key == "isMutable")
                 return _state.IsMutable;
 
