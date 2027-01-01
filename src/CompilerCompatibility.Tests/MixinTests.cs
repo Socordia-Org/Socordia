@@ -469,10 +469,9 @@ public class MixinTests
         Assert.Contains(unit.Messages, message => message.Text.Contains("Missing", StringComparison.Ordinal));
     }
 
-    // `$members(of:)` is not implemented, so it must not read another type's members silently: with `of:` it yields
-    // nothing, and the proposal says so.
+    // `$members(of:)` repeats over the mutable instance fields of another type, the members a value is built from.
     [Fact]
-    public void Logic_MembersOf_IsNotYetReadFromAnotherType()
+    public void Logic_MembersOf_ReadsAnotherTypesMembers()
     {
         var unit = Expand("""
             class Source
@@ -494,7 +493,7 @@ public class MixinTests
         var target = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(), type => type.Name == "Target");
         var names = target.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
 
-        Assert.DoesNotContain("CopyId", names);
+        Assert.Contains("CopyId", names);
     }
 
     // A member inherited from a base type of the other type counts as a member of it.

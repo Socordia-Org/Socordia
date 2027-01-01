@@ -543,6 +543,17 @@ internal static class MixinLogic
                 .Select(property => new MixinLogicMember(property.Name, property.Type?.ToString() ?? "", "property", false,
                     !MixinLogic.IsMutableProperty(property), [], [], IsMutable: MixinLogic.IsMutableProperty(property)))
                 .ToList(),
+            // What a value of the other type is built from: its mutable instance fields that do not begin with `__`, then
+            // its mutable properties, the same rule as the members of the type the mixin is included in.
+            "members" => type.Children.OfType<VariableStatement>()
+                .Where(field => !field.HasModifier(Modifier.Static) && !field.Name.StartsWith("__", StringComparison.Ordinal))
+                .Select(field => new MixinLogicMember(field.Name, field.Type?.ToString() ?? "", "field", false, false, [], [],
+                    IsMutable: true))
+                .Concat(type.Children.OfType<PropertyDeclaration>()
+                    .Where(property => MixinLogic.IsMutableProperty(property) && !property.HasModifier(Modifier.Static))
+                    .Select(property => new MixinLogicMember(property.Name, property.Type?.ToString() ?? "", "property", false,
+                        false, [], [], IsMutable: true)))
+                .ToList(),
             _ => []
         };
     }
