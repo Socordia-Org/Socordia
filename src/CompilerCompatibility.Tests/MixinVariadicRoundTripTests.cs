@@ -321,6 +321,48 @@ public class MixinVariadicRoundTripTests
         Assert.Equal(36, target.GetField("Age")!.GetValue(result));
     }
 
+    // A target field with neither a `@Map` nor a source field of its name is an error at the mixin's use.
+    [Fact]
+    public void Map_TargetFieldWithoutSourceOrMapping_IsAnError()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-required.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $if $attributeCount($name) == 0 {
+                                $if $hasMemberOf(TSource, $name) { source.$name }
+                                $else { $error("no @Map and no source field of the same name") }
+                            }
+                            $else { $attributes(where: $arg1 == $outer) { source.$arg0 } }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Name: string;
+            }
+
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let FullName: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]));
+
+        Assert.Contains("no @Map and no source field of the same name", exception.Message);
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
