@@ -421,6 +421,61 @@ public class MixinVariadicRoundTripTests
         Assert.Equal("person", target.GetField("Kind")!.GetValue(result));
     }
 
+    // `direction` picks the generated methods: `forward` gives only `ToTarget`, `reverse` only `ToSource`, and the default
+    // `both` gives both.
+    [Theory]
+    [InlineData("both", true, true)]
+    [InlineData("forward", true, false)]
+    [InlineData("reverse", false, true)]
+    public void Map_Direction_ChoosesTheGeneratedMethods(string direction, bool hasToTarget, bool hasToSource)
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write($"flat-map-direction-{direction}.scs", $$"""
+            module Lib;
+
+            public mixin FlatMap<TSource>(direction: name = both) for class
+            {
+                $if $direction != "reverse" {
+                    implement SELF
+                    {
+                        static func ToTarget(source: TSource) -> SELF
+                        {
+                            return SELF::new($fields(separator: ", ") { source.$name });
+                        }
+                    }
+                }
+                $if $direction != "forward" {
+                    implement SELF
+                    {
+                        static func ToSource(target: SELF) -> TSource
+                        {
+                            return TSource::new($fields(separator: ", ") { target.$name });
+                        }
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Name: string;
+            }
+
+            public class Target includes Constructor, FlatMap<Source>(direction: {{direction}})
+            {
+                let Name: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        Assert.Equal(hasToTarget, target.GetMethod("ToTarget", BindingFlags.Public | BindingFlags.Static) is not null);
+        Assert.Equal(hasToSource, target.GetMethod("ToSource", BindingFlags.Public | BindingFlags.Static) is not null);
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
