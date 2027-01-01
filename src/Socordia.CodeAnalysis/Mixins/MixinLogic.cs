@@ -1051,6 +1051,19 @@ internal static class MixinLogic
             if (identifier == "null")
                 return null;
 
+            // `$typeof(Type.member)` takes its path as written: a dotted name is one argument, not a member access on the
+            // type's name.
+            if (identifier.TrimStart('$') == "typeof" && Consume("("))
+            {
+                var close = _text.IndexOf(')', _position);
+                if (close < 0)
+                    throw new FormatException("')' is missing.");
+
+                var path = _text[_position..close].Trim();
+                _position = close + 1;
+                return TypeOfPath(path);
+            }
+
             if (Consume("("))
             {
                 var arguments = ParseArguments();
@@ -1121,6 +1134,7 @@ internal static class MixinLogic
             {
                 "has" => Has(arguments),
                 "hasMemberOf" => HasMemberOf(arguments),
+                "typeof" => TypeOf(arguments),
                 "hasAttribute" => HasAttribute(arguments),
                 "implements" => HasInterface(arguments),
                 "is" => string.Equals(ToText(arguments.FirstOrDefault()), _state.Kind, StringComparison.Ordinal),
@@ -1161,6 +1175,59 @@ internal static class MixinLogic
             }
 
             return DeclaresMember(type, name, []);
+        }
+
+        // `$typeof(Type.member.member)`: the declared type of the last member of the path, read from the type named by
+        // the first segment. A segment that names no member is reported and the result is empty.
+        private object TypeOf(List<object> arguments) => TypeOfPath(ToText(arguments.ElementAtOrDefault(0)));
+
+        private object TypeOfPath(string text)
+        {
+            var path = text.Split('.', StringSplitOptions.RemoveEmptyEntries);
+
+            if (path.Length < 2)
+            {
+                _state.OnError?.Invoke("A typeof path needs a type and at least one member, such as Person.Address.");
+                return string.Empty;
+            }
+
+            var type = _state.TypeResolver?.Invoke(path[0]);
+            var memberType = string.Empty;
+
+            for (var index = 1; index < path.Length; index++)
+            {
+                if (type is null)
+                {
+                    _state.OnError?.Invoke($"Type '{path[index - 1]}' on the path '{string.Join('.', path)}' is not known to the mixin.");
+                    return string.Empty;
+                }
+
+                var found = MemberTypeOf(type, path[index]);
+
+                if (found is null)
+                {
+                    _state.OnError?.Invoke($"Member '{path[index]}' is not found on the path '{string.Join('.', path)}'.");
+                    return string.Empty;
+                }
+
+                memberType = found;
+
+                // The next member is read from the type of this one.
+                type = _state.TypeResolver?.Invoke(NameText.WithoutTypeArguments(NameText.LastSegment(memberType)));
+            }
+
+            return memberType;
+        }
+
+        // The declared type of a field or property of `type`, as written, or null when the type has no such member.
+        private static string? MemberTypeOf(ClassDeclaration type, string name)
+        {
+            var field = type.Children.OfType<VariableStatement>().FirstOrDefault(item => item.Name == name);
+            if (field is not null)
+                return field.Type?.ToString() ?? string.Empty;
+
+            var property = type.Children.OfType<PropertyDeclaration>().FirstOrDefault(item => item.Name == name);
+            return property is null ? null : property.Type?.ToString() ?? string.Empty;
         }
 
         // A field or property of the type or of a base type. `visited` stops a cycle of base types.

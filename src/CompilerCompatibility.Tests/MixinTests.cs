@@ -316,6 +316,58 @@ public class MixinTests
         Assert.True(names.Contains("CopyId") && names.Contains("CopyName"), $"Members: [{string.Join(",", names)}]");
     }
 
+    // `$typeof(Type.member)` yields the declared type of the member, here the `string` of `Name`.
+    [Fact]
+    public void Logic_TypeOf_YieldsTheTypeOfAMember()
+    {
+        var unit = Expand("""
+            class Source
+            {
+                let Name: string;
+            }
+
+            mixin Typed for class
+            {
+                $if $typeof(Source.Name) == "string" { let IsString: bool; }
+            }
+
+            class Target includes Typed
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var target = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(), type => type.Name == "Target");
+        var names = target.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+        Assert.Contains("IsString", names);
+    }
+
+    // A `$typeof` path that names no member is reported, not turned into a type.
+    [Fact]
+    public void Logic_TypeOf_MissingMemberIsReported()
+    {
+        var unit = Expand("""
+            class Source
+            {
+                let Name: string;
+            }
+
+            mixin Typed for class
+            {
+                $if $typeof(Source.Missing) == "string" { let IsString: bool; }
+            }
+
+            class Target includes Typed
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("Missing", StringComparison.Ordinal));
+    }
+
     // `$members(of:)` is not implemented, so it must not read another type's members silently: with `of:` it yields
     // nothing, and the proposal says so.
     [Fact]
