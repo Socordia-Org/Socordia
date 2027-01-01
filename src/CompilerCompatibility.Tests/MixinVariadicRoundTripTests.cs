@@ -476,6 +476,185 @@ public class MixinVariadicRoundTripTests
         Assert.Equal(hasToSource, target.GetMethod("ToSource", BindingFlags.Public | BindingFlags.Static) is not null);
     }
 
+    // A nested source field is rebuilt from the flat target fields: a loop over the fields of the nested type, named by the
+    // declared type of the current field, builds `Address` from `City`.
+    [Fact]
+    public void Map_ToSourceRebuildsANestedFieldWithALoopOverItsFieldType()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("nested-map-reverse.scs", """
+            module Lib;
+
+            public mixin NestedMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToSource(target: SELF) -> TSource
+                    {
+                        return TSource::new($fields(of: TSource, separator: ", ") {
+                            $if $nestedAttributeCount(Map, $outer) > 0 { $fieldType::new($fields(of: $fieldType, separator: ", ") { target.$field }) }
+                            $else { target.$outer }
+                        });
+                    }
+                }
+            }
+
+            public class Address includes Constructor
+            {
+                let City: string;
+            }
+
+            public class Person includes Constructor
+            {
+                let Name: string;
+                let Address: Address;
+            }
+
+            @Map("Name", "Name")
+            @Map("Address.City", "City")
+            public class PersonFlat includes Constructor, NestedMap<Person>
+            {
+                let Name: string;
+                let City: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var person = assembly.GetTypes().Single(type => type.Name == "Person");
+        var flat = assembly.GetTypes().Single(type => type.Name == "PersonFlat");
+
+        var input = Activator.CreateInstance(flat, "Ada", "Berlin");
+        var rebuilt = flat.GetMethod("ToSource", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        Assert.Equal("Ada", person.GetField("Name")!.GetValue(rebuilt));
+        var address = person.GetField("Address")!.GetValue(rebuilt)!;
+        Assert.Equal("Berlin", address.GetType().GetField("City")!.GetValue(address));
+    }
+
+    // A nested field whose inner member is mapped under another name is rebuilt from the mapped target field, not from
+    // a field of the same name: `Address.Road` is filled from `Street`.
+    [Fact]
+    public void Map_ToSourceRebuildsANestedMemberUnderAnotherName()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("nested-map-renamed.scs", """
+            module Lib;
+
+            public mixin NestedMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToSource(target: SELF) -> TSource
+                    {
+                        return TSource::new($fields(of: TSource, separator: ", ") {
+                            $if $nestedAttributeCount(Map, $outer) > 0 { $fieldType::new($attributes(where: $name == "Map" && $head($arg0) == $outer) { target.$arg1 }) }
+                            $else { target.$outer }
+                        });
+                    }
+                }
+            }
+
+            public class Address includes Constructor
+            {
+                let Road: string;
+            }
+
+            public class Person includes Constructor
+            {
+                let Address: Address;
+            }
+
+            @Map("Address.Road", "Street")
+            public class PersonFlat includes Constructor, NestedMap<Person>
+            {
+                let Street: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var person = assembly.GetTypes().Single(type => type.Name == "Person");
+        var flat = assembly.GetTypes().Single(type => type.Name == "PersonFlat");
+
+        var input = Activator.CreateInstance(flat, "Elm");
+        var rebuilt = flat.GetMethod("ToSource", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        var address = person.GetField("Address")!.GetValue(rebuilt)!;
+        Assert.Equal("Elm", address.GetType().GetField("Road")!.GetValue(address));
+    }
+
+    // Two nested fields of different types are rebuilt in one `ToSource`, each from its own flat target fields.
+    [Fact]
+    public void Map_ToSourceRebuildsTwoNestedFieldsOfDifferentTypes()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("nested-map-two.scs", """
+            module Lib;
+
+            public mixin NestedMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToSource(target: SELF) -> TSource
+                    {
+                        return TSource::new($fields(of: TSource, separator: ", ") {
+                            $if $nestedAttributeCount(Map, $outer) > 0 { $fieldType::new($fields(of: $fieldType, separator: ", ") { target.$field }) }
+                            $else { target.$outer }
+                        });
+                    }
+                }
+            }
+
+            public class Address includes Constructor
+            {
+                let City: string;
+            }
+
+            public class Contact includes Constructor
+            {
+                let Phone: string;
+            }
+
+            public class Person includes Constructor
+            {
+                let Name: string;
+                let Address: Address;
+                let Contact: Contact;
+            }
+
+            @Map("Name", "Name")
+            @Map("Address.City", "City")
+            @Map("Contact.Phone", "Phone")
+            public class PersonFlat includes Constructor, NestedMap<Person>
+            {
+                let Name: string;
+                let City: string;
+                let Phone: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var person = assembly.GetTypes().Single(type => type.Name == "Person");
+        var flat = assembly.GetTypes().Single(type => type.Name == "PersonFlat");
+
+        var input = Activator.CreateInstance(flat, "Ada", "Berlin", "555");
+        var rebuilt = flat.GetMethod("ToSource", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        Assert.Equal("Ada", person.GetField("Name")!.GetValue(rebuilt));
+        var address = person.GetField("Address")!.GetValue(rebuilt)!;
+        Assert.Equal("Berlin", address.GetType().GetField("City")!.GetValue(address));
+        var contact = person.GetField("Contact")!.GetValue(rebuilt)!;
+        Assert.Equal("555", contact.GetType().GetField("Phone")!.GetValue(contact));
+    }
+
     // `ToSource` rebuilds the source from the target: a source field with a `@Map` reads the target field the attribute
     // names, so `Name` is rebuilt from `FullName`.
     [Fact]
