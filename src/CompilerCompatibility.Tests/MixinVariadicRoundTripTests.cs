@@ -588,6 +588,67 @@ public class MixinVariadicRoundTripTests
         Assert.Equal("Elm", address.GetType().GetField("Road")!.GetValue(address));
     }
 
+    // Two paths into one nested object fill one instance of it, and its constructor takes the values in its own field order,
+    // whatever order the mappings are written in.
+    [Fact]
+    public void Map_ToSourceFillsOneNestedObjectFromSeveralPaths()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("nested-map-several.scs", """
+            module Lib;
+
+            public mixin NestedMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToSource(target: SELF) -> TSource
+                    {
+                        return TSource::new($fields(of: TSource, separator: ", ") {
+                            $if $nestedAttributeCount(Map, $outer) > 0 { $fieldType::new(target.City, target.Street) }
+                            $else { target.$outer }
+                        });
+                    }
+                }
+            }
+
+            public class Address includes Constructor
+            {
+                let City: string;
+                let Street: string;
+            }
+
+            public class Person includes Constructor
+            {
+                let Name: string;
+                let Address: Address;
+            }
+
+            @Map("Address.Street", "Street")
+            @Map("Name", "Name")
+            @Map("Address.City", "City")
+            public class PersonFlat includes Constructor, NestedMap<Person>
+            {
+                let Name: string;
+                let City: string;
+                let Street: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var person = assembly.GetTypes().Single(type => type.Name == "Person");
+        var flat = assembly.GetTypes().Single(type => type.Name == "PersonFlat");
+
+        var input = Activator.CreateInstance(flat, "Ada", "Berlin", "Elm");
+        var rebuilt = flat.GetMethod("ToSource", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        var address = person.GetField("Address")!.GetValue(rebuilt)!;
+        Assert.Equal("Berlin", address.GetType().GetField("City")!.GetValue(address));
+        Assert.Equal("Elm", address.GetType().GetField("Street")!.GetValue(address));
+    }
+
     // Two nested fields of different types are rebuilt in one `ToSource`, each from its own flat target fields.
     [Fact]
     public void Map_ToSourceRebuildsTwoNestedFieldsOfDifferentTypes()
