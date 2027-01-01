@@ -1121,8 +1121,28 @@ internal static class MixinLogic
                 return false;
             }
 
-            return type.Children.OfType<VariableStatement>().Any(field => field.Name == name)
-                || type.Children.OfType<PropertyDeclaration>().Any(property => property.Name == name);
+            return DeclaresMember(type, name, []);
+        }
+
+        // A field or property of the type or of a base type. `visited` stops a cycle of base types.
+        private bool DeclaresMember(ClassDeclaration type, string name, HashSet<ClassDeclaration> visited)
+        {
+            if (!visited.Add(type))
+                return false;
+
+            if (type.Children.OfType<VariableStatement>().Any(field => field.Name == name)
+                || type.Children.OfType<PropertyDeclaration>().Any(property => property.Name == name))
+                return true;
+
+            foreach (var inheritance in type.Implementations)
+            {
+                var baseName = NameText.WithoutTypeArguments(NameText.LastSegment(inheritance.ToString()));
+
+                if (_state.TypeResolver?.Invoke(baseName) is { } baseType && DeclaresMember(baseType, name, visited))
+                    return true;
+            }
+
+            return false;
         }
 
         private object IsMutable(List<object> arguments)

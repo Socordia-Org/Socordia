@@ -286,6 +286,40 @@ public class MixinTests
         Assert.DoesNotContain("HasMissing", names);
     }
 
+    // A member inherited from a base type of the other type counts as a member of it.
+    [Fact]
+    public void Logic_HasMemberOf_SeesInheritedMembers()
+    {
+        var unit = Expand("""
+            class Base
+            {
+                let Id: i32;
+            }
+
+            class Source : Base
+            {
+                let Name: string;
+            }
+
+            mixin Checks for class
+            {
+                $if $hasMemberOf(Source, "Id") { let HasInheritedId: bool; }
+            }
+
+            class Target includes Checks
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var target = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(), type => type.Name == "Target");
+        var names = target.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("HasInheritedId", names);
+    }
+
     // An unknown type name is reported at the mixin, not taken as a false answer.
     [Fact]
     public void Logic_HasMemberOf_UnknownTypeIsReported()
