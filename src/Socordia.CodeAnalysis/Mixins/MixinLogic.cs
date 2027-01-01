@@ -1226,9 +1226,22 @@ internal static class MixinLogic
             };
         }
 
-        // `$attributeCount(name)`: how many class attributes have `name` as their second argument, the target of a mapping.
+        // `$attributeCount(name)` counts the class attributes whose second argument is `name`, the target of a mapping.
+        // `$attributeCount(Attribute, target)` counts the attributes of that class whose first argument is `target`, the
+        // layout of `@Ignore` and `@Constant`.
         private object AttributeCount(List<object> arguments)
         {
+            if (arguments.Count >= 2)
+            {
+                var attributeName = ToText(arguments[0]);
+                var target = ToText(arguments[1]);
+
+                return _state.Attributes.Count(attribute => attribute.Arguments is { Count: > 0 } values
+                                                             && string.Equals(values[0], target, StringComparison.Ordinal)
+                                                             && (string.Equals(attribute.Name, attributeName, StringComparison.Ordinal)
+                                                                 || string.Equals(attribute.Name, attributeName + "Attribute", StringComparison.Ordinal)));
+            }
+
             var name = ToText(arguments.ElementAtOrDefault(0));
 
             return _state.Attributes.Count(attribute => attribute.Arguments is { Count: > 1 } values

@@ -363,6 +363,64 @@ public class MixinVariadicRoundTripTests
         Assert.Contains("no @Map and no source field of the same name", exception.Message);
     }
 
+    // `@Ignore` gives a target field its default value, and `@Constant` gives it a fixed value. Neither reads the source.
+    [Fact]
+    public void Map_IgnoreAndConstant_SetTheTargetFieldWithoutReadingSource()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-ignore.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $if $attributeCount(Ignore, $outer) > 0 { default($type) }
+                            $else
+                            {
+                                $if $attributeCount(Constant, $outer) > 0 { $attributes(where: $name == "Constant" && $arg0 == $outer) { $arg1|quote } }
+                                $else { $if $attributeCount($outer) == 0 && $hasMemberOf(TSource, $outer) { source.$outer } $else { $attributes(where: $arg1 == $outer) { source.$arg0 } } }
+                            }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Name: string;
+                let Age: i32;
+            }
+
+            @Ignore("Age")
+            @Constant("Kind", "person")
+            @Map("Name", "FullName")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let FullName: string;
+                let Age: i32;
+                let Kind: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        var input = Activator.CreateInstance(source, "Ada", 36);
+        var result = target.GetMethod("ToTarget", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        Assert.Equal("Ada", target.GetField("FullName")!.GetValue(result));
+        Assert.Equal(0, target.GetField("Age")!.GetValue(result));
+        Assert.Equal("person", target.GetField("Kind")!.GetValue(result));
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
