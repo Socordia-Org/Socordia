@@ -155,18 +155,21 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
                 continue;
             }
 
-            var implementing = type.Methods.FirstOrDefault(candidate =>
-                !candidate.IsStatic
-                && candidate.Name == member.Name
-                && candidate.ParamSig.Count == member.ParamSig.Count);
+            var candidates = type.Methods
+                .Where(candidate => !candidate.IsStatic
+                                    && candidate.Name == member.Name
+                                    && candidate.ParamSig.Count == member.ParamSig.Count)
+                .ToList();
 
-            if (implementing is null)
+            // Overloads differ by their parameter types. Where none compares equal, as with the type parameters of a
+            // generic method, every candidate is marked and the runtime picks by signature.
+            var exact = candidates.Where(candidate => HasSameParameters(candidate, member)).ToList();
+
+            foreach (var implementing in exact.Count > 0 ? exact : candidates)
             {
-                continue;
+                implementing.Attribs |= MethodAttributes.Virtual | MethodAttributes.Final
+                                        | MethodAttributes.HideBySig | MethodAttributes.NewSlot;
             }
-
-            implementing.Attribs |= MethodAttributes.Virtual | MethodAttributes.Final
-                                    | MethodAttributes.HideBySig | MethodAttributes.NewSlot;
         }
 
         foreach (var inherited in contract.Interfaces.OfType<TypeDefOrSpec>())
@@ -174,6 +177,10 @@ public class ImplementInterfacesStage : IHandler<Driver, Driver>
             ImplementMembers(node, type, inherited, visited);
         }
     }
+
+    private static bool HasSameParameters(MethodDesc candidate, MethodDesc contract) =>
+        candidate.ParamSig.Select(parameter => parameter.Type)
+            .SequenceEqual(contract.ParamSig.Select(parameter => parameter.Type));
 
     // TypeSpec hides Methods with a covariant property, so reading it through TypeDesc would lose the substitution
     // of the interface's generic arguments. An instantiated interface must validate against the substituted members.

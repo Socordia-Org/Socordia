@@ -30,12 +30,12 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
 
         Utils.EmitAttributesLater(context, node, type);
         Utils.EmitTypeParameterDefaults(node, type, context.Compilation.Module);
-        EmitMembers(node, type, context.Compilation);
     }
 
     // A member of an interface is a signature without a body: it is public, virtual and abstract, so a type that
     // implements the interface supplies the method the runtime maps it to.
-    private static void EmitMembers(InterfaceDeclaration node, TypeDef type, Cilica.Compilation compilation)
+    // CollectTypesStage calls this once every type exists, so a signature may name a type declared further down.
+    public static void EmitMembers(InterfaceDeclaration node, TypeDef type, Cilica.Compilation compilation)
     {
         foreach (var member in node.Children.OfType<FunctionDefinition>())
         {

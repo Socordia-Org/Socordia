@@ -32,7 +32,8 @@ public sealed class MixinReferenceParser : IParsePoint
                     iterator.NextToken();
                 }
 
-                arguments.Add(new MixinArgument(argumentName, ModifierParser.ParseValue(parser)));
+                arguments.Add(new MixinArgument(argumentName,
+                    TryParseGenericType(parser) ?? ModifierParser.ParseValue(parser)));
 
                 if (!iterator.ConsumeIfMatch(TokenType.Comma))
                     break;
@@ -45,6 +46,40 @@ public sealed class MixinReferenceParser : IParsePoint
         {
             Span = (nameToken.Start, iterator.Prev.End)
         };
+    }
+
+    // A value such as `List<i32>` names a generic type, which an expression would read as a comparison. Null, with
+    // nothing consumed, when no generic type stands as the whole argument.
+    private static TypeName? TryParseGenericType(Parser parser)
+    {
+        var iterator = parser.Iterator;
+        var offset = 0;
+
+        while (iterator.Peek(offset).Type == TokenType.Identifier && iterator.Peek(offset + 1).Type == TokenType.Dot)
+            offset += 2;
+
+        if (iterator.Peek(offset).Type != TokenType.Identifier || iterator.Peek(offset + 1).Type != TokenType.LessThan)
+            return null;
+
+        var position = iterator.Position;
+        var messages = iterator.Messages.Count;
+        var parserMessages = parser.Messages.Count;
+        var first = iterator.Current;
+
+        var type = TypeNameParser.Parse(parser);
+
+        if (iterator.Messages.Count != messages || parser.Messages.Count != parserMessages
+                                                || !iterator.IsMatch(TokenType.Comma, TokenType.CloseParen))
+        {
+            iterator.Position = position;
+            iterator.Messages.RemoveRange(messages, iterator.Messages.Count - messages);
+            parser.Messages.RemoveRange(parserMessages, parser.Messages.Count - parserMessages);
+            return null;
+        }
+
+        parser.RecordSpan(type, first);
+
+        return type;
     }
 
     // The comma separated references of one `includes` clause. The list ends where no reference can start, so an

@@ -779,8 +779,10 @@ public sealed partial class MixinExpander(List<Message> messages)
 
         if (generated.TryGetValue(key, out var other))
         {
-            messages.Add(Message.Error(
-                $"Mixin '{mixinName}' and mixin '{other}' both declare {Describe(member)}."));
+            messages.Add(Message.Error(other == mixinName
+                ? $"Mixin '{mixinName}' declares {Describe(member)} with the same signature more than once. "
+                  + "Is a type argument repeated?"
+                : $"Mixin '{mixinName}' and mixin '{other}' both declare {Describe(member)}."));
             return false;
         }
 

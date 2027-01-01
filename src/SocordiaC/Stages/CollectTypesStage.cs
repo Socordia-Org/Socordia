@@ -70,6 +70,12 @@ public class CollectTypesStage : IHandler<Driver, Driver>
             }
         }
 
+        foreach (var (declaration, type) in Mappings.Types)
+        {
+            if (declaration is InterfaceDeclaration @interface)
+                CollectInterfacesListener.EmitMembers(@interface, type, context.Compilation);
+        }
+
         // The fields are created once every type of the compilation exists, so a field may name a type that is declared
         // further down in the file. Two declarations can point at one type, which is filled once.
         var filled = new HashSet<TypeDef>();

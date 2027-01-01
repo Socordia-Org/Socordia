@@ -3,8 +3,13 @@ module Socordia.Base.Mixins;
 /// <summary>
 /// `interface IMyVisitor includes Visitor&lt;Literal, Call, Expr&gt;` declares one `Visit` overload per node type, so a visitor
 /// that implements the interface has to handle every node type. The types are listed in the include, in any number.
+///
+/// `result` is the type every `Visit` returns; without it they return nothing. `fallback: true` adds `Visit(node: obj)`
+/// for nodes of other types. A `Visit` the interface declares itself replaces the generated one of the same node type.
 /// </summary>
-public mixin Visitor<...TNode> for interface
+public mixin Visitor<...TNode>(result: name = none, fallback: bool = false) for interface
 {
-    $types { func Visit(node: $value); }
+    $types { func Visit(node: $value) -> $result; }
+
+    $if $fallback == "true" { func Visit(node: obj) -> $result; }
 }
