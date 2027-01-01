@@ -182,6 +182,19 @@ public sealed partial class MixinExpander
                 .ToList()
             : [];
 
+    // True when a type of the compilation has a member or nested type of that name, whatever its visibility.
+    private bool Declares(string typeName, string name) =>
+        _types.TryGetValue(NameText.WithoutTypeArguments(NameText.LastSegment(typeName)), out var type)
+        && type.Children.Concat(BlocksOf(type.Name).SelectMany(block => block.Members)).Any(member => name == member switch
+        {
+            VariableStatement field => field.Name,
+            PropertyDeclaration property => property.Name.ToString(),
+            FunctionDefinition function => function.Signature.Name.Name,
+            ClassDeclaration nested => nested.Name,
+            EnumDeclaration nested => nested.Name,
+            _ => null
+        });
+
     private string? MemberTypeAt(string root, string path)
     {
         var type = root;

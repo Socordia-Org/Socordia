@@ -18,5 +18,6 @@ public class CollectStructMembersListener : Listener<Driver, AstNode, StructDecl
         }
     }
 
-    protected override bool ShouldListenToChildren(Driver context, StructDeclaration node) => false;
+    // A class nested in a struct is a child of it, so the walk goes into the children to reach its members.
+    protected override bool ShouldListenToChildren(Driver context, StructDeclaration node) => true;
 }

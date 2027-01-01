@@ -1,0 +1,41 @@
+module Socordia.Base.Mixins;
+
+/// <summary>
+/// `class Product includes MemberNames` adds a nested class `MemberNames` with one string per public field and property,
+/// holding its name: `Product.MemberNames::Price` is "Price". With arguments, as in `MemberNames(Name, Price)`, only
+/// those members are listed. `MemberNames::All` holds the listed names in one array, in the order of the type, or in the
+/// order of the arguments. The strings follow a rename, so they are no stable serialization keys.
+/// </summary>
+public mixin MemberNames(...selected: name) for class, struct
+{
+    $let group = $quote() {
+        $if declares(SELF, "MemberNames") {
+            $error("'" + SELF + "' already has a member named 'MemberNames'.");
+        }
+
+        $let available = list();
+        $for m in members(SELF) { $set available = append(available, m.name); }
+
+        $let chosen = available;
+        $if selected != "" {
+            $set chosen = list();
+            $for wanted in split(selected, ",") {
+                $if !contains(available, wanted) { $error("'" + SELF + "' has no public field or property '" + wanted + "'."); }
+                $else if contains(chosen, wanted) { $error("'" + wanted + "' is selected more than once."); }
+                $else { $set chosen = append(chosen, wanted); }
+            }
+        }
+
+        $if contains(chosen, "All") { $error("The member 'All' of '" + SELF + "' collides with 'MemberNames::All'."); }
+
+        $let quoted = list();
+        $for chosenName in chosen { $set quoted = append(quoted, literal(chosenName, "string")); }
+
+        public class MemberNames {
+            public static prop All: string[] => [$(join(quoted, ", "))];
+            $for chosenName in chosen { public static prop $chosenName: string => $(literal(chosenName, "string")); }
+        }
+    };
+
+    implement SELF { $splice(group) }
+}

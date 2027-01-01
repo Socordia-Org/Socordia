@@ -32,8 +32,11 @@ public sealed class MixinReferenceParser : IParsePoint
                     iterator.NextToken();
                 }
 
-                arguments.Add(new MixinArgument(argumentName,
-                    TryParseGenericType(parser) ?? ModifierParser.ParseValue(parser)));
+                // An unfinished list such as `Name(` has no value to read.
+                if ((TryParseGenericType(parser) ?? ModifierParser.ParseValue(parser)) is not { } value)
+                    break;
+
+                arguments.Add(new MixinArgument(argumentName, value));
 
                 if (!iterator.ConsumeIfMatch(TokenType.Comma))
                     break;

@@ -800,6 +800,7 @@ public sealed partial class MixinExpander(List<Message> messages)
         IndexerDeclaration => "indexer",
         VariableStatement field => "field " + field.Name,
         EnumMemberDeclaration enumMember => "enum " + enumMember.Name,
+        ClassDeclaration nested => "class " + nested.Name,
         _ => member.GetType().Name
     };
 
@@ -1247,6 +1248,13 @@ public sealed partial class MixinExpander(List<Message> messages)
         string documentText)
     {
         var arguments = reference.Arguments.ToList();
+
+        // A `...name` parameter takes every positional argument from its position on, as one comma separated text.
+        if (parameter.Type.EndsWith("[]", StringComparison.Ordinal))
+        {
+            return string.Join(",", arguments.Where(argument => argument.Name is null).Skip(index)
+                .Select(argument => SourceOf(argument.Value, documentText)));
+        }
 
         var named = arguments.FirstOrDefault(argument => argument.Name == parameter.Name);
         if (named is not null)
