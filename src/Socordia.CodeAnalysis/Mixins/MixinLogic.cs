@@ -514,6 +514,11 @@ internal static class MixinLogic
 
             SetLoopVariables(kind, item, state, index, items.Count);
 
+            // `outer` names the member of the nearest enclosing field or property loop. Other loops, such as an attribute
+            // loop inside it, leave it as it is, so the inner loop can still compare against the member.
+            if (kind == "fields" || kind == "properties")
+                state.Variables["outer"] = item.Name;
+
             if (kind == "methods" || kind == "constructors")
                 state.CurrentParameters = item.Parameters
                     .Select(parameter => new MixinLogicMember(parameter.Name, parameter.Type, "parameter", false,

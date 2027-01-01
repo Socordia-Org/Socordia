@@ -292,6 +292,39 @@ public class MixinTests
         Assert.Equal("crm", Assert.IsType<LiteralNode>(members["Fixed0"].Initializer).Value);
     }
 
+    // An inner attribute loop in a field loop sees the field it runs for as `$outer`, so it can pick the attribute of that
+    // field and not of another.
+    [Fact]
+    public void Logic_NestedLoop_OuterNameIsTheEnclosingItem()
+    {
+        var unit = Expand("""
+            mixin Labels for class
+            {
+                $fields {
+                    $attributes(where: $arg0 == $outer) { let Label$outer: string = $arg1|quote; }
+                }
+            }
+
+            @Label("Name", "Full name")
+            @Label("Age", "Years")
+            class Person includes Labels
+            {
+                let Name: string;
+                let Age: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var person = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = person.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("LabelName", names);
+        Assert.Contains("LabelAge", names);
+        Assert.Equal("Full name", Assert.IsType<LiteralNode>(
+            person.Children.OfType<VariableStatement>().Single(member => member.Name == "LabelName").Initializer).Value);
+    }
+
     // An `$argN` past the last argument is an error at the attribute, not the text of the placeholder.
     [Fact]
     public void Logic_Attributes_ArgumentOutOfRangeIsAnError()

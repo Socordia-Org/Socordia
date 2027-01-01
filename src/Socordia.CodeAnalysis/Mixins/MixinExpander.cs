@@ -1514,6 +1514,7 @@ public sealed class MixinExpander(List<Message> messages)
         {
             state.Variables["field"] = currentField.Name;
             state.Variables["name"] = currentField.Name;
+            state.Variables["outer"] = currentField.Name;
             state.Variables["type"] = currentField.TypeName;
             state.Variables["isMutable"] = currentField.IsMutable.ToString().ToLowerInvariant();
             state.Variables["isReadOnly"] = (!currentField.IsMutable).ToString().ToLowerInvariant();
@@ -1524,6 +1525,7 @@ public sealed class MixinExpander(List<Message> messages)
         {
             state.Variables["property"] = currentProperty.Name;
             state.Variables["name"] = currentProperty.Name;
+            state.Variables["outer"] = currentProperty.Name;
             state.Variables["type"] = currentProperty.TypeName;
             state.Variables["isMutable"] = currentProperty.IsMutable.ToString().ToLowerInvariant();
             state.Variables["isReadOnly"] = (!currentProperty.IsMutable).ToString().ToLowerInvariant();
