@@ -713,6 +713,70 @@ public class MixinVariadicRoundTripTests
         Assert.Equal("older", target.GetField("Label")!.GetValue(result));
     }
 
+    // A `@Map` with a fourth argument passes the target value back through the method of that name when `ToSource`
+    // rebuilds the source field.
+    [Fact]
+    public void Map_Converter_ToSourcePassesTheTargetValueThroughTheReverseMethod()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-reverse-converter.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToSource(target: SELF) -> TSource
+                    {
+                        return TSource::new($fields(of: TSource, separator: ", ") {
+                            $if $attributeCount(Map, $outer) > 0
+                            {
+                                $attributes(where: $name == "Map" && $arg0 == $outer)
+                                {
+                                    $if $argCount == 4 { SELF::$arg3(target.$arg1) } $else { target.$arg1 }
+                                }
+                            }
+                            $else { target.$outer }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Age: i32;
+            }
+
+            @Map("Age", "Label", "ToLabel", "FromLabel")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let Label: string;
+
+                static func ToLabel(age: i32) -> string
+                {
+                    return age > 30 ? "older" : "younger";
+                }
+
+                static func FromLabel(label: string) -> i32
+                {
+                    return label == "older" ? 40 : 20;
+                }
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        var input = Activator.CreateInstance(target, "older");
+        var result = target.GetMethod("ToSource", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        Assert.Equal(40, source.GetField("Age")!.GetValue(result));
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
