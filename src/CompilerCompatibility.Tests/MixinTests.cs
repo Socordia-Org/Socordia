@@ -339,6 +339,30 @@ public class MixinTests
         Assert.DoesNotContain(unit.Messages, message => message.Text.Contains("Unknown compile-time function", StringComparison.Ordinal));
     }
 
+    // An `$error` whose condition is false reports nothing.
+    [Fact]
+    public void Logic_Error_NotReachedReportsNothing()
+    {
+        var unit = Expand("""
+            class Source
+            {
+                let Id: i32;
+            }
+
+            mixin Strict for class
+            {
+                $if !$hasMemberOf(Source, "Id") { $error("no Id to copy") }
+            }
+
+            class Target includes Strict
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.DoesNotContain(unit.Messages, message => message.Text.Contains("no Id to copy", StringComparison.Ordinal));
+    }
+
     // `$warning` reports a warning, not an error, with its text.
     [Fact]
     public void Logic_Warning_ReportsAWarningNotAnError()
