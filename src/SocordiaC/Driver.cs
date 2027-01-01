@@ -281,9 +281,17 @@ public class Driver
 
     public async Task Compile()
     {
+        var metrics = Settings.IsDebug ? new CompilationMetrics() : null;
         var pipeline = Pipeline.Build<Driver, Driver>(
             cfg => {
                 cfg.Add<ParsingStage>();
+                metrics?.After(cfg, "parse");
+
+                cfg.When(_ => Settings.PrintAst, _ => {
+                    _.Add<PrintAstStage>();
+                    metrics?.After(_, "ast");
+                });
+
                 cfg.Add<CollectTagsStage>();
                 cfg.Add<CollectMixinTypesStage>();
                 cfg.Add<MixinExpansionStage>();
@@ -292,6 +300,7 @@ public class Driver
                 cfg.Add<InstanceFieldInitializerStage>();
                 cfg.Add<MacroExpansionStage>();
                 cfg.Add<LoweringStage>();
+                metrics?.After(cfg, "rewrite");
                 cfg.Add<ValidationStage>();
                 cfg.Add<AnalyzersStage>();
 
@@ -310,27 +319,32 @@ public class Driver
                 cfg.Add<ImplementInterfacesStage>();
                 cfg.Add<LanguageFeatureStage>();
                 cfg.Add<MutabilityValidationStage>();
+                metrics?.After(cfg, "declarations");
                 cfg.Add<CompileFunctionsStage>();
                 cfg.Add<ValidateEntryPointStage>();
                 cfg.Add<ApplyRulesStage>();
                 cfg.Add<ValidateGenericConstraintsStage>();
                 cfg.Add<ValidatePrivateAccessStage>();
                 cfg.Add<PrintErrorsStage>();
+                metrics?.After(cfg, "compile");
 
                 cfg.When(_ => Settings.ShouldOptimize && !Settings.CheckOnly, _ => {
                     _.Add<OptimizeStage>();
+                    metrics?.After(_, "optimize");
                 });
 
                 // Emitting IR prints the methods instead of writing files, so it skips the output stages.
-                cfg.When(_ => Settings.EmitIr, _ => {
+                cfg.When(_ => Settings.ShouldPrintIr, _ => {
                     _.Add<EmitIrStage>();
+                    metrics?.After(_, "ir");
                 });
 
-                // A check stops after validation: nothing is written, so no assembly, reference or documentation file.
-                cfg.When(_ => !Settings.CheckOnly && !Settings.EmitIr, _ => {
+                // Checks and dumps do not write an assembly, reference assembly or documentation file.
+                cfg.When(_ => !Settings.CheckOnly && !Settings.PrintOnly, _ => {
                     _.Add<SaveModuleStage>();
                     _.Add<ReferenceAssemblyStage>();
                     _.Add<DocumentationStage>();
+                    metrics?.After(_, "output");
                 });
             }
         );
@@ -339,6 +353,7 @@ public class Driver
         // instead of crashing. Output is only written when no errors were recorded.
         try
         {
+            metrics?.Start();
             await pipeline.Invoke(this);
         }
         // A parse error must stop the build; the stages after parsing assume a valid tree.
@@ -359,6 +374,7 @@ public class Driver
         }
 
         DiagnosticPolicy.Apply(Settings, Messages);
+        metrics?.Report(Console.Error, Trees.Count, Messages.Count);
     }
 
     public bool HasErrors => Messages.Any(m => m.Severity == MessageSeverity.Error);

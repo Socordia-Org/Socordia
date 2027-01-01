@@ -76,6 +76,15 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("emit-ir", HelpText = "Print the IR of every compiled method to standard output instead of writing output files.")]
     public bool EmitIr { get; set; }
 
+    [CommandLine.Option("print-ir", HelpText = "Alias for --emit-ir. Can be combined with --print-ast.")]
+    public bool PrintIr { get; set; }
+
+    [CommandLine.Option("print-ast", HelpText = "Print the parsed syntax trees before rewriting instead of writing output files.")]
+    public bool PrintAst { get; set; }
+
+    internal bool ShouldPrintIr => EmitIr || PrintIr;
+    internal bool PrintOnly => PrintAst || ShouldPrintIr;
+
     // The referenced namespaces with the default imports added, unless they are turned off.
     public IEnumerable<string> EffectiveReferenceNamespaces()
     {

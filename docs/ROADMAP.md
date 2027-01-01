@@ -15,7 +15,6 @@ Sortiert nach Bereich. Die Issues mit „is implemented“ im Titel sind teilwei
 - [ ] #218 working unit of measure types
   - Parse-Symbol pro Einheit erzeugen, die Einheiten über den vorhandenen Modul-Initializer registrieren und `Measurement::Parse` ergänzen.
   - Den früher beobachteten Backend-Fehler bei `11<kg>` (`Argument 0 must match the parameter type`) gezielt nachprüfen.
-- [ ] #217 add metrices
 - [ ] #237 sample dsl macro (Feature)
   - Ein Beispiel für eine eigene DSL über `#makro`-Blöcke. Hängt am Tutorial zu XML-Bäumen (siehe Makro-Abschnitt der Roadmap).
 - [ ] #240 add ExpandoObject support (Feature)
@@ -27,10 +26,6 @@ Die abgehakten Punkte stehen in [implemented.md](./implemented.md#phase-4--umges
 
 - Abgleich mit C#-Union-Metadaten (Attribute, Signaturen) als Testgruppe (offener Teil aus #198)
 - Hinweis: Die C#-`case`-Syntax ist im .NET-11-SDK noch nicht verfügbar. Socordia behält seine eigene Syntax (`type X = | Name(feld: typ)`).
-
-### 4.3 Infrastruktur und Tooling
-
-- [ ] #215 Compiler debugging options
 
 ## Hinweise
 
