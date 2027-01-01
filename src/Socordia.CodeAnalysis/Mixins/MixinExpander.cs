@@ -913,8 +913,9 @@ public sealed class MixinExpander(List<Message> messages)
             properties?.Select(property => (Name: property.Name, Type: property.TypeName, IsMutable: property.IsMutable,
                     IsStatic: property.IsStatic))
                 .ToList());
-        logicState.OnError = message => messages.Add(Message.Error(message));
-        logicState.OnWarning = message => messages.Add(Message.Warning(message));
+        // A message of the mixin's logic is reported where the mixin is applied, the way the other mixin errors are.
+        logicState.OnError = message => messages.Add(AtReference(message, reference, document));
+        logicState.OnWarning = message => messages.Add(AtWarningAt(message, reference, document));
         logicState.TypeResolver = name => _types.TryGetValue(NameText.LastSegment(name), out var declared)
             ? declared
             : ReferencedType.Of(name, ReferenceAssemblies);
@@ -1941,6 +1942,12 @@ public sealed class MixinExpander(List<Message> messages)
         PositionOf(reference, document) is { } position
             ? Message.Error(text, position)
             : Message.Error(text);
+
+    // The same position as `AtReference`, for a warning: it does not stop the compilation.
+    private static Message AtWarningAt(string text, MixinReference reference, TextFile? document) =>
+        PositionOf(reference, document) is { } position
+            ? Message.Warning(text, position)
+            : Message.Warning(text);
 
     // The text a node was written as, or null when it carries no position.
     private static string? SourceOf(AstNode node, string documentText)

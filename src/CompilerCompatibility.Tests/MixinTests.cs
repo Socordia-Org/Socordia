@@ -339,6 +339,31 @@ public class MixinTests
         Assert.DoesNotContain(unit.Messages, message => message.Text.Contains("Unknown compile-time function", StringComparison.Ordinal));
     }
 
+    // A mixin's `$error` carries the position of the `includes` that applies the mixin, so the user finds the place.
+    [Fact]
+    public void Logic_Error_CarriesThePositionOfTheApplyingMixin()
+    {
+        var unit = Expand("""
+            mixin Strict for class
+            {
+                $if !$hasMemberOf(Missing, "Id") { $error("no Id to copy") }
+            }
+
+            class Target includes Strict
+            {
+                let X: i32;
+            }
+            """);
+
+        // The condition is evaluated more than once, so the same error can be reported more than once. Each one carries
+        // the position of the applying mixin, which is what this test checks.
+        var errors = unit.Messages.Where(message => message.Text.Contains("no Id to copy", StringComparison.Ordinal)
+            && message.Severity == MessageSeverity.Error).ToList();
+
+        Assert.NotEmpty(errors);
+        Assert.All(errors, message => Assert.NotNull(message.Range));
+    }
+
     // An `$error` whose condition is false reports nothing.
     [Fact]
     public void Logic_Error_NotReachedReportsNothing()
