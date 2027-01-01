@@ -39,6 +39,8 @@ internal sealed class MixinLogicState
     // instance fields that are no internal state (`field`) and the properties with a setter (`property`).
     public List<MixinLogicMember> Members { get; } = [];
     public Action<string>? OnError { get; set; }
+    // Reports a warning of the mixin, such as `$warning(...)`. A warning does not stop the compilation.
+    public Action<string>? OnWarning { get; set; }
     public int GensymCounter { get; set; }
 
     // Finds a type by its name, in the compilation or a referenced library. The expander sets it, so a mixin can read
@@ -1135,6 +1137,8 @@ internal static class MixinLogic
                 "has" => Has(arguments),
                 "hasMemberOf" => HasMemberOf(arguments),
                 "typeof" => TypeOf(arguments),
+                "error" => ReportMixinMessage(arguments, _state.OnError),
+                "warning" => ReportMixinMessage(arguments, _state.OnWarning),
                 "hasAttribute" => HasAttribute(arguments),
                 "implements" => HasInterface(arguments),
                 "is" => string.Equals(ToText(arguments.FirstOrDefault()), _state.Kind, StringComparison.Ordinal),
@@ -1180,6 +1184,15 @@ internal static class MixinLogic
         // `$typeof(Type.member.member)`: the declared type of the last member of the path, read from the type named by
         // the first segment. A segment that names no member is reported and the result is empty.
         private object TypeOf(List<object> arguments) => TypeOfPath(ToText(arguments.ElementAtOrDefault(0)));
+
+        // `$error(text)` and `$warning(text)`: report the text through the channel of the message. The text is the only
+        // argument used; a `at:` option is accepted and ignored, because the logic has no source position of the attribute.
+        private object ReportMixinMessage(List<object> arguments, Action<string>? channel)
+        {
+            var text = ToText(arguments.ElementAtOrDefault(0));
+            channel?.Invoke(text);
+            return string.Empty;
+        }
 
         private object TypeOfPath(string text)
         {

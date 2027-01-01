@@ -6,6 +6,7 @@ using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Mixins;
 using Socordia.CodeAnalysis.Mixins.Templates;
+using Socordia.CodeAnalysis.Parsing;
 using Xunit;
 
 namespace CompilerCompatibility.Tests;
@@ -314,6 +315,49 @@ public class MixinTests
         var names = target.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
 
         Assert.True(names.Contains("CopyId") && names.Contains("CopyName"), $"Members: [{string.Join(",", names)}]");
+    }
+
+    // `$error` reports an error with its text, so the use of the mixin fails to compile.
+    [Fact]
+    public void Logic_Error_ReportsItsText()
+    {
+        var unit = Expand("""
+            mixin Strict for class
+            {
+                $if !$hasMemberOf(Missing, "Id") { $error("no Id to copy") }
+            }
+
+            class Target includes Strict
+            {
+                let X: i32;
+            }
+            """);
+
+        // The text of the error is reported, and the function is not an unknown one.
+        Assert.Contains(unit.Messages, message => message.Severity == MessageSeverity.Error
+            && message.Text.Contains("no Id to copy", StringComparison.Ordinal));
+        Assert.DoesNotContain(unit.Messages, message => message.Text.Contains("Unknown compile-time function", StringComparison.Ordinal));
+    }
+
+    // `$warning` reports a warning, not an error, with its text.
+    [Fact]
+    public void Logic_Warning_ReportsAWarningNotAnError()
+    {
+        var unit = Expand("""
+            mixin Cautious for class
+            {
+                $if true { $warning("check this") }
+            }
+
+            class Target includes Cautious
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Contains(unit.Messages, message => message.Severity == MessageSeverity.Warning
+            && message.Text.Contains("check this", StringComparison.Ordinal));
+        Assert.DoesNotContain(unit.Messages, message => message.Severity == MessageSeverity.Error);
     }
 
     // The proposal's example: `$fields(of:)` and `$typeof` in one mixin, checked together.

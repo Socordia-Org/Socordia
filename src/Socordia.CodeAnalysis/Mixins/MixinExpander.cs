@@ -914,6 +914,7 @@ public sealed class MixinExpander(List<Message> messages)
                     IsStatic: property.IsStatic))
                 .ToList());
         logicState.OnError = message => messages.Add(Message.Error(message));
+        logicState.OnWarning = message => messages.Add(Message.Warning(message));
         logicState.TypeResolver = name => _types.TryGetValue(NameText.LastSegment(name), out var declared)
             ? declared
             : ReferencedType.Of(name, ReferenceAssemblies);
