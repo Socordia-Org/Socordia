@@ -1204,6 +1204,7 @@ internal static class MixinLogic
             return key switch
             {
                 "has" => Has(arguments),
+                "attributeCount" => AttributeCount(arguments),
                 "hasMemberOf" => HasMemberOf(arguments),
                 "typeof" => TypeOf(arguments),
                 "error" => ReportMixinMessage(arguments, _state.OnError),
@@ -1223,6 +1224,15 @@ internal static class MixinLogic
                 "constants" => _state.Constants.Count,
                 _ => throw new FormatException($"Unknown compile-time function '{name}'.")
             };
+        }
+
+        // `$attributeCount(name)`: how many class attributes have `name` as their second argument, the target of a mapping.
+        private object AttributeCount(List<object> arguments)
+        {
+            var name = ToText(arguments.ElementAtOrDefault(0));
+
+            return _state.Attributes.Count(attribute => attribute.Arguments is { Count: > 1 } values
+                                                         && string.Equals(values[1], name, StringComparison.Ordinal));
         }
 
         private object Has(List<object> arguments)

@@ -271,6 +271,56 @@ public class MixinVariadicRoundTripTests
         Assert.Equal("Ada", target.GetField("FullName")!.GetValue(result));
     }
 
+    // A target field without a `@Map` takes the source field of its own name.
+    [Fact]
+    public void Map_UnmappedTargetFieldTakesTheSourceFieldOfItsName()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map-fallback.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $if $attributeCount($outer) == 0 { source.$name }
+                            $else { $attributes(where: $arg1 == $outer) { source.$arg0 } }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Name: string;
+                let Age: i32;
+            }
+
+            @Map("Name", "FullName")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let FullName: string;
+                let Age: i32;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        var input = Activator.CreateInstance(source, "Ada", 36);
+        var result = target.GetMethod("ToTarget", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        Assert.Equal("Ada", target.GetField("FullName")!.GetValue(result));
+        Assert.Equal(36, target.GetField("Age")!.GetValue(result));
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");

@@ -264,6 +264,36 @@ public class MixinTests
         Assert.Equal("FullName", Assert.IsType<LiteralNode>(members["Target1"].Initializer).Value);
     }
 
+    // `$attributeCount` counts the mappings whose target is the given name, so a field without one counts 0.
+    [Fact]
+    public void Logic_AttributeCount_CountsMappingsOfTheTargetName()
+    {
+        var unit = Expand("""
+            mixin Counts for class
+            {
+                $fields
+                {
+                    $if $attributeCount($name) == 1 { let Mapped$name: i32; }
+                }
+            }
+
+            @Map("Name", "FullName")
+            class Person includes Counts
+            {
+                let FullName: string;
+                let Age: i32;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var person = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = person.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("MappedFullName", names);
+        Assert.DoesNotContain("MappedAge", names);
+    }
+
     // A mixin that requires an attribute class applies only to a type that carries one of that class.
     [Fact]
     public void Requires_AttributeClass_IsCheckedOnTheType()
