@@ -40,12 +40,17 @@ func main()
 ### Language-oriented by design
 
 ```scs
-type Option = | Some(value: i32)
-             | None
+class Some {
+    let value: i32;
+}
+
+class None;
+
+union Option(Some, None);
 ```
 
 <p align="center">
-  <em>Screenshot placeholder: Discriminated union example</em>
+  <em>Screenshot placeholder: Union example</em>
 </p>
 
 ## Features
