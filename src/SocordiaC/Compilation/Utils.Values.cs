@@ -2338,6 +2338,13 @@ public partial class Utils
             }
         }
 
+        // A conditional has branches, which a scratch block cannot hold: its branch blocks would stay in the method
+        // without a terminator. Its type is the type of its `whenTrue` value, which is what TernaryResultType reads.
+        if (expression is TernaryExpression ternary)
+        {
+            return TernaryResultType(ternary, compilation);
+        }
+
         var scratch = compilation.Builder.Method.CreateBlock();
         try
         {

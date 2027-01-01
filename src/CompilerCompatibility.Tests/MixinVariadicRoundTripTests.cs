@@ -862,6 +862,38 @@ public class MixinVariadicRoundTripTests
         Assert.Equal(new[] { 40, 80 }, result);
     }
 
+    // A conditional expression can be the value a query selects for each element.
+    [Fact]
+    public void Query_SelectsConditional_ForEachElement()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("conditional-query.scs", """
+            module Lib;
+
+            import System.Collections.Generic;
+            import System.Linq;
+
+            public class Labeler
+            {
+                public static func Labels(ages: i32[]) -> IEnumerable<string>
+                {
+                    return from age in ages select age > 30 ? "older" : "younger";
+                }
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var labeler = assembly.GetTypes().Single(type => type.Name == "Labeler");
+
+        var result = ((IEnumerable<string>)labeler.GetMethod("Labels", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [System.Collections.Immutable.ImmutableArray.Create(20, 40)])!).ToArray();
+
+        Assert.Equal(new[] { "younger", "older" }, result);
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
