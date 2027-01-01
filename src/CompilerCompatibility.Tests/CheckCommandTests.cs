@@ -78,6 +78,86 @@ public class CheckCommandTests
         Assert.True(File.Exists(output));
     }
 
+    [Fact]
+    public void PrintAst_ShowsEachParsedTreeInSourceOrder_WithoutWritingFiles()
+    {
+        var (source, output) = Paths();
+        var second = Path.ChangeExtension(source, "other.scs");
+        File.WriteAllText(source, "func main() { let answer = 6 + 7; }");
+        File.WriteAllText(second, "func extra() { }");
+
+        var result = Run("build", source, second, "--print-ast", "--documentation", "--emit-ref", "--output-path", output);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("RootBlock", result.Stdout);
+        Assert.Contains("FunctionDefinition", result.Stdout);
+        Assert.Contains("Name=\"answer\"", result.Stdout);
+        Assert.Contains("Operator=\"+\"", result.Stdout);
+        Assert.Contains("Value=7", result.Stdout);
+        Assert.Contains(source, result.Stdout);
+        Assert.Contains(second, result.Stdout);
+        Assert.True(result.Stdout.IndexOf(source, StringComparison.Ordinal) < result.Stdout.IndexOf(second, StringComparison.Ordinal));
+        Assert.False(File.Exists(output));
+        Assert.False(File.Exists(Path.ChangeExtension(output, "ref.dll")));
+        Assert.False(File.Exists(Path.ChangeExtension(output, "xml")));
+    }
+
+    [Fact]
+    public void PrintIr_MatchesEmitIr_AndCanFollowTheAst()
+    {
+        var (source, output) = Paths();
+        File.WriteAllText(source, "func add(x: i32) -> i32 { return x + 1; }");
+
+        var original = Run(source, "--emit-ir", "--output-path", output);
+        var alias = Run(source, "--print-ir", "--output-path", output);
+        var both = Run(source, "--print-ast", "--print-ir", "--output-path", output);
+
+        Assert.Equal(0, original.ExitCode);
+        Assert.Equal(0, alias.ExitCode);
+        Assert.Equal(0, both.ExitCode);
+        Assert.Contains("Globals::add", original.Stdout);
+        Assert.Equal(original.Stdout, alias.Stdout);
+        Assert.Contains("FunctionDefinition", both.Stdout);
+        Assert.EndsWith(original.Stdout, both.Stdout);
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void DebugOutput_LeavesJsonOnStdout_AndKeepsCompilationErrors()
+    {
+        var (source, output) = Paths();
+        File.WriteAllText(source, TypeMismatch);
+
+        var result = Run("check", source, "--is-debug", "--print-ast", "--print-ir", "--error-format", "json", "--output-path", output);
+
+        Assert.Equal(1, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Stdout);
+        Assert.Contains("Type mismatch", document.RootElement.GetProperty("diagnostics").GetRawText());
+        Assert.Contains("FunctionDefinition", result.Stderr);
+        Assert.DoesNotContain("Globals::main", result.Stderr);
+        Assert.Contains("Compiler metrics:", result.Stderr);
+        Assert.False(File.Exists(output));
+    }
+
+    [Fact]
+    public void Metrics_RequireDebugMode_NotJustDebugSymbols()
+    {
+        var (source, output) = Paths();
+        File.WriteAllText(source, "func main() { }");
+
+        var normal = Run("check", source, "--debug-symbols", "--output-path", output);
+        var debug = Run("check", source, "--is-debug", "--output-path", output);
+
+        Assert.Equal(0, normal.ExitCode);
+        Assert.Equal(0, debug.ExitCode);
+        Assert.DoesNotContain("Compiler metrics:", normal.Stderr);
+        Assert.DoesNotContain("Compiler metrics:", debug.Stdout);
+        Assert.Contains("Compiler metrics:", debug.Stderr);
+        Assert.Contains("parse=", debug.Stderr);
+        Assert.Contains("compile=", debug.Stderr);
+        Assert.Matches(@"total=\d+\.\d+ ms", debug.Stderr);
+    }
+
     private static (string Source, string Output) Paths()
     {
         var directory = Path.Combine(Path.GetTempPath(), "scc-check-" + Guid.NewGuid().ToString("N"));

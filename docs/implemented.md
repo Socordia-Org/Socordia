@@ -299,6 +299,16 @@ Die abgehakten Punkte der Roadmap stehen ab hier; die Roadmap führt nur noch di
     Cast, Array, Zerlegung) — je Knoten ein Span, keine Parsefehler (`EveryNodeKnowsWhereItStands`,
     `EveryNodeOfAnExpressionKnowsWhereItStands`).
   - Ausgenommen bleiben die Platzhalter `EmptyNode` und `NoTypeName`, die für nichts im Text stehen.
+- [x] #215 Compiler debugging options
+  - `scc build --print-ast --print-ir` zeigt zuerst die geparsten Bäume vor den Umschreibungen, danach die IR der
+    Methoden. Beide Schalter funktionieren einzeln und unterdrücken die Dateiausgabe. `--emit-ir` bleibt erhalten.
+  - Nachweis: `CheckCommandTests` prüft die Reihenfolge mehrerer Dateien, die IR beider Schreibweisen sowie die
+    Trennung von JSON-Diagnosen und Debug-Ausgaben bei einem Typfehler.
+- [x] #217 add metrices
+  - `CompilationMetrics` misst die abgeschlossenen Phasen und die gesamte Pipeline pro Übersetzung. Nur
+    `--is-debug` aktiviert die Messung und die Ausgabe auf stderr, nicht `--debug-symbols` allein.
+  - Nachweis: `CheckCommandTests.Metrics_RequireDebugMode_NotJustDebugSymbols`. Die Zeiten sind Wandzeiten
+    zwischen den Phasengrenzen, keine CPU-Zeiten einzelner Methoden.
 - [x] #220 implement decimal type use (Feature)
   - `decimal` ist ein primitiver Typname wie `i32`: ohne Namespace geschrieben, als Rückgabetyp, Parameter, Feld und in
     `let price: decimal = 1.5m;` (`Decimal_IsAPrimitiveType`). Aufgelöst wird er auf `System.Decimal` — einen
