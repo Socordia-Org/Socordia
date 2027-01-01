@@ -294,6 +294,70 @@ public class MixinTests
         Assert.DoesNotContain("MappedAge", names);
     }
 
+    // `$head` and `$tail` split a dotted path at its first dot. `distinct:` repeats the body once per group, in order of
+    // first appearance, so two paths under one head give one group.
+    [Fact]
+    public void Logic_Distinct_RepeatsOncePerHeadInOrder()
+    {
+        var unit = Expand("""
+            mixin Groups for class
+            {
+                $attributes(distinct: $head($arg0)) { let Group$group: i32; }
+            }
+
+            @Map("Address.City", "City")
+            @Map("Name", "FullName")
+            @Map("Address.Street", "Street")
+            class Person includes Groups
+            {
+                let FullName: string;
+                let City: string;
+                let Street: string;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var person = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = person.Children.OfType<VariableStatement>().Select(member => member.Name).Where(name => name.StartsWith("Group", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(["GroupAddress", "GroupName"], names);
+    }
+
+    // `$head` and `$tail` split a path at its first dot. A path without a dot has an empty tail.
+    [Fact]
+    public void Logic_HeadAndTail_SplitAtTheFirstDot()
+    {
+        var unit = Expand("""
+            mixin Paths for class
+            {
+                $attributes
+                {
+                    $if $head($arg0) == "Address" { let Under$arg1: i32; }
+                    $if $tail($arg0) == "" { let Bare$arg1: i32; }
+                }
+            }
+
+            @Map("Address.City.Zip", "Zip")
+            @Map("Name", "FullName")
+            class Person includes Paths
+            {
+                let Zip: i32;
+                let FullName: string;
+            }
+            """);
+
+        Assert.Empty(unit.Messages);
+
+        var person = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var names = person.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.Contains("UnderZip", names);
+        Assert.Contains("BareFullName", names);
+        Assert.DoesNotContain("BareZip", names);
+        Assert.DoesNotContain("UnderFullName", names);
+    }
+
     // A mixin that requires an attribute class applies only to a type that carries one of that class.
     [Fact]
     public void Requires_AttributeClass_IsCheckedOnTheType()

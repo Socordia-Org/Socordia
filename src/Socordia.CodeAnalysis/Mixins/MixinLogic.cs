@@ -502,6 +502,14 @@ internal static class MixinLogic
                 : items.OrderBy(item => EvaluateLoopExpression(options.Order, item, kind, state, 0, items.Count).ToString(), Comparer<string>.Create(CompareValues)).ToList();
         }
 
+        // `distinct:` keeps the first item of each group, in order, where the group is the value of the expression. The
+        // body sees that value as `$group`.
+        if (options.Distinct is not null)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            items = items.Where(item => seen.Add(ToText(EvaluateLoopExpression(options.Distinct, item, kind, state, 0, items.Count)))).ToList();
+        }
+
         var builder = new StringBuilder();
 
         for (var index = 0; index < items.Count; index++)
@@ -513,6 +521,9 @@ internal static class MixinLogic
             var savedProperty = state.Property;
 
             SetLoopVariables(kind, item, state, index, items.Count);
+
+            if (options.Distinct is not null)
+                state.Variables["group"] = ToText(EvaluateLoopExpression(options.Distinct, item, kind, state, index, items.Count));
 
             // `outer` names the member of the nearest enclosing field or property loop. Other loops, such as an attribute
             // loop inside it, leave it as it is, so the inner loop can still compare against the member.
@@ -663,7 +674,8 @@ internal static class MixinLogic
     }
 
     // `Of` names another type whose members the loop repeats over, instead of the mixin's own.
-    private sealed record LoopOptions(string? Separator, string? Where, string? Order, bool Descending, string? Of = null);
+    private sealed record LoopOptions(string? Separator, string? Where, string? Order, bool Descending, string? Of = null,
+        string? Distinct = null);
 
     private static LoopOptions ParseLoopHeader(string header, MixinLogicState state)
     {
@@ -672,6 +684,7 @@ internal static class MixinLogic
         var order = (string?)null;
         var descending = false;
         var of = (string?)null;
+        var distinct = (string?)null;
         var rest = header.Trim();
 
         if (rest.StartsWith('('))
@@ -685,7 +698,8 @@ internal static class MixinLogic
                                 || content.StartsWith("order:", StringComparison.Ordinal)
                                 || content.StartsWith("descending:", StringComparison.Ordinal)
                                 || content.StartsWith("separator:", StringComparison.Ordinal)
-                                || content.StartsWith("of:", StringComparison.Ordinal);
+                                || content.StartsWith("of:", StringComparison.Ordinal)
+                                || content.StartsWith("distinct:", StringComparison.Ordinal);
 
                 if (isOptions)
                 {
@@ -701,7 +715,7 @@ internal static class MixinLogic
 
         var positions = new List<(string Name, int Start, int ValueStart)>();
 
-        foreach (var option in new[] { "where", "order", "descending", "separator", "of" })
+        foreach (var option in new[] { "where", "order", "descending", "separator", "of", "distinct" })
         {
             var index = FindOption(rest, option);
             if (index >= 0)
@@ -744,11 +758,14 @@ internal static class MixinLogic
                     case "of":
                         of = value;
                         break;
+                    case "distinct":
+                        distinct = value;
+                        break;
                 }
             }
         }
 
-        return new LoopOptions(separator, where, order, descending, of);
+        return new LoopOptions(separator, where, order, descending, of, distinct);
     }
 
     private static int FindOption(string text, string option)
@@ -1205,6 +1222,8 @@ internal static class MixinLogic
             {
                 "has" => Has(arguments),
                 "attributeCount" => AttributeCount(arguments),
+                "head" => PathHead(ToText(arguments.ElementAtOrDefault(0))),
+                "tail" => PathTail(ToText(arguments.ElementAtOrDefault(0))),
                 "hasMemberOf" => HasMemberOf(arguments),
                 "typeof" => TypeOf(arguments),
                 "error" => ReportMixinMessage(arguments, _state.OnError),
@@ -1224,6 +1243,19 @@ internal static class MixinLogic
                 "constants" => _state.Constants.Count,
                 _ => throw new FormatException($"Unknown compile-time function '{name}'.")
             };
+        }
+
+        // `$head(path)` is the first segment of a dotted path, and `$tail(path)` the rest after it, empty when there is none.
+        private static string PathHead(string path)
+        {
+            var dot = path.IndexOf('.');
+            return dot < 0 ? path : path[..dot];
+        }
+
+        private static string PathTail(string path)
+        {
+            var dot = path.IndexOf('.');
+            return dot < 0 ? string.Empty : path[(dot + 1)..];
         }
 
         // `$attributeCount(name)` counts the class attributes whose second argument is `name`, the target of a mapping.
