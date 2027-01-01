@@ -33,7 +33,20 @@ public sealed class MixinDeclarationParser : IParsePoint
             else if (iterator.ConsumeIfMatch(TokenType.Out))
                 variance = TypeParameterVariance.Covariant;
 
-            var parameter = iterator.Match(TokenType.Identifier);
+            // One diagnostic for a list that can not be read; the rest of the header is parsed as usual.
+            if (!iterator.IsMatch(TokenType.Identifier))
+            {
+                parser.AddError($"Expected a type parameter name, but got '{iterator.Current.Text}'");
+
+                while (iterator.Current.Type is not (TokenType.GreaterThan or TokenType.For or TokenType.Requires
+                           or TokenType.Includes or TokenType.OpenCurly or TokenType.EOF))
+                    iterator.NextToken();
+
+                iterator.ConsumeIfMatch(TokenType.GreaterThan);
+                return result;
+            }
+
+            var parameter = iterator.NextToken();
             result.Add(parameter.Text);
             variances.Add(variance);
 
