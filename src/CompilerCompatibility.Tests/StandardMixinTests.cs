@@ -417,18 +417,19 @@ public class StandardMixinTests
         var assembly = Load();
         var plain = assembly.GetTypes().Single(type => type.Name == "Plain");
 
-        Assert.Equal(42, (int)Named(plain, "get_Answer", 0).Invoke(New(plain, 5), null)!);
+        Assert.Equal(42, (int)Named(plain, "get_Answer", 0).Invoke(New(plain, 5, 0), null)!);
 
-        var instance = New(plain, 5);
+        var instance = New(plain, 5, 0);
         Assert.Equal(0, (int)Named(plain, "get_Stored", 0).Invoke(instance, null)!);
 
         Named(plain, "set_Stored", 1).Invoke(instance, [77]);
         Assert.Equal(77, (int)Named(plain, "get_Stored", 0).Invoke(instance, null)!);
 
-        // The constructor takes the field of the type only, not the field behind the auto property.
+        // The constructor takes the field of the type and the property with a setter, but not the field behind the auto
+        // property, which is not a parameter of its own.
         var constructor = plain.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
             .Single(candidate => candidate.GetParameters().Length > 0);
-        Assert.Equal(["Raw"], constructor.GetParameters().Select(parameter => parameter.Name));
+        Assert.Equal(["Raw", "Stored"], constructor.GetParameters().Select(parameter => parameter.Name));
     }
 
     // The fields a mixin declares belong to the type, so the type has them like its own fields.
@@ -549,18 +550,18 @@ public class StandardMixinTests
 
             func same() -> bool
             {
-                let a = Ledger::new(1);
+                let a = Ledger::new(1, "");
                 a.Title = "Dune";
-                let b = Ledger::new(1);
+                let b = Ledger::new(1, "");
                 b.Title = "Dune";
                 return a == b;
             }
 
             func different() -> bool
             {
-                let a = Ledger::new(1);
+                let a = Ledger::new(1, "");
                 a.Title = "Dune";
-                let b = Ledger::new(1);
+                let b = Ledger::new(1, "");
                 b.Title = "Emma";
                 return a != b;
             }
