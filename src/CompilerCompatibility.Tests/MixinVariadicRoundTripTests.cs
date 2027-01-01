@@ -224,6 +224,53 @@ public class MixinVariadicRoundTripTests
         Assert.Equal("Ada", target.GetField("Name")!.GetValue(result));
     }
 
+    // A target field with a `@Map` takes its value from the source field the attribute names, not from the source field of
+    // its own name: `FullName` gets `Name`.
+    [Fact]
+    public void Map_TargetFieldTakesTheMappedSourceField()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("flat-map.scs", """
+            module Lib;
+
+            public mixin FlatMap<TSource> for class
+            {
+                implement SELF
+                {
+                    static func ToTarget(source: TSource) -> SELF
+                    {
+                        return SELF::new($fields(separator: ", ") {
+                            $attributes(where: $arg1 == $outer) { source.$arg0 }
+                        });
+                    }
+                }
+            }
+
+            public class Source includes Constructor
+            {
+                let Name: string;
+            }
+
+            @Map("Name", "FullName")
+            public class Target includes Constructor, FlatMap<Source>
+            {
+                let FullName: string;
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var source = assembly.GetTypes().Single(type => type.Name == "Source");
+        var target = assembly.GetTypes().Single(type => type.Name == "Target");
+
+        var input = Activator.CreateInstance(source, "Ada");
+        var result = target.GetMethod("ToTarget", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input]);
+
+        Assert.Equal("Ada", target.GetField("FullName")!.GetValue(result));
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
