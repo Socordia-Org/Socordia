@@ -1,0 +1,16 @@
+unit kg of f64;
+unit s of f64;
+
+@ModuleInitializer
+func readAtStartup(): none {
+    let weight = Measurement::Parse("11 kg");
+    let typed: Measurement = weight;
+}
+
+func literal(): unit kg { return 11<kg>; }
+func product(): obj { return 2<kg> * 3<s>; }
+func readWeight(text: string): Measurement { return Measurement::Parse(text); }
+func amount(): f64 { return Measurement::Parse("11kg").Value; }
+func symbol(): string { return Measurement::Parse("11 kg").Symbol; }
+
+func main() { }

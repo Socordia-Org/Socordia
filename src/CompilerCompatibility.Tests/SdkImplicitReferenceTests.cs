@@ -70,6 +70,8 @@ public class SdkImplicitReferenceTests
 
             func main()
             {
+                let weight: Measurement = Measurement::Parse("11 kg");
+                System.Console::WriteLine("weight {0}", weight);
                 let counter = Counter::new();
                 counter.OnChange += show;
                 counter.Set(42);
@@ -85,6 +87,7 @@ public class SdkImplicitReferenceTests
             var run = await RunAsync(app, packages, "dotnet", "run", "--nologo", "--project", "Demo.scsproj");
 
             Assert.True(run.ExitCode == 0, run.Output);
+            Assert.Contains("weight 11 kg", run.Output);
             Assert.Contains("received 42", run.Output);
             Assert.Contains("name [Anna]", run.Output);
             Assert.Contains("equal True", run.Output);

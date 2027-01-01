@@ -49,9 +49,12 @@ public class Driver
     // assembly, so the group name is usable as a type wherever the module is imported.
     public List<(string Name, string BaseUnit)> UnitGroups { get; } = [];
 
-    // The methods carrying `@ModuleInitializer`, in the order they are declared. The module's initializer calls
-    // them in that order; a module without any gets no initializer at all.
+    // The module initializer calls the methods carrying `@ModuleInitializer` in declaration order,
+    // after registering the unit symbols.
     public List<MethodDef> ModuleInitializers { get; } = [];
+
+    // Unit types can be synthesized as late as the multiplication of two values in a function body.
+    internal List<FieldDef> UnitParseSymbols { get; } = [];
 
     // The classes and structs carrying each marker attribute, by the attribute's name, in declaration order. Kept apart
     // from Mappings.Types, which is cleared once the interfaces are wired.
@@ -107,6 +110,12 @@ public class Driver
         // Referenced libraries are loaded first, so their units and types resolve during compilation. System.Linq is
         // loaded by default, as System is, so `import System.Linq;` works without a `--reference` for it.
         var references = (settings.References ?? []).ToList();
+        // The SDK supplies the runtime explicitly. A standalone invocation needs it for Measurement too.
+        var runtime = typeof(Socordia.Core.Units.Measurement).Assembly.Location;
+        if (runtime.Length > 0 && !references.Any(path =>
+                string.Equals(Path.GetFileName(path), Path.GetFileName(runtime), StringComparison.OrdinalIgnoreCase)))
+            references.Add(runtime);
+
         if (FrameworkAssembly("System.Linq.dll") is { } linq && !references.Contains(linq))
         {
             references.Add(linq);
