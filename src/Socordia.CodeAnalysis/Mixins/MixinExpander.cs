@@ -1370,6 +1370,11 @@ public sealed class MixinExpander(List<Message> messages)
                 case TemplateArgument argument when context.State.Variables.TryGetValue(argument.Parameter, out var variable):
                     text.Append(TransformedArgument(argument, variable, context));
                     break;
+                // `$argN` with an index past the last argument of the attribute is an error at the attribute.
+                case TemplateArgument argument when MixinLogic.IsArgumentPlaceholder(argument.Parameter):
+                    context.State.OnError?.Invoke($"Attribute argument '{argument.Parameter}' is out of range: the attribute has "
+                                                  + $"{context.State.Variables.GetValueOrDefault("argCount", "0")} argument(s).");
+                    break;
                 case TemplateMemberLoop loop when loop.Kind == MixinMemberKindName.Field
                                                   && context.Fields is { } fields:
                     for (var index = 0; index < fields.Count; index++)

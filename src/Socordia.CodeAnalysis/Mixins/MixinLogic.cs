@@ -261,6 +261,11 @@ internal static class MixinLogic
     public static bool EvaluateCondition(string condition, MixinLogicState state) =>
         Truthy(Evaluate(condition, state));
 
+    // `argN`, the placeholder of the N-th argument of an attribute, so an index past the arguments can be reported.
+    internal static bool IsArgumentPlaceholder(string key) =>
+        key.Length > 3 && key.StartsWith("arg", StringComparison.Ordinal)
+        && key[3..].All(char.IsAsciiDigit);
+
     // The text of a placeholder with its transforms applied, such as `name|pascal` with the text `user_name`.
     public static string ApplyTransforms(string text, string transforms, MixinLogicState state)
     {
@@ -1060,6 +1065,7 @@ internal static class MixinLogic
 
             return key;
         }
+
 
         private object CallFunction(string name, List<object> arguments)
         {

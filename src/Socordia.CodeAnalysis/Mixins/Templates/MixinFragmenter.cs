@@ -201,6 +201,14 @@ public static class MixinFragmenter
                     return (new TemplateArgument(parameter, code[end..transformsEnd]), transformsEnd);
                 }
             }
+
+            // `$argN`, the N-th argument of the attribute: a placeholder even though no parameter declares it, so an
+            // index past the arguments is reported when the template renders.
+            if (ArgumentPlaceholderAt(code, index) is { } argument)
+            {
+                var transformsEnd = ReadTransforms(code, argument.End);
+                return (new TemplateArgument(argument.Name, code[argument.End..transformsEnd]), transformsEnd);
+            }
         }
 
         if (typeParameters is not null)
@@ -579,6 +587,25 @@ public static class MixinFragmenter
         }
 
         return null;
+    }
+
+    // `$argN` at `index`: the name without the `$`, and where the name ends. `$argCount` is not an index, so it is not one.
+    private static (string Name, int End)? ArgumentPlaceholderAt(string code, int index)
+    {
+        const string prefix = "$arg";
+        if (!StartsAt(code, index, prefix))
+            return null;
+
+        var digitsStart = index + prefix.Length;
+        var end = digitsStart;
+
+        while (end < code.Length && char.IsAsciiDigit(code[end]))
+            end++;
+
+        if (end == digitsStart || !IdentifierEnd(code, end))
+            return null;
+
+        return (code[(index + 1)..end], end);
     }
 
     private static int ReadTransforms(string code, int index)

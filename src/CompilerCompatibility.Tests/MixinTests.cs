@@ -233,6 +233,28 @@ public class MixinTests
         Assert.Contains("Second0", names);
     }
 
+    // An `$argN` past the last argument is an error at the attribute, not the text of the placeholder.
+    [Fact]
+    public void Logic_Attributes_ArgumentOutOfRangeIsAnError()
+    {
+        var unit = Expand("""
+            mixin Reads for class
+            {
+                $attributes(where: $argCount == "1") { let Probe$index: bool; }
+                $attributes(where: $argCount == "1") { let Value$index: string = $arg5; }
+            }
+
+            @Label("only")
+            class Point includes Reads
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("arg5", StringComparison.Ordinal)
+            && message.Text.Contains("out of range", StringComparison.Ordinal));
+    }
+
     // An attribute without arguments has an `argCount` of zero, so a loop over it still compiles.
     [Fact]
     public void Logic_Attributes_ArgumentCountIsZeroWithoutArguments()
