@@ -913,9 +913,19 @@ public sealed class MixinExpander(List<Message> messages)
             properties?.Select(property => (Name: property.Name, Type: property.TypeName, IsMutable: property.IsMutable,
                     IsStatic: property.IsStatic))
                 .ToList());
-        // A message of the mixin's logic is reported where the mixin is applied, the way the other mixin errors are.
-        logicState.OnError = message => messages.Add(AtReference(message, reference, document));
-        logicState.OnWarning = message => messages.Add(AtWarningAt(message, reference, document));
+        // A message of the mixin's logic is reported where the mixin is applied, the way the other mixin errors are. A
+        // condition is evaluated more than once, so the same text is kept once.
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+        logicState.OnError = message =>
+        {
+            if (reported.Add("error:" + message))
+                messages.Add(AtReference(message, reference, document));
+        };
+        logicState.OnWarning = message =>
+        {
+            if (reported.Add("warning:" + message))
+                messages.Add(AtWarningAt(message, reference, document));
+        };
         logicState.TypeResolver = name => _types.TryGetValue(NameText.LastSegment(name), out var declared)
             ? declared
             : ReferencedType.Of(name, ReferenceAssemblies);

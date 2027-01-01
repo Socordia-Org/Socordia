@@ -355,13 +355,12 @@ public class MixinTests
             }
             """);
 
-        // The condition is evaluated more than once, so the same error can be reported more than once. Each one carries
-        // the position of the applying mixin, which is what this test checks.
+        // The condition is evaluated more than once, but the same error is reported once, at the applying mixin.
         var errors = unit.Messages.Where(message => message.Text.Contains("no Id to copy", StringComparison.Ordinal)
             && message.Severity == MessageSeverity.Error).ToList();
 
-        Assert.NotEmpty(errors);
-        Assert.All(errors, message => Assert.NotNull(message.Range));
+        var error = Assert.Single(errors);
+        Assert.NotNull(error.Range);
     }
 
     // An `$error` whose condition is false reports nothing.
