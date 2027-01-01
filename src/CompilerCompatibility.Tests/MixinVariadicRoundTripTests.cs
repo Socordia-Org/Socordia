@@ -830,6 +830,38 @@ public class MixinVariadicRoundTripTests
         Assert.Equal("Unknown", target.GetField("City")!.GetValue(result));
     }
 
+    // A query over an array yields the selected value of each element, in order.
+    [Fact]
+    public void Query_OverArray_SelectsEachElement()
+    {
+        var unit = CompilerRunner.CompileWith([.. CompilerRunner.BaseLibrarySources, Write("array-query.scs", """
+            module Lib;
+
+            import System.Collections.Generic;
+            import System.Linq;
+
+            public class Labeler
+            {
+                public static func Doubled(ages: i32[]) -> IEnumerable<i32>
+                {
+                    return from age in ages select age * 2;
+                }
+            }
+
+            func main() -> none
+            {
+            }
+            """)]);
+
+        var assembly = Assembly.LoadFrom(unit);
+        var labeler = assembly.GetTypes().Single(type => type.Name == "Labeler");
+
+        var result = ((IEnumerable<int>)labeler.GetMethod("Doubled", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [System.Collections.Immutable.ImmutableArray.Create(20, 40)])!).ToArray();
+
+        Assert.Equal(new[] { 40, 80 }, result);
+    }
+
     private static string Write(string name, string source)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"of_typeparam_{Guid.NewGuid():N}");
