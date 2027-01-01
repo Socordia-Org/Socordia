@@ -19,7 +19,8 @@ public sealed partial class MixinExpander
         if (!_declaredTypes.TryGetValue(type.Name, out var declared))
             _declaredTypes[type.Name] = declared = [];
 
-        declared.RemoveAll(entry => entry.Module == module);
+        declared.RemoveAll(entry => entry.Module == module
+                                    && entry.Type.TypeParameters.Count == type.TypeParameters.Count);
         declared.Add((type, module));
     }
 
@@ -35,6 +36,10 @@ public sealed partial class MixinExpander
         var declared = _declaredTypes.GetValueOrDefault(simple, [])
             .Where(entry => !qualified || $"{entry.Module}.{simple}" == bare)
             .ToList();
+
+        // The number of type arguments selects among generic types of the same name.
+        if (declared.Any(entry => entry.Type.TypeParameters.Count == typeArguments.Count))
+            declared = declared.Where(entry => entry.Type.TypeParameters.Count == typeArguments.Count).ToList();
 
         if (declared.Count > 0)
         {
@@ -55,7 +60,26 @@ public sealed partial class MixinExpander
         };
     }
 
-    private ReadType ReadTypeMembers(ClassDeclaration type) => ReadTypeMembers(type, []);
+    // `typeArguments` are the ones the type was written with; the members of a declared generic type take them.
+    private ReadType ReadTypeMembers(ClassDeclaration type, IReadOnlyList<string> typeArguments) =>
+        WithArguments(ReadTypeMembers(type, new HashSet<ClassDeclaration>()), type, typeArguments);
+
+    private static ReadType WithArguments(ReadType read, ClassDeclaration type, IReadOnlyList<string> typeArguments)
+    {
+        // A referenced type is described with its arguments already.
+        if (type.FromReference || type.TypeParameters.Count == 0 || typeArguments.Count != type.TypeParameters.Count)
+            return read;
+
+        var arguments = type.TypeParameters.Zip(typeArguments)
+            .ToDictionary(pair => pair.First, pair => pair.Second, StringComparer.Ordinal);
+
+        string Bind(string text) => ReplaceTypeParameters(text, type.TypeParameters, arguments);
+        MixinField Field(MixinField field) => field with { TypeName = Bind(field.TypeName) };
+        MixinLogicMember Member(MixinLogicMember member) => member with { Type = Bind(member.Type) };
+
+        return new ReadType(read.Fields.Select(Field).ToList(), read.Properties.Select(Field).ToList(),
+            read.Members.Select(Member).ToList(), read.Parameters.Select(Member).ToList());
+    }
 
     private ReadType ReadTypeMembers(ClassDeclaration type, HashSet<ClassDeclaration> visited)
     {
@@ -85,7 +109,8 @@ public sealed partial class MixinExpander
             if (baseType is null or InterfaceDeclaration || baseType.FromReferenceInterface || visited.Contains(baseType))
                 continue;
 
-            var inherited = ReadTypeMembers(baseType, visited);
+            NameText.TryGetTypeArguments(inheritance.ToString(), out var baseArguments);
+            var inherited = WithArguments(ReadTypeMembers(baseType, visited), baseType, baseArguments);
             var hidden = baseType.Children.OfType<Declaration>()
                 .Where(member => member.HasModifier(Modifier.Private))
                 .Select(member => member switch

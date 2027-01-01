@@ -52,7 +52,7 @@ internal sealed class MixinLogicState
     // Finds a type by its name, in the compilation or a referenced library, and reads its members. The expander sets
     // them, so a mixin can read a type it is not applied to.
     public Func<string, TypeLookup>? TypeResolver { get; set; }
-    public Func<ClassDeclaration, ReadType>? TypeReader { get; set; }
+    public Func<ClassDeclaration, IReadOnlyList<string>, ReadType>? TypeReader { get; set; }
 
     // A message about the code that asked stands at the attribute being looked at, otherwise at the `includes` clause.
     public void ReportError(string message)
@@ -78,7 +78,14 @@ internal sealed class MixinLogicState
         return null;
     }
 
-    public ReadType? ReadOtherType(string name) => ResolveType(name) is { } type ? TypeReader?.Invoke(type) : null;
+    public ReadType? ReadOtherType(string name)
+    {
+        if (ResolveType(name) is not { } type)
+            return null;
+
+        NameText.TryGetTypeArguments(BindTypeParameters(name.Trim()), out var typeArguments);
+        return TypeReader?.Invoke(type, typeArguments);
+    }
     private string BindTypeParameters(string name)
     {
         if (Arguments.TryGetValue(name, out var bound))
@@ -1343,14 +1350,15 @@ internal static class MixinLogic
             while (start > 1 && _state.TypeResolver?.Invoke(string.Join('.', path[..start])) is null or { Type: null, Candidates.Count: 0 })
                 start--;
 
-            var type = _state.ResolveType(string.Join('.', path[..start]));
+            var typeName = string.Join('.', path[..start]);
             var memberType = string.Empty;
 
-            for (var index = start; index < path.Length && type is not null; index++)
+            for (var index = start; index < path.Length; index++)
             {
-                var members = _state.TypeReader?.Invoke(type);
+                if (_state.ReadOtherType(typeName) is not { } members)
+                    return string.Empty;
 
-                if (members?.Fields.Concat(members.Properties).FirstOrDefault(member => member.Name == path[index]) is not { } found)
+                if (members.Fields.Concat(members.Properties).FirstOrDefault(member => member.Name == path[index]) is not { } found)
                 {
                     _state.ReportError($"Member '{path[index]}' is not found on the path '{text}'.");
                     return string.Empty;
@@ -1359,8 +1367,7 @@ internal static class MixinLogic
                 memberType = found.TypeName;
 
                 // The next member is read from the type of this one.
-                if (index + 1 < path.Length)
-                    type = _state.ResolveType(memberType);
+                typeName = memberType;
             }
 
             return memberType;
