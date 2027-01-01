@@ -287,6 +287,35 @@ public class TypeTagTests
         Assert.Equal([("Address.City", "City"), ("Name", "FullName")], mappings);
     }
 
+    // A mixin reads the source and target of each `@Map` of a class from the base library on its own.
+    [Fact]
+    public void MapAttribute_MixinReadsEachMapping()
+    {
+        var asm = CompileProgramWithBaseLibrary("""
+            import Socordia.Base.Attributes;
+
+            public mixin Mappings for class
+            {
+                $attributes(where: $attributeText.Contains("Map")) { let Source$index: bool; }
+                $attributes(where: $arg0 == "Address.City") { let City$index: bool; }
+                $attributes(where: $arg1 == "FullName") { let Full$index: bool; }
+            }
+
+            @Map("Address.City", "City")
+            @Map("Name", "FullName")
+            public class PersonDto includes Mappings { }
+
+            func main() { }
+            """);
+
+        var dto = asm.GetTypes().Single(type => type.Name == "PersonDto");
+        var names = dto.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+                                  | System.Reflection.BindingFlags.Instance).Select(field => field.Name).ToList();
+
+        // `$index` counts the attributes that pass the filter, so each mapping's `where` clause yields its own index.
+        Assert.Equal(["City0", "Full0", "Source0", "Source1"], names.Order().ToList());
+    }
+
     [Fact]
     public void GenericTagDeclaration_EmitsTypeParametersAndEvaluate()
     {

@@ -255,6 +255,27 @@ public class MixinTests
             && message.Text.Contains("out of range", StringComparison.Ordinal));
     }
 
+    // Outside an attribute loop no attribute is read, so `$arg0` there is an error rather than the word `arg0`.
+    [Fact]
+    public void Logic_Attributes_ArgumentOutsideALoopIsAnError()
+    {
+        var unit = Expand("""
+            mixin Bare for class
+            {
+                let Name: string = $arg0|quote;
+            }
+
+            @Label("only")
+            class Point includes Bare
+            {
+                let X: i32;
+            }
+            """);
+
+        Assert.Contains(unit.Messages, message => message.Text.Contains("arg0", StringComparison.Ordinal)
+            && message.Text.Contains("out of range", StringComparison.Ordinal));
+    }
+
     // An attribute without arguments has an `argCount` of zero, so a loop over it still compiles.
     [Fact]
     public void Logic_Attributes_ArgumentCountIsZeroWithoutArguments()
