@@ -74,6 +74,16 @@ public sealed class MixinTemplateBuilder
         _memberKind = (MixinMemberKind)kind;
     }
 
+    // The last type parameter takes every argument past the fixed ones. A template of an earlier compiler has none.
+    private bool _variadicTypeParameter;
+
+    public void Variadic() => _variadicTypeParameter = true;
+
+    // `$types(separator) { … }`: the fragments that follow are the body of the loop over the variadic type parameter
+    // until `End()`.
+    public void TypeLoop(string name, string separator) =>
+        _scopes.Push(new Scope(false, separator, [], [], MixinMemberKind.Other, TypeLoopName: name));
+
     public void Literal(string text) => Body().Add(new Literal(text));
 
     public void Self() => Body().Add(new SelfType());
@@ -132,6 +142,10 @@ public sealed class MixinTemplateBuilder
             // The graph written inside the quote belongs to it, as the graph of a rule does.
             Body().Add(new QuoteBinding(scope.Side, scope.IsConst, [.. scope.Body], _graph));
             _graph = null;
+        }
+        else if (scope.TypeLoopName is { } typeLoopName)
+        {
+            Body().Add(new TypeLoop(typeLoopName, scope.Side, [.. scope.Body]));
         }
         else
         {
@@ -193,7 +207,8 @@ public sealed class MixinTemplateBuilder
             TypeParameterDefaults = [.. _typeParameters.Select(name =>
                 _typeParameterDefaults.TryGetValue(name, out var type) ? type : null)],
             GenericConstraints = [.. _genericConstraints],
-            Includes = [.. _includes]
+            Includes = [.. _includes],
+            VariadicTypeParameter = _variadicTypeParameter
         };
     }
 
@@ -226,7 +241,7 @@ public sealed class MixinTemplateBuilder
     // An open `$fields`/`$properties` block or rule: `Side` is the separator of a loop, or the side of a rule, and
     // `Kind` is the member kind of a loop.
     private sealed record Scope(bool IsRule, string Side, string[] Types, List<Fragment> Body, MixinMemberKind Kind,
-        bool IsQuote = false, bool IsConst = false);
+        bool IsQuote = false, bool IsConst = false, string? TypeLoopName = null);
 
     // An open node or list of the graph. `Kind` is the kind of a node, or the element type of a list.
     private sealed class GraphFrame(string key, string kind, bool isList)

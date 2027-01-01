@@ -13,6 +13,7 @@ using TemplateArgument = Socordia.CodeAnalysis.Mixins.Templates.TemplateArgument
 using TemplateMemberLoop = Socordia.CodeAnalysis.Mixins.Templates.TemplateMemberLoop;
 using TemplateMemberName = Socordia.CodeAnalysis.Mixins.Templates.TemplateMemberName;
 using TemplateMemberType = Socordia.CodeAnalysis.Mixins.Templates.TemplateMemberType;
+using TemplateTypeLoop = Socordia.CodeAnalysis.Mixins.Templates.TemplateTypeLoop;
 using TemplateElementType = Socordia.CodeAnalysis.Mixins.Templates.TemplateElementType;
 using TemplateRuleCode = Socordia.CodeAnalysis.Mixins.Templates.TemplateRuleCode;
 using TemplateLiteral = Socordia.CodeAnalysis.Mixins.Templates.TemplateLiteral;
@@ -71,6 +72,11 @@ public static class MixinTemplateWriter
                     case TemplateMemberLoop loop:
                         Call("MemberLoop", ConstInt.CreateI((int)KindOf(loop.Kind)), ConstString.Create(loop.Separator));
                         Body(loop.Body);
+                        Call("End");
+                        break;
+                    case TemplateTypeLoop typeLoop:
+                        Call("TypeLoop", ConstString.Create(typeLoop.Name), ConstString.Create(typeLoop.Separator));
+                        Body(typeLoop.Body);
                         Call("End");
                         break;
                     case TemplateMemberName name:
@@ -151,6 +157,9 @@ public static class MixinTemplateWriter
 
         foreach (var typeParameter in model.TypeParameters)
             Text("TypeParameter", typeParameter);
+
+        if (model.VariadicTypeParameter)
+            Call("Variadic");
 
         // A default is written after the type parameters, named with its parameter, so a template without defaults is
         // unchanged.

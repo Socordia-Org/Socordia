@@ -48,6 +48,10 @@ public sealed class MixinTemplate(
     // existed has none.
     public string[] GenericConstraints { get; init; } = [];
 
+    // Whether the last type parameter takes every argument past the fixed ones. A template written before variadics
+    // existed has none.
+    public bool VariadicTypeParameter { get; init; }
+
     // The references of the `includes` clause, as written.
     public string[] Includes { get; init; } = [];
 

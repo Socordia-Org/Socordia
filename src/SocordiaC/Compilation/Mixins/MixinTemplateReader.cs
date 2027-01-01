@@ -98,7 +98,8 @@ public static class MixinTemplateReader
                 GraphOf(rule.Graph)))],
             [.. template.TypeParameterDefaults],
             [.. template.GenericConstraints],
-            [.. template.Includes]);
+            [.. template.Includes],
+            template.VariadicTypeParameter);
 
     // The graph of a member, or null for a template without one and for a graph this compiler cannot build: an
     // assembly of another compiler version can name a node kind that does not exist here, and the member is then
@@ -147,6 +148,8 @@ public static class MixinTemplateReader
         Socordia.Core.CompilerService.Templates.Argument argument => new TemplateArgument(argument.Parameter),
         Socordia.Core.CompilerService.Templates.MemberLoop loop =>
             new TemplateMemberLoop(NameOf(loop.Kind), loop.Separator, Fragments(loop.Body)),
+        Socordia.Core.CompilerService.Templates.TypeLoop typeLoop =>
+            new TemplateTypeLoop(typeLoop.Name, typeLoop.Separator, Fragments(typeLoop.Body)),
         Socordia.Core.CompilerService.Templates.MemberName name => new TemplateMemberName(NameOf(name.Kind)),
         Socordia.Core.CompilerService.Templates.MemberType type => new TemplateMemberType(NameOf(type.Kind)),
         Socordia.Core.CompilerService.Templates.ElementType => new TemplateElementType(),
