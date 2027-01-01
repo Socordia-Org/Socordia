@@ -88,13 +88,13 @@ public class MapperMixinTests
         TypeOf(assembly, mapper).GetMethod(method, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [argument]);
 
     [Fact]
-    public void ToTarget_FlattensRenamesConvertsAndSetsConstants()
+    public void ToPersonDto_FlattensRenamesConvertsAndSetsConstants()
     {
         var assembly = People.Value;
         var address = New(assembly, "Address", "Berlin", "Elm");
         var person = New(assembly, "Person", "Ada", address, new DateTime(1815, 12, 10));
 
-        var dto = Call(assembly, "PersonMapper", "ToTarget", person)!;
+        var dto = Call(assembly, "PersonMapper", "ToPersonDto", person)!;
 
         Assert.Equal("Ada", Get(dto, "FullName"));
         Assert.Equal("Berlin", Get(dto, "City"));
@@ -104,12 +104,12 @@ public class MapperMixinTests
     }
 
     [Fact]
-    public void ToSource_RebuildsTheNestedObjectInItsOwnFieldOrder()
+    public void ToPerson_RebuildsTheNestedObjectInItsOwnFieldOrder()
     {
         var assembly = People.Value;
         var dto = New(assembly, "PersonDto", "Ada", "Berlin", "Elm", "1815-12-10", "crm");
 
-        var person = Call(assembly, "PersonMapper", "ToSource", dto)!;
+        var person = Call(assembly, "PersonMapper", "ToPerson", dto)!;
 
         Assert.Equal("Ada", Get(person, "Name"));
         Assert.Equal("Berlin", Get(Get(person, "Address")!, "City"));
@@ -123,12 +123,12 @@ public class MapperMixinTests
         var assembly = People.Value;
         var person = New(assembly, "Person", "Ada", null, new DateTime(2000, 1, 2));
 
-        var dto = Call(assembly, "PersonMapper", "ToTarget", person)!;
+        var dto = Call(assembly, "PersonMapper", "ToPersonDto", person)!;
 
         Assert.Null(Get(dto, "City"));
         Assert.Equal("Ada", Get(dto, "FullName"));
-        Assert.Null(Call(assembly, "PersonMapper", "ToTarget", null));
-        Assert.Null(Call(assembly, "PersonMapper", "ToSource", null));
+        Assert.Null(Call(assembly, "PersonMapper", "ToPersonDto", null));
+        Assert.Null(Call(assembly, "PersonMapper", "ToPerson", null));
     }
 
     [Fact]
@@ -243,8 +243,8 @@ public class MapperMixinTests
             """);
         var dto = New(assembly, "Dto", "DE", "Berlin");
 
-        var person = Call(assembly, "M", "ToSource", dto)!;
-        var again = Call(assembly, "M", "ToTarget", person)!;
+        var person = Call(assembly, "M", "ToPerson", dto)!;
+        var again = Call(assembly, "M", "ToDto", person)!;
 
         Assert.Equal("DE", Get(Get(Get(person, "Address")!, "Geo")!, "Code"));
         Assert.Equal("DE", Get(again, "Code"));
@@ -266,7 +266,7 @@ public class MapperMixinTests
             func main() { }
             """);
 
-        var person = Call(assembly, "M", "ToTarget", New(assembly, "Flat", "Berlin", "Elm"))!;
+        var person = Call(assembly, "M", "ToPerson", New(assembly, "Flat", "Berlin", "Elm"))!;
 
         Assert.Equal("Berlin", Get(Get(person, "Address")!, "City"));
         Assert.Equal("Elm", Get(Get(person, "Address")!, "Street"));
@@ -314,8 +314,8 @@ public class MapperMixinTests
                 return Order::new(Item::new("a"), items, more, numbers);
             }
 
-            func forward() -> OrderDto { return M::ToTarget(make()); }
-            func back() -> Order { return M::ToSource(M::ToTarget(make())); }
+            func forward() -> OrderDto { return M::ToOrderDto(make()); }
+            func back() -> Order { return M::ToOrder(M::ToOrderDto(make())); }
 
             func main() { }
             """);
@@ -411,8 +411,8 @@ public class MapperMixinTests
                 return source;
             }
 
-            func constructed() -> Holder { return ToStruct::ToTarget(make()); }
-            func assigned() -> TargetHolder { return ToProperties::ToTarget(make()); }
+            func constructed() -> Holder { return ToStruct::ToHolder(make()); }
+            func assigned() -> TargetHolder { return ToProperties::ToTargetHolder(make()); }
 
             func main() { }
             """);
@@ -484,7 +484,7 @@ public class MapperMixinTests
             func main() { }
             """);
 
-        var person = Call(assembly, "M", "ToTarget", New(assembly, "Flat", "Berlin"))!;
+        var person = Call(assembly, "M", "ToPerson", New(assembly, "Flat", "Berlin"))!;
 
         Assert.Equal("Berlin", Get(Get(person, "Address")!, "City"));
         Assert.Null(Get(Get(person, "Address")!, "Street"));
@@ -500,7 +500,7 @@ public class MapperMixinTests
             @Uses("M")
             public class M includes Mapper<Node, NodeDto> { }
 
-            func make() -> NodeDto { return M::ToTarget(Node::new("a", Node::new("b", default(Node)))); }
+            func make() -> NodeDto { return M::ToNodeDto(Node::new("a", Node::new("b", default(Node)))); }
 
             func main() { }
             """);
@@ -555,7 +555,7 @@ public class MapperMixinTests
 
             func run() -> string
             {
-                let back = M::ToSource(M::ToTarget(Person::new("Ada", Address::new("Berlin"))));
+                let back = M::ToPerson(M::ToDto(Person::new("Ada", Address::new("Berlin"))));
                 return back.Name + " " + back.Address.City;
             }
 
@@ -567,6 +567,26 @@ public class MapperMixinTests
         var globals = CompilerRunner.ProgramGlobals(Assembly.LoadFrom(output));
         Assembly.LoadFrom(library);
         Assert.Equal("Ada Berlin", globals.GetMethod("run")!.Invoke(null, null));
+    }
+
+    [Fact]
+    public void TypesOfTheSameNameGetToTargetAndToSource()
+    {
+        var assembly = Compile("""
+            public class Person includes Constructor { let Name: string; let Nick: string; }
+
+            @Map("Name", "Nick")
+            @Map("Nick", "Name")
+            public class M includes Mapper<Person, Person> { }
+
+            func main() { }
+            """);
+        var person = New(assembly, "Person", "Ada", "Countess");
+
+        var swapped = Call(assembly, "M", "ToTarget", person)!;
+
+        Assert.Equal("Countess", Get(swapped, "Name"));
+        Assert.Equal("Ada", Get(Call(assembly, "M", "ToSource", swapped)!, "Name"));
     }
 
     // The mapper stands before the types it maps, and their constructors come from a mixin that is not applied yet.

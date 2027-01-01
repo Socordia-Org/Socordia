@@ -1,7 +1,7 @@
 module Socordia.Base.Mixins;
 
 /// <summary>
-/// `includes Mapper&lt;Person, PersonDto&gt;` adds `ToTarget(source)` and `ToSource(target)`, which copy one type into
+/// `includes Mapper&lt;Person, PersonDto&gt;` adds `ToPersonDto(source)` and `ToPerson(target)`, named after the target and source type, which copy one type into
 /// the other at compile time. Members of the same name are mapped by themselves; attributes on the mapper configure
 /// the rest:
 /// 
@@ -15,17 +15,18 @@ module Socordia.Base.Mixins;
 /// 
 ///   class PersonMapper includes Mapper&lt;Person, PersonDto&gt; { }
 /// 
-/// `direction` is `both`, `forward` (only `ToTarget`) or `reverse` (only `ToSource`). A method the mapper declares
+/// Types of the same name, as in `Mapper&lt;Person, Person&gt;`, get `ToTarget` and `ToSource`.
+/// `direction` is `both`, `forward` (only the method to the target) or `reverse` (only the method to the source). A method the mapper declares
 /// replaces the generated one.
 /// </summary>
 public mixin Mapper<TSource, TTarget>(direction: name = both) for class
 {
-    // The body of `ToTarget` (forward) or `ToSource`. Both directions use the same rules.
+    // The body of the method to the target (forward) or to the source. Both directions use the same rules.
     $let mapping = $quote(forward: bool) {
         $let from = TSource;
         $let to = TTarget;
         $let parameter = "source";
-        $let method = "ToTarget";
+        $let method = toTarget;
         $let ruleFrom = 0;
         $let ruleTo = 1;
         $let ruleConverter = 2;
@@ -33,7 +34,7 @@ public mixin Mapper<TSource, TTarget>(direction: name = both) for class
             $set from = TTarget;
             $set to = TSource;
             $set parameter = "target";
-            $set method = "ToSource";
+            $set method = toSource;
             $set ruleFrom = 1;
             $set ruleTo = 0;
             $set ruleConverter = 3;
@@ -230,7 +231,7 @@ public mixin Mapper<TSource, TTarget>(direction: name = both) for class
                     $error("'" + path + "' is the target of more than one mapping.", at: item(matching, 1));
                 }
                 $else {
-                    $error("'" + path + "' is mapped to several target paths, so ToSource cannot choose one. Exclude it with @IgnoreSource or use direction 'forward'.", at: item(matching, 1));
+                    $error("'" + path + "' is mapped to several target paths, so the method to the source cannot choose one. Exclude it with @IgnoreSource or use direction 'forward'.", at: item(matching, 1));
                 }
             }
             $else if count(matching) == 1 {
@@ -331,12 +332,18 @@ public mixin Mapper<TSource, TTarget>(direction: name = both) for class
                         $let usedSource = item(used.typeArguments, 0);
                         $let usedTarget = item(used.typeArguments, 1);
                         $let usedDirection = item(used.arguments, 0);
+                        $let usedToTarget = "To" + simpleName(usedTarget);
+                        $let usedToSource = "To" + simpleName(usedSource);
+                        $if simpleName(usedSource) == simpleName(usedTarget) {
+                            $set usedToTarget = "ToTarget";
+                            $set usedToSource = "ToSource";
+                        }
                         $if isSameType(usedSource, valueType) && isSameType(usedTarget, slotType) && usedDirection != "reverse" {
-                            $slot = $mapper::ToTarget($value);
+                            $slot = $mapper::$(usedToTarget)($value);
                             $set done = true;
                         }
                         $else if isSameType(usedTarget, valueType) && isSameType(usedSource, slotType) && usedDirection != "forward" {
-                            $slot = $mapper::ToSource($value);
+                            $slot = $mapper::$(usedToSource)($value);
                             $set done = true;
                         }
                     }
@@ -380,15 +387,23 @@ public mixin Mapper<TSource, TTarget>(direction: name = both) for class
             $error("The direction of a mapper is both, forward or reverse, not '" + direction + "'.");
         }
 
+        // Types of the same name would give both methods the same name.
+        $let toTarget = "To" + simpleName(TTarget);
+        $let toSource = "To" + simpleName(TSource);
+        $if simpleName(TSource) == simpleName(TTarget) {
+            $set toTarget = "ToTarget";
+            $set toSource = "ToSource";
+        }
+
         $if direction != "reverse" {
-            static func ToTarget(source: TSource) -> TTarget
+            static func $(toTarget)(source: TSource) -> TTarget
             {
                 $splice(mapping, true);
             }
         }
 
         $if direction != "forward" {
-            static func ToSource(target: TTarget) -> TSource
+            static func $(toSource)(target: TTarget) -> TSource
             {
                 $splice(mapping, false);
             }
