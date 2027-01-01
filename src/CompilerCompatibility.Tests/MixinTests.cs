@@ -316,6 +316,34 @@ public class MixinTests
         Assert.True(names.Contains("CopyId") && names.Contains("CopyName"), $"Members: [{string.Join(",", names)}]");
     }
 
+    // `$members(of:)` is not implemented, so it must not read another type's members silently: with `of:` it yields
+    // nothing, and the proposal says so.
+    [Fact]
+    public void Logic_MembersOf_IsNotYetReadFromAnotherType()
+    {
+        var unit = Expand("""
+            class Source
+            {
+                let Id: i32;
+            }
+
+            mixin Copies for class
+            {
+                $members(of: Source) { let Copy$name: bool; }
+            }
+
+            class Target includes Copies
+            {
+                let X: i32;
+            }
+            """);
+
+        var target = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(), type => type.Name == "Target");
+        var names = target.Children.OfType<VariableStatement>().Select(member => member.Name).ToList();
+
+        Assert.DoesNotContain("CopyId", names);
+    }
+
     // A member inherited from a base type of the other type counts as a member of it.
     [Fact]
     public void Logic_HasMemberOf_SeesInheritedMembers()
