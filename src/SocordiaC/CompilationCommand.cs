@@ -108,13 +108,13 @@ internal static class CompilationCommand
                 try { onSuccess(driver); }
                 catch (Exception exception) { driver.Messages.Add(Message.Error($"Writing mixin trace failed: {exception.Message}")); }
             }
-            Console.Error.WriteLine(DiagnosticJson.Serialize(driver.Messages));
+            stdout.WriteLine(DiagnosticJson.Serialize(driver.Messages));
         }
         else
         {
             foreach (var message in driver.Messages)
             {
-                Console.Error.WriteLine($"{message.Severity}: {message}");
+                Console.Error.WriteLine(DiagnosticTextFormatter.Format(message));
             }
         }
 

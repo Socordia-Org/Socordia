@@ -62,7 +62,7 @@ public static class Program
                     // Report every message on the console, and fail the process if any error was recorded.
                     foreach (var message in driver.Messages)
                     {
-                        Console.Error.WriteLine($"{message.Severity}: {message}");
+                        Console.Error.WriteLine(DiagnosticTextFormatter.Format(message));
                     }
 
                     return driver.HasErrors ? 1 : 0;

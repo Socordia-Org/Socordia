@@ -23,6 +23,39 @@ public class CheckCommandTests
     }
 
     [Fact]
+    public void Check_TextDiagnostics_ShowLocationSourceAndCaret()
+    {
+        var (source, output) = Paths();
+        File.WriteAllText(source, TypeMismatch);
+
+        var result = Run("check", source, "--output-path", output);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains($"{source}:2:", result.Stderr);
+        Assert.Contains("let x: i32 = \"s\";", result.Stderr);
+        Assert.Contains("^", result.Stderr);
+        Assert.Contains("error: Type mismatch", result.Stderr);
+        Assert.DoesNotContain("\\u001b[", result.Stderr);
+    }
+
+    [Fact]
+    public void Check_JsonFormat_RemainsMachineReadableWithoutSourceSnippet()
+    {
+        var (source, output) = Paths();
+        File.WriteAllText(source, TypeMismatch);
+
+        var result = Run("check", source, "--error-format", "json", "--output-path", output);
+
+        Assert.Equal(1, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Stdout);
+        Assert.DoesNotContain("^", result.Stdout);
+        Assert.DoesNotContain("let x: i32", result.Stdout);
+        Assert.Equal("error", document.RootElement.GetProperty("diagnostics").EnumerateArray()
+            .Single(diagnostic => diagnostic.GetProperty("severity").GetString() == "error")
+            .GetProperty("severity").GetString());
+    }
+
+    [Fact]
     public void Check_ValidSource_ExitsZeroAndWritesNoAssembly()
     {
         var (source, output) = Paths();
