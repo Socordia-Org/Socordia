@@ -1658,7 +1658,7 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **`implement` auf einem Typ einer anderen Assembly erzeugt Extension-Methoden:** Der Block schreibt statische Methoden in eine Holder-Klasse der eigenen Assembly (`StringExtensions`, `ValueTuple2Extensions`), die wie in C# mit `ExtensionAttribute` markiert ist. Der Empfänger ist der erste Parameter, `self` ist ein gewöhnlicher Parameter.
   - Umsetzung: `CollectImplementationsListener.EmitExtensions` mit Holder je Ziel und Namespace. Ein Name in den Typargumenten des Ziels, der kein Typ ist, wird Typparameter der Methode, auch verschachtelt (`ValueTuple<T1, ValueTuple<T8>>`). Die Anzahl der Typargumente muss zum Ziel passen.
   - Vorher: Der Block wurde übersetzt, aber nichts ausgegeben (siehe Korrektur bei #196).
-  - Proposal: [extension-methods](../../Proposals/1.0/extension-methods.md).
+  - Proposal: [extension-methods](../../Proposals/1.0/functions/extension-methods.md).
 - [x] **Aufrufe finden Extensions:** `value.Name(args)` fällt auf Extensions zurück, wenn der Typ kein passendes Mitglied hat, auch auf Arrays und für statische Klassen aus referenzierten Assemblies wie `System.Linq.Enumerable`. Ein Instanzmember hat immer Vorrang.
   - Umsetzung: `ExtensionMethods` (Suche, Typparameter aus dem Empfänger binden), `CallExpressionListener.CreateExtensionCall`. `IEnumerable<T>` wird gegen `List<T>`, andere Implementierer und Arrays inferiert (`ImplicitTypeCastTable.IsArraySequence`).
   - `System.Linq` ist wie `System` standardmäßig geladen. `System.Runtime.Numerics` kommt dazu, damit `BigInteger` ohne `--reference` auflösbar ist.
@@ -1687,7 +1687,7 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **`&`, `|` und `^` auf Ganzzahlen und `bool`:** zwei Operanden desselben Typs. Vorher „Unsupported binary operator“. Offen bleibt `~` auf Zahlentypen (Emitter-Fehler).
 - [x] **Suffix `l` und Zahlen über `i32`:** `4000000000l` und `18446744073709551615ul`. Ziffern, die nicht in einen `i32` passen, werden bei direkt folgendem Suffix als `ulong` gehalten und gegen den Zieltyp geprüft; ohne Suffix bleibt „does not fit an i32“.
 - Belege: Fixtures `shift-power-operators` und `literal-suffix-wide`, Tests in `ExtensionMethodTests`. `CompilerCompatibility.Tests` hat weiter dieselben 40 Fehler wie vor der Änderung, `TestProject1` dieselben 2.
-- Proposal: [bit-and-power-operators](../../Proposals/planned/bit-and-power-operators.md); `numeric-literal-suffixes` und `operator-overloading` unter `1.0/` sind angepasst.
+- Proposal: [bit-and-power-operators](../../Proposals/1.0/operators/bit-and-power-operators.md); `numeric-literal-suffixes` und `operator-overloading` unter `1.0/` sind angepasst.
 - Offen: `**` auf `u32`, `u64` und kleineren Typen, zusammengesetzte Formen (`<<=`, `**=`), Formatter und Semantic Tokens für `<<` und `>>` als ein Operator.
 
 - [x] **`~` auf Ganzzahlen:** Das bitweise Nicht. Vorher scheiterte `~a` im Emitter mit „Operation is not valid due to the current state of the object“, weil `CreateUnary` für `~` keinen Fall hatte. Jetzt wird `~` auf `UnaryOp.Not` abgebildet und behält den Typ des Operanden (`~5` als `i32` ist `-6`, als `u8` ist `250`). Ein Typ mit `bitwise_not` wird zuerst gefragt, wie bei den übrigen Operatoren. `!` auf `bool` bleibt unverändert.
@@ -1706,7 +1706,7 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
   - Umsetzung: Der Parser erfasst den optionalen Filter als viertes Kind von `CatchStatement`. `TryStatementListener` emittiert echte CLR-Filterregionen (`filter`/`endfilter`) mit expliziter Typprüfung, `CompileFilter`, `ResumeInst` für Treffer und Nicht-Treffer und denselben `leave`-Zielen wie die geschützten Bereiche. `UnreachableCodeAnalyzer` besucht den Filter. Nicht-`bool`-Filter und fehlende Klammern werden diagnostiziert; ein früherer ungefilterter Handler macht denselben/lateren Typ unerreichbar, ein gefilterter nicht.
   - Belege: Fixture `Fixtures/Features/catch-when.scs` und Funktionen in `Fixtures/Statements/exceptions.scs`; Laufzeit-, Diagnose-, Metadaten- und Parser-Tests in `ExtensionMethodTests`, `TryStatementTests`; LSP-Tests in `CatchFilterCompletionTests` (`when`-Vervollständigung und Exception-Variable im Filter). `CompilerCompatibility.Tests` hat weiterhin die bekannten, von dieser Änderung unabhängigen Fehler.
 - Belege: Fixture `exceptions.scs` und `try-throw.scs`, Tests in `ExtensionMethodTests` (gefangene Typen und Reihenfolge der Klauseln, eigene Klasse, Variable im Handler, `finally` mit und ohne `catch`, `return` im Rumpf und im Handler, nicht gefangene Ausnahme, `break`/`continue`, verschachtelte `try`, abgelehnte Werte). `CompilerCompatibility.Tests` hat weiter dieselben 40 Fehler wie vor der Änderung, `TestProject1` dieselben 2.
-- Proposal: [exceptions](../../Proposals/planned/exceptions.md), [catch-with-when-filter](../../Proposals/1.0/catch-with-when-filter.md).
+- Proposal: [exceptions](../../Proposals/1.0/control-flow/exceptions.md), [catch-with-when-filter](../../Proposals/1.0/control-flow/catch-with-when-filter.md).
 - Offen: `throw;` zum erneuten Werfen (wird nicht geparst), `return` innerhalb eines `finally`-Blocks (IR-Prüfung scheitert), ein `catch` ohne Typ.
 
 ## `obj` als Zieltyp (aus Bootstrap-Plan G10)
@@ -1745,7 +1745,7 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **LSP:** Hover und Definition auf der rechten Seite des Operators funktionieren wie bei normalen Aufrufen (`PipelineNavigationTests` in `VSCode-Extension/LSP.Tests`).
 - [x] **Formatter:** Standardmäßig steht jeder Schritt einer Pipeline in einer eigenen Zeile, die Schritte nach dem ersten eine Ebene tiefer; `socordia_pipe_style` (`multiline`/`inline`) wählt das Verhalten.
 - Belege: Fixture `Fixtures/Features/pipeline-operator.scs` (einfache Kette, verschachtelte Schreibweise, Klammern, gemischte Kette mit Methodenaufruf), Fehler-Fixture `Fixtures/Errors/pipeline-type-mismatch.scs`, Tests `PipelineOperatorTests`, `PipelineNavigationTests` und `DocumentFormattingTests`.
-- Proposal: [pipeline-operator](../../Proposals/experimental/pipeline-operator.md).
+- Proposal: [pipeline-operator](../../Proposals/1.0/operators/pipeline-operator.md).
 
 ## Phase 24 – scc-CLI ausbauen (aus ROADMAP.md)
 
@@ -1789,7 +1789,7 @@ eturn geprüft, sondern dort, wo der Wert in einen getaggten Typ übergeht.
 - [x] **Implementierung und Dispatch:** Implementierende Typen werden gegen die vollständig aufgelöste Signatur geprüft, inklusive generischer Interfaces und geerbter Verträge. Die Umsetzung wird als `MethodImpl` registriert. Fehlende Member, abweichende Signaturen und gleichnamige Instanzmethoden ergeben gezielte Diagnosen. Aufrufe wie `T::Member(...)` funktionieren positionell und mit benannten Argumenten, auch für generische statische Methoden; Aufrufe ohne passenden Constraint, mit falscher Überladung oder direkt auf einem Interface werden abgelehnt.
 - [x] **C#-Interop:** C# und Socordia deklarieren und konsumieren denselben statischen Vertrag in beide Richtungen.
 - Belege: Fixture `Fixtures/Features/static-abstract-interface.scs`, Referenz-Fixture `Fixtures/Reference/static-abstract-interface-csharp.scs` mit `CSharpSource/Source.cs` und Test `StaticAbstractInterfaceTests` (Metadaten, Laufzeitwerte, Diagnosen, Feature-Gating und C#-Interop).
-- Proposal: [static-abstract-interface-members](../../Proposals/1.0/static-abstract-interface-members.md).
+- Proposal: [static-abstract-interface-members](../../Proposals/1.0/types/static-abstract-interface-members.md).
 
 ## 12.14 – Spread in Collection-Literalen (aus [ROADMAP.md](./ROADMAP.md))
 

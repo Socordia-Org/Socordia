@@ -296,7 +296,7 @@ Abhängigkeit: keine neuen Laufzeittypen; baut auf den vorhandenen Klassen-/Stru
 
 ## Phase 40 – Mixin-Templates ausbauen (geplant)
 
-Ziel: Die restlichen Punkte der aufgelösten Mixin-Roadmap (Phasen 2–4) umsetzen, in der dort empfohlenen Reihenfolge. Grundlage sind die vorhandenen Member-Loops, `$init`, `$doc` und `$rule`/`$code`; die bereits umgesetzten Teile stehen in [implemented.md](./implemented.md#mixins--phase-13-aus-roadmapmd), der aktuelle Stand und die Grenzen in [mixins.md](../../learn/src/mixins.md). Offene Fragen des angenommenen Proposals stehen in [mixin-templates.md](../../Proposals/1.0/mixin-templates.md), Abschnitt Open Questions.
+Ziel: Die restlichen Punkte der aufgelösten Mixin-Roadmap (Phasen 2–4) umsetzen, in der dort empfohlenen Reihenfolge. Grundlage sind die vorhandenen Member-Loops, `$init`, `$doc` und `$rule`/`$code`; die bereits umgesetzten Teile stehen in [implemented.md](./implemented.md#mixins--phase-13-aus-roadmapmd), der aktuelle Stand und die Grenzen in [mixins.md](../../learn/src/mixins.md). Offene Fragen des angenommenen Proposals stehen in [mixin-templates.md](../../Proposals/1.0/mixins/mixin-templates.md), Abschnitt Open Questions.
 
 **Phase 2 – Codegenerierung**
 
