@@ -198,7 +198,6 @@ public sealed partial class MixinExpander
             PropertyDeclaration property => property.Name.ToString(),
             FunctionDefinition function => function.Signature.Name.Name,
             EventDeclaration @event => @event.Name,
-            EventDeclaration @event => @event.Name,
             ClassDeclaration nested => nested.Name,
             EnumDeclaration nested => nested.Name,
             _ => null

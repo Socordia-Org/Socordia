@@ -1,0 +1,80 @@
+module Socordia.Base.Mixins;
+
+/// <summary>
+/// Implements an interface by forwarding generated methods and properties to a named inner field.
+/// A host member with the same name replaces the generated forwarding member.
+/// </summary>
+public mixin Proxy<TInterface>(inner: name) for class
+{
+    $let forwarding = $quote()
+    {
+        $for m in methods($TInterface)
+        {
+            $if count(m.parameters) <= 1
+            {
+                $if !declares(SELF, m.name)
+                {
+                    $if count(m.parameters) == 0
+                    {
+                        func $(m.name)() -> $m.returnType
+                        {
+                            $if $m.returnType == "none"
+                            {
+                                $inner.$(m.name)();
+                            }
+                            $else
+                            {
+                                return $inner.$(m.name)();
+                            }
+                        }
+                    }
+                    $else
+                    {
+                        $let p = item(m.parameters, 0);
+                        func $(m.name)($(p.name): $(p.type)) -> $m.returnType
+                        {
+                            $if $m.returnType == "none"
+                            {
+                                $inner.$(m.name)($(p.name));
+                            }
+                            $else
+                            {
+                                return $inner.$(m.name)($(p.name));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        $for x in members($TInterface)
+        {
+            $if !declares(SELF, x.name)
+            {
+                prop $(x.name): $x.type
+                {
+                    get { return $inner.$(x.name); }
+                    $if x.canWrite
+                    {
+                        set { $inner.$(x.name) = value; }
+                    }
+                }
+            }
+        }
+
+        $for e in events($TInterface)
+        {
+            $if !declares(SELF, e.name)
+            {
+                $let eventName = e.name;
+                $let handlerType = e.handlerType;
+                event $eventName: $handlerType;
+            }
+        }
+    };
+
+    implement SELF
+    {
+        $splice(forwarding)
+    }
+}
