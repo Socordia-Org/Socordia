@@ -241,6 +241,20 @@ func collect_mut_array(values: i32[]) -> mut i32[] {
     collect mut array;
 }
 
+func collect_queue(values: i32[]) -> Queue<i32> {
+    return
+    from x in values
+    where x > 1
+    collect Queue<i32>;
+}
+
+func collect_queue_inferred(values: i32[]) -> Queue<i32> {
+    return
+    from x in values
+    where x > 1
+    collect Queue;
+}
+
 func reverse_page(values: i32[]) -> IEnumerable<i32> {
     return
     from x in values

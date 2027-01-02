@@ -326,16 +326,32 @@ public sealed partial class Parser
                 Iterator.NextToken();
             }
 
-            kind += Iterator.NextToken().Text;
+            kind += Iterator.Current.Text;
 
-            // `collect dict (key, value)` takes the key and the value as a tuple of two elements, the key first.
+            // The standard forms retain their historical spelling and lowering. A non-standard name is a type name,
+            // including its generic arguments, and is parsed with the ordinary type-name grammar.
+            if (kind is "list" or "array" or "mut array" or "set")
+            {
+                Iterator.NextToken();
+                return new CollectClause(kind) { Span = (collectToken.Start, Iterator.Prev.End) };
+            }
+
             if (kind == "dict")
             {
+                Iterator.NextToken();
                 var pair = Expression.Parse(this);
                 return new CollectClause(kind, pair) { Span = (collectToken.Start, Iterator.Prev.End) };
             }
 
-            return new CollectClause(kind) { Span = (collectToken.Start, Iterator.Prev.End) };
+            if (collectIsMutable)
+            {
+                AddError("Only 'collect mut array' is a supported mutable collection form");
+                Iterator.NextToken();
+                return new CollectClause(kind) { Span = (collectToken.Start, Iterator.Prev.End) };
+            }
+
+            var type = TypeNameParser.Parse(this);
+            return new CollectClause(type.ToString(), type: type) { Span = (collectToken.Start, Iterator.Prev.End) };
         }
 
         // `chunk size` ends the query with arrays of at most `size` elements. `chunk` is contextual, so it is the result

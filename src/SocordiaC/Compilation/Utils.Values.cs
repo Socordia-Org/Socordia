@@ -1389,8 +1389,7 @@ public partial class Utils
         return compilation.Builder.CreateCall(method, ConvertToParameter(receiver, method.ParamSig[0].Type, compilation),
             keyLambda, valueLambda);
     }
-    // `ToArray(source)`, the mutable array. A collection named any other way needs a constructor lookup that is not
-    // implemented yet, so it is reported instead of guessed.
+    // Standard collect forms use LINQ materializers. A custom collection is constructed from the query's sequence.
     private static Value CallCollectOperator(CollectClause collect, Value receiver, QueryExpression query,
         BodyCompilation compilation)
     {
@@ -1402,14 +1401,49 @@ public partial class Utils
             "set" => "ToHashSet",
             _ => null
         };
-        if (method is null)
+        if (method is not null)
+            return CallNoArgumentOperator(method, receiver, query, compilation);
+
+        if (collect.Type is null)
         {
-            query.AddError($"'collect {collect.Kind}' is not implemented yet. Use 'collect list', 'collect array' or " +
-                "'collect mut array'");
+            query.AddError($"Unknown collection type '{collect.Kind}'");
             return new Undef(PrimType.Void);
         }
 
-        return CallNoArgumentOperator(method, receiver, query, compilation);
+        var target = Utils.TryGetTypeFromNode(collect.Type, compilation.Method.Definition.DeclaringType, query,
+            collect.Type, compilation.Method.GenericParams);
+        var element = ElementTypeOf(receiver.ResultType);
+        if (target is null && collect.Type is SimpleTypeName simple && element is not null)
+        {
+            var inferred = new GenericTypeName(simple.Name, [new SimpleTypeName(element.Name)]);
+            target = Utils.TryGetTypeFromNode(inferred, compilation.Method.Definition.DeclaringType, query,
+                collect.Type, compilation.Method.GenericParams);
+        }
+        if (target is TypeDef definition && element is not null && definition.GenericParams.Length == 1)
+            target = definition.GetSpec([element]);
+        if (target is not TypeDefOrSpec declared)
+        {
+            if (!collect.Type.Errors.Any())
+                collect.Type.AddError($"Unknown collection type '{collect.Kind}'");
+            return new Undef(PrimType.Void);
+        }
+
+        var enumerable = element is null ? null : SequenceOf(element, compilation);
+        var constructors = declared.Methods.Where(m => m.IsConstructor && !m.IsStatic && m.ParamSig.Count == 2)
+            .Where(m => enumerable is not null && m.ParamSig[1].Type == enumerable).ToList();
+        if (constructors.Count == 0)
+        {
+            query.AddError($"Collection type '{collect.Kind}' has no compatible constructor taking IEnumerable<T>");
+            return new Undef(PrimType.Void);
+        }
+        if (constructors.Count > 1)
+        {
+            query.AddError($"Collection type '{collect.Kind}' has an ambiguous constructor taking IEnumerable<T>");
+            return new Undef(PrimType.Void);
+        }
+
+        var argument = ConvertToParameter(receiver, constructors[0].ParamSig[^1].Type, compilation);
+        return compilation.Builder.CreateNewObj(constructors[0], [argument]);
     }
 
     // `reverse`: `Reverse(source)` over the stream. The overload must return a sequence, which rules out the in-place Span

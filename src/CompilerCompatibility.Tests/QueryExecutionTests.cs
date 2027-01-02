@@ -305,6 +305,17 @@ public class QueryExecutionTests
         Assert.Equal(new[] { 2, 3, 4 }, (int[])Call(globals, "collect_mut_array", ImmutableArray.Create(1, 2, 3, 4))!);
     }
 
+    [Fact]
+    public void Query_WithCollectCustomGenericType_UsesEnumerableConstructor()
+    {
+        var globals = CompileGlobals("query.scs");
+
+        var queue = Assert.IsType<Queue<int>>(Call(globals, "collect_queue", ImmutableArray.Create(1, 2, 3, 4)));
+        Assert.Equal(new[] { 2, 3, 4 }, queue);
+        var inferred = Assert.IsType<Queue<int>>(Call(globals, "collect_queue_inferred", ImmutableArray.Create(1, 2, 3, 4)));
+        Assert.Equal(new[] { 2, 3, 4 }, inferred);
+    }
+
     // `reverse` runs after the paging: sorting [4, 1, 3, 2] and taking 3 gives 1, 2, 3, which reversed is 3, 2, 1.
     [Fact]
     public void Query_WithReverse_ReversesThePageAfterPaging()
