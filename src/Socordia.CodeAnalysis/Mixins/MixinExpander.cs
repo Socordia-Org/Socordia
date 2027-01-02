@@ -71,8 +71,22 @@ public sealed partial class MixinExpander(List<Message> messages)
 
     // The rendered source of every mixin applied to a type of the last expanded unit, in application order.
     private readonly List<GeneratedMixinSource> _generatedSources = [];
+    private List<ExpansionEvent>? _activeTraceEvents;
 
     public IReadOnlyList<GeneratedMixinSource> GeneratedSources => _generatedSources;
+
+    public ExpansionTrace CreateExpansionTrace(string project, string mixinName, string? targetName = null)
+    {
+        var sources = _generatedSources.Where(source => string.Equals(source.Mixin, mixinName, StringComparison.Ordinal))
+            .Where(source => targetName is null || string.Equals(source.Target, targetName, StringComparison.Ordinal)
+                || string.Equals(NameText.LastSegment(source.Target), NameText.LastSegment(targetName), StringComparison.Ordinal))
+            .OrderBy(source => source.Target, StringComparer.Ordinal)
+            .ThenBy(source => source.Mixin, StringComparer.Ordinal).ToList();
+        var targets = sources.Select(source => new ExpansionTargetTrace(
+            null, source.Rules ?? [], source.Events ?? [new ExpansionEvent("GeneratedMember", null, source.Mixin, null, source.Source)],
+            new GeneratedSource(source.Target, source.Mixin, source.Source), [])).ToList();
+        return new ExpansionTrace(project, null, targets);
+    }
 
     // Source mapping is optional because it reparses every rendered mixin for tooling previews.
     public bool CaptureGeneratedNodeSources { get; init; }
@@ -161,7 +175,7 @@ public sealed partial class MixinExpander(List<Message> messages)
             try
             {
                 _mixins[mixin.Name] = new MixinSource(mixin,
-                    MixinTemplateModelBuilder.FromDeclaration(mixin, documentText), documentText);
+                                    MixinTemplateModelBuilder.FromDeclaration(mixin, documentText), documentText, unit.Document.Name);
                 CheckConstraintDeclarations(mixin);
             }
             catch (Exception e)
@@ -191,7 +205,7 @@ public sealed partial class MixinExpander(List<Message> messages)
             return;
         }
 
-        _mixins[template.Name] = new MixinSource(declaration, template, source);
+        _mixins[template.Name] = new MixinSource(declaration, template, source, "template.scs");
         CheckConstraintDeclarations(declaration);
     }
 
@@ -306,6 +320,32 @@ public sealed partial class MixinExpander(List<Message> messages)
             unit.Declarations.Children.Remove(mixin);
     }
 
+    private static GeneratedMixinSource TraceSource(string target, MixinDeclaration mixin, MixinSource source,
+            string rendered, IReadOnlyList<ExpansionEvent>? events)
+    {
+        var span = mixin.Span;
+        var documentText = source.SourceText ?? string.Empty;
+        ExpansionSourceSpan? sourceSpan = span is null ? null : SpanOf(source.DocumentName, documentText, span.Value.Start, span.Value.End);
+        var rules = source.Template.Rules
+            .Select(rule => new ExpansionRuleTrace(sourceSpan, string.Join(" | ", rule.Types), true,
+                rule.Types.Contains(target, StringComparer.Ordinal) || rule.Types.Contains("*", StringComparer.Ordinal),
+                rule.Types.Contains(target, StringComparer.Ordinal) ? "selected" : "considered"))
+            .ToList();
+        var traceEvents = (events ?? []).ToList();
+        traceEvents.Insert(0, new ExpansionEvent("RuleSelection", sourceSpan, mixin.Name, null, null));
+        traceEvents.Add(new ExpansionEvent("GeneratedMember", sourceSpan, mixin.Name, null, rendered));
+        return new GeneratedMixinSource(target, mixin.Name, rendered, rules, traceEvents);
+    }
+
+    private static ExpansionSourceSpan SpanOf(string document, string text, int start, int end)
+    {
+        start = Math.Clamp(start, 0, text.Length); end = Math.Clamp(end, start, text.Length);
+        static (int line, int column) Position(string value, int index)
+        { var line = 1; var column = 1; for (var i = 0; i < index; i++) { if (value[i] == '\n') { line++; column = 1; } else column++; } return (line, column); }
+        var a = Position(text, start); var b = Position(text, end);
+        return new ExpansionSourceSpan(document, a.line, a.column, b.line, b.column, text[start..end]);
+    }
+
     // A failure stays with the declaration it happened in.
     private void Guarded(string target, Action expand)
     {
@@ -356,7 +396,7 @@ public sealed partial class MixinExpander(List<Message> messages)
 
             var original = mixins.Original;
             applied.Add(original);
-            _generatedSources.Add(new GeneratedMixinSource(type.Name, original.Name, mixins.Source));
+            _generatedSources.Add(TraceSource(type.Name, original, _mixins[original.Name], mixins.Source, _activeTraceEvents));
 
             if (type.Includes.Contains(reference))
                 _applications.Add(new MixinApplication(type.Declaration, reference, original));
@@ -534,7 +574,7 @@ public sealed partial class MixinExpander(List<Message> messages)
 
             var original = mixins.Original;
             applied.Add(original);
-            _generatedSources.Add(new GeneratedMixinSource(targetName, original.Name, mixins.Source));
+            _generatedSources.Add(TraceSource(targetName, original, _mixins[original.Name], mixins.Source, _activeTraceEvents));
 
             // A type of another assembly has no declaration here, so its kinds are checked when it is resolved.
             if (target is null || target.FromReference)
@@ -918,6 +958,8 @@ public sealed partial class MixinExpander(List<Message> messages)
         TextFile? document, MixinTarget? target, string? targetKind)
     {
         var template = mixin.Template;
+        var traceEvents = new List<ExpansionEvent>();
+        _activeTraceEvents = traceEvents;
         var arguments = new Dictionary<string, string>(StringComparer.Ordinal);
 
         // A variadic mixin takes every argument past its fixed parameters, so only the fixed count is checked for it.
@@ -1110,6 +1152,7 @@ public sealed partial class MixinExpander(List<Message> messages)
         // preview shows the whole declaration, so it is rendered again with every member of the template.
         var preview = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
             null, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists, script);
+        // Keep the event list attached to this generated source; rendering is observational only.
 
         var nodeSources = new Dictionary<AstNode, string>(ReferenceEqualityComparer.Instance);
         if (!CaptureGeneratedNodeSources)
@@ -1675,6 +1718,8 @@ public sealed partial class MixinExpander(List<Message> messages)
                     text.Append(context.Target);
                     break;
                 case TemplateArgument argument when context.Arguments.TryGetValue(argument.Parameter, out var value):
+                    _activeTraceEvents?.Add(new ExpansionEvent("Placeholder", null, argument.Parameter, value,
+                        TransformedArgument(argument, value, context)));
                     text.Append(TransformedArgument(argument, value, context));
                     break;
                 case TemplateArgument argument when context.State.Variables.TryGetValue(argument.Parameter, out var variable):
@@ -1708,6 +1753,7 @@ public sealed partial class MixinExpander(List<Message> messages)
                     break;
                 case TemplateMemberLoop loop when loop.Kind == MixinMemberKindName.Field
                                                   && context.Fields is { } fields:
+                    _activeTraceEvents?.Add(new ExpansionEvent("Loop", null, loop.Kind.ToString(), fields.Count.ToString(), null));
                     for (var index = 0; index < fields.Count; index++)
                     {
                         if (index > 0 && loop.Separator.Length > 0)
@@ -1730,6 +1776,7 @@ public sealed partial class MixinExpander(List<Message> messages)
                     break;
                 case TemplateMemberLoop loop when loop.Kind == MixinMemberKindName.Property
                                                   && context.Properties is { } properties:
+                    _activeTraceEvents?.Add(new ExpansionEvent("Loop", null, loop.Kind.ToString(), properties.Count.ToString(), null));
                     for (var index = 0; index < properties.Count; index++)
                     {
                         if (index > 0 && loop.Separator.Length > 0)
@@ -1776,7 +1823,11 @@ public sealed partial class MixinExpander(List<Message> messages)
                     break;
                 case TemplateTypeCondition condition
                     when context.Target.StartsWith(condition.Prefix, StringComparison.Ordinal):
+                    _activeTraceEvents?.Add(new ExpansionEvent("Condition", null, condition.Prefix, "true", null));
                     text.Append(RenderBody(condition.Body, context));
+                    break;
+                case TemplateTypeCondition condition:
+                    _activeTraceEvents?.Add(new ExpansionEvent("Condition", null, condition.Prefix, "false", null));
                     break;
                 case TemplateRuleCode code:
                     text.Append(RenderRule(code, context));
@@ -1835,6 +1886,8 @@ public sealed partial class MixinExpander(List<Message> messages)
 
         var rule = MixinRuleTemplate.Select(context.Rules, code.Side, current.TypeName, context.TargetKind,
             context.TargetInterfaces, out var ambiguous, context.TargetMixins);
+        _activeTraceEvents?.Add(new ExpansionEvent("RuleSelection", null, code.Side, current.TypeName,
+            rule is null ? "not-applicable" : ambiguous ? "ambiguous" : "selected"));
 
         if (ambiguous)
             messages.Add(Message.Error($"Mixin '{context.MixinName}' has more than one '{code.Side}' rule that fits the "
@@ -2242,5 +2295,8 @@ public sealed partial class MixinExpander(List<Message> messages)
         return documentText[span.Start..span.End];
     }
 
-    private sealed record MixinSource(MixinDeclaration Declaration, MixinTemplateModel Template, string? SourceText);
+    private sealed record MixinSource(MixinDeclaration Declaration, MixinTemplateModel Template, string? SourceText, string DocumentName)
+    {
+        public string RenderedSource => SourceText ?? string.Empty;
+    }
 }

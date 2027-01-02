@@ -22,6 +22,7 @@ public sealed class MixinExpansionStage : IHandler<Driver, Driver>
         {
             ReferenceAssemblies = references
         };
+        context.MixinExpander = expander;
 
         // A library's mixins travel as templates in the types their declarations compile to, so a program that
         // references it can apply them without their source. They are collected first, because a mixin of the

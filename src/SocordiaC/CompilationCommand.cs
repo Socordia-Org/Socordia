@@ -84,7 +84,7 @@ internal static class CompilationCommand
             driver = Driver.Create(settings);
             await driver.Compile();
 
-            if (!driver.HasErrors && onSuccess is not null)
+            if (!driver.HasErrors && onSuccess is not null && !json)
             {
                 try
                 {
@@ -103,7 +103,12 @@ internal static class CompilationCommand
 
         if (json)
         {
-            await Console.Out.WriteLineAsync(DiagnosticJson.Serialize(driver.Messages));
+            if (settings.DebugMixinExpansion is not null && !driver.HasErrors && onSuccess is not null)
+            {
+                try { onSuccess(driver); }
+                catch (Exception exception) { driver.Messages.Add(Message.Error($"Writing mixin trace failed: {exception.Message}")); }
+            }
+            Console.Error.WriteLine(DiagnosticJson.Serialize(driver.Messages));
         }
         else
         {

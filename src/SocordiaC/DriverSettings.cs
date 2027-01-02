@@ -82,6 +82,18 @@ public class DriverSettings : LanguageSdk.Templates.Core.DriverSettings
     [CommandLine.Option("print-ast", HelpText = "Print the parsed syntax trees before rewriting instead of writing output files.")]
     public bool PrintAst { get; set; }
 
+    [CommandLine.Option("debug-mixin-expansion", HelpText = "Trace expansion of the named mixin.")]
+    public string? DebugMixinExpansion { get; set; }
+
+    [CommandLine.Option("target", HelpText = "Target type to trace (qualified name or final segment).")]
+    public string? DebugMixinTarget { get; set; }
+
+    [CommandLine.Option("format", Default = "text", HelpText = "Mixin trace format: text or json.")]
+    public string DebugMixinFormat { get; set; } = "text";
+
+    [CommandLine.Option("verbose", HelpText = "Include non-selected rules and filtered events in the mixin trace.")]
+    public bool DebugMixinVerbose { get; set; }
+
     internal bool ShouldPrintIr => EmitIr || PrintIr;
     internal bool PrintOnly => PrintAst || ShouldPrintIr;
 

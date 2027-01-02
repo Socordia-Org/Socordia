@@ -29,6 +29,7 @@ public class Driver
     public Optimizer Optimizer { get; set; }
     public List<Message> Messages { get; set; } = [];
     public List<CompilationUnit> Trees { get; set; } = [];
+    public Socordia.CodeAnalysis.Mixins.MixinExpander? MixinExpander { get; internal set; }
 
     // The names of the functions that take a tree of a value, `Expression<Func<T>>`; a constructor is named `new`. The
     // variables their arguments read are shared with the tree.

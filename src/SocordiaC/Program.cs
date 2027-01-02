@@ -1,5 +1,6 @@
 using System.Reflection;
 using CommandLine;
+using Socordia.CodeAnalysis.Mixins;
 
 namespace SocordiaC;
 
@@ -46,7 +47,17 @@ public static class Program
                 async options => {
                     var driver = Driver.Create(options);
 
+                    if (!ValidateMixinTraceFormat(options))
+                        return 2;
                     await driver.Compile();
+                    try
+                    {
+                        WriteMixinTrace(options, driver);
+                    }
+                    catch (Exception exception)
+                    {
+                        driver.Messages.Add(Socordia.CodeAnalysis.Parsing.Message.Error($"Writing mixin trace failed: {exception.Message}"));
+                    }
 
                     // Report every message on the console, and fail the process if any error was recorded.
                     foreach (var message in driver.Messages)
@@ -76,12 +87,38 @@ public static class Program
         }
 
         if (!CompilationCommand.TryParse<DriverSettings>(args, out var settings)
-            || !CompilationCommand.ValidateErrorFormat(settings))
+            || !CompilationCommand.ValidateErrorFormat(settings)
+            || !ValidateMixinTraceFormat(settings))
         {
             return 2;
         }
 
-        return await CompilationCommand.CompileAndReport(settings);
+        return await CompilationCommand.CompileAndReport(settings, driver => WriteMixinTrace(settings, driver));
+    }
+
+    private static bool ValidateMixinTraceFormat(DriverSettings settings)
+    {
+        if (string.IsNullOrWhiteSpace(settings.DebugMixinExpansion))
+            return true;
+        if (string.Equals(settings.DebugMixinFormat, "text", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(settings.DebugMixinFormat, "json", StringComparison.OrdinalIgnoreCase))
+            return true;
+        Console.Error.WriteLine($"Unknown --format '{settings.DebugMixinFormat}'. Use text or json.");
+        return false;
+    }
+
+    private static void WriteMixinTrace(DriverSettings settings, Driver driver)
+    {
+        if (string.IsNullOrWhiteSpace(settings.DebugMixinExpansion) || driver.MixinExpander is null)
+            return;
+        var trace = driver.MixinExpander.CreateExpansionTrace("Socordia compilation", settings.DebugMixinExpansion,
+            settings.DebugMixinTarget);
+        if (trace.Targets.Count == 0)
+            throw new InvalidOperationException($"Mixin '{settings.DebugMixinExpansion}' was not applied to a matching target.");
+        if (string.Equals(settings.DebugMixinFormat, "json", StringComparison.OrdinalIgnoreCase))
+            Console.Out.WriteLine(ExpansionTrace.ToJson(trace));
+        else
+            Console.Out.Write(trace.ToText(settings.DebugMixinVerbose));
     }
 
     // Checks the sources without writing output. Exit codes: 0 success, 1 errors, 2 invalid call.
@@ -95,13 +132,14 @@ public static class Program
         }
 
         if (!CompilationCommand.TryParse<DriverSettings>(args, out var settings)
-            || !CompilationCommand.ValidateErrorFormat(settings))
+            || !CompilationCommand.ValidateErrorFormat(settings)
+            || !ValidateMixinTraceFormat(settings))
         {
             return 2;
         }
 
         settings.CheckOnly = true;
-        return await CompilationCommand.CompileAndReport(settings);
+        return await CompilationCommand.CompileAndReport(settings, driver => WriteMixinTrace(settings, driver));
     }
 
     private static int PrintVersion()
