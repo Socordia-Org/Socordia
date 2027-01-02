@@ -5,10 +5,10 @@ using Socordia.CodeAnalysis.Parsing;
 
 namespace Socordia.LSP.Analysis;
 
-// SOC004: a function has no return type while its body returns a value. Reported only; the type cannot be guessed.
+// SOC049: a function has no return type while its body returns a value. Reported only; the type cannot be guessed.
 public sealed class MissingReturnTypeAnalyzer : IDiagnosticAnalyzer
 {
-    public static readonly DiagnosticDescriptor Descriptor = new("SOC004", "Missing return type", MessageSeverity.Warning);
+    public static readonly DiagnosticDescriptor Descriptor = new("SOC049", "Missing return type", MessageSeverity.Warning);
 
     public IReadOnlyList<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptor];
 
