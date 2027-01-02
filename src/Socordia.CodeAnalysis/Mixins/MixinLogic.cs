@@ -44,6 +44,7 @@ internal sealed class MixinLogicState
     // Reports a warning of the mixin, such as `$warning(...)`. A warning does not stop the compilation.
     public Action<string>? OnWarning { get; set; }
     public int GensymCounter { get; set; }
+    public HashSet<string> ExplicitGensymNames { get; } = new(StringComparer.Ordinal);
 
     // Reports a message at a node of the target, such as the attribute an `at:` names.
     public Action<string, bool, AstNode>? OnReportAt { get; set; }
@@ -1484,6 +1485,13 @@ internal static class MixinLogic
             };
         }
 
+        private string Gensym(string text)
+        {
+            var name = text + (++_state.GensymCounter).ToString(CultureInfo.InvariantCulture);
+            _state.ExplicitGensymNames.Add(name);
+            return name;
+        }
+
         private object ApplyTransform(string transform, object value, List<object> arguments)
         {
             var text = ToText(value);
@@ -1507,7 +1515,7 @@ internal static class MixinLogic
                 // The text as a string literal, escaped, so it can stand in the code as a value.
                 "quote" => "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal)
                     .Replace("\"", "\\\"", StringComparison.Ordinal) + "\"",
-                "gensym" => text + (++_state.GensymCounter).ToString(CultureInfo.InvariantCulture),
+                "gensym" => Gensym(text),
                 _ => text
             };
         }

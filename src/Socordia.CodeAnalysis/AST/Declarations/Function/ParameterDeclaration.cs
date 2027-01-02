@@ -1,4 +1,4 @@
-﻿using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.AST.TypeNames;
 
 namespace Socordia.CodeAnalysis.AST.Declarations;
 
@@ -18,7 +18,11 @@ public class ParameterDeclaration : Declaration
         Children.Add(type);
     }
 
-    public string Name => Properties.GetOrThrow<string>(nameof(Name));
+    public string Name
+    {
+        get => Properties.GetOrThrow<string>(nameof(Name));
+        set => Properties.Set(nameof(Name), value);
+    }
     public AstNode? DefaultValue => Properties.GetOrDefault<AstNode?>(nameof(DefaultValue));
     public bool AssertNotNull => Properties.GetOrDefault<bool>(nameof(AssertNotNull));
 

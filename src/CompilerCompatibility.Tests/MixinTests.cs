@@ -27,6 +27,60 @@ public class MixinTests
     }
 
     [Fact]
+    public void Hygiene_RenamesLocalAndRewritesReferencesWithoutRenamingParameter()
+    {
+        var unit = Expand("""
+            mixin Hyg for class
+            {
+                implement SELF
+                {
+                    func Run(value: i32) -> i32
+                    {
+                        let value: i32 = value + 1;
+                        return value;
+                    }
+                }
+            }
+            class Target includes Hyg { }
+            """);
+
+        var function = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>())
+            .Members.OfType<FunctionDefinition>().Single();
+        Assert.Equal("value", function.Signature.Parameters.Single().Name);
+        var local = Assert.Single(function.Body!.Children.OfType<VariableStatement>());
+        Assert.EndsWith("$1", local.Name, StringComparison.Ordinal);
+        Assert.Equal(local.Name, function.Body.Children.OfType<ReturnStatement>().Single().Children.Single().ToString());
+    }
+
+    [Fact]
+    public void Hygiene_RenamesLoopAndLambdaBindersInInitializerScopes()
+    {
+        var unit = Expand("""
+            mixin Hyg for class
+            {
+                implement SELF
+                {
+                    func Run(value: i32) -> i32
+                    {
+                        let make = (value: i32) => { for value in 1..2 { return value; } return value; };
+                        return value;
+                    }
+                }
+            }
+            class Target includes Hyg { }
+            """);
+
+        var function = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>())
+            .Members.OfType<FunctionDefinition>().Single();
+        var lambda = AstTraversal.Descendants(function).OfType<LambdaExpression>().Single();
+        Assert.Contains("$", lambda.Parameters.Single().Name, StringComparison.Ordinal);
+        var loop = AstTraversal.Descendants(lambda).OfType<Socordia.CodeAnalysis.AST.Statements.Loops.ForStatement>().Single();
+        Assert.IsType<Identifier>(loop.VarExpr);
+        Assert.Contains("$", ((Identifier)loop.VarExpr).Name, StringComparison.Ordinal);
+        Assert.DoesNotContain(unit.Messages, message => message.Severity == MessageSeverity.Error);
+    }
+
+    [Fact]
     public void GeneratedNodeSources_CaptureRetainedMembersAttributesAndDescendants()
     {
         var unit = CompilationUnit.FromText("mixins.scs", """
@@ -1270,9 +1324,9 @@ public class MixinTests
         Assert.Contains(unit.Messages, message => message.Text.Contains("both declare 'Value'"));
     }
 
-    // A member the type declares itself wins, so a mixin can complete a type without replacing its own code.
+    // Public generated members must report a collision with a member declared by the target type.
     [Fact]
-    public void DeclaredMember_WinsOverTheGeneratedOne()
+    public void DeclaredPublicMember_CollidingWithGeneratedMember_ReportsAnError()
     {
         var unit = Expand("""
             mixin Versioned
@@ -1287,7 +1341,9 @@ public class MixinTests
             }
             """);
 
-        Assert.Empty(unit.Messages);
+        Assert.Contains(unit.Messages, message => message.Text.Contains("Version", StringComparison.Ordinal)
+            && message.Text.Contains("collides", StringComparison.Ordinal)
+            && message.Text.Contains("Public generated members", StringComparison.Ordinal));
 
         var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
         var versions = point.Children.OfType<VariableStatement>().Where(field => field.Name == "Version");
@@ -2089,6 +2145,29 @@ public class MixinTests
         var identifier = Assert.Single(AstTraversal.Descendants(function.Body!).OfType<Identifier>(),
             node => node.Name.StartsWith("temp", StringComparison.Ordinal));
         Assert.NotEqual("temp", identifier.Name);
+    }
+
+    [Fact]
+    public void Logic_GensymName_IsNotRehygienizedWhenUsedAsLocal()
+    {
+        var unit = Expand("""
+            mixin Fresh for class
+            {
+                func Get() -> string
+                {
+                    let temp1: string = "kept";
+                    return $gensym(temp);
+                }
+            }
+            class Point includes Fresh { }
+            """);
+
+        Assert.Empty(unit.Messages);
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var function = Assert.Single(point.Children.OfType<FunctionDefinition>());
+        var local = Assert.Single(function.Body!.Children.OfType<VariableStatement>());
+        Assert.NotEqual("temp1", local.Name);
+        Assert.DoesNotContain(AstTraversal.Descendants(function.Body).OfType<Identifier>(), identifier => identifier.Name == "temp1");
     }
 
     [Fact]
