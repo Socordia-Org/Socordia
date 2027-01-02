@@ -10,7 +10,8 @@ public sealed class AnalysisContext(CompilationUnit unit, Func<string, IEnumerab
     Func<string, IEnumerable<string>>? namesInModule = null,
     IReadOnlyDictionary<string, string>? options = null,
     IReadOnlyList<CompilationUnit>? units = null,
-    ITypeContractProvider? types = null)
+    ITypeContractProvider? types = null,
+    Func<IEnumerable<string>>? knownNamespaces = null)
 {
     public CompilationUnit Unit { get; } = unit;
 
@@ -29,6 +30,11 @@ public sealed class AnalysisContext(CompilationUnit unit, Func<string, IEnumerab
 
     // Namespaces known for a type name, taken from the libraries the document's project references.
     public IEnumerable<string> NamespacesOf(string typeName) => namespacesOf(typeName);
+
+    // Namespaces exported by open documents and referenced assemblies.
+    public IEnumerable<string> KnownNamespaces => knownNamespaces?.Invoke()
+        .Distinct(StringComparer.Ordinal)
+        ?? [];
 
     // The top-level names a module declares, used to tell whether an import is used.
     public IEnumerable<string> NamesInModule(string module) => namesInModule?.Invoke(module) ?? [];

@@ -35,7 +35,8 @@ public static class AnalyzerRunner
                 // The editor's options of the file reach the rules, and the names the referenced libraries declare reach
                 // them as well, so a build judges a library name as the editor does.
                 var context = new AnalysisContext(unit, _ => [], module => LibraryNames.In(module, references),
-                    options: severities.OptionsOf(unit.Document.Name), units: allUnits) { Semantic = semantic };
+                    options: severities.OptionsOf(unit.Document.Name), units: allUnits,
+                    knownNamespaces: () => LibraryNames.KnownNamespaces(references)) { Semantic = semantic };
 
                 try
                 {

@@ -9,6 +9,32 @@ namespace SocordiaC.Analysis;
 // function of a module lives. Only the assemblies the build references are read, so nothing else is loaded.
 public static class LibraryNames
 {
+    public static IEnumerable<string> KnownNamespaces(IEnumerable<string> references)
+    {
+        var namespaces = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var path in references)
+        {
+            Assembly assembly;
+            try
+            {
+                assembly = ReferenceLoader.Load(path);
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            foreach (var type in ExportedTypes(assembly))
+            {
+                if (!string.IsNullOrEmpty(type.Namespace))
+                    namespaces.Add(type.Namespace);
+            }
+        }
+
+        return namespaces;
+    }
+
     public static IEnumerable<string> In(string module, IEnumerable<string> references)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);

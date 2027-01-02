@@ -93,7 +93,8 @@ internal sealed class OverloadResolver
 
         if (lookup is { } found)
         {
-            if (found.Node is not ClassDeclaration type)
+            if (found.Node is not Declaration type ||
+                found.Node is not (ClassDeclaration or StructDeclaration))
                 return [];
 
             var containing = _resolver.CreateSymbol(typeName, context ?? found.Unit);

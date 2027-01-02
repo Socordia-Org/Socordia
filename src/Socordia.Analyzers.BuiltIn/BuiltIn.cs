@@ -7,6 +7,7 @@ public static class BuiltIn
     [
         new MissingImportAnalyzer(),
         new DuplicateImportAnalyzer(),
+        new UnknownNamespaceAnalyzer(),
         new UnusedImportAnalyzer(),
         new MissingReturnTypeAnalyzer(),
         new UnusedLocalAnalyzer(),
