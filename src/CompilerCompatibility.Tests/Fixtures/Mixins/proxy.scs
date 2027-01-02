@@ -1,0 +1,28 @@
+import Socordia.Base.Mixins;
+
+public interface ICounter
+{
+    func Add(a: i32, b: i32) -> i32;
+    func Skip() -> i32;
+    func Ping() -> none;
+    prop Name: i32 { get; set; }
+    prop Ready: i32 { get; }
+}
+
+public class Real : ICounter
+{
+    let mut Pings: i32;
+    prop Name: i32 { get; set; }
+    prop Ready: i32 { get { return 7; } }
+
+    func Add(a: i32, b: i32) -> i32 { return a + b; }
+    func Skip() -> i32 { return 1; }
+    func Ping() -> none { Pings = Pings + 1; }
+}
+
+public class Wrapper includes Proxy<ICounter>(Inner)
+{
+    let Inner: ICounter;
+    constructor(inner: ICounter) { Inner = inner; }
+    func Skip() -> i32 { return 99; }
+}

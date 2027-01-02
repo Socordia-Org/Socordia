@@ -72,6 +72,41 @@ public class MixinScriptTests
     }
 
     [Fact]
+    public void InterfaceMethods_GenerateFunctionsFromQuotedLoops()
+    {
+        var unit = Expand("""
+            interface IRepository
+            {
+                func Count() -> i32;
+            }
+
+            mixin Forward for class
+            {
+                $let forwarding = $quote()
+                {
+                    $for m in methods("IRepository")
+                    {
+                        $let methodName = m.name;
+                        $let returnType = m.returnType;
+                        $if count(m.parameters) == 0
+                        {
+                            func $(methodName)() -> $(returnType) { return default($(returnType)); }
+                        }
+                    }
+                };
+
+                implement SELF { $splice(forwarding) }
+            }
+
+            class Store includes Forward { }
+            """);
+
+        Assert.Empty(unit.Messages);
+        Assert.Contains(unit.Declarations.ThisAndDescendents.OfType<FunctionDefinition>(), function =>
+            function.Parent is not InterfaceDeclaration && function.Signature.Name.Name == "Count");
+    }
+
+    [Fact]
     public void InterfaceEvents_AreExpandedAsHostEvents()
     {
         var unit = Expand("""

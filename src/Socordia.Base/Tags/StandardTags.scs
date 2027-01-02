@@ -1,4 +1,4 @@
-import System.Collection;
+import System.Collections;
 import System.Linq;
 
 module Socordia.Base;

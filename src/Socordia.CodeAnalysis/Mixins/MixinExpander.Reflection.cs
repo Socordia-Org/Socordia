@@ -189,6 +189,12 @@ public sealed partial class MixinExpander
                 .ToList()
             : [];
 
+    public IReadOnlyList<string> ScriptMethodNamesFor(string typeName) =>
+        DeclaredMethods(typeName).Select(method => method.Name).ToList();
+
+    public IReadOnlyList<string> ScriptEventNamesFor(string typeName) =>
+        DeclaredEvents(typeName).Select(@event => @event.Name).ToList();
+
     // True when a type of the compilation has a member or nested type of that name, whatever its visibility.
     private bool Declares(string typeName, string name) =>
         _types.TryGetValue(NameText.WithoutTypeArguments(NameText.LastSegment(typeName)), out var type)

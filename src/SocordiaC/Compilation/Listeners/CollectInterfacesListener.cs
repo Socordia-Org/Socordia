@@ -37,6 +37,8 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
     // CollectTypesStage calls this once every type exists, so a signature may name a type declared further down.
     public static void EmitMembers(InterfaceDeclaration node, TypeDef type, Cilica.Compilation compilation)
     {
+        EmitProperties(node, type);
+
         foreach (var member in node.Children.OfType<FunctionDefinition>())
         {
             var isStatic = member.HasModifier(Modifier.Static);
@@ -114,6 +116,43 @@ public class CollectInterfacesListener : Listener<Driver, AstNode, InterfaceDecl
             {
                 Utils.ApplyMethodGenericConstraints(member, type, method.GenericParams);
             }
+        }
+    }
+
+    // A property of an interface is a pair of abstract accessors and the metadata entry that names them.
+    private static void EmitProperties(InterfaceDeclaration node, TypeDef type)
+    {
+        const MethodAttributes attributes = MethodAttributes.Public | MethodAttributes.Virtual
+                                            | MethodAttributes.Abstract | MethodAttributes.HideBySig
+                                            | MethodAttributes.NewSlot | MethodAttributes.SpecialName;
+
+        foreach (var property in node.Children.OfType<PropertyDeclaration>())
+        {
+            if (property.HasModifier(Modifier.Static))
+            {
+                property.AddError("Static interface properties are not supported");
+                continue;
+            }
+
+            if (property.Getter?.Body is not null || property.Setter?.Body is not null)
+            {
+                property.AddError("An interface property accessor cannot have a body");
+            }
+
+            var propertyType = Utils.GetTypeFromNode(property.Type!, type);
+            var self = new ParamDef(new TypeSig(Utils.SelfType(type)), "self");
+
+            var getter = property.Getter is null
+                ? null
+                : type.CreateMethod("get_" + property.Name, propertyType, [self], attributes);
+            var setter = property.Setter is null
+                ? null
+                : type.CreateMethod("set_" + property.Name, PrimType.Void,
+                    [new ParamDef(new TypeSig(Utils.SelfType(type)), "self"),
+                        new ParamDef(new TypeSig(propertyType), "value")], attributes);
+
+            type.CreateProperty(property.Name, new MethodSig(new TypeSig(propertyType), [], true, 0), getter!, setter!,
+                [], null!, System.Reflection.PropertyAttributes.None);
         }
     }
 }

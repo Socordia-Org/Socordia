@@ -6,42 +6,35 @@ module Socordia.Base.Mixins;
 /// </summary>
 public mixin Proxy<TInterface>(inner: name) for class
 {
+    implements TInterface;
+
     $let forwarding = $quote()
     {
         $for m in methods($TInterface)
         {
-            $if count(m.parameters) <= 1
+            $if !declares(SELF, m.name)
             {
-                $if !declares(SELF, m.name)
+                $let methodName = m.name;
+                $let returnType = m.returnType;
+                $let parameters = list();
+                $let arguments = list();
+                $for p in m.parameters
                 {
-                    $if count(m.parameters) == 0
+                    $set parameters = append(parameters, p.name + ": " + p.type);
+                    $set arguments = append(arguments, p.name);
+                }
+                $if returnType == "none"
+                {
+                    func $(methodName)($join(parameters, ", ")) -> $(returnType)
                     {
-                        func $(m.name)() -> $m.returnType
-                        {
-                            $if $m.returnType == "none"
-                            {
-                                $inner.$(m.name)();
-                            }
-                            $else
-                            {
-                                return $inner.$(m.name)();
-                            }
-                        }
+                        $inner.$(methodName)($join(arguments, ", "));
                     }
-                    $else
+                }
+                $else
+                {
+                    func $(methodName)($join(parameters, ", ")) -> $(returnType)
                     {
-                        $let p = item(m.parameters, 0);
-                        func $(m.name)($(p.name): $(p.type)) -> $m.returnType
-                        {
-                            $if $m.returnType == "none"
-                            {
-                                $inner.$(m.name)($(p.name));
-                            }
-                            $else
-                            {
-                                return $inner.$(m.name)($(p.name));
-                            }
-                        }
+                        return $inner.$(methodName)($join(arguments, ", "));
                     }
                 }
             }
@@ -51,12 +44,14 @@ public mixin Proxy<TInterface>(inner: name) for class
         {
             $if !declares(SELF, x.name)
             {
-                prop $(x.name): $x.type
+                $let propertyName = x.name;
+                $let propertyType = x.type;
+                prop $(propertyName): $(propertyType)
                 {
-                    get { return $inner.$(x.name); }
+                    get { return $inner.$(propertyName); }
                     $if x.canWrite
                     {
-                        set { $inner.$(x.name) = value; }
+                        set { $inner.$(propertyName) = value; }
                     }
                 }
             }

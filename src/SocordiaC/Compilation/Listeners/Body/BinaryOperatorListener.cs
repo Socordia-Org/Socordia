@@ -440,18 +440,24 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
                 return;
             }
 
-            var current = context.Builder.CreateCall(getter, instance);
+            var current = CallAccessor(context, getter, instance);
             var value = Utils.CreateValue(valueNode, context, expected: overload.ParamSig[1].Type);
             var result = context.Builder.CreateCall(overload,
                 [Utils.ConvertTo(current, overload.ParamSig[0].Type, context),
                  Utils.ConvertTo(value, overload.ParamSig[1].Type, context)]);
 
-            context.Builder.CreateCall(setter, instance, Utils.ConvertTo(result, setter.ParamSig[1].Type, context));
+            CallAccessor(context, setter, instance, Utils.ConvertTo(result, setter.ParamSig[1].Type, context));
             return;
         }
 
         member.AddError($"Type '{type.Name}' has no field or property '{name.Name}'");
     }
+
+    // The accessors of an interface property are abstract, so they can only be dispatched virtually.
+    private static Value CallAccessor(BodyCompilation context, MethodDesc accessor, params Value[] arguments) =>
+        accessor.DeclaringType.IsInterface || accessor.Attribs.HasFlag(System.Reflection.MethodAttributes.Virtual)
+            ? context.Builder.CreateCallVirt(accessor, arguments)
+            : context.Builder.CreateCall(accessor, arguments);
 
     // Calls the event's accessor, `add_X` or `remove_X`, with the instance and the handler.
     private static void EmitEventSubscription(BodyCompilation context, BinaryOperatorExpression member, EventDef evt,
@@ -574,7 +580,7 @@ public class BinaryOperatorListener : Listener<BodyCompilation, AstNode, BinaryO
             }
 
             var value = Utils.CreateValue(valueNode, context, expected: setter.ParamSig[1].Type);
-            context.Builder.CreateCall(setter, instance, Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
+            CallAccessor(context, setter, instance, Utils.ConvertTo(value, setter.ParamSig[1].Type, context));
             return;
         }
 
