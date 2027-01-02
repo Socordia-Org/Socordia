@@ -29,6 +29,91 @@ public class MixinScriptTests
             .ToList();
 
     [Fact]
+    public void InterfaceMethodsAndEvents_AreVisibleToMixinScripts()
+    {
+        var unit = Expand("""
+            delegate Changed(value: i32) -> none;
+
+            interface IRepository
+            {
+                func Find(id: i32) -> i32;
+                event Changed: Changed;
+            }
+
+            mixin Snapshot for class
+            {
+                $let reflect = $quote()
+                {
+                    $for m in methods("IRepository")
+                    {
+                        let MethodFound: i32 = 1;
+                    }
+
+                    $for e in events("IRepository")
+                    {
+                        let EventFound: i32 = 1;
+                    }
+                };
+
+                implement SELF
+                {
+                    $splice(reflect)
+                }
+            }
+
+            class Store includes Snapshot { }
+            """);
+
+        Assert.Empty(unit.Messages);
+        var store = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>(),
+            declaration => declaration.Name == "Store");
+        Assert.Contains(store.Children.OfType<VariableStatement>(), field => field.Name == "MethodFound");
+        Assert.Contains(store.Children.OfType<VariableStatement>(), field => field.Name == "EventFound");
+    }
+
+    [Fact]
+    public void InterfaceEvents_AreExpandedAsHostEvents()
+    {
+        var unit = Expand("""
+            delegate Changed(value: i32) -> none;
+
+            interface IRepository
+            {
+                event Changed: Changed;
+            }
+
+            mixin Notify for class
+            {
+                $let forwarding = $quote()
+                {
+                    $for e in events("IRepository")
+                    {
+                        $let eventName = e.name;
+                        $let handlerType = e.handlerType;
+                        event $eventName: $handlerType;
+                    }
+                };
+
+                implement SELF
+                {
+                    $splice(forwarding)
+                }
+            }
+
+            class Store includes Notify { }
+            """);
+
+        Assert.Empty(unit.Messages);
+        var events = unit.Declarations.ThisAndDescendents.OfType<EventDeclaration>().ToList();
+        Assert.Equal(2, events.Count);
+        Assert.All(events, @event =>
+        {
+            Assert.Equal("Changed", @event.Name);
+            Assert.Equal("Changed", @event.HandlerType.ToString());
+        });
+    }
+
+    [Fact]
     public void AQuoteSplicesItselfWithArgumentsOverTheMembersOfOtherTypes()
     {
         var unit = Expand("""

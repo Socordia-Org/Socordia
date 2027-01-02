@@ -182,6 +182,13 @@ public sealed partial class MixinExpander
                 .ToList()
             : [];
 
+    private IReadOnlyList<ReflectedEvent> DeclaredEvents(string typeName) =>
+        _types.TryGetValue(NameText.LastSegment(typeName), out var type)
+            ? type.Children.OfType<EventDeclaration>()
+                .Select(@event => new ReflectedEvent(@event.Name, @event.HandlerType.ToString()))
+                .ToList()
+            : [];
+
     // True when a type of the compilation has a member or nested type of that name, whatever its visibility.
     private bool Declares(string typeName, string name) =>
         _types.TryGetValue(NameText.WithoutTypeArguments(NameText.LastSegment(typeName)), out var type)
@@ -190,6 +197,8 @@ public sealed partial class MixinExpander
             VariableStatement field => field.Name,
             PropertyDeclaration property => property.Name.ToString(),
             FunctionDefinition function => function.Signature.Name.Name,
+            EventDeclaration @event => @event.Name,
+            EventDeclaration @event => @event.Name,
             ClassDeclaration nested => nested.Name,
             EnumDeclaration nested => nested.Name,
             _ => null

@@ -102,11 +102,18 @@ public sealed partial class MixinExpander(List<Message> messages)
 
         var module = unit.Declarations.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
 
-        foreach (var type in unit.Declarations.Children.OfType<ClassDeclaration>())
+        foreach (var type in unit.Declarations.Children.OfType<ClassDeclaration>()
+                     .Where(type => type is not InterfaceDeclaration))
         {
             IndexType(type, module);
             _types[type.Name] = type;
             _units[type] = unit;
+        }
+
+        foreach (var interfaceType in unit.Declarations.Children.OfType<InterfaceDeclaration>())
+        {
+            _types[interfaceType.Name] = interfaceType;
+            _units[interfaceType] = unit;
         }
 
         foreach (var block in unit.Declarations.Children.OfType<ImplementationDeclaration>())
