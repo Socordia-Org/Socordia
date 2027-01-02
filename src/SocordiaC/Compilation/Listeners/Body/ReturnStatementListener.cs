@@ -55,11 +55,16 @@ public class ReturnStatementListener : Listener<BodyCompilation, AstNode, Return
 
         if (returnsNone)
         {
-            // An expression-bodied `none` function evaluates its expression for its effect; CompileFunctionsStage
-            // turns that return into the expression itself. An explicit `return value;` is a type error.
+            // An expression-bodied `none` function evaluates its expression for its effect and drops the value. An
+            // explicit `return value;` is a type error.
             if (context.IsExpressionBody)
             {
-                context.Builder.Emit(new ReturnInst(value));
+                if (value is Instruction { Block: null } effect)
+                {
+                    context.Builder.Emit(effect);
+                }
+
+                EmitReturn(context, null, returnType);
                 return;
             }
 

@@ -189,14 +189,6 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
                     }
                 }
 
-                if (node.IsExpressionBody && effectiveReturnType == PrimType.Void)
-                {
-                    if (bodyCompilation.Method.Body!.EntryBlock.First is ReturnInst { Value: not null } ret)
-                    {
-                        ret.ReplaceWith(ret.Value);
-                    }
-                }
-
                 // Only close the block if the body did not already end it (for example with a throw or return).
                 if (effectiveReturnType == PrimType.Void && !IsTerminated(builder.Block))
                 {
@@ -223,6 +215,11 @@ public class CompileFunctionsStage : IHandler<Driver, Driver>
             try
             {
                 def.ILBody = ILGenerator.GenerateCode(def.Body, sequencePoints);
+            }
+            // A returned value of the wrong type is only found by the verification of the IR.
+            catch (Exception exception) when (exception.Message.Contains("Return value must match the method signature"))
+            {
+                node.AddError($"Type mismatch: '{def.Name}' returns a value that is no '{def.ReturnType.Name}'");
             }
             finally
             {
