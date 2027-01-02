@@ -34,7 +34,7 @@ public class HandlerChainMixinTests
             func main() { }
             """);
 
-        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([source]));
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([source, .. CompilerRunner.BaseMixinSources]));
         var result = CompilerRunner.ProgramGlobals(assembly)
             .GetMethod("call", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null);
@@ -61,7 +61,7 @@ public class HandlerChainMixinTests
             func main() { }
             """);
 
-        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([source]));
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([source, .. CompilerRunner.BaseMixinSources]));
         var result = CompilerRunner.ProgramGlobals(assembly)
             .GetMethod("call", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, null);

@@ -32,7 +32,11 @@ public static class CompilerRunner
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Mixins")),
             "*.scs", SearchOption.AllDirectories),
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Attributes",
-            "MixinApplied.scs"))
+            "MixinApplied.scs")),
+        // `HandlerChain` returns `Option<T>`, so its module comes along.
+        .. Directory.GetFiles(
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Socordia.Base", "Values")),
+            "Option*.scs")
     ];
 
     // A test source is compiled without Socordia.Base, so the source of `Constructor` comes along when it is included.
