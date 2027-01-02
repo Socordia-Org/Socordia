@@ -67,14 +67,23 @@ public sealed partial class MixinExpander
     private ReflectedType? Reflect(string name)
     {
         if (ScriptTypeNames.IsPrimitive(name) || ScriptTypeNames.Normalize(name) is "string" or "object"
-            || ScriptTypeNames.ElementOf(name) is not null || EnumMembersOf(name) is not null)
+            || ScriptTypeNames.ElementOf(name) is not null)
             return null;
 
         var simple = NameText.LastSegment(name);
         var bare = NameText.WithoutTypeArguments(simple);
+        var declared = LookUpType(name).Type
+            ?? _types.GetValueOrDefault(NameText.WithoutTypeArguments(NameText.LastSegment(name)));
 
-        if (_types.TryGetValue(bare, out var declared))
-            return ReflectDeclared(name, declared, []);
+        if (declared is not null)
+            return declared.FromReference ? ReflectReferenced(name, declared) : ReflectDeclared(name, declared, []);
+        if (_enums.TryGetValue(bare, out var declaredEnum) && (name == bare || ModuleOf(declaredEnum) + "." + bare == NameText.WithoutTypeArguments(name)))
+            return new ReflectedType(false, false, declaredEnum.Children.OfType<EnumMemberDeclaration>()
+                .Select(member => new ReflectedMember(member.Name.ToString(), declaredEnum.BaseType.ToString(), false, false, "constant"))
+                .ToList(), [], [], Kind: "enum", FullName: declaredEnum.Name);
+        if (_unions.TryGetValue(bare, out var declaredUnion) && (name == bare || ModuleOf(declaredUnion) + "." + bare == NameText.WithoutTypeArguments(name)))
+            return new ReflectedType(true, false, [], [], declaredUnion.CaseTypes.Select(type => type.ToString()).ToList(),
+                Kind: "union", FullName: declaredUnion.Name);
 
         var typeArguments = NameText.TryGetTypeArguments(simple, out var arguments) ? arguments : null;
 
@@ -86,17 +95,21 @@ public sealed partial class MixinExpander
     private ReflectedType ReflectReferenced(string name, ClassDeclaration type)
     {
         var members = type.Children.OfType<VariableStatement>()
-            .Select(field => new ReflectedMember(field.Name, field.Type?.ToString() ?? "", field.IsMutable, field.IsMutable))
-            .Concat(type.Children.OfType<PropertyDeclaration>().Select(property => new ReflectedMember(property.Name,
-                property.Type?.ToString() ?? "", property.Setter is not null, property.Setter is not null)))
+            .Select(field => ReflectedMemberOf(field, field.Name, field.Type?.ToString() ?? "", field.IsMutable, field.IsMutable, "field"))
+            .Concat(type.Children.OfType<PropertyDeclaration>().Select(property => ReflectedMemberOf(property, property.Name,
+                property.Type?.ToString() ?? "", property.Setter is not null, property.Setter is not null, "property")))
             .ToList();
+        var methods = type.Children.OfType<FunctionDefinition>().Select(ReflectedMethodOf).ToList();
         var constructors = ReferencedType.ConstructorsOf(type.Name, ReferenceAssemblies)
             .Select(parameters => new ReflectedConstructor(
                 parameters.Select(parameter => new ReflectedParameter(parameter.Name, parameter.Type)).ToList()))
             .ToList();
 
         return new ReflectedType(!type.FromReferenceValueType, type.FromReferenceValueType, members, constructors, [],
-            HasIndexer: type.Children.OfType<IndexerDeclaration>().Any());
+            HasIndexer: type.Children.OfType<IndexerDeclaration>().Any(),
+            Kind: type.FromReferenceInterface ? "interface" : type.FromReferenceValueType ? "struct" : "class",
+            Namespace: type.FromReferenceFullName?.Contains('.') == true ? type.FromReferenceFullName[..type.FromReferenceFullName.LastIndexOf('.')] : "",
+            FullName: type.FromReferenceFullName ?? type.Name, Methods: methods);
     }
 
     private ReflectedType ReflectDeclared(string name, ClassDeclaration type, HashSet<ClassDeclaration> visited)
@@ -105,7 +118,9 @@ public sealed partial class MixinExpander
         ExpandOnDemand(type);
 
         var members = new List<ReflectedMember>();
-        var baseTypes = type.Implementations.Select(implementation => implementation.ToString()).ToList();
+        var allMembers = new List<ReflectedMember>();
+        var baseTypes = (type.BaseType is null ? [] : new[] { type.BaseType.ToString() })
+            .Concat(type.Implementations.Select(implementation => implementation.ToString())).ToList();
 
         foreach (var baseName in baseTypes)
         {
@@ -113,7 +128,11 @@ public sealed partial class MixinExpander
 
             if (_types.TryGetValue(bare, out var baseType) && baseType is not InterfaceDeclaration
                                                            && !visited.Contains(baseType))
-                members.AddRange(ReflectDeclared(baseName, baseType, visited).Members);
+            {
+                var reflectedBase = ReflectDeclared(baseName, baseType, visited);
+                members.AddRange(reflectedBase.Members);
+                allMembers.AddRange(reflectedBase.AllMembers ?? reflectedBase.Members);
+            }
         }
 
         var target = new MixinTarget(type);
@@ -122,30 +141,78 @@ public sealed partial class MixinExpander
             .Concat(declarations.OfType<PropertyDeclaration>().Where(IsHidden).Select(property => property.Name))
             .ToHashSet(StringComparer.Ordinal);
         var fields = PlannedFields(target, null);
-        var properties = PlannedProperties(target);
+        var properties = PlannedProperties(target).ToList();
+        foreach (var property in declarations.OfType<PropertyDeclaration>())
+        {
+            if (properties.All(existing => existing.Name != property.Name))
+                properties.Add(new MixinField(property.Name, property.Type?.ToString() ?? "",
+                    IsMutableProperty(property), property.HasModifier(Modifier.Static)));
+        }
 
-        bool Visible(MixinField member) =>
-            !member.IsStatic && !hidden.Contains(member.Name) && !member.Name.StartsWith("__", StringComparison.Ordinal);
+        foreach (var field in fields.Where(member => !member.Name.StartsWith("__", StringComparison.Ordinal)))
+        {
+            var written = declarations.OfType<VariableStatement>().FirstOrDefault(candidate => candidate.Name == field.Name);
+            var reflected = written is not null
+                ? ReflectedMemberOf(written, field.Name, field.TypeName, field.IsMutable, true, "field")
+                : new ReflectedMember(field.Name, field.TypeName, field.IsMutable, true, "field", "public", field.IsStatic);
+            allMembers.Add(reflected);
+            if (!reflected.IsStatic && !hidden.Contains(reflected.Name))
+                Add(reflected);
+        }
 
-        foreach (var field in fields.Where(Visible))
-            Add(new ReflectedMember(field.Name, field.TypeName, field.IsMutable, true));
-
-        foreach (var property in properties.Where(Visible))
+        foreach (var property in properties.Where(member => !member.Name.StartsWith("__", StringComparison.Ordinal)))
         {
             var written = declarations.OfType<PropertyDeclaration>()
                 .FirstOrDefault(candidate => candidate.Name == property.Name);
-            Add(new ReflectedMember(property.Name, property.TypeName, property.IsMutable,
-                property.IsMutable || written?.Getter?.Body is null));
+            var reflected = written is not null
+                ? ReflectedMemberOf(written, property.Name, property.TypeName, written.Setter is not null,
+                    property.IsMutable || written.Getter?.Body is null, "property")
+                : new ReflectedMember(property.Name, property.TypeName, property.IsMutable, true, "property", "public", property.IsStatic);
+            allMembers.Add(reflected);
+            if (!reflected.IsStatic && !hidden.Contains(reflected.Name))
+                Add(reflected);
         }
 
         foreach (var parameter in type.PrimaryParameters)
-            Add(new ReflectedMember(parameter.Name, parameter.Type.ToString(), parameter.IsMutable, true));
+        {
+            var reflected = new ReflectedMember(parameter.Name, parameter.Type.ToString(), parameter.IsMutable, true);
+            allMembers.Add(reflected);
+            Add(reflected);
+        }
 
+        var methods = MethodsOf(type).Select(ReflectedMethodOf).ToList();
+        foreach (var baseName in baseTypes)
+            CollectMethods(baseName, methods, []);
+        methods = methods.GroupBy(MethodSignature, StringComparer.Ordinal).Select(group => group.First()).ToList();
+
+        var kind = type switch { InterfaceDeclaration => "interface", StructDeclaration => "struct", _ => "class" };
+        var declaredModule = _declaredTypes.Values.SelectMany(entries => entries)
+            .Where(entry => ReferenceEquals(entry.Type, type))
+            .Select(entry => entry.Module)
+            .FirstOrDefault();
+        var fullName = string.IsNullOrEmpty(declaredModule) ? type.Name : $"{declaredModule}.{type.Name}";
+        allMembers.AddRange(members.Where(member => !allMembers.Any(existing => existing.Name == member.Name)));
         return new ReflectedType(type is not StructDeclaration, type is StructDeclaration, members,
             ConstructorsOf(type, declarations), baseTypes,
-            Operators: MethodsOf(type).Where(method => method.HasModifier(Modifier.Operator))
-                .Select(method => method.Signature.Name.Name).ToList(),
-            HasIndexer: declarations.OfType<IndexerDeclaration>().Any());
+            Operators: methods.Where(method => method.IsOperator).Select(method => method.Name).ToList(),
+            HasIndexer: declarations.OfType<IndexerDeclaration>().Any(), Kind: kind,
+            Namespace: fullName.Contains('.') ? fullName[..fullName.LastIndexOf('.')] : "", FullName: fullName,
+            Methods: methods, AllMembers: allMembers);
+
+        void CollectMethods(string baseName, List<ReflectedMethod> target, HashSet<ClassDeclaration> seen)
+        {
+            var baseNameText = NameText.WithoutTypeArguments(NameText.LastSegment(baseName));
+            var baseType = _types.GetValueOrDefault(baseNameText)
+                ?? LookUpType(baseName).Type;
+            if (baseType is null || !seen.Add(baseType))
+                return;
+            ExpandOnDemand(baseType);
+            target.AddRange(MethodsOf(baseType).Select(ReflectedMethodOf));
+            if (baseType.BaseType is not null)
+                CollectMethods(baseType.BaseType.ToString(), target, seen);
+            foreach (var inherited in baseType.Implementations)
+                CollectMethods(inherited.ToString(), target, seen);
+        }
 
         void Add(ReflectedMember member)
         {
@@ -153,6 +220,25 @@ public sealed partial class MixinExpander
             members.Add(member);
         }
     }
+
+    private string? ModuleOf(AstNode type) => _declaredTypes.Values.SelectMany(entries => entries)
+        .Where(entry => ReferenceEquals(entry.Type, type))
+        .Select(entry => entry.Module)
+        .FirstOrDefault();
+
+    private static ReflectedMember ReflectedMemberOf(Declaration declaration, string name, string type, bool canWrite, bool isStored, string kind) =>
+        new(name, type, canWrite, isStored, kind, AccessOf(declaration), declaration.HasModifier(Modifier.Static), ModifiersOf(declaration));
+
+    private static ReflectedMethod ReflectedMethodOf(FunctionDefinition method) =>
+        new(method.Signature.Name.Name, method.HasModifier(Modifier.Static), method.Signature.ReturnType?.ToString() ?? "none",
+            method.Signature.Parameters.Select(parameter => new ReflectedParameter(parameter.Name, parameter.Type.ToString())).ToList(),
+            method.HasModifier(Modifier.Operator), AccessOf(method), ModifiersOf(method));
+
+    private static string AccessOf(Declaration declaration) => declaration.HasModifier(Modifier.Private) ? "private"
+        : declaration.HasModifier(Modifier.Protected) ? "protected" : declaration.HasModifier(Modifier.Internal) ? "internal" : "public";
+
+    private static IReadOnlyList<string> ModifiersOf(Declaration declaration) =>
+        Enum.GetValues<Modifier>().Where(declaration.HasModifier).Select(modifier => modifier.ToString().ToLowerInvariant()).ToList();
 
     private static bool IsHidden(Declaration member) =>
         member.HasModifier(Modifier.Private) || member.HasModifier(Modifier.Protected);

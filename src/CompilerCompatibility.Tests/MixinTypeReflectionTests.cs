@@ -211,6 +211,41 @@ public class MixinTypeReflectionTests
     }
 
     [Fact]
+    public void ScriptReflectionFunctionsInspectTypesAndMembers()
+    {
+        var units = Expand("""
+            class Source : Base { public static let Count: i32; private let Hidden: i32; func Reset() -> none { } }
+            class Base { func Inherited() -> none { } }
+            enum Choice { A, B }
+            mixin Inspect for class
+            {
+                $if isKind(Source, "class") { let Kind: bool; }
+                $if isKind(Choice, "enum") { let EnumKind: bool; }
+                $if namespaceOf(Source) == "" { let Namespace: bool; }
+                $if fullNameOf(Source) == "Source" { let FullName: bool; }
+                $if hasMember(Source, "Count", "field", "public", true) { let StaticField: bool; }
+                $if hasMember(Source, "Hidden", "field", "private") { let PrivateField: bool; }
+                $if hasMethod(Source, "Inherited") { let Inherited: bool; }
+                $if hasModifier(Source, "Count", "static") { let Modifier: bool; }
+                $if memberAccess(Source, "Hidden") == "private" { let Access: bool; }
+            }
+            class Target includes Inspect { }
+            """);
+
+        Assert.Empty(units[0].Messages);
+        var names = FieldsOfTarget(units);
+        Assert.Contains("Kind", names);
+        Assert.Contains("EnumKind", names);
+        Assert.Contains("Namespace", names);
+        Assert.Contains("FullName", names);
+        Assert.Contains("StaticField", names);
+        Assert.Contains("PrivateField", names);
+        Assert.Contains("Inherited", names);
+        Assert.Contains("Modifier", names);
+        Assert.Contains("Access", names);
+    }
+
+    [Fact]
     public void Of_ReadsAReferencedType()
     {
         var unit = ExpandWithReferences("""

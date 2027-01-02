@@ -1,4 +1,5 @@
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.Mixins.Scripting;
 
 namespace Socordia.CodeAnalysis.Mixins;
@@ -6,6 +7,86 @@ namespace Socordia.CodeAnalysis.Mixins;
 // The compile-time functions of a script. They describe types, attributes and text, and know no mixin.
 public sealed partial class MixinExpander
 {
+    private ReflectedMember? ReflectedMemberByName(IReadOnlyList<object?> arguments)
+    {
+        var reflected = Reflect(ScriptEvaluator.Text(arguments.Count > 0 ? arguments[0] : null));
+        return (reflected?.AllMembers ?? reflected?.Members)?.FirstOrDefault(member =>
+            member.Name == ScriptEvaluator.Text(arguments.Count > 1 ? arguments[1] : null));
+    }
+
+    private bool HasReflectedMember(IReadOnlyList<object?> arguments)
+    {
+        var member = ReflectedMemberByName(arguments);
+        return member is not null
+            && (arguments.Count < 3 || ScriptEvaluator.Text(arguments.Count > 2 ? arguments[2] : null) == member.Kind)
+            && (arguments.Count < 4 || ScriptEvaluator.Text(arguments.Count > 3 ? arguments[3] : null) == member.Access)
+            && (arguments.Count < 5 || ((arguments.Count > 4 ? arguments[4] : null) is bool isStatic && isStatic == member.IsStatic));
+    }
+
+    private ReflectedMethod? FindMethod(IReadOnlyList<object?> arguments)
+    {
+        var typeName = ScriptEvaluator.Text(arguments.Count > 0 ? arguments[0] : null);
+        var reflected = Reflect(typeName);
+        var methods = MethodsFor(typeName, []).Concat(reflected?.Methods ?? [])
+            .Concat((reflected?.BaseTypes ?? []).SelectMany(baseName =>
+                _types.GetValueOrDefault(NameText.WithoutTypeArguments(NameText.LastSegment(baseName))) is { } baseType
+                    ? MethodsOf(baseType).Select(ReflectedMethodOf) : []))
+            .GroupBy(MethodSignature, StringComparer.Ordinal).Select(group => group.First()).ToList();
+        var name = ScriptEvaluator.Text(arguments.Count > 1 ? arguments[1] : null);
+        var matches = methods.Where(method => method.Name == name)
+            .GroupBy(MethodSignature, StringComparer.Ordinal).Select(group => group.First()).ToList();
+        if (matches.Count == 0 && Reflect(typeName) is { } reflectedType)
+        {
+            var declaredBaseNames = reflectedType.BaseTypes.Select(NameText.LastSegment).ToHashSet(StringComparer.Ordinal);
+            matches = _types.Values.Where(type => declaredBaseNames.Contains(type.Name))
+                .SelectMany(type => MethodsOf(type).Select(ReflectedMethodOf))
+                .Where(method => method.Name == name)
+                .GroupBy(MethodSignature, StringComparer.Ordinal).Select(group => group.First()).ToList();
+        }
+        if (arguments.Count < 3 || string.IsNullOrEmpty(ScriptEvaluator.Text(arguments.Count > 2 ? arguments[2] : null)))
+            return matches.Count == 1 ? matches[0] : null;
+        return matches.FirstOrDefault(method => MethodSignature(method) == ScriptEvaluator.Text(arguments.Count > 2 ? arguments[2] : null));
+    }
+
+    private IReadOnlyList<ReflectedMethod> MethodsFor(string typeName, HashSet<ClassDeclaration> seen)
+    {
+        var type = LookUpType(typeName).Type
+            ?? _types.GetValueOrDefault(NameText.WithoutTypeArguments(NameText.LastSegment(typeName)));
+        if (type is null || !seen.Add(type)) return [];
+        var methods = MethodsOf(type).Select(ReflectedMethodOf).ToList();
+        if (type.BaseType is not null) methods.AddRange(MethodsFor(type.BaseType.ToString(), seen));
+        foreach (var implementation in type.Implementations) methods.AddRange(MethodsFor(implementation.ToString(), seen));
+        return methods.GroupBy(MethodSignature, StringComparer.Ordinal).Select(group => group.First()).ToList();
+    }
+
+    private static string MethodSignature(ReflectedMethod method) =>
+        $"({string.Join(", ", method.Parameters.Select(parameter => parameter.Type))}) -> {method.ReturnType}";
+
+    private bool HasReflectedModifier(IReadOnlyList<object?> arguments)
+    {
+        var member = ReflectedMemberByName(arguments);
+        var method = Reflect(ScriptEvaluator.Text(arguments.Count > 0 ? arguments[0] : null))?.Methods?.FirstOrDefault(candidate => candidate.Name == ScriptEvaluator.Text(arguments.Count > 1 ? arguments[1] : null));
+        return (member?.Modifiers ?? method?.Modifiers)?.Contains(ScriptEvaluator.Text(arguments.Count > 2 ? arguments[2] : null), StringComparer.Ordinal) == true;
+    }
+
+    private object? ReflectionFunction(string name, List<object> arguments)
+    {
+        var a = arguments.Cast<object?>().ToList();
+        return name switch
+        {
+            "isKind" => Reflect(ScriptEvaluator.Text(a.ElementAtOrDefault(0)))?.Kind == ScriptEvaluator.Text(a.ElementAtOrDefault(1)),
+            "baseTypes" => Reflect(ScriptEvaluator.Text(a.ElementAtOrDefault(0)))?.BaseTypes ?? [],
+            "namespaceOf" => Reflect(ScriptEvaluator.Text(a.ElementAtOrDefault(0)))?.Namespace ?? "",
+            "fullNameOf" => Reflect(ScriptEvaluator.Text(a.ElementAtOrDefault(0)))?.FullName ?? "",
+            "hasMember" => HasReflectedMember(a),
+            "hasMethod" => FindMethod(a) is not null,
+            "method" => FindMethod(a),
+            "hasModifier" => HasReflectedModifier(a),
+            "memberAccess" => ReflectedMemberByName(a)?.Access,
+            _ => null
+        };
+    }
+
     private bool HasOperator(string typeName, string operatorName)
     {
         var type = Reflect(typeName);
@@ -47,6 +128,15 @@ public sealed partial class MixinExpander
         Add("mixinOf", a => MixinOf(Text(a, 0), Text(a, 1)));
         Add("simpleName", a => NameText.WithoutTypeArguments(NameText.LastSegment(Text(a, 0))));
         Add("isKnownType", a => Type(a) is not null);
+        Add("isKind", a => Type(a)?.Kind == Text(a, 1));
+        Add("baseTypes", a => Type(a)?.BaseTypes ?? []);
+        Add("namespaceOf", a => Type(a)?.Namespace ?? "");
+        Add("fullNameOf", a => Type(a)?.FullName ?? "");
+        Add("hasMember", a => HasReflectedMember(a));
+        Add("hasMethod", a => FindMethod(a) is not null);
+        Add("method", a => FindMethod(a));
+        Add("hasModifier", a => HasReflectedModifier(a));
+        Add("memberAccess", a => ReflectedMemberByName(a)?.Access);
         Add("isStruct", a => Type(a)?.IsStruct == true);
         Add("canBeNone", a => !ScriptTypeNames.IsPrimitive(Text(a, 0))
                               && (ScriptTypeNames.Normalize(Text(a, 0)) is "string" or "object"

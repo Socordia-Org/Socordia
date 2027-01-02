@@ -1058,7 +1058,7 @@ public sealed partial class MixinExpander(List<Message> messages)
         };
         logicState.TypeResolver = LookUpType;
         logicState.TypeReader = ReadTypeMembers;
-
+        logicState.ReflectionFunction = (name, arguments) => ReflectionFunction(name, arguments);
         if (target?.Declaration is ClassDeclaration declaring)
             logicState.Members.AddRange(MembersOf(declaring, fields ?? [], properties ?? [], []));
 

@@ -55,6 +55,8 @@ internal sealed class MixinLogicState
     // them, so a mixin can read a type it is not applied to.
     public Func<string, TypeLookup>? TypeResolver { get; set; }
     public Func<ClassDeclaration, IReadOnlyList<string>, ReadType>? TypeReader { get; set; }
+    // Reflection functions shared with ordinary (non-script) mixin expressions.
+    public Func<string, List<object>, object?>? ReflectionFunction { get; set; }
 
     // A message about the code that asked stands at the attribute being looked at, otherwise at the `includes` clause.
     public void ReportError(string message)
@@ -1213,6 +1215,11 @@ internal static class MixinLogic
 
             if (Transforms.Contains(key))
                 return ApplyTransform(key, arguments.Count > 0 ? arguments[0] : "", arguments.Skip(1).ToList());
+
+            if (_state.ReflectionFunction is { } reflection
+                && (key is "isKind" or "baseTypes" or "namespaceOf" or "fullNameOf" or "hasMember"
+                    or "hasMethod" or "method" or "hasModifier" or "memberAccess"))
+                return reflection(key, arguments);
 
             return key switch
             {
