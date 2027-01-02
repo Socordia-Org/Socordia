@@ -21,7 +21,7 @@ public sealed class FunctionDefinitionParser : IParsePoint
             body = Statement.ParseBlock(parser);
             bodySpan = (openToken.Start, iterator.Prev.End);
         }
-        else if (iterator.ConsumeIfMatch(TokenType.Arrow))
+        else if (iterator.ConsumeIfMatch(TokenType.Arrow) || iterator.ConsumeIfMatch(TokenType.GoesTo))
         {
             body = new Block([new ReturnStatement(Expression.Parse(parser))]);
             iterator.Match(TokenType.Semicolon);

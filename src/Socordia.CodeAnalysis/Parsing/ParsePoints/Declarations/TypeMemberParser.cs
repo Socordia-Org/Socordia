@@ -340,7 +340,7 @@ public sealed class TypeMemberParser : IParsePoint
         {
             body = Statement.ParseBlock(parser);
         }
-        else if (iterator.ConsumeIfMatch(TokenType.Arrow))
+        else if (iterator.ConsumeIfMatch(TokenType.Arrow) || iterator.ConsumeIfMatch(TokenType.GoesTo))
         {
             body = new Block([new ReturnStatement(Expression.Parse(parser))]);
             iterator.Match(TokenType.Semicolon);
