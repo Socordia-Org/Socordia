@@ -95,7 +95,8 @@ public sealed partial class MixinExpander
                 parameters.Select(parameter => new ReflectedParameter(parameter.Name, parameter.Type)).ToList()))
             .ToList();
 
-        return new ReflectedType(!type.FromReferenceValueType, type.FromReferenceValueType, members, constructors, []);
+        return new ReflectedType(!type.FromReferenceValueType, type.FromReferenceValueType, members, constructors, [],
+            HasIndexer: type.Children.OfType<IndexerDeclaration>().Any());
     }
 
     private ReflectedType ReflectDeclared(string name, ClassDeclaration type, HashSet<ClassDeclaration> visited)
@@ -141,7 +142,10 @@ public sealed partial class MixinExpander
             Add(new ReflectedMember(parameter.Name, parameter.Type.ToString(), parameter.IsMutable, true));
 
         return new ReflectedType(type is not StructDeclaration, type is StructDeclaration, members,
-            ConstructorsOf(type, declarations), baseTypes);
+            ConstructorsOf(type, declarations), baseTypes,
+            Operators: MethodsOf(type).Where(method => method.HasModifier(Modifier.Operator))
+                .Select(method => method.Signature.Name.Name).ToList(),
+            HasIndexer: declarations.OfType<IndexerDeclaration>().Any());
 
         void Add(ReflectedMember member)
         {
@@ -178,7 +182,7 @@ public sealed partial class MixinExpander
                     method.HasModifier(Modifier.Static), method.Signature.ReturnType?.ToString() ?? "none",
                     method.Signature.Parameters
                         .Select(parameter => new ReflectedParameter(parameter.Name, parameter.Type.ToString()))
-                        .ToList()))
+                        .ToList(), method.HasModifier(Modifier.Operator)))
                 .ToList()
             : [];
 

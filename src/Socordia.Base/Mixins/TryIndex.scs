@@ -6,23 +6,41 @@ import Socordia.Base.Values;
 /// Adds a bounds-safe <c>TryGet</c> method for a named array field. Invalid indices return
 /// <c>Option&lt;T&gt;::None()</c>; valid indices return <c>Option&lt;T&gt;::Some</c>, including default-valued elements.
 /// </summary>
-public mixin TryIndex(items: name) for class, struct
+public mixin TryIndex<T>(items: name) for class, struct
 {
+    $if !$has(field, $items) { $error("TryIndex backing field '$items' was not found."); }
+    $if $has(method, TryGet) { $error("TryIndex cannot generate TryGet because the target already declares it."); }
+
     $fields {
         $if $name == $items {
-            $let itemType = $elementOf($type);
-
-            implement SELF
-            {
-                func TryGet(index: i32) -> Option<$itemType>
+            $if $isArray($type) {
+                implement SELF
                 {
-                    let items = $items;
-                    if (index < 0 || index >= items.Length)
+                    func TryGet(index: i32) -> Option<$elementType>
                     {
-                        return Option<$itemType>::None();
-                    }
+                        let items = $items;
+                        if (index < 0 || index >= items.Length)
+                        {
+                            return Option<$elementType>::None();
+                        }
 
-                    return Option<$itemType>::Some(items[index]);
+                        return Option<$elementType>::Some(items[index]);
+                    }
+                }
+            }
+            $if !$isArray($type) {
+                $if $hasOperator($type, "[]") {
+                    implement SELF
+                    {
+                        func TryGet(index: i32) -> Option<T>
+                        {
+                            let items = $items;
+                            return Option<T>::Some(items[index]);
+                        }
+                    }
+                }
+                $if !$hasOperator($type, "[]") {
+                    $error("TryIndex backing field '$items' must be an array or provide an index operator.");
                 }
             }
         }

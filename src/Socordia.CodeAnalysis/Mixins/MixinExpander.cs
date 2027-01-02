@@ -964,6 +964,13 @@ public sealed partial class MixinExpander(List<Message> messages)
             }
 
             var name = template.TypeParameters[index];
+            var inferred = InferTypeArgument(template, index, reference, fields, documentText);
+            if (inferred is not null)
+            {
+                arguments[name] = inferred;
+                continue;
+            }
+
             var defaults = template.TypeParameterDefaults;
             var defaultText = defaults is not null && index < defaults.Count ? defaults[index] : null;
             if (defaultText is null)
@@ -1449,6 +1456,30 @@ public sealed partial class MixinExpander(List<Message> messages)
 
         // A default stands in the template of the mixin, so it needs no document.
         return parameter.Default.Count > 0 ? MixinTemplateRenderer.Render(parameter.Default) : null;
+    }
+
+    private static string? InferTypeArgument(MixinTemplateModel template, int typeParameterIndex,
+        MixinReference reference, IReadOnlyList<MixinField>? fields, string documentText)
+    {
+        if (fields is null || typeParameterIndex != 0 || template.Parameters.Count == 0)
+            return null;
+
+        var parameter = template.Parameters[0];
+        if (!string.Equals(parameter.Type, "name", StringComparison.Ordinal))
+            return null;
+
+        var arguments = reference.Arguments.ToList();
+        var argument = arguments.FirstOrDefault(item => item.Name == parameter.Name)?.Value
+                       ?? (arguments.All(item => item.Name is null) && arguments.Count > 0 ? arguments[0].Value : null);
+        var fieldName = argument is null ? null : SourceOf(argument, documentText)?.Trim();
+        if (string.IsNullOrEmpty(fieldName))
+            return null;
+
+        var fieldType = fields.FirstOrDefault(field => field.Name == fieldName)?.TypeName.Trim();
+        if (fieldType?.StartsWith("mut ", StringComparison.Ordinal) == true)
+            fieldType = fieldType[4..].Trim();
+
+        return fieldType is null ? null : NameText.ArrayElementType(fieldType);
     }
 
     private static readonly string[] AccessModifiers = ["public", "internal", "protected", "private"];

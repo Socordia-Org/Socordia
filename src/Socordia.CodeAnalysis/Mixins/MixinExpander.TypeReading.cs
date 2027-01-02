@@ -78,7 +78,7 @@ public sealed partial class MixinExpander
         MixinLogicMember Member(MixinLogicMember member) => member with { Type = Bind(member.Type) };
 
         return new ReadType(read.Fields.Select(Field).ToList(), read.Properties.Select(Field).ToList(),
-            read.Members.Select(Member).ToList(), read.Parameters.Select(Member).ToList());
+            read.Members.Select(Member).ToList(), read.Parameters.Select(Member).ToList(), read.HasIndexer);
     }
 
     private ReadType ReadTypeMembers(ClassDeclaration type, HashSet<ClassDeclaration> visited)
@@ -94,7 +94,8 @@ public sealed partial class MixinExpander
 
             return new ReadType(referencedFields, referencedProperties,
                 MembersOf(type, referencedFields, referencedProperties, []),
-                (widest ?? []).Select(parameter => ParameterMember(parameter.Name, parameter.Type, false)).ToList());
+                (widest ?? []).Select(parameter => ParameterMember(parameter.Name, parameter.Type, false)).ToList(),
+                type.Children.OfType<IndexerDeclaration>().Any());
         }
 
         ExpandOnDemand(type);
@@ -136,7 +137,9 @@ public sealed partial class MixinExpander
         Override(properties, ownProperties);
 
         return new ReadType(fields, properties, MembersOf(type, ownFields, ownProperties, []),
-            ParametersOf(type));
+            ParametersOf(type),
+            type.Children.OfType<IndexerDeclaration>().Any()
+            || BlocksOf(type.Name).SelectMany(block => block.Members).OfType<IndexerDeclaration>().Any());
 
         static void Override(List<MixinField> members, IReadOnlyList<MixinField> own)
         {

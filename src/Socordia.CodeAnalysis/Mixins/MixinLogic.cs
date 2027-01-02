@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Mixins.Scripting;
+using Socordia.CodeAnalysis.Operators;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
@@ -242,7 +243,8 @@ internal sealed class MixinLogicState
                     break;
                 case FunctionDefinition function:
                     Methods.Add(new MixinLogicMember(function.Signature.Name.Name,
-                        function.Signature.ReturnType?.ToString() ?? "", "method",
+                        function.Signature.ReturnType?.ToString() ?? "",
+                        function.HasModifier(Modifier.Operator) ? "operator" : "method",
                         function.HasModifier(Modifier.Static), false,
                         function.Attributes.Select(attribute => attribute.SimpleName ?? "").ToList(),
                         function.Signature.Parameters.Select(ToParameter).ToList(),
@@ -1222,6 +1224,8 @@ internal static class MixinLogic
                 "hasMemberOf" => HasMemberOf(arguments),
                 "typeof" => TypeOf(arguments),
                 "elementOf" => ScriptTypeNames.ElementOf(ToText(arguments.FirstOrDefault())) ?? string.Empty,
+                "isArray" => ScriptTypeNames.IsArray(ToText(arguments.FirstOrDefault())),
+                "hasOperator" => HasOperator(arguments),
                 "error" => ReportMixinMessage(arguments, false),
                 "warning" => ReportMixinMessage(arguments, true),
                 "hasAttribute" => HasAttribute(arguments),
@@ -1304,6 +1308,17 @@ internal static class MixinLogic
 
             return _state.ReadOtherType(ToText(arguments.ElementAtOrDefault(0))) is { } type
                    && type.Fields.Concat(type.Properties).Any(member => member.Name == name);
+        }
+
+        private object HasOperator(List<object> arguments)
+        {
+            var typeName = ToText(arguments.ElementAtOrDefault(0));
+            var operatorName = ToText(arguments.ElementAtOrDefault(1));
+            return _state.ReadOtherType(typeName) is { } type
+                   && (operatorName == "[]"
+                       ? type.HasIndexer
+                       : type.Members.Any(member => member.Kind == "operator"
+                                                    && member.Name == operatorName));
         }
         // `$typeof(Type.member.member)`: the declared type of the last member of the path, read from the type named by
         // the first segment. A segment that names no member is reported and the result is empty.

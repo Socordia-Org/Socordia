@@ -20,6 +20,7 @@ public class TryIndexMixinTests
     [InlineData("inferred")]
     [InlineData("mutable")]
     [InlineData("composed")]
+    [InlineData("indexed")]
     public void TryGetHandlesArrayBoundsAndComposition(string functionName)
     {
         var method = Globals.Value.GetMethod(functionName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -30,14 +31,14 @@ public class TryIndexMixinTests
     public void TryIndexRejectsMissingBackingField()
     {
         var error = Assert.Throws<InvalidOperationException>(() => CompileInvalid("class Missing includes TryIndex<i32>(Items) { }"));
-        Assert.Contains("does not provide", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("was not found", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void TryIndexRejectsIncompatibleBackingField()
     {
-        var error = Assert.Throws<InvalidOperationException>(() => CompileInvalid("class Wrong includes TryIndex<i32>(Items) { let Items: string[]; }"));
-        Assert.Contains("does not provide", error.Message, StringComparison.OrdinalIgnoreCase);
+        var error = Assert.Throws<InvalidOperationException>(() => CompileInvalid("class Wrong includes TryIndex<i32>(Items) { let Items: string; }"));
+        Assert.Contains("must be an array", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -11,7 +11,7 @@ class InferredResults includes Constructor, TryIndex(Items)
     let Items: i32[];
 }
 
-class MutableResults includes Constructor, TryIndex<i32>(Items)
+class MutableResults includes Constructor, TryIndex(Items)
 {
     let Items: mut i32[];
 }
@@ -19,6 +19,24 @@ class MutableResults includes Constructor, TryIndex<i32>(Items)
 class ComposedResults includes Constructor, Collection<i32>(Items), TryIndex<i32>(Items)
 {
     let Items: mut i32[];
+}
+
+class IndexedValues includes Constructor
+{
+    let Value: i32;
+}
+
+implement IndexedValues
+{
+    func self(index: i32) -> i32
+    {
+        get { return Value + index; }
+    }
+}
+
+class IndexedResults includes Constructor, TryIndex<i32>(Items)
+{
+    let Items: IndexedValues;
 }
 
 func valid() -> bool
@@ -61,6 +79,12 @@ func composed() -> bool
 {
     let results = ComposedResults::new([6, 7]);
     return results.Count == 2 && results.TryGet(1).Unwrap() == results.At(1);
+}
+
+func indexed() -> bool
+{
+    let results = IndexedResults::new(IndexedValues::new(10));
+    return results.TryGet(2).Unwrap() == 12;
 }
 
 func main() { }

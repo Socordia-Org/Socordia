@@ -6,6 +6,14 @@ namespace Socordia.CodeAnalysis.Mixins;
 // The compile-time functions of a script. They describe types, attributes and text, and know no mixin.
 public sealed partial class MixinExpander
 {
+    private bool HasOperator(string typeName, string operatorName)
+    {
+        var type = Reflect(typeName);
+        return type is not null && (operatorName == "[]"
+            ? type.HasIndexer
+            : type.Operators?.Contains(operatorName, StringComparer.Ordinal) == true);
+    }
+
     private Dictionary<string, ScriptFunction> ScriptFunctions(ScriptContext context)
     {
         var locals = 0;
@@ -32,6 +40,7 @@ public sealed partial class MixinExpander
         Add("memberType", a => MemberTypeAt(Text(a, 0), Text(a, 1)));
         Add("constructors", a => Type(a)?.Constructors ?? []);
         Add("methods", a => DeclaredMethods(Text(a, 0)));
+        Add("hasOperator", a => HasOperator(Text(a, 0), Text(a, 1)));
         Add("events", a => DeclaredEvents(Text(a, 0)));
         Add("declares", a => Declares(Text(a, 0), Text(a, 1)));
         Add("constructionMembers", a => ConstructionMembers(Text(a, 0)));
