@@ -1,0 +1,66 @@
+import Socordia.Base.Mixins;
+import Socordia.Base.Values;
+
+class Results includes Constructor, TryIndex(Items)
+{
+    let Items: i32[];
+}
+
+class InferredResults includes Constructor, TryIndex(Items)
+{
+    let Items: i32[];
+}
+
+class MutableResults includes Constructor, TryIndex<i32>(Items)
+{
+    let Items: mut i32[];
+}
+
+class ComposedResults includes Constructor, Collection<i32>(Items), TryIndex<i32>(Items)
+{
+    let Items: mut i32[];
+}
+
+func valid() -> bool
+{
+    let results = Results::new([0, 2, 3]);
+    return results.TryGet(0).IsSome() && results.TryGet(0).Unwrap() == 0;
+}
+
+func negative() -> bool
+{
+    let results = Results::new([1, 2]);
+    return results.TryGet(-1).IsNone();
+}
+
+func outOfRange() -> bool
+{
+    let results = Results::new([1, 2]);
+    return results.TryGet(2).IsNone() && results.TryGet(3).IsNone();
+}
+
+func empty() -> bool
+{
+    let results = Results::new(System.Array::Empty<i32>());
+    return results.TryGet(0).IsNone();
+}
+
+func inferred() -> bool
+{
+    let results = InferredResults::new([4, 5]);
+    return results.TryGet(1).Unwrap() == 5;
+}
+
+func mutable() -> bool
+{
+    let results = MutableResults::new([4, 5]);
+    return results.TryGet(1).Unwrap() == 5;
+}
+
+func composed() -> bool
+{
+    let results = ComposedResults::new([6, 7]);
+    return results.Count == 2 && results.TryGet(1).Unwrap() == results.At(1);
+}
+
+func main() { }

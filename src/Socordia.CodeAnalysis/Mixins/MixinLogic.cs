@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.Mixins.Scripting;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
@@ -1220,6 +1221,7 @@ internal static class MixinLogic
                 "tail" => PathTail(ToText(arguments.ElementAtOrDefault(0))),
                 "hasMemberOf" => HasMemberOf(arguments),
                 "typeof" => TypeOf(arguments),
+                "elementOf" => ScriptTypeNames.ElementOf(ToText(arguments.FirstOrDefault())) ?? string.Empty,
                 "error" => ReportMixinMessage(arguments, false),
                 "warning" => ReportMixinMessage(arguments, true),
                 "hasAttribute" => HasAttribute(arguments),

@@ -1,0 +1,30 @@
+module Socordia.Base.Mixins;
+
+import Socordia.Base.Values;
+
+/// <summary>
+/// Adds a bounds-safe <c>TryGet</c> method for a named array field. Invalid indices return
+/// <c>Option&lt;T&gt;::None()</c>; valid indices return <c>Option&lt;T&gt;::Some</c>, including default-valued elements.
+/// </summary>
+public mixin TryIndex(items: name) for class, struct
+{
+    $fields {
+        $if $name == $items {
+            $let itemType = $elementOf($type);
+
+            implement SELF
+            {
+                func TryGet(index: i32) -> Option<$itemType>
+                {
+                    let items = $items;
+                    if (index < 0 || index >= items.Length)
+                    {
+                        return Option<$itemType>::None();
+                    }
+
+                    return Option<$itemType>::Some(items[index]);
+                }
+            }
+        }
+    }
+}
