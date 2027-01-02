@@ -7,6 +7,53 @@ namespace CompilerCompatibility.Tests;
 // only when the left side does not already decide the result.
 public class BooleanOperatorTests
 {
+    [Fact]
+    public void CustomAndAndOr_CanBeOverloaded()
+    {
+        var source = Path.Combine(Path.GetTempPath(), $"boolean_overload_{Guid.NewGuid():N}.scs");
+        File.WriteAllText(source, """
+            public class Condition
+            {
+                let value: bool;
+
+                public constructor(value: bool)
+                {
+                    self.value = value;
+                }
+
+                operator func bitwise_and(lhs: Condition, rhs: Condition) -> bool
+                {
+                    return lhs.value && rhs.value;
+                }
+
+                operator func bitwise_or(lhs: Condition, rhs: Condition) -> bool
+                {
+                    return lhs.value || rhs.value;
+                }
+            }
+
+            func callAnd() -> bool
+            {
+                return Condition::new(true) && Condition::new(false);
+            }
+
+            func callOr() -> bool
+            {
+                return Condition::new(false) || Condition::new(true);
+            }
+
+            func main() { }
+            """);
+
+        var assembly = Assembly.LoadFrom(CompilerRunner.CompileWith([source]));
+        var globals = CompilerRunner.ProgramGlobals(assembly);
+
+        Assert.Equal(false, globals.GetMethod("callAnd", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null));
+        Assert.Equal(true, globals.GetMethod("callOr", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null));
+    }
+
     private static Type Globals()
     {
         var dll = CompilerRunner.Compile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Features", "boolean-operators.scs"));

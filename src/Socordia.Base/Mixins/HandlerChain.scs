@@ -1,0 +1,59 @@
+module Socordia.Base.Mixins;
+
+import Socordia.Base.Values;
+import System;
+
+/// <summary>
+/// Adds an ordered chain of request handlers. Lower priorities run first. A handler returns
+/// <c>Option<TResult>::Some(value)</c> when it handles the request and
+/// <c>Option<TResult>::None()</c> when it declines it.
+/// </summary>
+public mixin HandlerChain<TRequest, TResult> for class
+{
+    implement SELF
+    {
+        let mut __handlerPriorities: System.Collections.Generic.List<i32>;
+        let mut __handlerHandlers: System.Collections.Generic.List<System.Func<TRequest, Option<TResult>>>;
+
+        constructor()
+        {
+            __handlerPriorities = System.Collections.Generic.List<i32>::new();
+            __handlerHandlers = System.Collections.Generic.List<System.Func<TRequest, Option<TResult>>>::new();
+        }
+
+        /// <summary>Registers a handler at a priority. Lower values run earlier.</summary>
+        mut func AddHandler(priority: i32, handler: System.Func<TRequest, Option<TResult>>) -> none
+        {
+            let mut index: i32 = 0;
+            while (index < __handlerPriorities.Count)
+            {
+                if (__handlerPriorities[index] > priority)
+                {
+                    break;
+                }
+                index = index + 1;
+            }
+
+            __handlerPriorities.Insert(index, priority);
+            __handlerHandlers.Insert(index, handler);
+        }
+
+        /// <summary>Runs handlers in priority order until one returns a handled result.</summary>
+        func TryHandle(request: TRequest) -> Option<TResult>
+        {
+            let mut index: i32 = 0;
+            while (index < __handlerHandlers.Count)
+            {
+                let handler = __handlerHandlers[index];
+                let outcome = handler(request);
+                if (outcome.IsSome())
+                {
+                    return outcome;
+                }
+                index = index + 1;
+            }
+
+            return Option<TResult>::None();
+        }
+    }
+}

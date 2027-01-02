@@ -1,0 +1,141 @@
+module Socordia.Base.Mixins;
+
+/// <summary>The contract implemented by individual rules and composed specifications.</summary>
+public interface ISpecificationRule<T>
+{
+    func IsSatisfiedBy(value: T) -> bool;
+}
+
+/// <summary>A reusable specification composed from one or more rules.</summary>
+public class SpecificationResult<T> : ISpecificationRule<T>
+{
+    let mut left: ISpecificationRule<T>;
+    let mut right: ISpecificationRule<T>;
+    let mut mode: i32;
+
+    constructor(rule: ISpecificationRule<T>)
+    {
+        left = rule;
+        right = rule;
+        mode = 0;
+    }
+
+    static func Combined(leftRule: ISpecificationRule<T>, rightRule: ISpecificationRule<T>, combinedMode: i32)
+        -> SpecificationResult<T>
+    {
+        let result = SpecificationResult<T>::new(leftRule);
+        result.left = leftRule;
+        result.right = rightRule;
+        result.mode = combinedMode;
+        return result;
+    }
+
+    func IsSatisfiedBy(value: T) -> bool
+    {
+        if (mode == 1)
+        {
+            if (!left.IsSatisfiedBy(value))
+            {
+                return false;
+            }
+            return right.IsSatisfiedBy(value);
+        }
+
+        if (mode == 2)
+        {
+            if (left.IsSatisfiedBy(value))
+            {
+                return true;
+            }
+            return right.IsSatisfiedBy(value);
+        }
+
+        if (mode == 3)
+        {
+            if (left.IsSatisfiedBy(value))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        return left.IsSatisfiedBy(value);
+    }
+
+    func And(other: SpecificationResult<T>) -> SpecificationResult<T>
+    {
+        return SpecificationResult<T>::Combined(self, other, 1);
+    }
+
+    func Or(other: SpecificationResult<T>) -> SpecificationResult<T>
+    {
+        return SpecificationResult<T>::Combined(self, other, 2);
+    }
+
+    func Not() -> SpecificationResult<T>
+    {
+        return SpecificationResult<T>::Combined(self, self, 3);
+    }
+
+    operator func bitwise_and(lhs: SpecificationResult<T>, rhs: SpecificationResult<T>) -> SpecificationResult<T>
+    {
+        return lhs.And(rhs);
+    }
+
+    operator func bitwise_or(lhs: SpecificationResult<T>, rhs: SpecificationResult<T>) -> SpecificationResult<T>
+    {
+        return lhs.Or(rhs);
+    }
+
+    operator func logical_not(value: SpecificationResult<T>) -> SpecificationResult<T>
+    {
+        return value.Not();
+    }
+}
+
+/// <summary>Adds reusable Specification composition to a type that supplies IsSatisfiedBy.</summary>
+public mixin Specification<T> for class, struct
+{
+    implements ISpecificationRule<T>;
+
+    implement SELF
+    {
+        func AsSpecification() -> SpecificationResult<T>
+        {
+            return SpecificationResult<T>::new(self);
+        }
+
+        func And(other: ISpecificationRule<T>) -> SpecificationResult<T>
+        {
+            return SpecificationResult<T>::Combined(SpecificationResult<T>::new(self),
+                SpecificationResult<T>::new(other), 1);
+        }
+
+        func Or(other: ISpecificationRule<T>) -> SpecificationResult<T>
+        {
+            return SpecificationResult<T>::Combined(SpecificationResult<T>::new(self),
+                SpecificationResult<T>::new(other), 2);
+        }
+
+        func Not() -> SpecificationResult<T>
+        {
+            return SpecificationResult<T>::Combined(SpecificationResult<T>::new(self),
+                SpecificationResult<T>::new(self), 3);
+        }
+
+        operator func bitwise_and(lhs: SELF, rhs: SELF) -> SpecificationResult<T>
+        {
+            return lhs.And(rhs);
+        }
+
+        operator func bitwise_or(lhs: SELF, rhs: SELF) -> SpecificationResult<T>
+        {
+            return lhs.Or(rhs);
+        }
+
+        operator func logical_not(value: SELF) -> SpecificationResult<T>
+        {
+            return value.Not();
+        }
+    }
+}

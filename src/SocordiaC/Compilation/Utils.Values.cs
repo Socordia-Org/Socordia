@@ -3929,6 +3929,20 @@ public partial class Utils
         // compiled here instead of being evaluated with the other operands.
         if (binary.Operator is "&&" or "and" or "||" or "or")
         {
+            if (left.ResultType != PrimType.Bool)
+            {
+                var rightOperand = CreateValue(binary.Right, compilation);
+
+                if (OperatorOverloadingHelpers.TryGetOperatorAt(binary, left.ResultType, binary.Operator,
+                        out var overloaded, left.ResultType, rightOperand.ResultType))
+                {
+                    return compilation.Builder.CreateCall(overloaded!, left, rightOperand);
+                }
+
+                binary.AddError($"No operator '{binary.Operator}' for '{left.ResultType.Name}' and '{rightOperand.ResultType.Name}'");
+                return new Undef(PrimType.Void);
+            }
+
             return CreateShortCircuit(binary, left, compilation);
         }
 
