@@ -1,0 +1,39 @@
+module Socordia.Base.Mixins;
+
+/// <summary>Adds ordered child management and synchronous traversal to a composite type.</summary>
+public mixin Composite<T> for class
+{
+    implement SELF
+    {
+        let mut __compositeChildren: System.Collections.Generic.List<T>;
+
+        constructor()
+        {
+            __compositeChildren = System.Collections.Generic.List<T>::new();
+        }
+
+        /// <summary>Adds a child at the end of the composite.</summary>
+        func Add(child: T) -> none
+        {
+            __compositeChildren.Add(child);
+        }
+
+        /// <summary>Removes the first matching child, if present.</summary>
+        func Remove(child: T) -> bool
+        {
+            return __compositeChildren.Remove(child);
+        }
+
+        /// <summary>Applies an operation to each child in insertion order.</summary>
+        func Apply(operation: System.Action<T>) -> none
+        {
+            let snapshot = __compositeChildren.ToArray();
+            let mut index: i32 = 0;
+            while (index < snapshot.Length)
+            {
+                operation.Invoke(snapshot[index]);
+                index = index + 1;
+            }
+        }
+    }
+}

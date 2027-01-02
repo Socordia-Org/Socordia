@@ -1,0 +1,36 @@
+module Socordia.Base.Mixins;
+
+/// <summary>Adds synchronous, ordered message routing with removable registrations.</summary>
+public mixin Mediator<TMessage> for class
+{
+    implement SELF
+    {
+        let mut __mediatorRegistrations: System.Collections.Generic.List<MediatorRegistration<TMessage>>;
+
+        constructor()
+        {
+            __mediatorRegistrations = System.Collections.Generic.List<MediatorRegistration<TMessage>>::new();
+        }
+
+        /// <summary>Registers a handler and returns its removable registration.</summary>
+        func Register(handler: System.Action<TMessage>) -> MediatorRegistration<TMessage>
+        {
+            let registration = MediatorRegistration<TMessage>::new(handler);
+            __mediatorRegistrations.Add(registration);
+            return registration;
+        }
+
+        /// <summary>Delivers a message to active handlers in registration order.</summary>
+        func Send(message: TMessage) -> none
+        {
+            let snapshot = __mediatorRegistrations.ToArray();
+            let mut index: i32 = 0;
+            while (index < snapshot.Length)
+            {
+                let registration = snapshot[index];
+                registration.Invoke(message);
+                index = index + 1;
+            }
+        }
+    }
+}

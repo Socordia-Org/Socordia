@@ -1,0 +1,29 @@
+module Socordia.Base.Mixins;
+
+/// <summary>Controls one handler registration owned by a <c>Mediator</c>.</summary>
+public class MediatorRegistration<TMessage>
+{
+    public let Handler: System.Action<TMessage>;
+    public let mut IsActive: bool;
+
+    constructor(handler: System.Action<TMessage>)
+    {
+        Handler = handler;
+        IsActive = true;
+    }
+
+    /// <summary>Stops this handler from being included in future deliveries.</summary>
+    func Remove() -> none
+    {
+        IsActive = false;
+    }
+
+    /// <summary>Invokes the handler when this registration is active.</summary>
+    func Invoke(message: TMessage) -> none
+    {
+        if (IsActive)
+        {
+            Handler.Invoke(message);
+        }
+    }
+}
