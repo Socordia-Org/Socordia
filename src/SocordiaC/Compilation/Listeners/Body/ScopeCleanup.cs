@@ -54,6 +54,12 @@ public static class ScopeCleanup
             return;
         }
 
+        if (variable.IsUsingDeclaration)
+        {
+            EmitDisposeCall(context, variable);
+            return;
+        }
+
         var type = variable.Type;
         var destructor = Utils.InstanceMethods(type).FirstOrDefault(method =>
             method.Name == DestructorMethodName && !method.IsStatic && !method.IsConstructor
@@ -106,6 +112,62 @@ public static class ScopeCleanup
         builder.Emit(new BranchInst(isNull, done, invoke));
         builder.SetPosition(invoke);
         Call(context, destructor, type, receiver);
+        builder.Emit(new BranchInst(done));
+        builder.SetPosition(done);
+    }
+
+    private static void EmitDisposeCall(BodyCompilation context, VariableScopeItem variable)
+    {
+        var type = variable.Type;
+        var dispose = Utils.InstanceMethods(type).FirstOrDefault(method =>
+            method.Name == "Dispose"
+            && !method.IsStatic
+            && Utils.AcceptsArgumentCount(method, 0, 1));
+        if (dispose is null)
+            return;
+
+        var builder = context.Builder;
+        Value receiver;
+        Value? reference = null;
+
+        if (variable.BoxField is { } boxField)
+        {
+            var box = builder.CreateLoad(variable.Slot);
+            if (type.IsValueType)
+            {
+                receiver = builder.CreateFieldAddr(boxField, box);
+            }
+            else
+            {
+                reference = builder.CreateFieldLoad(boxField, box);
+                receiver = reference;
+            }
+        }
+        else if (type.IsValueType)
+        {
+            receiver = variable.Slot;
+        }
+        else
+        {
+            reference = builder.CreateLoad(variable.Slot);
+            receiver = reference;
+        }
+
+        if (reference is null)
+        {
+            Call(context, dispose, type, receiver);
+            return;
+        }
+
+        var invoke = builder.Method.CreateBlock();
+        invoke.SetName("dispose");
+        var done = builder.Method.CreateBlock();
+        done.SetName("dispose_done");
+
+        var isNull = builder.Emit(new CompareInst(CompareOp.Eq, reference, ConstNull.Create()));
+        builder.Emit(new BranchInst(isNull, done, invoke));
+        builder.SetPosition(invoke);
+        Call(context, dispose, type, receiver);
         builder.Emit(new BranchInst(done));
         builder.SetPosition(done);
     }

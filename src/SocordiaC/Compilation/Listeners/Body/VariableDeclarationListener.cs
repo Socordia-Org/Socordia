@@ -131,12 +131,18 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
             }
         }
 
-        if (value is ConstNull && !node.IsMutable)
+        if (value is ConstNull && !node.IsMutable && !node.IsUsingDeclaration)
         {
             node.AddError("Cannot declare a non mutable variable with a null value");
         }
 
         TagChecks.Validate(value, tags, type, node.Initializer, context, isParameter: false, node.Name, null);
+
+        if (node.IsUsingDeclaration && value is not ConstNull && !ImplementsDisposable(type, context))
+        {
+            node.Initializer.AddError("The value of a using declaration must implement System.IDisposable");
+            return;
+        }
 
         // A variable a lambda reads lives in a box, so the lambda and this function share it. The box is created here, so
         // each run of the declaration gets its own variable, as a `let` in a loop does.
@@ -146,7 +152,8 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
             var boxSlot = context.Method.Body!.CreateVar(box, node.Name);
             var item = new VariableScopeItem
             {
-                Slot = boxSlot, Name = node.Name, IsMutable = node.IsMutable, BoxField = valueField, Tags = tags
+                Slot = boxSlot, Name = node.Name, IsMutable = node.IsMutable, BoxField = valueField, Tags = tags,
+                IsUsingDeclaration = node.IsUsingDeclaration
             };
             if (!context.Scope.Add(item))
             {
@@ -166,7 +173,8 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
         if (!context.Scope.Add(new VariableScopeItem
             {
                 Slot = slot, Name = node.Name, IsMutable = node.IsMutable, Tags = tags,
-                ElementNames = ElementNamesOf(node, value)
+                ElementNames = ElementNamesOf(node, value),
+                IsUsingDeclaration = node.IsUsingDeclaration
             }))
         {
             node.AddError($"The name '{node.Name}' is already declared");
@@ -179,6 +187,35 @@ public class VariableDeclarationListener : Listener<BodyCompilation, AstNode, Va
     protected override bool ShouldListenToChildren(BodyCompilation context, VariableStatement node)
     {
         return false;
+    }
+
+    private static bool ImplementsDisposable(TypeDesc type, BodyCompilation context)
+    {
+        var disposable = context.Driver.Compilation.Module.Resolver.Import(typeof(System.IDisposable));
+
+        if (type.Name == disposable.Name && type.Namespace == disposable.Namespace)
+            return true;
+
+        for (TypeDefOrSpec? current = type as TypeDefOrSpec; current is not null;
+             current = current.BaseType as TypeDefOrSpec)
+        {
+            if (current.Interfaces.Any(interfaceType =>
+                    interfaceType.Name == disposable.Name && interfaceType.Namespace == disposable.Namespace))
+                return true;
+        }
+
+        return type is TypeDefOrSpec contracted
+            && contracted.Interfaces.Any(interfaceType => ImplementsDisposableInterface(interfaceType, disposable));
+    }
+
+    private static bool ImplementsDisposableInterface(TypeDesc type, TypeDesc disposable)
+    {
+        if (type.Name == disposable.Name && type.Namespace == disposable.Namespace)
+            return true;
+
+        return type is TypeDefOrSpec contracted
+            && contracted.Interfaces.Any(interfaceType =>
+                interfaceType.Name == disposable.Name && interfaceType.Namespace == disposable.Namespace);
     }
 
     // The element names a variable carries: those of its written tuple type, or, for `let p = make()`, those of the

@@ -40,4 +40,16 @@ public class VariableTests : ParserTestBase
         Assert.AreEqual("hello", variable.Name);
         Assert.IsInstanceOfType<NoTypeName>(variable.Type);
     }
+
+    [TestMethod]
+    public void UsingDeclaration_IsParsedAsAReadOnlyVariable()
+    {
+        var (node, errors) = ParseAndGetNodesInFunction("func test() { using let resource = 42; }");
+
+        Assert.AreEqual(0, errors.Count, string.Join("\n", errors.Select(error => error.ToString())));
+        var variable = (VariableStatement)((FunctionDefinition)node).Body!.Children.First;
+        Assert.AreEqual("resource", variable.Name);
+        Assert.IsFalse(variable.IsMutable);
+        Assert.IsTrue(variable.IsUsingDeclaration);
+    }
 }
