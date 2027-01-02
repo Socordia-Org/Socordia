@@ -27,6 +27,106 @@ public class MixinTests
     }
 
     [Fact]
+    public void GeneratedNodeSources_CaptureRetainedMembersAttributesAndDescendants()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            @Category("outer")
+            mixin Sample for class
+            {
+                let Value: i32;
+                implement SELF
+                {
+                    @Category("inner")
+                    func Read() -> i32 { return 42; }
+                    func Existing() -> i32 { return 1; }
+                }
+            }
+            class Point includes Sample { }
+            implement Point { func Existing() -> i32 { return 2; } }
+            """);
+        Assert.Empty(unit.Messages);
+        var expander = new MixinExpander(unit.Messages) { CaptureGeneratedNodeSources = true };
+        expander.Collect(unit);
+        expander.Expand(unit);
+        Assert.Empty(unit.Messages);
+
+        var point = Assert.Single(unit.Declarations.Children.OfType<ClassDeclaration>());
+        var field = Assert.Single(point.Children.OfType<VariableStatement>());
+        Assert.Equal("let Value: i32;", expander.GeneratedNodeSources[field]);
+        Assert.Equal("@Category(\"outer\")", expander.GeneratedNodeSources[Assert.Single(point.Attributes)]);
+
+        var function = unit.Declarations.Children.OfType<ImplementationDeclaration>()
+            .SelectMany(block => block.Members).OfType<FunctionDefinition>()
+            .Single(member => member.Signature.Name.Name == "Read");
+        var functionSource = expander.GeneratedNodeSources[function];
+        Assert.StartsWith("@Category(\"inner\")", functionSource);
+        Assert.EndsWith("func Read() -> i32 { return 42; }", functionSource);
+        Assert.Contains(functionSource, Assert.Single(expander.GeneratedSources).Source);
+        Assert.Equal("@Category(\"inner\")", expander.GeneratedNodeSources[Assert.Single(function.Attributes)]);
+        var statement = Assert.Single(function.Body!.Children.OfType<ReturnStatement>());
+        Assert.Equal("return 42;", expander.GeneratedNodeSources[statement]);
+        Assert.Null(function.Span);
+        var existing = unit.Declarations.Children.OfType<ImplementationDeclaration>()
+            .SelectMany(block => block.Members).OfType<FunctionDefinition>()
+            .Single(member => member.Signature.Name.Name == "Existing");
+        Assert.False(expander.GeneratedNodeSources.ContainsKey(existing));
+    }
+
+    [Fact]
+    public void GeneratedNodeSources_IncludeRepeatedMembersInIncludedImplementation()
+    {
+        var unit = CompilationUnit.FromText("mixins.scs", """
+            mixin Sample for class
+            {
+                implement SELF
+                {
+                    $fields { func Get$field() -> i32 { return 1; } }
+                }
+            }
+            class Point { let X: i32; let Y: i32; }
+            implement Point includes Sample;
+            """);
+        Assert.Empty(unit.Messages);
+        var expander = new MixinExpander(unit.Messages) { CaptureGeneratedNodeSources = true };
+        expander.Collect(unit);
+        expander.Expand(unit);
+        Assert.Empty(unit.Messages);
+        var functions = Assert.Single(unit.Declarations.Children.OfType<ImplementationDeclaration>())
+            .Members.OfType<FunctionDefinition>().ToList();
+        Assert.Equal(2, functions.Count);
+        foreach (var function in functions)
+        {
+            var text = expander.GeneratedNodeSources[function];
+            Assert.Contains($"func {function.Signature.Name.Name}() -> i32", text);
+            Assert.Contains(text, Assert.Single(expander.GeneratedSources).Source);
+        }
+    }
+
+    [Fact]
+    public void GeneratedNodeSources_PersistAcrossExpandedUnits()
+    {
+        var first = CompilationUnit.FromText("first.scs", """
+            mixin Sample for class { let Value: i32; }
+            class First includes Sample { }
+            """);
+        var second = CompilationUnit.FromText("second.scs", "class Second includes Sample { }");
+        var expander = new MixinExpander(first.Messages) { CaptureGeneratedNodeSources = true };
+        expander.Collect(first);
+        expander.Collect(second);
+        expander.Expand(first);
+        var field = Assert.Single(Assert.Single(first.Declarations.Children.OfType<ClassDeclaration>())
+            .Children.OfType<VariableStatement>());
+        var sources = expander.GeneratedNodeSources;
+        Assert.Equal("let Value: i32;", sources[field]);
+        expander.Expand(second);
+        Assert.Equal("let Value: i32;", sources[field]);
+        var secondField = Assert.Single(Assert.Single(second.Declarations.Children.OfType<ClassDeclaration>())
+            .Children.OfType<VariableStatement>());
+        Assert.Equal("let Value: i32;", sources[secondField]);
+        Assert.NotSame(field, secondField);
+    }
+
+    [Fact]
     public void Members_AreAddedToTheType()
     {
         var unit = Expand("""

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using MrKWatkins.Ast.Position;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
@@ -72,6 +73,19 @@ public sealed partial class MixinExpander(List<Message> messages)
     private readonly List<GeneratedMixinSource> _generatedSources = [];
 
     public IReadOnlyList<GeneratedMixinSource> GeneratedSources => _generatedSources;
+
+    // Source mapping is optional because it reparses every rendered mixin for tooling previews.
+    public bool CaptureGeneratedNodeSources { get; init; }
+
+    private readonly Dictionary<AstNode, string> _generatedNodeSources = new(ReferenceEqualityComparer.Instance);
+    private ReadOnlyDictionary<AstNode, string>? _generatedNodeSourcesView;
+
+    /// <summary>
+    /// Exact rendered preview slices for generated nodes with a matching, valid parsed span. Entries accumulate across
+    /// expansions and are keyed by node identity. Nodes without a corresponding preview node are omitted.
+    /// </summary>
+    public IReadOnlyDictionary<AstNode, string> GeneratedNodeSources =>
+        _generatedNodeSourcesView ??= new ReadOnlyDictionary<AstNode, string>(_generatedNodeSources);
 
     // The referenced assemblies of the build, where a type that the compilation does not declare is looked up.
     public IEnumerable<string> ReferenceAssemblies { get; init; } = [];
@@ -234,7 +248,7 @@ public sealed partial class MixinExpander(List<Message> messages)
             }
         }
     }
-    
+
     // Applies every `includes` clause of the unit, so the generated members are part of the tree afterwards. A mixin
     // declaration is a template for the compiler, so it leaves the tree unless the caller keeps it, as an editor does
     // to show where a member came from.
@@ -435,6 +449,9 @@ public sealed partial class MixinExpander(List<Message> messages)
                     type.Declaration.Children.Add(member);
                 }
             }
+
+            if (CaptureGeneratedNodeSources)
+                CaptureRetainedSources(mixins.NodeSources, unit.Declarations, type.Declaration);
         }
 
         if (type.Declaration is ClassDeclaration done)
@@ -631,6 +648,9 @@ public sealed partial class MixinExpander(List<Message> messages)
                     implementation.Children.Add(member);
                 }
             }
+
+            if (CaptureGeneratedNodeSources)
+                CaptureRetainedSources(mixins.NodeSources, implementation, target?.Declaration);
         }
 
         if (target is not null)
@@ -862,7 +882,7 @@ public sealed partial class MixinExpander(List<Message> messages)
     };
 
     // The original mixin declaration and the copy generated for one target, or null after reporting an error.
-    private (MixinDeclaration Original, MixinDeclaration Generated, string Source)? Generate(MixinReference reference,
+    private (MixinDeclaration Original, MixinDeclaration Generated, string Source, Dictionary<AstNode, string> NodeSources)? Generate(MixinReference reference,
         string targetName, string? kind, IReadOnlyList<MixinField>? fields, IReadOnlyList<MixinField>? properties,
         string documentText, TextFile? document, MixinTarget? target)
     {
@@ -887,13 +907,13 @@ public sealed partial class MixinExpander(List<Message> messages)
         if (ApplySource(mixin, reference, targetName, fields, properties, documentText, document, target, kind) is not { } generated)
             return null;
 
-        return (mixin.Declaration, generated.Declaration, generated.Source);
+        return (mixin.Declaration, generated.Declaration, generated.Source, generated.NodeSources);
     }
 
     // Reads the template of the mixin for the type that includes it: `SELF` becomes that type, the parameters become the
     // arguments, a `$fields`/`$properties` block stands once per member and `$code` becomes the rule of that member's
     // type. The result is the code the type asked for, parsed like a written declaration.
-    private (MixinDeclaration Declaration, string Source)? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
+    private (MixinDeclaration Declaration, string Source, Dictionary<AstNode, string> NodeSources)? ApplySource(MixinSource mixin, MixinReference reference, string targetName,
         IReadOnlyList<MixinField>? fields, IReadOnlyList<MixinField>? properties, string documentText,
         TextFile? document, MixinTarget? target, string? targetKind)
     {
@@ -1084,7 +1104,119 @@ public sealed partial class MixinExpander(List<Message> messages)
         var preview = RenderDeclaration(template, targetName, arguments, fields, properties, reference.Name, logicState,
             null, targetKind, TargetInterfaces(target), TargetMixins(target), variadicLists, script);
 
-        return (declaration, preview);
+        var nodeSources = new Dictionary<AstNode, string>(ReferenceEqualityComparer.Instance);
+        if (!CaptureGeneratedNodeSources)
+            return (declaration, preview, nodeSources);
+
+        try
+        {
+            var previewUnit = CompilationUnit.FromText("mixin.scs", preview);
+            if (previewUnit.Messages.Count == 0
+                && previewUnit.Declarations.Children.OfType<MixinDeclaration>().SingleOrDefault() is { } previewDeclaration)
+            {
+                MapPreviewNodes(declaration, previewDeclaration, preview, nodeSources);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Preview mapping is optional and must not prevent an otherwise successful expansion.
+            nodeSources.Clear();
+        }
+
+        return (declaration, preview, nodeSources);
+    }
+
+    private static void MapPreviewNodes(AstNode actual, AstNode parsed, string source,
+        Dictionary<AstNode, string> result)
+    {
+        if (actual.GetType() != parsed.GetType())
+            return;
+
+        if (parsed.Span is { } span && span.Start >= 0 && span.End >= span.Start && span.End <= source.Length)
+            result[actual] = source[span.Start..span.End];
+
+        if (actual is Declaration actualDeclaration && parsed is Declaration parsedDeclaration)
+            MapPreviewList(actualDeclaration.Attributes, parsedDeclaration.Attributes, source, result);
+
+        if (actual is MixinDeclaration actualMixin && parsed is MixinDeclaration parsedMixin)
+        {
+            MapPreviewList(actualMixin.Implementations, parsedMixin.Implementations, source, result);
+            MapPreviewNodes(actualMixin.Signature, parsedMixin.Signature, source, result);
+            MapPreviewMembers(actualMixin.Members, parsedMixin.Members, source, result);
+        }
+        else if (actual is ImplementationDeclaration actualBlock && parsed is ImplementationDeclaration parsedBlock)
+        {
+            MapPreviewNodes(actualBlock.Target, parsedBlock.Target, source, result);
+            MapPreviewMembers(actualBlock.Members, parsedBlock.Members, source, result);
+        }
+        else
+        {
+            MapPreviewList(actual.Children, parsed.Children, source, result);
+        }
+    }
+
+    private static void MapPreviewMembers(IEnumerable<AstNode> actual, IEnumerable<AstNode> parsed, string source,
+        Dictionary<AstNode, string> result)
+    {
+        var actualNodes = actual.ToList();
+        var parsedNodes = parsed.ToList();
+        var actualKeys = actualNodes.Select(node => (node.GetType(), KeyOf(node))).ToList();
+        var parsedKeys = parsedNodes.Select(node => (node.GetType(), KeyOf(node))).ToList();
+
+        if (actualKeys.SequenceEqual(parsedKeys))
+        {
+            for (var index = 0; index < actualNodes.Count; index++)
+                MapPreviewNodes(actualNodes[index], parsedNodes[index], source, result);
+            return;
+        }
+
+        for (var index = 0; index < actualNodes.Count; index++)
+        {
+            var key = actualKeys[index];
+            if (actualKeys.Count(candidate => candidate == key) == 1
+                && parsedKeys.Count(candidate => candidate == key) == 1)
+                MapPreviewNodes(actualNodes[index], parsedNodes[parsedKeys.IndexOf(key)], source, result);
+        }
+    }
+
+    private static void MapPreviewList<T>(IEnumerable<T> actual, IEnumerable<T> parsed, string source,
+        Dictionary<AstNode, string> result) where T : AstNode
+    {
+        var actualNodes = actual.ToList();
+        var parsedNodes = parsed.ToList();
+        if (actualNodes.Count != parsedNodes.Count
+            || !actualNodes.Zip(parsedNodes).All(pair => pair.First.GetType() == pair.Second.GetType()))
+            return;
+
+        for (var index = 0; index < actualNodes.Count; index++)
+            MapPreviewNodes(actualNodes[index], parsedNodes[index], source, result);
+    }
+
+    private void CaptureRetainedSources(Dictionary<AstNode, string> candidates, params AstNode?[] roots)
+    {
+        var seen = new HashSet<AstNode>(ReferenceEqualityComparer.Instance);
+        foreach (var root in roots)
+            Capture(root);
+
+        void Capture(AstNode? node)
+        {
+            if (node is null || !seen.Add(node))
+                return;
+
+            if (candidates.TryGetValue(node, out var text))
+                _generatedNodeSources[node] = text;
+
+            if (node is Declaration declaration)
+                foreach (var attribute in declaration.Attributes)
+                    Capture(attribute);
+
+            if (node is ClassDeclaration type)
+                foreach (var implementation in type.Implementations)
+                    Capture(implementation);
+
+            foreach (var child in node.Children)
+                Capture(child);
+        }
     }
 
     // A mixin can target both classes and structs, so its members carry `mut` for the struct case. A class member cannot
